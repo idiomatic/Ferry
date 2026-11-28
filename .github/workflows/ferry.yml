@@ -1,0 +1,49 @@
+# Builds and tests Ferry on Linux and macOS, and FerryKit on macOS, as
+# Ferry changes (not its documentation alone, which nothing built reads).
+name: Ferry
+
+on:
+  push:
+    paths: ["ferry/**", ".github/workflows/ferry.yml", "!**/*.md", "!**/docs/**"]
+  pull_request:
+    paths: ["ferry/**", ".github/workflows/ferry.yml", "!**/*.md", "!**/docs/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  zig:
+    name: Ferry (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # xcode-27: macOS 27 on Apple silicon, as the apps need Xcode 27.
+        os: [ubuntu-24.04, xcode-27]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: ferry
+    steps:
+      - uses: actions/checkout@v5
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Linux's libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-dev libavahi-compat-libdnssd-dev avahi-daemon
+          sudo systemctl start avahi-daemon
+      - name: Tests
+        run: zig build test
+      - name: Static library, ReleaseSafe
+        run: zig build --release=safe
+
+  swift:
+    name: FerryKit
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tests
+        working-directory: ferry/apple
+        run: swift test

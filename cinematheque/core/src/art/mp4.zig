@@ -7,7 +7,7 @@
 
 const std = @import("std");
 const deadline = @import("ferry").net.deadline;
-const client_ = @import("ferry").net.client;
+const reach = @import("freight").reach;
 const http = std.http;
 
 pub const Image = enum { jpeg, png };
@@ -55,8 +55,8 @@ const max_atoms = 256;
 
 /// Reads `url`'s cover and metadata. Fails with `error.NoRanges` if the
 /// server ignores range requests, rather than downloading the file.
-pub fn read(arena: std.mem.Allocator, client: *http.Client, target: []const u8) !Info {
-    var f: File = .{ .arena = arena, .client = client, .uri = try std.Uri.parse(target) };
+pub fn read(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, target: []const u8) !Info {
+    var f: File = .{ .arena = arena, .client = client, .scope = scope, .uri = try std.Uri.parse(target) };
     return walk(&f);
 }
 
@@ -142,6 +142,8 @@ pub fn statusError(status: http.Status) error{ NoRanges, ServerUnavailable } {
 const File = struct {
     arena: std.mem.Allocator,
     client: *http.Client,
+    /// Which addresses it may connect to, as its source's writer says.
+    scope: reach.Scope,
     uri: std.Uri,
     size: ?u64 = null,
     /// The first bytes, which hold the first atoms' headers.
@@ -153,7 +155,7 @@ const File = struct {
     }
 
     fn getNow(f: *File, offset: u64, length: u64) ![]const u8 {
-        const got = try client_.getRange(f.arena, f.client, f.uri, offset, length, .{ .partial = max_udta + 1024, .whole = 0 });
+        const got = try reach.getRange(f.arena, f.client, f.scope, f.uri, offset, length, .{ .partial = max_udta + 1024, .whole = 0 });
         if (got.status != .partial_content) return statusError(got.status);
         if (f.size == null) f.size = got.size;
         if (offset == 0 and f.head.len == 0) f.head = got.body;

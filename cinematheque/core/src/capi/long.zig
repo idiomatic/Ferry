@@ -4,8 +4,10 @@ const std = @import("std");
 const Db = @import("ferry").api.Collection;
 const Io = std.Io;
 const capi = @import("../capi.zig");
-const sources_ = @import("ferry_freight").sources;
+const sources_ = @import("freight").sources;
 const art = @import("../art/art.zig");
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = @import("../app/app.zig").freight;
 const gpa = capi.gpa;
 const Library = capi.Library;
 const status = capi.status;
@@ -29,7 +31,7 @@ pub fn release(lib: *Library, db: *Db) void {
 
 /// The fetcher, counted as a connection so closing can't free it until
 /// `releaseFetcher`; null, uncounted, with no library or while closing.
-pub fn fetcher(lib: *Library) ?*@import("ferry_freight").api.Fetcher {
+pub fn fetcher(lib: *Library) ?*@import("freight").api.Fetcher {
     counted(lib) catch return null;
     if (lib.fetcher) |f| return f;
     uncount(lib);
@@ -83,12 +85,12 @@ export fn cq_crawl_source(lib: *Library, source: [*:0]const u8) ?*const c.cq_cra
 fn crawlOne(lib: *Library, arena: std.mem.Allocator, out: *c.cq_crawls, which: []const u8) !void {
     const r = try connection(lib, arena);
     defer release(lib, r);
-    out.* = try crawlAndDescribe(lib, arena, r, &.{try sources_.findSource(r, arena, which)}, .{});
+    out.* = try crawlAndDescribe(lib, arena, r, &.{try sources_.findSource(freightOf(r), arena, which)}, .{});
 }
 
 /// Long: as `cq_crawl`, but for a refresh not asked for (at launch, or on
 /// a timer), once synced: skips sources a device crawled within the
-/// library's interval (Ferry's `ferry_freight_set_crawl_interval`), give or take a 24th of it
+/// library's interval (Ferry's `freight_set_crawl_interval`), give or take a 24th of it
 /// (`skipped` `lately` in their results), whose copies syncing brought; or
 /// all of them, if it's Manually (`manual`).
 export fn cq_crawl_due(lib: *Library) ?*const c.cq_crawls {
@@ -98,13 +100,13 @@ export fn cq_crawl_due(lib: *Library) ?*const c.cq_crawls {
 fn crawlAll(lib: *Library, arena: std.mem.Allocator, out: *c.cq_crawls) !void {
     const r = try connection(lib, arena);
     defer release(lib, r);
-    out.* = try crawlAndDescribe(lib, arena, r, try sources_.sources(r, arena), .{});
+    out.* = try crawlAndDescribe(lib, arena, r, try sources_.sources(freightOf(r), arena), .{});
 }
 
 fn crawlAllAfresh(lib: *Library, arena: std.mem.Allocator, out: *c.cq_crawls) !void {
     const r = try connection(lib, arena);
     defer release(lib, r);
-    out.* = try crawlAndDescribe(lib, arena, r, try sources_.sources(r, arena), .{ .listing = .afresh });
+    out.* = try crawlAndDescribe(lib, arena, r, try sources_.sources(freightOf(r), arena), .{ .listing = .afresh });
 }
 
 /// Those no device crawled within the library's interval, unless it's
@@ -112,7 +114,7 @@ fn crawlAllAfresh(lib: *Library, arena: std.mem.Allocator, out: *c.cq_crawls) !v
 fn crawlDue(lib: *Library, arena: std.mem.Allocator, out: *c.cq_crawls) !void {
     const r = try connection(lib, arena);
     defer release(lib, r);
-    out.* = try crawlAndDescribe(lib, arena, r, try sources_.sources(r, arena), .{ .due = try sources_.due(r, lib.io(), arena, lib.now()) });
+    out.* = try crawlAndDescribe(lib, arena, r, try sources_.sources(freightOf(r), arena), .{ .due = try sources_.due(r, lib.io(), arena, lib.now()) });
 }
 
 /// Crawls `list`'s sources, then describes what's new; a result per source.

@@ -1,0 +1,47 @@
+# Brings Cinematheque's storefront (the repository calling this, see
+# cinematheque/storefront/README.md) up to date with this repository's
+# main: its README, made from cinematheque/README.md with every link into
+# this repository, and the license. Called, not run here; commits only
+# when something changed, never its workflows (which a workflow's token
+# can't change).
+name: Cinematheque storefront
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  storefront:
+    name: README and license
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: storefront
+      - uses: actions/checkout@v5
+        with:
+          repository: idiomatic/Ferry
+          path: monorepo
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Make them
+        run: |
+          zig run monorepo/cinematheque/storefront/readme.zig -- \
+            monorepo/cinematheque/README.md storefront/README.md idiomatic/Ferry main
+          cp monorepo/LICENSE storefront/LICENSE
+      - name: Commit what changed
+        working-directory: storefront
+        run: |
+          git add README.md LICENSE
+          if git diff --cached --quiet; then
+            echo "Already up to date."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "README and license as of idiomatic/Ferry@$(git -C ../monorepo rev-parse --short=12 HEAD)"
+          git push -q

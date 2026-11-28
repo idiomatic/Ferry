@@ -1,22 +1,27 @@
 # Ferry, the monorepo
 
-Ferry and Freight, and the apps on them, in one repository, so a change to Ferry and its apps' following it land as one commit. This file holds what's common to its parts; each part's own AGENTS.md specifies it, and wins for that part.
+Ferry, Freight, and the apps on them, in one repository, so a change to Ferry and its apps' following it land as one commit. This file holds what's common to the parts; each part's own AGENTS.md specifies it, and wins for that part.
 
 ## Parts
 
-* **[Ferry](ferry/AGENTS.md):** the library apps embed, naming no content type, app, or suite; its [CONTRACT.md](ferry/CONTRACT.md) sets its terms with apps, binding them and Freight. Its package is the root ([build.zig](build.zig), [build.zig.zon](build.zig.zon), [stamp.zig](stamp.zig)), building `libferry.a` and `libferry_freight.a`; its C interfaces are in [include](include/ferry.h), with their [module map](include/module.modulemap); FerryKit is in [ferry/kit](ferry/kit/README.md).
-* **[Freight](freight/AGENTS.md):** what libraries point at (sources, copies, crawls, racing, downloads, folders served), on Ferry's API alone, in Ferry's package.
-* **[Cinematheque](cinematheque/AGENTS.md):** video, on Ferry and Freight: its core, command-line app, and Apple apps.
+* **[Ferry](ferry/AGENTS.md):** the library apps embed, naming no content type, app, or suite; its [CONTRACT.md](ferry/CONTRACT.md) sets its terms with apps, binding them and Freight.
+* **[Freight](freight/AGENTS.md):** what libraries point at, on Ferry's API alone.
+* **[Cinematheque](cinematheque/AGENTS.md):** video, on Ferry and Freight.
 * **[Phonotheque](phonotheque/AGENTS.md):** audiobooks, on Ferry and Freight; specified, not yet built.
 
 ## Rules
 
-* **Ferry's words** ([its Lexicon](ferry/AGENTS.md#lexicon)) are every part's; an app adds its own and redefines none.
-* **Boundaries:** Ferry depends on nothing here, Freight on Ferry alone, each app on Ferry's package as a path dependency (`../..`), never on another app; Ferry's and Freight's code and headers name no app, as CI checks (Zig keeps a module's imports within its directory, so only names can cross).
+* **Ferry's and Freight's words** (their Lexicons, [Ferry's](ferry/AGENTS.md#lexicon) and [Freight's](freight/AGENTS.md#lexicon)) are every part's; an app adds its own and redefines none.
+* **Boundaries:** Ferry depends on nothing here, Freight on Ferry alone, and each app on Ferry's and Freight's packages as path dependencies, never on another app. No package gathers them. Ferry's and Freight's code and headers name no app, as CI checks (Zig keeps a module's imports within its directory, so only names can cross).
 * **One commit** carries a change to Ferry or Freight with every app's following it, so `main` always builds whole.
-* **Changelogs:** Ferry's package (Ferry and Freight) in [ferry/CHANGELOG.md](ferry/CHANGELOG.md), each app in its own; a line goes in the part it describes.
-* **Plans:** each part's DEVELOPMENT.md, with its Routine table, and the monorepo's own in [DEVELOPMENT.md](DEVELOPMENT.md).
-* **Specifications:** Ferry's in [docs/specifications](docs/specifications/README.md), each app's beside it.
-* **Agents** working at once coordinate as `.coordination/README.md` says, one for the whole repository.
-* **CI** ([build.yml](.github/workflows/build.yml)), but for documentation-only changes: the boundary check; Ferry's and Freight's formatting, tests, and ReleaseSafe build on Linux and macOS; FerryKit's tests; Cinematheque's core, command-line app (and its end-to-end test), and Apple app for macOS and the tvOS and iOS simulators.
-* **Tests:** `zig build test` here, `swift test` in [ferry/kit](ferry/kit/README.md), and each app's as its AGENTS.md says.
+* **Few commits, few pushes:** much churns, so a subproject's commits are folded before they're pushed, a session's related subprojects into one where they fit; as a guideline, not a rule, about three pushes a day, each carrying all that's done.
+* **Pushes** are the user's to call: an agent neither pushes nor proposes or mentions pushing until the user brings it up.
+* **Changelogs:** each part's own; a line goes in the part it describes.
+* **Plans:** each part's in its DEVELOPMENT.md, with its Routine table (a routine spanning parts recorded in each); the monorepo's own in [DEVELOPMENT.md](DEVELOPMENT.md).
+* **Shape:** every part alike: its AGENTS.md, README.md, DEVELOPMENT.md, and CHANGELOG.md at its top (and CONTRACT.md or ARCHITECTURE.md where it has one); a Zig package's `build.zig`, `src/`, and `include/` (its C header and module map); `apple/` for Swift; `tools/`; `docs/` (`specifications/`, a guide, designs, screenshots); an app one Zig package at its top, an artifact with sources of its own (a library and an app) in a directory each, holding its `src/` (and `include/`) (Cinematheque's `core/`, `cli/`); and an app's `storefront/`.
+* **Specifications:** each part's in its `docs/specifications/`, indexing only its own.
+* **Agents** working at once coordinate as [.coordination/README.md](.coordination/README.md) says (read it before starting: a worktree a change, `main` merged into under its lock); one for the whole repository, in the main checkout alone, ignored by Git, so a worktree reaches it there.
+* **CI** ([.github/workflows](.github/workflows)): a workflow a part, run as that part or one it builds on changes, but not for documentation alone: [check.yml](.github/workflows/check.yml), `zig build check`; [ferry.yml](.github/workflows/ferry.yml), [freight.yml](.github/workflows/freight.yml), and [cinematheque.yml](.github/workflows/cinematheque.yml), each part's builds and tests, as its AGENTS.md says.
+* **Tags by part:** each part's own, `<part>-v<version>` (`cinematheque-v0.1`), its build stamping its newest of them alone (Ferry's `stamp`, given the prefix).
+* **Storefronts:** an app's own repository on GitHub (Cinematheque's, `idiomatic/Cinematheque`) holds no code: its README and license made from the app's directory here, and its releases built from this repository's tags (`cinematheque-v0.2`), by stubs calling this repository's reusable workflows, as [cinematheque/storefront](cinematheque/storefront/README.md) says.
+* **Builds and tests:** each part's from its own directory, as its AGENTS.md says, or every part's at once from here by [build.zig](build.zig) (`zig build`, `zig build test`, `zig build test-<part>`, `zig build check`, checking every part's formatting and Ferry's and Freight's naming no app, and `zig build release`, every part ReleaseSafe), which runs each part's own `zig build` in its directory, at once, a part being a directory holding a build.zig, at the top or one below; with `-Dapple`, on a Mac, `test` also runs each part's Swift package's tests and builds its Xcode project for every platform the project supports, each build's derived data its own and the Mac's app unregistered after.

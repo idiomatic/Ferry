@@ -87,3 +87,56 @@ struct UnavailableFolders: View {
         }
     }
 }
+
+// How a source's last crawl here went, as Mail shows an account's: a
+// failure by its source, the reason in words a look away (help, a tap, a
+// row's explanation); away, dimmed, no failure. Nothing global to dismiss.
+
+extension Source {
+    /// Its row's status: "Couldn't be reached", "Away", else none.
+    var status: String? { failure != nil ? "Couldn't be reached" : away ? "Away" : nil }
+
+    /// Why its last crawl here failed, whole: "Couldn't be reached: the
+    /// server has nothing at that address."
+    var failureText: String? { failure.map { "Couldn't be reached: \(Library.reason($0))." } }
+
+    /// What its status means, said whole: the failure, or away's.
+    var statusText: String? {
+        failureText ?? (away ? "Its device hasn't said where it serves it, or didn't answer: it's looked through again once it's back." : nil)
+    }
+}
+
+/// The warning a source that couldn't be reached shows, yellow as macOS's
+/// and iOS's own.
+struct WarningSymbol: View {
+    var body: some View {
+        Image(systemName: "exclamationmark.triangle.fill")
+            .symbolRenderingMode(.multicolor)
+            .accessibilityHidden(true)
+    }
+}
+
+extension Library {
+    /// When this device last refreshed, as of `now`, and how many sources
+    /// couldn't be reached (away aside): "Updated 5 minutes ago · 1 source
+    /// couldn't be reached".
+    func updatedText(at now: Date) -> String {
+        let when = refreshed.map { now.timeIntervalSince($0) < 60 ? "Updated just now" : "Updated \(Self.ago.localizedString(for: $0, relativeTo: now))" } ?? "Not updated yet"
+        let failed = sources.filter { !$0.managed && $0.failure != nil }.count
+        return failed == 0 ? when : "\(when) · \(failed == 1 ? "1 source" : "\(failed) sources") couldn't be reached"
+    }
+
+    private static let ago = RelativeDateTimeFormatter()
+}
+
+/// What Refresh Library's section says: what a refresh is doing while one
+/// runs, else when this device last refreshed (kept current each minute).
+struct RefreshStatus: View {
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            Text(library.activity.map { $0 + "…" } ?? library.updatedText(at: context.date))
+        }
+    }
+}

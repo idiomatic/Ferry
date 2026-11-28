@@ -43,11 +43,21 @@ final class Library {
     private(set) var sources: [Source] = []
     private(set) var members: [Member] = []
     private(set) var devices: [Device] = []
-    /// What last went wrong, shown modelessly (`ProblemBar`) until the
-    /// next action of its kind succeeds or it's dismissed; never an alert.
-    var problem: String?
-    enum Kind { case refresh, change, read, serve, download, play }
+    /// What's wrong and stays so until the next action of its kind
+    /// succeeds (reading the library, sharing it, downloading), shown
+    /// modelessly (Settings, the Mac's status bar); never an alert, nothing
+    /// to dismiss. A source's crawl failing is its own (`Source.last`).
+    private(set) var problem: String?
+    enum Kind { case read, serve, download }
     private var problemKind: Kind?
+    /// What an action this person took just came to, if it failed (a
+    /// refresh they started, a change, playing), said briefly where
+    /// progress shows (`say`), then gone.
+    private(set) var said: String?
+    @ObservationIgnored private var sayings = 0
+    /// When this device last finished a refresh (`cq_refreshed`), for
+    /// "Updated 5 minutes ago".
+    private(set) var refreshed: Date?
     var refreshedAtLaunch = false
     /// What a long operation is doing, if one is running.
     private(set) var activity: String?
@@ -122,6 +132,22 @@ final class Library {
         loadedVersion = version
         reloads += 1
         apply(read, sorted: Self.sorted(read), sources: collection().flatMap(ferrySources) ?? [])
+        readRefreshed()
+    }
+
+    /// When this device last finished a refresh, as the core keeps it.
+    func readRefreshed() {
+        guard let handle else { return }
+        let ms = cq_refreshed(handle.pointer)
+        let at = ms < 0 ? nil : Date(timeIntervalSince1970: Double(ms) / 1000)
+        if at != refreshed { refreshed = at }
+    }
+
+    /// Notes that this device finished a refresh now.
+    func noteRefreshed() {
+        guard let handle else { return }
+        _ = cq_note_refreshed(handle.pointer)
+        readRefreshed()
     }
 
     /// Whether this connection changed the library since it was last read
@@ -184,7 +210,9 @@ final class Library {
         if hasLibrary != had, status != nil {
             problem = nil
             problemKind = nil
+            said = nil
             dirty = true
+            readRefreshed()
         }
     }
 
@@ -300,22 +328,43 @@ final class Library {
         revision += 1
     }
 
-    /// A title's details, as last read, else read now. Unreported if it
-    /// fails, as views' bodies ask (a navigation destination), where
-    /// setting `problem` would be observed mid-draw.
+    /// A title's details, as last read, else read now, on the main thread,
+    /// for an action that can't wait (the Mac's playing from the grid).
+    /// Unreported if it fails, as views ask, where setting `problem` would
+    /// be observed mid-draw; so for the rest.
     func detail(_ key: String) -> TitleDetail? {
         if let kept = details[key] { return kept }
         guard let handle else { return nil }
-        let read: TitleDetail? = Perf.span("detail") {
-            guard let result = cq_title(handle.pointer, key) else { return nil }
-            defer { ferry_free(result) }
-            return TitleDetail(result.pointee)
-        }
-        guard let read else { return nil }
-        // A few, as pages are shown one at a time.
+        let read = Perf.span("detail") { Self.readDetail(handle, key) }
+        if let read { keep(read, key) }
+        return read
+    }
+
+    /// A title's details, as last read, if they're kept.
+    func keptDetail(_ key: String) -> TitleDetail? { details[key] }
+
+    /// A title's details, as last read, else read off the main thread, as a
+    /// long series' takes a second on an Apple TV; kept unless the library
+    /// changed meanwhile.
+    func loadDetail(_ key: String) async -> TitleDetail? {
+        if let kept = details[key] { return kept }
+        guard let handle else { return nil }
+        let revision = detailsRevision
+        let read = await Task.detached(priority: .userInitiated) { Perf.span("detail") { Self.readDetail(handle, key) } }.value
+        if let read, revision == detailsRevision { keep(read, key) }
+        return read
+    }
+
+    private nonisolated static func readDetail(_ handle: Handle, _ key: String) -> TitleDetail? {
+        guard let result = cq_title(handle.pointer, key) else { return nil }
+        defer { ferry_free(result) }
+        return TitleDetail(result.pointee)
+    }
+
+    /// Keeps a few, as pages are shown one at a time.
+    private func keep(_ read: TitleDetail, _ key: String) {
         if details.count >= 16 { details = [:] }
         details[key] = read
-        return read
     }
 
     // Stored for Library+Sources.swift (folders on this device), as an
@@ -334,8 +383,12 @@ final class Library {
     var loadedFoldersKey: String?
     /// The port this device serves on, while it does.
     var servingPort: Int?
+    /// Ferry's serving asked of so far, in turn (`inServingTurn`), and how
+    /// many times, so only the last ask's start is taken up.
+    @ObservationIgnored var servingTurn: Task<Void, Never>?
+    @ObservationIgnored var servingAsks = 0
     /// Freight's server of this device's folders, while it
-    /// serves (`ferry_freight_serve`).
+    /// serves (`freight_serve`).
     @ObservationIgnored var foldersServer: OpaquePointer?
     /// Whether this device shares the library (serves it) while the app
     /// runs: on unless turned off.
@@ -485,7 +538,7 @@ final class Library {
         guard let handle else { return nil }
         // Its folders' server and rereading's reader read the collection
         // leaving closes.
-        if let server = foldersServer { ferry_freight_stop_serving(server) }
+        if let server = foldersServer { freight_stop_serving(server) }
         foldersServer = nil
         closeReader()
         // The collection is this thread's connection: closed here, before
@@ -497,7 +550,8 @@ final class Library {
             return failure
         }
         collectionClosed = true
-        let failure: Failure? = await Task.detached { cq_leave(handle.pointer) == 0 ? nil : Failure.last() }.value
+        // In serving's turn, as leaving serves afresh.
+        let failure: Failure? = await inServingTurn(handle) { cq_leave($0.pointer) == 0 ? nil : Failure.last() }.value
         collectionClosed = false
         if let failure {
             if cq_open_collection(handle.pointer) != 0 { report(.read, "Couldn't open the library again: \(Self.reason(.last())).") }
@@ -509,6 +563,8 @@ final class Library {
         servingPort = nil
         refreshedAtLaunch = false
         problem = nil
+        said = nil
+        refreshed = nil
         // Nothing of the old library stays: not what was read, served, or
         // downloaded, nor what's under way.
         afterChange?.cancel()
@@ -560,16 +616,30 @@ final class Library {
         case notRun
     }
 
-    /// Reports a refresh's outcomes: the first failure of those that ran,
-    /// or with none, clears a refresh's problem; nothing if none ran.
-    func reportRefresh(_ outcomes: Outcome...) {
-        var ran = false
-        for outcome in outcomes {
-            guard case .ran(let failure) = outcome else { continue }
-            if let failure { return report(.refresh, failure) }
-            ran = true
+    /// Ends a refresh this person asked for: noted finished if both its
+    /// halves ran, and what failed said briefly (`say`), its sync's over its
+    /// crawl's; each source's failure stays its own (`Source.last`).
+    func endRefresh(asked synced: Outcome, _ crawled: Outcome) {
+        endRefresh(synced, crawled)
+        for case .ran(let failure?) in [crawled, synced] { say(failure) }
+    }
+
+    /// Ends a refresh not asked for (at launch): noted finished if both
+    /// ran, nothing said, as nobody's watching for it.
+    func endRefresh(_ synced: Outcome, _ crawled: Outcome) {
+        if case .ran = synced, case .ran = crawled { noteRefreshed() }
+    }
+
+    /// Says what an action this person took came to, if it failed, where
+    /// progress shows, for a few seconds.
+    func say(_ text: String) {
+        sayings += 1
+        let saying = sayings
+        said = text
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            if saying == sayings { said = nil }
         }
-        if ran { report(.refresh, nil) }
     }
 
     /// A long operation's failures in a sentence: the first, by its
@@ -586,9 +656,12 @@ final class Library {
         return "\(what) failed for \(first.name ?? host)\(more): \(reason(first.error))."
     }
 
-    /// The core's or Ferry's error, as a person reads it.
+    /// The core's or Ferry's error, as a person reads it: by its cause
+    /// where that says more (a crawl's `NotFound`, which the API names
+    /// `Refused`), else as Ferry names it.
     nonisolated static func reason(_ failure: Failure) -> String {
-        switch failure.error {
+        if let cause = causeReason(failure.name) { return cause }
+        return switch failure.error {
         case FERRY_ERROR_UNREACHABLE: "it couldn't be reached: nothing answered there in time, or no device by that name was found"
         case FERRY_ERROR_PROTOCOL: "that device speaks another protocol: update whichever is older"
         case FERRY_ERROR_UNKNOWN_LIBRARY: "that device isn't in this library"
@@ -603,15 +676,15 @@ final class Library {
         case FERRY_ERROR_NOT_A_MEMBER: "that device isn't part of this library"
         case FERRY_ERROR_NO_LIBRARY: "this device has no library yet"
         case FERRY_ERROR_NO_ONE_REACHED: "none of the library's other devices could be reached"
-        case FERRY_ERROR_OTHER: otherReason(failure.name)
         // FerryError is a C enum, so Swift can't see this switch is whole;
-        // the rest read as their names.
+        // the rest (Other's, the system's) read as their names.
         default: words(failure.name)
         }
     }
 
-    /// The system's or network's error, by the name the core gives it.
-    nonisolated private static func otherReason(_ name: String) -> String {
+    /// The system's or network's error, by the name the core gives it, if
+    /// it's one that says more than Ferry's.
+    nonisolated private static func causeReason(_ name: String) -> String? {
         switch name {
         case "NotFound": "the server has nothing at that address"
         case "AccessDenied": "the server refused access"
@@ -622,7 +695,11 @@ final class Library {
         case "UnknownHostName", "NameServerFailure", "TemporaryNameServerFailure": "no server by that name was found"
         case "NetworkUnreachable", "HostUnreachable": "it can't be reached from this network"
         case "ProcessFdQuotaExceeded", "SystemFdQuotaExceeded": "too many files are open"
-        default: words(name)
+        case "SyntaxError", "UnexpectedToken", "UnexpectedEndOfInput": "its listing couldn't be read"
+        case "RedirectedElsewhere", "TooManyHttpRedirects": "it sent this device to another server"
+        case "OwnNetwork": "it points at this device's own network, and another device added it"
+        case "UnknownQualitySetting": "a newer device set its quality: update this one"
+        default: nil
         }
     }
 
@@ -761,8 +838,8 @@ final class Library {
     /// Reports why a change failed, or with none, clears a change's
     /// problem.
     func reportChange(_ failure: Failure?) {
-        guard let failure else { return report(.change, nil) }
-        report(.change, failure.error == FERRY_ERROR_BUSY ? "Couldn't change the library while \(activity?.lowercased() ?? "it's busy"); try again when it's done." : "Couldn't change the library: \(Self.reason(failure)).")
+        guard let failure else { return }
+        say(failure.error == FERRY_ERROR_BUSY ? "Couldn't change the library while \(activity?.lowercased() ?? "it's busy"); try again when it's done." : "Couldn't change the library: \(Self.reason(failure)).")
     }
 
     /// A struct the core returned, read by `convert` and freed (`ferry_free`);
@@ -783,7 +860,7 @@ final class Library {
     }
 
     isolated deinit {
-        if let server = foldersServer { ferry_freight_stop_serving(server) }
+        if let server = foldersServer { freight_stop_serving(server) }
         if let reader { ferry_close_collection(reader.pointer) }
         if let handle { cq_close(handle.pointer) }
     }
@@ -791,8 +868,8 @@ final class Library {
 
 /// Why a call to the core or Ferry failed, as Ferry numbers it
 /// (`ferry_error`), carried as such; `name` only shows or logs it (the
-/// system's or network's own, under `FERRY_ERROR_OTHER`).
-nonisolated struct Failure: Error, Equatable {
+/// system's or network's own, under `FERRY_ERROR_OTHER`; a crawl's cause).
+nonisolated struct Failure: Error, Hashable {
     let error: FerryError
     let name: String
 
@@ -809,6 +886,17 @@ nonisolated struct Failure: Error, Equatable {
     /// An error Ferry gave in a result (a sync's).
     init(_ error: FerryError) {
         self.init(error: error, name: string(ferry_name_error(Int32(error.rawValue))) ?? "Other")
+    }
+
+    /// A crawl's, as Freight keeps it: as Ferry names it, with its cause's
+    /// own name, for display (`NotFound`).
+    init(_ error: FerryError, cause: String) {
+        self.init(error: error, name: cause.isEmpty ? string(ferry_name_error(Int32(error.rawValue))) ?? "Other" : cause)
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(error.rawValue)
+        hasher.combine(name)
     }
 
     /// One the core gives by name alone (a crawl's, reconciling's), parsed

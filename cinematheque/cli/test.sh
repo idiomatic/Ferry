@@ -11,10 +11,10 @@ set -eu
 export CINEMATHEQUE_DNSSD=_cinemock._tcp
 here=${0:A:h}
 work=${1:-/tmp/cinematheque-cli-test}
-cq=$here/zig-out/bin/cinematheque
-gen=$here/zig-out/bin/gen
+cq=$here/../zig-out/bin/cinematheque
+gen=$here/../zig-out/bin/gen
 
-(cd $here && zig build --release=safe && zig build gen --release=fast)
+(cd $here/.. && zig build cli --release=safe && zig build gen --release=fast)
 # Only a directory this test could have made is cleared.
 if [[ -e $work && -n $(ls -A $work 2> /dev/null) && ${work:t} != cinematheque-cli-test* ]]; then
     echo "refusing to clear $work: not named cinematheque-cli-test..." >&2

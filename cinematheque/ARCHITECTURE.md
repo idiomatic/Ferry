@@ -1,10 +1,10 @@
 # Architecture
 
-What Cinematheque keeps in a library, and what its devices answer on the network. How a library is made of operations, how devices sign, merge, and sync them, and how they pair and serve are [Ferry](../ferry/README.md)'s ([AGENTS.md](../ferry/AGENTS.md), [CONTRACT.md](../ferry/CONTRACT.md)); [AGENTS.md](AGENTS.md) states Cinematheque's requirements; the code has the final word.
+What Cinematheque keeps in a library, what its devices answer on the network, and how it's built. How a library is made of operations, how devices sign, merge, and sync them, and how they pair and serve are [Ferry](../ferry/AGENTS.md)'s (and its [CONTRACT.md](../ferry/CONTRACT.md)); sources, copies, crawls, and folders served are [Freight](../freight/AGENTS.md)'s. [AGENTS.md](AGENTS.md) states Cinematheque's requirements; the code has the final word.
 
 ## Keys and fields
 
-Video's, under its content type's prefixes (`t/` and `u/`), written by [video.zig](core/src/video/video.zig), [titles.zig](core/src/video/titles.zig), and [art.zig](core/src/art/art.zig); beside them, Freight's ([sources.zig](../freight/sources.zig)) and Ferry's ([keys.zig](../ferry/library/keys.zig), [lists.zig](../ferry/library/lists.zig), [names.zig](../ferry/library/names.zig)) as video uses them. Values are UTF-8: numbers in decimal, flags `1` and `0`, records tab-separated; a field is emptied, never deleted. Hex is a 32-byte ID's.
+Video's, under its content type's prefixes (`t/` and `u/`), written by [video.zig](core/src/video/video.zig), [titles.zig](core/src/video/titles.zig), and [art.zig](core/src/art/art.zig); beside them, Freight's ([sources.zig](../freight/src/sources.zig)) and Ferry's ([keys.zig](../ferry/src/library/keys.zig), [lists.zig](../ferry/src/library/lists.zig), [names.zig](../ferry/src/library/names.zig)) as video uses them. Values are UTF-8: numbers in decimal, flags `1` and `0`, records tab-separated; a field is emptied, never deleted. Hex is a 32-byte ID's.
 
 | Key | Fields | Whose |
 |---|---|---|
@@ -20,7 +20,7 @@ Video's, under its content type's prefixes (`t/` and `u/`), written by [video.zi
 | `private/<person hex>/watchlist`, `.../list/<ID>` | per `<title key>` or `<title key>#<season>`: `1`, a placeholder (`w`, name, note, tab-separated), or empty | Ferry, entries video's |
 | `lists/<owner hex>/<ID>` | `name`; `mode:<16 hex>` (`shared` or `private`); titles, as a list's | Ferry |
 
-Ferry's own (`members`, `revoked`, `certificates/`) are in Ferry's [AGENTS.md](../ferry/AGENTS.md#libraries-and-collections). A device's own state, never replicated (`local`), holds crawl listings, addresses added, and downloads' (`downloads/dir`, `downloads/source`, and each file's record).
+Ferry's own (`members`, `revoked`, `certificates/`) are in its [AGENTS.md](../ferry/AGENTS.md). A device's own state, never replicated (`local`), holds crawl listings and each source's last crawl there (Freight's), when it last finished a refresh (`refreshed`), addresses added, what it keeps downloaded, and Freight's downloads records.
 
 A cover is a byte range of a file in a source, its stamp what describing read it from (the cover's file's size and time, the video's beside a poster, and describing's version), so a title is described again only when that changes; images never replicate.
 
@@ -28,15 +28,56 @@ A cover is a byte range of a file in a source, its stamp what describing read it
 
 | Where | Answered by | For |
 |---|---|---|
-| Ferry's port (sessions over TCP, [session.zig](../ferry/net/session.zig)) | Every device serving, on `_ferry._tcp`, its record empty | Syncs, libraries in common, the app's version |
-| `GET`, `POST /pair` (HTTP, [pair.zig](../ferry/net/pair.zig)) | A new device offering to pair, on `_ferry-pair._tcp` | Pairing by code |
-| `GET`, `HEAD` (HTTP, [folders.zig](../freight/folders.zig)) | A device's folders and downloads, on a port of their own; the command-line app's `--media`, beside its web client | Files, listings, `INDEX` |
-| `/api/` and the page (HTTP, [web.zig](cli/src/web/web.zig)) | The command-line app's web client | Browsers |
+| Ferry's port ([session.zig](../ferry/src/net/session.zig)) | Every device serving, on `_ferry._tcp` | Syncs, libraries in common, the app's version |
+| `/pair` ([pair.zig](../ferry/src/net/pair.zig)) | A new device offering to pair, on `_ferry-pair._tcp` | Pairing by code |
+| Folders ([folders.zig](../freight/src/folders.zig)), on a port of their own | The Mac's folders (each at its name) and downloads (`/downloads/`); the command-line app's `--media` (`/media/`), beside its web client | Files, listings, `INDEX` |
+| `/api/` and the page ([web.zig](cli/src/web/web.zig)) | The command-line app's web client | Browsers |
 
-The version a session answers is JSON: `app` (the command-line app, or `macOS app`, `tvOS app`, `iOS app`), `version`, `revision`, `mode`, and `zig` ([version.zig](core/src/app/version.zig)).
+The version a session answers is Ferry's build JSON, its `app` Cinematheque's: `command-line app`, `macOS app`, `tvOS app`, or `iOS app` ([version.zig](core/src/app/version.zig)).
 
-Media: paths percent-decoded, queries ignored, a `..` segment 403. Files with `Accept-Ranges: bytes` and `ETag` `"<mtime>-<size>"` in hex, one `Range` 206; directories as Caddy's JSON with `Accept: application/json`, else HTML; any directory's `INDEX` (per file its path, size, and Unix time, per directory its path and `/`), made as it's asked for; names starting with `.` left out. Who may read is the app's policy: the Mac's folders by a folder's token (`x-ferry-token`, or `?ferry=` in a copy's URL), the command-line app's media by a browser on its computer (or any, with `--permissive`), else a token.
+Who may read media is the app's policy: the Mac's folders by a folder's token alone; the command-line app's media by a browser on its computer (or any, with `--permissive`) at a host no other site can take, else a token.
+
+## Building
+
+How the pieces are built and joined, a pattern for any app on Ferry with a Zig core, a command-line app, and Apple apps. The files: [build.zig](build.zig), [build.zig.zon](build.zig.zon), Ferry's [build.zig](../ferry/build.zig) and [stamp.zig](../ferry/tools/stamp.zig), the monorepo's [build.zig](../build.zig), and the Xcode project's "Build the core" phase ([project.xcproj](apple/Cinematheque.xcodeproj/project.xcproj)).
+
+### Packages
+
+* **One package for the app** (`cinematheque/`): its artifacts' sources in a directory each (`core/src`, `core/include`, `cli/src`), one [build.zig.zon](build.zig.zon) depending on Ferry's and Freight's by path (`../ferry`, `../freight`). Freight depends on Ferry too; Zig gives a package one instance per set of options, so the app, given both with the same target and mode, compiles one Ferry, and Freight's types and the core's agree.
+* **Modules, not libraries, between Zig packages:** the core imports `ferry` and `freight` as modules, and links SQLite (and, on Linux, Avahi's `dns_sd`) itself, as the packages' modules link nothing; a static library for iOS can't find the system's.
+* **Steps** ([build.zig](build.zig)): `core` (the library alone), `cli` (the command-line app alone), the default both, `test` (the core's, its C interface's, and the app's), `run`, `gen` (a test tool), and `xcode` (below). A platform that can't build an artifact (the command-line app on tvOS) never asks for it, as each has its own step.
+
+### Version and revision, a stamp apart
+
+* **One version, one source:** [Version.xcconfig](apple/Version.xcconfig)'s `MARKETING_VERSION`. Xcode passes it (`-Dversion`); other builds read it with `sed` as they build (a `Run` step's output), not as `build.zig` configures, since Zig caches configuring.
+* **The stamp object** (Ferry's `stamp`): Ferry's [stamp.zig](../ferry/tools/stamp.zig), a tool run on every build, prints a Zig source exporting the version and `git describe --tags --match 'cinematheque-v*'` (Cinematheque's own tags alone, the repository holding every part's; `-dirty` but for changelogs) as C strings, compiled to an object of its own. A commit changes the object alone, so nothing else recompiles; the library installs it beside itself (`lib/stamp.o`) rather than in, and Ferry's `ferry.build` reads it.
+
+### The C interface
+
+* **Types from the header:** `cinematheque.h` is translated (`addTranslateC`) and the C interface takes its types from it, so a struct is never copied by hand and a mismatch fails to compile; Ferry's and Freight's do the same, and check their enums against their headers.
+* **Ferry's and Freight's exported too:** the library imports their C interfaces as modules (`ferry_c`, `freight_c`, referenced in [capi.zig](core/src/capi.zig)), so one `libcinematheque.a` exports `cq_*`, `ferry_*`, and `freight_*` on one copy of each, and handles pass between them. `bundle_compiler_rt` puts Zig's compiler runtime in it.
+* **Swift:** the module map in [core/include](core/include/module.modulemap) names two modules, `CCinematheque` (the app's header) and `CFerry` (Ferry's and Freight's headers, by path into their packages); the target's `SWIFT_INCLUDE_PATHS` lists `core/include` and `ferry/include`, the latter for Freight's header's `#include "ferry.h"`, which exposes Ferry's own module map too (`Ferry`, linking `ferry`), so Swift imports `CFerry`, never `Ferry`.
+
+### Xcode
+
+* **The phase** ("Build the core", before compiling Swift, `run-on-every-build`, its output `$(DERIVED_FILE_DIR)/core/lib/libcinematheque.a`): a few lines in the project, adding Homebrew's and `/usr/local`'s `bin` to `PATH` (Xcode gives build phases its own), choosing Zig's Debug for Xcode's Debug configuration (several times faster to compile) and ReleaseSafe for any other, and running `zig build xcode` from the package with Xcode's settings as options: `-Dplatform=$PLATFORM_NAME`, `-Darchs="$ARCHS"`, each platform's deployment target (`-Dmacos`, `-Dtvos`, `-Dios`, as Xcode sets only the one it's building for, and Zig refuses an option a build doesn't declare), `-Dversion`, `--sysroot "$SDKROOT"`, and `--prefix "$DERIVED_FILE_DIR/core"`. Options, not the environment, so Zig's configure cache holds.
+* **`zig build xcode`:** the platform and architectures parsed as enums (an unknown one fails, saying so); for each architecture at once, the core's library for its target (`aarch64-tvos.18.0-simulator`, say), linked with its stamp by `ld -r -exported_symbol '_cq_*' -exported_symbol '_ferry_*' -exported_symbol '_freight_*' -all_load` into one object exporting only the C interfaces (so the compiler runtime it bundles stays private and can't clash with Xcode's), archived (`libtool -static`); the architectures combined (`lipo -create`), so a Release build is universal.
+* **The target's settings:** `LIBRARY_SEARCH_PATHS` the phase's output, `OTHER_LDFLAGS` `-lsqlite3` (DNS-SD is the system's); `ENABLE_USER_SCRIPT_SANDBOXING` off, as the phase reads the package beside the project and Zig's caches; `TARGETED_DEVICE_FAMILY` `1,2,3` with each SDK keeping its own; the designed-for-iPad modes off, beside a native Mac app.
+
+### From the monorepo's root
+
+* [build.zig](../build.zig) runs each part's `zig build` in its directory (`test`, `release`, `check`, `test-<part>`), at once (each step's output captured, as a step sharing the terminal runs alone), finding the parts by their build.zig (its configuring uncached, `poisonCache`, so a new part is seen); with `-Dapple`, Swift packages' tests and each Xcode project built for the platforms it supports, each with derived data of its own, the Mac's app unregistered from Launch Services after.
+
+### Modes
+
+Debug while developing (Zig's default, and the Xcode phase's for Debug); ReleaseSafe for whatever ships or is built as it ships (the command-line app's releases, the apps' Release builds, CI's release builds), never ReleaseFast, as Ferry parses what others send.
+
+### Copying it
+
+For another app on Ferry: one package with Ferry and Freight by path; a `core` step and an `xcode` step as here (the latter's `Platform` and `Arch` enums and `ld`, `libtool`, and `lipo` steps carry over as they are); Ferry's `stamp` fed a version file; a module map naming the app's header and `CFerry`; and an Xcode target with the phase's few lines, its output path, the library search path, `-lsqlite3`, the Swift include paths, and script sandboxing off.
 
 ## Measurements
 
 The prototypes the core grew from (on an Apple M2; retired after commit `436e5ea` of the legacy history (`idiomatic/Cinematheque-legacy`, private), restored there by `git checkout 436e5ea -- experiments`) found: 409,500 operations (100,000 copies) built and synced cold in 1.1 s each, 4.0 MB gzipped on the wire, 56 MB on disk, where signing each operation took 17 s; 100,000 files listed by one `INDEX` request in 8 ms, or 8,503 listings in 0.2 s, 0.9 s with 32 workers at a 4 ms round trip, and an unchanged re-crawl in 503 requests; 100,000 paths parsed in 80 ms; Bonjour and Avahi finding each other; a four-facet query over 4,500 titles in 13 ms in SQLite, 43 µs with bitmaps; and remuxes of a minute's video in 0.1–0.4 s, which AVFoundation plays (not MKV, nor HEVC tagged `hev1`).
+
+Later, on a Caddy server on a NAS over Wi-Fi, with a folder per quality and tens of thousands of files: a crawl took under a second with 32 workers, a second crawl with nothing changed about 1% of the first's requests, and a second device synced the library (about 100,000 operations) in under half a second.

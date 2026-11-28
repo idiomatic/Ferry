@@ -13,8 +13,10 @@
 
 const std = @import("std");
 const ferry = @import("ferry");
-const freight = @import("ferry_freight");
+const freight = @import("freight");
 const video = @import("../video/video.zig");
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = @import("../app/app.zig").freight;
 
 const api = ferry.api;
 const Collection = api.Collection;
@@ -56,7 +58,7 @@ pub fn collect(c: *Collection, arena: std.mem.Allocator) !Export {
         try lists.append(arena, .{ .first = std.mem.eql(u8, l.id, api.first_list_id), .name = l.name, .shared = l.mode == .shared, .entries = entries });
     }
     var sources: std.ArrayList(Source) = .empty;
-    for (try freight.api.sources(c, arena)) |s| {
+    for (try freight.api.sources(freightOf(c), arena)) |s| {
         if (s.origin != .server) continue;
         const settings = try arena.alloc(Field, s.settings.len);
         for (s.settings, settings) |f, *o| o.* = .{ .name = f.name, .value = f.value };
@@ -106,7 +108,7 @@ pub fn importFrom(c: *Collection, arena: std.mem.Allocator, text: []const u8) !I
         if (l.shared) try c.setListMode(id, .shared);
         out.lists += 1;
     }
-    const held = try freight.api.sources(c, arena);
+    const held = try freight.api.sources(freightOf(c), arena);
     for (e.sources) |s| {
         const there = for (held) |h| {
             if (std.mem.eql(u8, h.url, s.url)) break true;
@@ -114,7 +116,7 @@ pub fn importFrom(c: *Collection, arena: std.mem.Allocator, text: []const u8) !I
         if (there) continue;
         const settings = try arena.alloc(freight.api.Setting, s.settings.len);
         for (s.settings, settings) |f, *o| o.* = .{ .name = f.name, .value = f.value };
-        try freight.api.addSource(c, s.url, settings);
+        try freight.api.addSource(freightOf(c), s.url, settings);
         out.sources += 1;
     }
     return out;
@@ -145,7 +147,7 @@ test "a person's progress, watched marks, lists, and sources carried to another 
     try from.c.setListEntry(api.first_list_id, "t/m/alien/1979", "1");
     const kept = try from.c.createList(arena, "Kept");
     try from.c.setListEntry(kept, "t/s/firefly/-#1", "1");
-    try freight.api.addSource(from.c, "http://hal.local/Video/", &.{.{ .name = "skip", .value = "," }});
+    try freight.api.addSource(freightOf(from.c), "http://hal.local/Video/", &.{.{ .name = "skip", .value = "," }});
     var written: std.Io.Writer.Allocating = .init(arena);
     try exportTo(from.c, arena, &written.writer);
 
@@ -165,10 +167,10 @@ test "a person's progress, watched marks, lists, and sources carried to another 
         }
     }
     try std.testing.expect(found_kept);
-    const sources = try freight.api.sources(to.c, arena);
+    const sources = try freight.api.sources(freightOf(to.c), arena);
     try std.testing.expectEqualStrings("http://hal.local/Video/", sources[0].url);
     // Again: nothing doubled.
     _ = try importFrom(to.c, arena, written.written());
-    try std.testing.expectEqual(@as(usize, 1), (try freight.api.sources(to.c, arena)).len);
+    try std.testing.expectEqual(@as(usize, 1), (try freight.api.sources(freightOf(to.c), arena)).len);
     try std.testing.expectError(error.BadExport, importFrom(to.c, arena, "{}"));
 }

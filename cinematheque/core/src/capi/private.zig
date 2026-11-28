@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const capi = @import("../capi.zig");
-const sources_ = @import("ferry_freight").sources;
+const sources_ = @import("freight").sources;
 const titles = @import("../video/titles.zig");
 const Library = capi.Library;
 const status = capi.status;

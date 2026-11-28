@@ -9,15 +9,29 @@ Ferry carries libraries between devices: who's in them, what's in them, and wher
 | [cinematheque](cinematheque/README.md) | Videos kept at home, played on a Mac, iPhone, iPad, Apple TV, or in a browser |
 | [phonotheque](phonotheque/README.md) | Audiobooks, the same way (specified, not yet built) |
 
-An app on Ferry needs only the root package (`ferry` and `ferry_freight`); vendoring the repository brings the apps along, unbuilt unless asked for.
+To build an app on Ferry, start with [Ferry's README](ferry/README.md) and its [CONTRACT.md](ferry/CONTRACT.md); an app needs only the `ferry` and `freight` packages, and vendoring the repository brings the apps along, unbuilt unless asked for.
+
+## Building and testing
+
+Every part at once from here, or each from its own directory:
 
 ```sh
-zig build test                         # Ferry and Freight
-(cd ferry/kit && swift test)           # FerryKit
-(cd cinematheque/core && zig build test)
+zig build test                         # every part's
+zig build test-cinematheque            # one part's
+zig build check                        # formatting; Ferry and Freight name no app
+zig build release                      # every part ReleaseSafe
+zig build test -Dapple                 # and Swift's tests and the Xcode builds
+(cd ferry && zig build test)
+(cd ferry/apple && swift test)         # FerryKit
+(cd freight && zig build test)
+(cd cinematheque && zig build test)
 ```
 
-[AGENTS.md](AGENTS.md) holds the rules common to every part; each part's AGENTS.md specifies it.
+Cinematheque's Apple app also builds in Xcode, as [its README](cinematheque/apple/README.md) says.
+
+## Contributing
+
+[AGENTS.md](AGENTS.md) holds the rules common to every part; each part's AGENTS.md specifies it, and its DEVELOPMENT.md holds its plans. The monorepo's own plans are in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## How it was made
 

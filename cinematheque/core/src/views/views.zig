@@ -8,8 +8,10 @@ const video = @import("../video/video.zig");
 const art = @import("../art/art.zig");
 const url = @import("ferry").net.url;
 const order = @import("order.zig");
-const sources_ = @import("ferry_freight").sources;
+const sources_ = @import("freight").sources;
 const titles = @import("../video/titles.zig");
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = @import("../app/app.zig").freight;
 
 pub const CoverJson = struct { url: []const u8, offset: u64, length: u64, stamp: []const u8 };
 pub const TileJson = struct { key: []const u8, name: []const u8, year: ?u16, kind: titles.TitleKind, season: ?u16, cover: ?CoverJson, aspect: ?f64, watched: bool, progress: f64, elapsed: u64, runtime: u64, started: bool, items: usize, unavailable: bool, order: order.Order };
@@ -41,7 +43,7 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]const TileJson {
 
 fn sourceBases(db: *Db, arena: std.mem.Allocator) !std.StringHashMapUnmanaged(sources_.Source) {
     var bases: std.StringHashMapUnmanaged(sources_.Source) = .empty;
-    for (try sources_.sources(db, arena)) |rp| try bases.put(arena, try arena.dupe(u8, &rp.id), rp);
+    for (try sources_.sources(freightOf(db), arena)) |rp| try bases.put(arena, try arena.dupe(u8, &rp.id), rp);
     return bases;
 }
 
@@ -109,12 +111,17 @@ pub const Title = struct {
 };
 
 pub const UnavailableJson = struct { dir: []const u8, since: u64 };
-pub const SourceJson = struct { id: []const u8, url: []const u8, address: ?[]const u8, path: []const []const u8, owner: ?[]const u8, quality_from: std.meta.Tag(video.QualityFrom), quality: []const u8, skip: []const u8, copies: i64, unavailable: []const UnavailableJson, managed: bool };
+pub const SourceJson = struct { id: []const u8, url: []const u8, address: ?[]const u8, path: []const []const u8, owner: ?[]const u8, quality_from: std.meta.Tag(video.QualityFrom), quality: []const u8, skip: []const u8, copies: i64, unavailable: []const UnavailableJson, managed: bool, last: ?LastJson };
+/// A source's last crawl on this device (Freight's `LastCrawl`): when, how
+/// it went by name (`crawled`, `away`, `failed`), and a failure's reason in
+/// words, made here as it leaves the process.
+pub const LastJson = struct { ms: u64, outcome: std.meta.Tag(sources_.Outcome), reason: ?[]const u8 };
 
 /// The sources, in the order to list them, each with how many copies it
-/// holds (all counted at once) and its unavailable directories.
+/// holds (all counted at once), its unavailable directories, and its last
+/// crawl here.
 pub fn sources(db: *Db, arena: std.mem.Allocator) ![]const SourceJson {
-    const list = try sources_.sources(db, arena);
+    const list = try sources_.sources(freightOf(db), arena);
     const out = try arena.alloc(SourceJson, list.len);
     const counts = try sources_.copyCounts(db, arena);
     for (list, out) |s, *o| {
@@ -136,9 +143,45 @@ pub fn sources(db: *Db, arena: std.mem.Allocator) ![]const SourceJson {
             .copies = counts.get(&s.id) orelse 0,
             .unavailable = unavailable,
             .managed = s.managed,
+            .last = if (try sources_.lastCrawl(db, arena, s.id)) |l| .{
+                .ms = l.ms,
+                .outcome = l.outcome,
+                .reason = switch (l.outcome) {
+                    .failed => |f| reason(f),
+                    .crawled, .away => null,
+                },
+            } else null,
         };
     }
     return out;
+}
+
+/// A failed crawl's reason, as a person reads it: by its cause where that
+/// says more (a server's status, a name not found), else as Ferry's API
+/// names it.
+pub fn reason(f: sources_.Failure) []const u8 {
+    const Cause = enum { NotFound, AccessDenied, ServerError, BadStatus, ConnectionRefused, ConnectionTimedOut, Timeout, UnknownHostName, NameServerFailure, TemporaryNameServerFailure, NetworkUnreachable, HostUnreachable, SyntaxError, UnexpectedToken, UnexpectedEndOfInput, RedirectedElsewhere, TooManyHttpRedirects, UnknownQualitySetting };
+    if (std.meta.stringToEnum(Cause, f.cause)) |cause| return switch (cause) {
+        .NotFound => "the server has nothing at that address",
+        .AccessDenied => "the server refused access",
+        .ServerError => "the server had a problem",
+        .BadStatus => "the server answered unexpectedly",
+        .ConnectionRefused => "nothing answered there (is the server running?)",
+        .ConnectionTimedOut, .Timeout => "it didn't answer in time",
+        .UnknownHostName, .NameServerFailure, .TemporaryNameServerFailure => "no server by that name was found",
+        .NetworkUnreachable, .HostUnreachable => "it can't be reached from this network",
+        .SyntaxError, .UnexpectedToken, .UnexpectedEndOfInput => "its listing couldn't be read",
+        .RedirectedElsewhere, .TooManyHttpRedirects => "it sent this device to another server",
+        .UnknownQualitySetting => "a newer device set its quality: update this one",
+    };
+    return switch (f.err) {
+        error.Unreachable => "it couldn't be reached",
+        error.TooMany => "the server lists far more than any library holds",
+        error.TooDeep => "the server's folders nest too deeply",
+        error.Refused => "the server answered with something that isn't a listing",
+        error.Storage => "this device couldn't keep what it found",
+        else => @errorName(f.err),
+    };
 }
 
 pub fn title(db: *Db, arena: std.mem.Allocator, key: []const u8) !Title {
@@ -149,19 +192,29 @@ pub fn title(db: *Db, arena: std.mem.Allocator, key: []const u8) !Title {
         const qualities = try arena.alloc(QualityJson, item.qualities.items.len);
         for (item.qualities.items, qualities) |rn, *ro| {
             const copies = try arena.alloc(CopyJson, rn.copies.items.len);
-            var name = rn.label;
             for (rn.copies.items, copies) |h, *c| {
                 const rp = bases.get(h.source);
                 c.* = .{ .url = if (rp) |b| (try b.fileUrl(arena, h.path)) orelse "" else "", .size = h.size, .mtime = h.mtime, .source = h.source, .unavailable = h.unavailable };
-                // The quality's name as its sources give it: its folder's, or
-                // the source's.
-                if (rp) |b| switch (video.layoutOf(b).quality) {
+            }
+            // The quality's name as its last copy's source gives one: its
+            // folder's, or the source's; each a parse, so from the last back.
+            var name = rn.label;
+            var i = rn.copies.items.len;
+            while (i > 0) {
+                i -= 1;
+                const h = rn.copies.items[i];
+                const b = bases.get(h.source) orelse continue;
+                switch (video.layoutOf(b).quality) {
                     .path => if ((try titles.named(arena, video.layoutOf(b), h.path)).folder) |f| {
                         name = f;
+                        break;
                     },
-                    .named => |n| name = n,
+                    .named => |n| {
+                        name = n;
+                        break;
+                    },
                     .unknown => {},
-                };
+                }
             }
             name = try fullName(arena, rn.label, name);
             ro.* = .{ .label = rn.label, .name = name, .short = "", .height = height(rn.label, name), .copies = copies };

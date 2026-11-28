@@ -5,12 +5,14 @@ const std = @import("std");
 const Db = @import("ferry").api.Collection;
 const Fixture = @import("../fixture.zig").Fixture;
 const Io = std.Io;
-const crawl = @import("ferry_freight").crawl;
-const sources_ = @import("ferry_freight").sources;
+const crawl = @import("freight").crawl;
+const sources_ = @import("freight").sources;
 const titles = @import("titles.zig");
 const video = @import("video.zig");
 const naming = @import("naming.zig");
-const testkit = @import("ferry_freight").testkit;
+const testkit = @import("freight").testkit;
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = @import("../app/app.zig").freight;
 const testing = std.testing;
 const Source = sources_.Source;
 const sources = sources_.sources;
@@ -49,10 +51,10 @@ test "a crawl records when it was, so refreshes not asked for skip it for a day"
     try std.testing.expectEqual(@as(?u64, 3), try crawlEvery(fx.c, arena));
     const window = crawlWindow(io, 24);
     try std.testing.expect(window >= 23 * 3600 * 1000 and window <= 25 * 3600 * 1000);
-    try std.testing.expect(!(try sources(fx.c, arena))[0].crawledLately(1000, window));
+    try std.testing.expect(!(try sources(freightOf(fx.c), arena))[0].crawledLately(1000, window));
     const before = fx.c.now();
-    _ = try crawlSource(fx.c, io, arena, &served.client, (try sources(fx.c, arena))[0], 4);
-    const source = (try sources(fx.c, arena))[0];
+    _ = try crawlSource(fx.c, io, arena, &served.client, (try sources(freightOf(fx.c), arena))[0], 4);
+    const source = (try sources(freightOf(fx.c), arena))[0];
     // Marked as it was crawled, by the collection's clock.
     try std.testing.expect(source.crawled_ms >= before and source.crawled_ms <= fx.c.now());
     const at = source.crawled_ms;
@@ -74,7 +76,7 @@ test "a full crawl sees a file rewritten in place, which reusing listings misses
     const fx = try Fixture.open(std.testing.io);
     defer fx.close();
     _ = try video.addSource(fx.c, served.url, .{});
-    const source = (try sources(fx.c, arena))[0];
+    const source = (try sources(freightOf(fx.c), arena))[0];
     _ = try crawlSource(fx.c, io, arena, &served.client, source, 1);
     // Retagged: rewritten in place, its directory's time unchanged.
     try dir.writeFile(io, .{ .sub_path = "Movies/Alien (1979).mp4", .data = "xyz" });
@@ -104,7 +106,7 @@ test "an unplugged directory is unavailable, its copies kept; a deleted one's go
     try dir.writeFile(io, .{ .sub_path = "a/Alien (1979).mp4", .data = "x" });
     try dir.writeFile(io, .{ .sub_path = "b/Brazil (1985).mp4", .data = "x" });
     _ = try video.addSource(fx.c, served.url, .{});
-    const source = (try sources(fx.c, arena))[0];
+    const source = (try sources(freightOf(fx.c), arena))[0];
     const t = std.testing;
     // Each crawl reads every listing afresh: within one second, a reused
     // one would look unchanged.
@@ -169,13 +171,13 @@ test "an unplugged directory is unavailable, its copies kept; a deleted one's go
     // unavailable, its copies kept, and back again once it returns.
     try dir.createDirPath(io, "share");
     try dir.writeFile(io, .{ .sub_path = "share/Casablanca (1942).mp4", .data = "x" });
-    var folders: @import("ferry_freight").folders.Folders = try .init(io, gpa, &.{.{ .prefix = "movies", .path = try std.fmt.allocPrint(arena, "{s}/share", .{served.root}) }}, .{});
+    var folders: @import("freight").folders.Folders = try .init(io, gpa, &.{.{ .prefix = "movies", .path = try std.fmt.allocPrint(arena, "{s}/share", .{served.root}) }}, .{});
     defer folders.deinit();
     var folder: @import("ferry").net.host.Host = .{ .io = io, .gpa = gpa, .options = .{ .port = 0, .answers = .{ .http = .{ .handler = folders.handler() } } } };
     try folder.start();
     defer folder.stop();
     _ = try video.addSource(fx.c, try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/movies/", .{folder.port}), .{});
-    const share = for (try sources(fx.c, arena)) |rp| {
+    const share = for (try sources(freightOf(fx.c), arena)) |rp| {
         if (std.mem.endsWith(u8, rp.url, "/movies/")) break rp;
     } else unreachable;
     _ = try Fresh.crawl(fx.c, io, arena, &served.client, share);
@@ -200,7 +202,7 @@ test "a device's own source is reached where it serves, a new port changing only
     const served = try testkit.Served.start(arena, "");
     defer served.stop();
     const dir = served.tmp.dir;
-    const url = @import("ferry").net.url;
+    const url = @import("freight").url;
     const fx = try Fixture.open(std.testing.io);
     defer fx.close();
     const r = fx.replica();
@@ -210,15 +212,15 @@ test "a device's own source is reached where it serves, a new port changing only
 
     // Unreached until the device says where it serves.
     const me = r.device();
-    const id = try video.addSource(fx.c, try url.deviceSource(arena, r.strings.app.device_scheme, me, "/"), .{ .quality = .{ .named = "1080p" } });
-    try t.expect((try sources(fx.c, arena))[0].at() == null);
+    const id = try video.addSource(fx.c, try url.deviceSource(arena, @import("../app/app.zig").freight_app.device_scheme, me, "/"), .{ .quality = .{ .named = "1080p" } });
+    try t.expect((try sources(freightOf(fx.c), arena))[0].at() == null);
     // Said, it's reached there; a port changing is one field, the source
     // the same; and it crawls as before, its copies unchanged.
     try recordServed(fx.c, arena, served.url);
-    _ = try crawlSourceAfresh(fx.c, io, arena, &served.client, (try sources(fx.c, arena))[0], 1);
+    _ = try crawlSourceAfresh(fx.c, io, arena, &served.client, (try sources(freightOf(fx.c), arena))[0], 1);
     try recordServed(fx.c, arena, "http://127.0.0.1:1/");
     try recordServed(fx.c, arena, served.url);
-    const now = try sources(fx.c, arena);
+    const now = try sources(freightOf(fx.c), arena);
     try t.expectEqualSlices(u8, &id, &now[0].id);
     try t.expectEqualStrings(served.url, now[0].at().?);
     const stats = (try crawlSourceAfresh(fx.c, io, arena, &served.client, now[0], 1)).ingest;

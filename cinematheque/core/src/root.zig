@@ -28,14 +28,16 @@ pub const web_checks = @import("ferry").net.web;
 pub const client = @import("ferry").net.client;
 pub const deadline = @import("ferry").net.deadline;
 pub const connecting = @import("ferry").net.connecting;
-pub const freight_api = @import("ferry_freight").api;
-pub const files_access = @import("ferry_freight").access;
-pub const sources = @import("ferry_freight").sources;
-pub const crawl = @import("ferry_freight").crawl;
-pub const folders = @import("ferry_freight").folders;
-pub const race = @import("ferry_freight").race;
-pub const download = @import("ferry_freight").download;
-pub const volumes = @import("ferry_freight").volumes;
+pub const freight_api = @import("freight").api;
+pub const files_access = @import("freight").access;
+pub const sources = @import("freight").sources;
+pub const crawl = @import("freight").crawl;
+pub const folders = @import("freight").folders;
+pub const source_url = @import("freight").url;
+pub const race = @import("freight").race;
+pub const reach = @import("freight").reach;
+pub const download = @import("freight").download;
+pub const volumes = @import("freight").volumes;
 
 test {
     _ = app;

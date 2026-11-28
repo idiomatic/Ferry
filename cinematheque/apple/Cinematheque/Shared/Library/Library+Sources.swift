@@ -13,7 +13,7 @@ extension Library {
         // Video's settings on the source: its quality's, and the prefix of
         // names to skip.
         let settings = (quality.settings ?? Source.Quality.path.settings!) + (skip.map { [("skip", $0)] } ?? [])
-        collectionChange { collection in withSettings(settings) { ferry_freight_add_source(collection, url, $0, $1) } }
+        freightChange { freight in withSettings(settings) { freight_add_source(freight, url, $0, $1) } }
     }
 
     /// Adds a server by its address as typed (see `webAddress`), its files'
@@ -39,7 +39,7 @@ extension Library {
     /// Sets the prefix of names a source skips, by ID or URL, none if
     /// empty; applied at its next crawl.
     func setSkip(_ source: String, _ skip: String) {
-        collectionChange { collection in withSettings([("skip", skip)]) { ferry_freight_set_source_settings(collection, source, $0, $1) } }
+        freightChange { freight in withSettings([("skip", skip)]) { freight_set_source_settings(freight, source, $0, $1) } }
     }
 
     /// Sets where a source's files' quality comes from, by ID or URL;
@@ -48,12 +48,12 @@ extension Library {
     func setQuality(_ source: String, _ quality: Source.Quality) {
         switch quality {
         case .path, .named:
-            collectionChange { collection in withSettings(quality.settings!) { ferry_freight_set_source_settings(collection, source, $0, $1) } }
+            freightChange { freight in withSettings(quality.settings!) { freight_set_source_settings(freight, source, $0, $1) } }
         case .unknown: break
         }
     }
 
-    private func removeSource(_ id: String) { collectionChange { ferry_freight_remove_source($0, id) } }
+    private func removeSource(_ id: String) { freightChange { freight_remove_source($0, id) } }
 
     /// Removes a member, for good: they come back only as someone new.
     func removeMember(_ key: String) { ferryChange { ferry_remove_member($0, $1, key) } }
@@ -76,7 +76,7 @@ extension Library {
         // Not asked for: sources another device crawled lately, whose
         // copies syncing brought, aren't crawled again.
         let crawled = await crawlSources { cq_crawl_due($0) }
-        reportRefresh(synced, crawled)
+        endRefresh(synced, crawled)
         // The sources' servers' names, looked up now, so the first play's
         // copy racing finds them answered.
         let urls = sources.compactMap(\.address)
@@ -223,7 +223,7 @@ extension Library {
     func addFolder(_ path: String) async {
         loadFolders()
         #if os(macOS)
-        if let why = overlapsDownloads(path) { return report(.change, why) }
+        if let why = overlapsDownloads(path) { return say(why) }
         #endif
         // The folder's own name, whole, as its address's path (encoded), so
         // nothing's lost that would be read back: not a slug ("TV Shows",
@@ -255,7 +255,7 @@ extension Library {
     func changeFolder(_ folder: Folder, to path: String) async {
         loadFolders()
         #if os(macOS)
-        if let why = overlapsDownloads(path) { return report(.change, why) }
+        if let why = overlapsDownloads(path) { return say(why) }
         #endif
         guard let i = folders.firstIndex(where: { $0.prefix == folder.prefix }) else { return }
         folders[i] = Folder(prefix: folder.prefix, path: path, url: folder.url)
@@ -288,21 +288,40 @@ extension Library {
     func serve() { Perf.span("serve") { serveTimed() } }
 
     private func serveTimed() {
-        guard sharing, let handle, hasLibrary, let suite = cq_ferry_suite(handle.pointer) else { return }
+        guard sharing, let handle, hasLibrary else { return }
         loadFolders()
         // Which folders are there, looked at off the main thread (a hung
         // share holds a stat), those come or gone crawled.
         checkFolders()
-        let port = ferry_serve(suite)
-        guard port >= 0 else {
+        servingAsks += 1
+        let ask = servingAsks
+        let turn = inServingTurn(handle) { handle -> Result<Int32, Failure> in
+            guard let suite = cq_ferry_suite(handle.pointer) else { return .failure(Failure(FERRY_ERROR_NO_LIBRARY)) }
+            let port = ferry_serve(suite)
+            return port >= 0 ? .success(port) : .failure(.last())
+        }
+        Task {
+            let served = await turn.value
+            // Stopped or asked again meanwhile: the last ask stands.
+            guard ask == servingAsks else { return }
+            self.served(served)
+        }
+    }
+
+    /// Takes up Ferry's serving once it listens (or couldn't), serving
+    /// a Mac's folders beside it.
+    private func served(_ served: Result<Int32, Failure>) {
+        let port: Int32
+        switch served {
+        case .success(let p): port = p
+        case .failure(let failure):
             servingPort = nil
-            return report(.serve, "Couldn't share the library with your other devices: \(Self.reason(.last())).")
+            return report(.serve, "Couldn't share the library with your other devices: \(Self.reason(failure)).")
         }
         #if os(macOS)
         guard serveFolders() else {
             let failure = Failure.last()
-            ferry_stop_serving(suite)
-            servingPort = nil
+            stopServing()
             return report(.serve, "Couldn't share the library with your other devices: \(Self.reason(failure)).")
         }
         #endif
@@ -325,9 +344,9 @@ extension Library {
         try? FileManager.default.createDirectory(atPath: downloadsDir, withIntermediateDirectories: true)
         let mounts = folders.map { ($0.prefix, $0.path) } + [(Self.downloadsPrefix, downloadsDir)]
         return withCStrings(mounts.flatMap { [$0.0, $0.1] }) { strings, _ in
-            let cFolders = mounts.indices.map { FerryFreightFolder(prefix: strings![2 * $0], path: strings![2 * $0 + 1]) }
-            if let server = foldersServer { return ferry_freight_set_folders(server, cFolders, cFolders.count) == 0 }
-            guard let server = ferry_freight_serve(collection, Self.localHost, cFolders, cFolders.count, nil, nil) else { return false }
+            let cFolders = mounts.indices.map { FreightFolder(prefix: strings![2 * $0], path: strings![2 * $0 + 1]) }
+            if let server = foldersServer { return freight_set_folders(server, cFolders, cFolders.count) == 0 }
+            guard let server = freight_serve(collection, Self.localHost, cFolders, cFolders.count, nil, nil) else { return false }
             foldersServer = server
             return true
         }
@@ -340,16 +359,32 @@ extension Library {
     private func nameFolders() {
         for folder in folders where !folder.url.isEmpty {
             guard let source = sources.first(where: { $0.url == folder.url }), source.path.last != folder.name else { continue }
-            collectionChange { ferry_freight_name_source($0, source.id, folder.name) }
+            freightChange { freight_name_source($0, source.id, folder.name) }
         }
     }
 
     func stopServing() {
-        if let server = foldersServer { ferry_freight_stop_serving(server) }
+        if let server = foldersServer { freight_stop_serving(server) }
         foldersServer = nil
-        guard let handle, let suite = cq_ferry_suite(handle.pointer) else { return }
-        ferry_stop_serving(suite)
         servingPort = nil
+        guard let handle else { return }
+        servingAsks += 1
+        _ = inServingTurn(handle) { handle in
+            if let suite = cq_ferry_suite(handle.pointer) { ferry_stop_serving(suite) }
+        }
+    }
+
+    /// Runs `body` off the main thread once what was asked of Ferry's
+    /// serving before it has run, so starting (waiting for its listener),
+    /// stopping (for its connections), and leaving keep their order.
+    func inServingTurn<T: Sendable>(_ handle: Handle, _ body: @escaping @Sendable (Handle) -> T) -> Task<T, Never> {
+        let before = servingTurn
+        let turn = Task.detached(priority: .userInitiated) {
+            await before?.value
+            return body(handle)
+        }
+        servingTurn = Task.detached { _ = await turn.value }
+        return turn
     }
 
     /// Syncs with devices found or added, then crawls every source: what
@@ -365,7 +400,7 @@ extension Library {
     private func refresh(crawling crawl: @escaping @Sendable (OpaquePointer) -> UnsafePointer<cq_crawls>?) async {
         let synced = await longSync("Looking for new videos", results: noteReceived, unreported: \.isAway) { ferry_sync($0) }
         let crawled = await crawlSources(crawl)
-        reportRefresh(synced, crawled)
+        endRefresh(asked: synced, crawled)
         #if os(macOS)
         reconcileSoon()
         #endif
@@ -411,11 +446,12 @@ extension Library {
 
     /// Crawls every source: if another long operation holds the library
     /// (a refresh under way, which may have listed a source just added
-    /// before it was), once that's done.
+    /// before it was), once that's done. What failed stays with its source
+    /// (`Source.last`), unsaid.
     func crawl() async {
         while true {
             switch await crawlSources({ cq_crawl($0) }) {
-            case .ran(let failure): return report(.refresh, failure)
+            case .ran: return
             case .notRun:
                 guard handle != nil, hasLibrary, !leavingLibrary else { return }
                 try? await Task.sleep(for: .milliseconds(500))
@@ -428,7 +464,7 @@ extension Library {
     var crawlEvery: Int { status?.crawl_every ?? 24 }
 
     func setCrawlEvery(_ hours: Int) {
-        collectionChange { ferry_freight_set_crawl_interval($0, UInt32(max(hours, 0))) }
+        collectionChange { freight_set_crawl_interval($0, UInt32(max(hours, 0))) }
     }
 
     /// The choices of how often to look, and their names.

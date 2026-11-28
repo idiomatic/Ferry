@@ -1,15 +1,15 @@
 # The C interface
 
-The core's interface for apps in other languages: [cinematheque.h](cinematheque.h), exported by [capi.zig](../src/capi.zig) and its parts in [capi/](../src/capi), built into `libcinematheque.a` by `zig build`, which an app links with `stamp.o` beside it (the build's version and revision, apart so a commit recompiles nothing else). Swift imports it as `CCinematheque`, by its [module map](module.modulemap). [AGENTS.md](../../AGENTS.md#core-interface) specifies what it does; this is how to call it.
+The core's interface for apps in other languages: [cinematheque.h](cinematheque.h), exported by [capi.zig](../src/capi.zig) and its parts in [capi/](../src/capi), built into `libcinematheque.a` by `zig build`, which an app links with `stamp.o` beside it (the build's version and revision, apart so a commit recompiles nothing else), and exporting Ferry's and Freight's interfaces beside it. Swift imports it as `CCinematheque`, by its [module map](module.modulemap). [AGENTS.md](../../AGENTS.md#core-interface) specifies what it does; this is how to call it.
 
 ## Conventions
 
+Ferry's ([its C interface](../../../ferry/AGENTS.md#c-interface)): C's own types, one function per action, results freed whole by `ferry_free` (which takes NULL), failures said by `ferry_error` and `ferry_error_name`. This interface's:
+
 * **The handle:** `cq_open` returns a `cq_library *` (or NULL); `cq_close` stops serving and pairing and frees it. Until there is a library (created or joined through Ferry) and `cq_open_collection` opens it, `cq_ferry_collection` is NULL; status is Ferry's (`ferry_suite_status`, `ferry_collection_status`).
-* **One function per action:** no argument chooses among actions; a caller holding a state picks the function.
-* **Strings in:** NUL-terminated UTF-8, copied if kept. IDs are lowercase hex (64 digits for a person's or device's).
-* **Arrays and records in:** an array is a pointer and a count (NULL and 0 for none); a record, a struct in [cinematheque.h](cinematheque.h), by pointer; a kind, a C enum, an unnamed value failing with `InvalidArgument`. An absent pointer is NULL, an absent integer -1.
-* **Results:** structs in [cinematheque.h](cinematheque.h), as Ferry's are, or strings, each freed whole with all it points to by Ferry's `ferry_free` (which takes NULL), or by value where small (`cq_steps_state`); static ones (`cq_version`) aren't freed. Strings are as stored: a name from a file may not be valid UTF-8, which Swift's `String(cString:)` reads with U+FFFD.
-* **Failure:** `char *` functions return NULL, `int` ones -1 (else 0, or a count or port), and Ferry's `ferry_error` and `ferry_error_name` say why (`FERRY_ERROR_OTHER` and a Zig error's name for Cinematheque's own), per thread: read it on the failing thread before its next call. `void` functions can't fail, or fail silently where nothing hangs on them.
+* **In:** strings copied if kept; IDs lowercase hex; an array a pointer and a count (NULL and 0 for none); a record a struct in [cinematheque.h](cinematheque.h), by pointer; a kind a C enum, an unnamed value failing with `InvalidArgument`; an absent pointer NULL, an absent integer -1.
+* **Out:** structs in [cinematheque.h](cinematheque.h), or strings, or by value where small (`cq_steps_state`); static ones (`cq_version`) aren't freed. Strings are as stored: a name from a file may not be valid UTF-8, which Swift's `String(cString:)` reads with U+FFFD.
+* **Failure:** `char *` functions return NULL, `int` ones -1 (else 0, or a count or port); read `ferry_error` on the failing thread before its next call. `void` functions can't fail, or fail silently where nothing hangs on them.
 * **Threads:** functions belong to the app's main thread, on the library's own connection, unless marked:
   * *Any:* any thread.
   * *Long:* blocks until done, so call it off the main thread; on a connection of its own. The main connection catches up with others' writes before acting.
@@ -20,32 +20,30 @@ The core's interface for apps in other languages: [cinematheque.h](cinematheque.
 
 ## Errors
 
+Ferry's `FerryError`s ([ferry.h](../../../ferry/include/ferry.h)); those a caller acts on here:
+
 | Error | Meaning |
 |---|---|
 | `Busy` | Another connection writes as this device, or one is open while leaving |
 | `NoLibrary` | No library yet |
 | `Removed` | Sync: this device was removed; call `cq_leave` |
-| `NotAMember` | Sync: the other device refused this one as no member |
-| `Refused` | The other device refused a request |
-| `Stale` | The devices' clocks are over ten minutes apart |
-| `WrongRecipient` | Another device answered at that address |
-| `PathTaken` | Downloading: another file is where this one would go |
-| `BadAddress` | Not an http(s) address with a host and no query or fragment |
-| `TooMany`, `TooDeep` | Crawling: a source lists more than any library holds, or nests too deeply |
-| `InvalidArgument` | An argument isn't of the form taken |
+
+Cinematheque's own come as `FERRY_ERROR_OTHER`, `ferry_error_name` naming them:
+
+| Error | Meaning |
+|---|---|
 | `NoSuchTitle` | `cq_title`: no such key |
 | `UnknownQualitySetting` | Crawling: a newer device set a source's quality in a way this one can't read |
-
-Others are the system's or network's (`ConnectionRefused`, `Timeout`, `UnknownHostName`, `AccessDenied`, ...).
 
 ## Opening and the build
 
 | Function | |
 |---|---|
 | `cq_open(data_dir)` | Opens `data_dir`, else `$CINEMATHEQUE_DATA`, else the [default](../../AGENTS.md#identity-and-membership) |
-| `cq_ferry_suite(library)`, `cq_ferry_collection(library)` | The suite and its collection of the library (NULL until there's one) as [Ferry's interface](../../../include/ferry.h) opens them, for calling it directly; this library's, closed with it, its store theirs, so both act as one device. Any thread |
+| `cq_ferry_suite(library)`, `cq_ferry_collection(library)` | The suite and its collection of the library (NULL until there's one) as [Ferry's interface](../../../ferry/include/ferry.h) opens them, for calling it directly; this library's, closed with it, its store theirs, so both act as one device. Any thread |
+| `cq_freight_app()` | Cinematheque as [Freight's interface](../../../freight/include/freight.h) takes an app (its device scheme, `cqdevice`), to attach Freight to the collection or a reader (`freight_attach`) for calling it directly. Any thread |
 | `cq_close(library)` | Stops serving and pairing; frees the handle |
-| `cq_version()` | *Any.* A `cq_build`, static: `app` (`command-line app`, or `macOS app`, `tvOS app`, or `iOS app` for the Apple app), `version` from its builder ([Version.xcconfig](../../apple/Version.xcconfig) for the Apple app), `revision` by `git describe --tags`, `mode` (its optimizing), and `zig` |
+| `cq_version()` | *Any.* A `cq_build`, static: `app` (`command-line app`, or `macOS app`, `tvOS app`, or `iOS app` for the Apple app), `version` from its builder ([Version.xcconfig](../../apple/Version.xcconfig) for the Apple app), `revision` by `git describe --tags` of Cinematheque's own tags (`cinematheque-v…`), `mode` (its optimizing), and `zig` |
 
 ## Identity and membership
 
@@ -59,7 +57,7 @@ Others are the system's or network's (`ConnectionRefused`, `Timeout`, `UnknownHo
 
 | Function | |
 |---|---|
-| `cq_crawl(library)` | *Long.* Crawls every source but downloads, committing as it goes, then describes, prioritized titles first. Returns a `cq_crawls`, a `cq_crawled` per source: its `outcome` (`CQ_CRAWL_CRAWLED`, `FAILED` with its `error`'s name, or `SKIPPED` with why, `CQ_SKIP_LATELY`, `MANUAL`, `DOWNLOADS`, or `AWAY`, its device not having said where it serves); files and titles added; listing and total times; listings read and reused; copies changed |
+| `cq_crawl(library)` | *Long.* Crawls every source but downloads, committing as it goes, then describes, prioritized titles first. Returns a `cq_crawls`, a `cq_crawled` per source: its `outcome` (`CQ_CRAWL_CRAWLED`, `FAILED` with its `error`'s name, or `SKIPPED` with why, `CQ_SKIP_LATELY`, `MANUAL`, `DOWNLOADS`, or `AWAY`, its device not having said where it serves or not answering, no failure); files and titles added; listing and total times; listings read and reused; copies changed. Each crawled, away, or failed is noted as the source's last crawl here, which `freight_sources` gives (`FreightSource`'s `last`) |
 | `cq_crawl_full(library)` | *Long.* As `cq_crawl`, every directory listed afresh |
 | `cq_crawl_source(library, source)` | *Long.* As `cq_crawl`, one source (ID or URL), as a volume comes or goes |
 | `cq_describe_all(library)` | *Long,* on a connection of its own, beside other long operations. Describes every item no describing has read (an episode's title, description, and duration), each from an MP4 copy (a server's first, none unavailable): titles this person has begun first, those `cq_prioritize` names before all; 4 workers, none beginning while downloads are held (a stream playing); committing as it goes. Returns a `cq_described`, how many were described and how many failed; one out of reach is tried at the next sweep |
@@ -68,6 +66,7 @@ Others are the system's or network's (`ConnectionRefused`, `Timeout`, `UnknownHo
 | `cq_crawl_due(library)` | *Long.* As `cq_crawl`, for a refresh not asked for: skips sources crawled within the interval (`CQ_SKIP_LATELY`), or all if Manually (`CQ_SKIP_MANUAL`) |
 | `cq_describe(library, item_key)` | *Long.* Reads an item's metadata from its first copy, if an MP4 |
 | `cq_prioritize(library, title_keys, count)` | *Any.* Titles a crawl describes first (those on screen) |
+| `cq_note_refreshed(library)`, `cq_refreshed(library)` | This device's last refresh (synced, then crawled), kept on it alone: noted as one finishes; when, in wall-clock ms, -1 if never, for "Updated 5 minutes ago" |
 | `cq_steps(library)` | *Any.* A `cq_steps_state`, by value: its `phase` (`CQ_PHASE_IDLE`, `CRAWLING`, `DESCRIBING`, or `SYNCING`), and `done` and `total` steps of it |
 
 ## Browsing
@@ -75,7 +74,7 @@ Others are the system's or network's (`ConnectionRefused`, `Timeout`, `UnknownHo
 | Function | |
 |---|---|
 | `cq_tiles(library)` | *Own* (reads the whole catalog). A `cq_tile_list` of `cq_tile`s |
-| `cq_title(library, key)` | One title, a `cq_title_detail`; NULL, `NoSuchTitle`, if there's none |
+| `cq_title(library, key)` | *Own* (a long series' every episode and copy). One title, a `cq_title_detail`; NULL, `NoSuchTitle`, if there's none |
 
 A **tile** (`cq_tile`), a movie or season with this person's progress ([views.zig](../src/views/views.zig)):
 

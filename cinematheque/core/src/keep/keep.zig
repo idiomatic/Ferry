@@ -1,4 +1,4 @@
-//! What video keeps downloaded, as Freight ([download.zig](../../../../freight/download.zig))
+//! What video keeps downloaded, as Freight ([download.zig](../../../../freight/src/download.zig))
 //! fetches it: a title's, season's, or item's files, in the quality most
 //! have; a series' next episodes, as it's watched, or all of them; watched
 //! ones done with; and the sizes and report players show.
@@ -7,13 +7,15 @@ const std = @import("std");
 const Fixture = @import("../fixture.zig").Fixture;
 const Db = @import("ferry").api.Collection;
 const Io = std.Io;
-const sources_ = @import("ferry_freight").sources;
+const sources_ = @import("freight").sources;
 const titles = @import("../video/titles.zig");
-const download = @import("ferry_freight").download;
+const download = @import("freight").download;
 const url = @import("ferry").net.url;
 const video = @import("../video/video.zig");
-const race = @import("ferry_freight").race;
-const testkit = @import("ferry_freight").testkit;
+const race = @import("freight").race;
+const testkit = @import("freight").testkit;
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = @import("../app/app.zig").freight;
 
 /// The files of `key`: a title (`t/m/alien/1979`), a season of a series
 /// (`t/s/firefly/-/e/s01`), a version (its parts, if it has no whole
@@ -40,7 +42,7 @@ pub const Planner = struct {
         // Copies come from anywhere but a device's downloads, which a
         // player knows it has (and another can't be sure is awake).
         var bases: std.StringHashMapUnmanaged(sources_.Source) = .empty;
-        for (try sources_.sources(db, arena)) |rp| if (!rp.managed and rp.at() != null) try bases.put(arena, try arena.dupe(u8, &rp.id), rp);
+        for (try sources_.sources(freightOf(db), arena)) |rp| if (!rp.managed and rp.at() != null) try bases.put(arena, try arena.dupe(u8, &rp.id), rp);
         return .{ .d = d, .bases = bases };
     }
 
@@ -162,7 +164,7 @@ pub fn want(db: *Db, arena: std.mem.Allocator, key: []const u8, quality: []const
 /// (nor all of their series chosen), that another source holds alike: done
 /// with, to delete. The only copy stays.
 pub fn finishedWith(db: *Db, arena: std.mem.Allocator, source: sources_.Source) ![]download.Held {
-    const sources = try sources_.sources(db, arena);
+    const sources = try sources_.sources(freightOf(db), arena);
     const unavailable = try sources_.UnavailableDirs.load(db, arena);
     // Series whose every episode is chosen keep them, watched or not.
     var all: std.StringHashMapUnmanaged(void) = .empty;
@@ -318,7 +320,7 @@ pub fn sizeOf(db: *Db, arena: std.mem.Allocator, key: []const u8, measure: Measu
 /// The copies' keys of the files this device's downloads hold.
 fn heldHere(db: *Db, arena: std.mem.Allocator) !std.StringHashMapUnmanaged(void) {
     var here: std.StringHashMapUnmanaged(void) = .empty;
-    if (try download.settings(db, arena)) |s| for (try download.held(db, arena, s.source)) |h| try here.put(arena, h.key, {});
+    if (try download.settings(freightOf(db), arena)) |s| for (try download.held(db, arena, s.source)) |h| try here.put(arena, h.key, {});
     return here;
 }
 
@@ -464,10 +466,10 @@ pub const Live = struct {
 };
 
 pub fn report(io: Io, db: *Db, arena: std.mem.Allocator, live: Live) !Report {
-    const s = try download.settings(db, arena);
+    const s = try download.settings(freightOf(db), arena);
     var list: std.ArrayList(HeldReport) = .empty;
     if (s) |set| {
-        const all = try sources_.sources(db, arena);
+        const all = try sources_.sources(freightOf(db), arena);
         const unavailable = try sources_.UnavailableDirs.load(db, arena);
         for (try download.held(db, arena, set.source)) |h|
             try list.append(arena, .{ .item = itemOf(h.key), .quality = if (titles.copyOf(h.key)) |c| c.quality else "", .size = h.size, .only = !try download.confirmed(db, arena, all, &unavailable, h) });
@@ -518,7 +520,7 @@ pub fn covered(db: *Db, arena: std.mem.Allocator, key: []const u8) ![]const []co
 /// choice of episodes asks for any of them, sets it to none first, else
 /// reconciling would fetch them again.
 pub fn remove(io: Io, arena: std.mem.Allocator, db: *Db, writer: ?*Io.Mutex, key: []const u8) !usize {
-    const s = try download.settings(db, arena) orelse return error.NoDownloads;
+    const s = try download.settings(freightOf(db), arena) orelse return error.NoDownloads;
     var dir = try Io.Dir.cwd().openDir(io, s.dir, .{});
     defer dir.close(io);
     const title_end = titles.prefixSegments(key, 4) orelse return error.NotFound;
@@ -560,7 +562,7 @@ pub fn remove(io: Io, arena: std.mem.Allocator, db: *Db, writer: ?*Io.Mutex, key
 /// keep, in order, and this device's downloads done with (`finishedWith`);
 /// a download in neither stays as it is.
 pub fn planNow(db: *Db, arena: std.mem.Allocator) !download.Plan {
-    const s = try download.settings(db, arena) orelse return error.NoDownloads;
+    const s = try download.settings(freightOf(db), arena) orelse return error.NoDownloads;
     const done = try finishedWith(db, arena, s.source);
     var keys: std.StringHashMapUnmanaged(void) = .empty;
     for (done) |h| try keys.put(arena, itemOf(h.key), {});
@@ -625,8 +627,8 @@ test "reconciling keeps what's wanted and the next episodes, and deletes watched
         try r.write(2, try std.fmt.allocPrint(arena, "{s}/r/-", .{k}), nas_field, try std.fmt.allocPrint(arena, "{s}\t{d}\t1", .{ p, 1000 + i }));
 
     const downloads = try std.fmt.allocPrint(arena, "{s}/downloads", .{served.root});
-    try download.configure(fx.c, arena, downloads, "http://hal.local:8008/downloads/");
-    const s = (try download.settings(fx.c, arena)).?;
+    try download.configure(freightOf(fx.c), arena, downloads, "http://hal.local:8008/downloads/");
+    const s = (try download.settings(freightOf(fx.c), arena)).?;
     try std.testing.expect(s.source.managed);
     try want(fx.c, arena, "t/m/alien/1979", "");
     // Wanted, its only copy on a drive unplugged: away, not failed.
@@ -639,7 +641,7 @@ test "reconciling keeps what's wanted and the next episodes, and deletes watched
 
     var memory: race.Memory = .{};
     defer memory.deinit(gpa);
-    var done = try download.reconcile(io, gpa, arena, &served.client, &memory, fx.c, null, 5, try planNow(fx.c, arena), 0, null, null);
+    var done = try download.reconcile(io, gpa, arena, &served.client, &memory, freightOf(fx.c), null, 5, try planNow(fx.c, arena), 0, null, null);
     try std.testing.expectEqual(3, done.fetched);
     try std.testing.expectEqual(1, done.away);
     try std.testing.expectEqual(0, done.failed);
@@ -650,7 +652,7 @@ test "reconciling keeps what's wanted and the next episodes, and deletes watched
     try std.testing.expectEqualStrings("t/s/firefly/-/e/s01e02", itemOf(copy[1].key));
     // Again, with nothing to do: nothing written.
     const seq = r.seq;
-    done = try download.reconcile(io, gpa, arena, &served.client, &memory, fx.c, null, 6, try planNow(fx.c, arena), 0, null, null);
+    done = try download.reconcile(io, gpa, arena, &served.client, &memory, freightOf(fx.c), null, 6, try planNow(fx.c, arena), 0, null, null);
     try std.testing.expectEqual(0, done.fetched);
     try std.testing.expectEqual(3, done.kept);
     try std.testing.expectEqual(seq, r.seq);
@@ -660,13 +662,13 @@ test "reconciling keeps what's wanted and the next episodes, and deletes watched
     try std.testing.expectEqual(3, (try ahead(fx.c, arena, "t/s/firefly/-", .{ .next = 2 })).len);
     // A stream playing holds new files back.
     var held_back: std.atomic.Value(bool) = .init(true);
-    done = try download.reconcile(io, gpa, arena, &served.client, &memory, fx.c, null, 5, try planNow(fx.c, arena), 0, null, &held_back);
+    done = try download.reconcile(io, gpa, arena, &served.client, &memory, freightOf(fx.c), null, 5, try planNow(fx.c, arena), 0, null, &held_back);
     try std.testing.expectEqual(0, done.fetched);
     try std.testing.expectEqual(1, done.held);
 
     // Episode 2 watched: deleted, as the NAS holds it alike, and 4 comes.
     try titles.markWatched(fx.c, keys[2]);
-    done = try download.reconcile(io, gpa, arena, &served.client, &memory, fx.c, null, 7, try planNow(fx.c, arena), 0, null, null);
+    done = try download.reconcile(io, gpa, arena, &served.client, &memory, freightOf(fx.c), null, 7, try planNow(fx.c, arena), 0, null, null);
     try std.testing.expectEqual(1, done.fetched);
     try std.testing.expectEqual(1, done.deleted);
     try std.testing.expectEqual(3, (try download.held(fx.c, arena, s.source)).len);
@@ -687,7 +689,7 @@ test "reconciling keeps what's wanted and the next episodes, and deletes watched
     // Deleted by hand: forgotten. Removed: deleted, and no longer wanted.
     try dir.deleteFile(io, "downloads/Firefly/S01E04.mp4");
     try setNext(fx.c, arena, "t/s/firefly/-", null);
-    _ = try download.reconcile(io, gpa, arena, &served.client, &memory, fx.c, null, 10, try planNow(fx.c, arena), 0, null, null);
+    _ = try download.reconcile(io, gpa, arena, &served.client, &memory, freightOf(fx.c), null, 10, try planNow(fx.c, arena), 0, null, null);
     try std.testing.expectEqual(2, (try download.held(fx.c, arena, s.source)).len);
     try std.testing.expectEqual(1, try remove(io, arena, fx.c, null, "t/m/alien/1979"));
     try std.testing.expectEqual(0, (try wants(fx.c, arena)).len);

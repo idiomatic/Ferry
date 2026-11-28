@@ -1,0 +1,39 @@
+# Builds and tests Freight on Linux and macOS, as it or Ferry, which it
+# builds on, changes (not documentation alone).
+name: Freight
+
+on:
+  push:
+    paths: ["freight/**", "ferry/**", ".github/workflows/freight.yml", "!**/*.md", "!**/docs/**"]
+  pull_request:
+    paths: ["freight/**", "ferry/**", ".github/workflows/freight.yml", "!**/*.md", "!**/docs/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  zig:
+    name: Freight (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, xcode-27]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: freight
+    steps:
+      - uses: actions/checkout@v5
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Linux's libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-dev libavahi-compat-libdnssd-dev avahi-daemon
+          sudo systemctl start avahi-daemon
+      - name: Tests
+        run: zig build test
+      - name: Static library, ReleaseSafe
+        run: zig build --release=safe

@@ -3,10 +3,10 @@
 const std = @import("std");
 const Fixture = @import("../fixture.zig").Fixture;
 const video = @import("../video/video.zig");
-const sources_ = @import("ferry_freight").sources;
-const download = @import("ferry_freight").download;
+const sources_ = @import("freight").sources;
+const download = @import("freight").download;
 const keep = @import("keep.zig");
-const testkit = @import("ferry_freight").testkit;
+const testkit = @import("freight").testkit;
 
 test "a title's, season's, or item's files, in the quality most have" {
     const testing = std.testing;

@@ -23,23 +23,29 @@ struct SourcesPane: View {
                     if let folder = library.folder(of: source) {
                         let unavailable = library.unavailableFolders.contains(folder.prefix)
                         Label {
-                            Text(folder.name) + Text(unavailable ? "  unavailable on this Mac" : "  on this Mac").foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(folder.name) + Text(unavailable ? "  unavailable on this Mac" : "  on this Mac").foregroundStyle(.secondary)
+                                status(source)
+                            }
                         } icon: {
                             Image(systemName: unavailable ? "folder.badge.questionmark" : "folder")
                                 .rowSymbol()
                         }
-                        .help(unavailable ? "\(folder.path) isn't there; its titles are dimmed until it's back" : folder.path)
+                        .help(source.statusText ?? (unavailable ? "\(folder.path) isn't there; its titles are dimmed until it's back" : folder.path))
                     } else {
                         Label {
-                            // Folders of it on drives that aren't there.
-                            Text(source.displayName) + Text(source.unavailable.isEmpty ? "" : "  \(source.unavailable.count == 1 ? "a folder" : "\(source.unavailable.count) folders") unavailable").foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                // Folders of it on drives that aren't there.
+                                Text(source.displayName) + Text(source.unavailable.isEmpty ? "" : "  \(source.unavailable.count == 1 ? "a folder" : "\(source.unavailable.count) folders") unavailable").foregroundStyle(.secondary)
+                                status(source)
+                            }
                         } icon: {
                             Image(systemName: "server.rack")
                                 .rowSymbol()
                         }
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .help(source.reached.removingPercentEncoding ?? source.reached)
+                        .help(source.statusText ?? source.reached.removingPercentEncoding ?? source.reached)
                     }
                 }
                 TableColumn("Videos") { Text($0.copies.formatted()).monospacedDigit() }
@@ -88,13 +94,18 @@ struct SourcesPane: View {
             }
             .padding(.top, 4)
             // At the pane's foot, as Settings' actions are; refreshing is
-            // File › Refresh Library's.
+            // File › Refresh Library's, when it last did said beside them, as
+            // Mail says at its mailboxes' foot.
             HStack {
                 Button("Add Folder…") { choosingFolder = true }
                     .help("Add a folder on this Mac")
                 Button("Add Server…") { adding = true }
                     .help("Add a server, such as a NAS")
                 Spacer()
+                RefreshStatus()
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
         .padding()
@@ -109,6 +120,20 @@ struct SourcesPane: View {
         .fileDialogMessage("Choose a folder of videos to share with your devices.")
         .fileDialogConfirmationLabel("Add")
         .sheet(item: $editing) { SourceSheet(source: $0) }
+    }
+
+    /// How its last look here went, under its name, as Mail shows an
+    /// account's: the warning and "Couldn't be reached" (the reason its
+    /// help), or "Away", dimmed; nothing once it's crawled.
+    @ViewBuilder private func status(_ source: Source) -> some View {
+        if let status = source.status {
+            HStack(spacing: 4) {
+                if source.failure != nil { WarningSymbol() }
+                Text(status)
+            }
+            .font(.callout)
+            .foregroundStyle(source.failure != nil ? .secondary : .tertiary)
+        }
     }
 
     /// A folder on this Mac opens in the Finder; a server, in the browser,

@@ -26,8 +26,8 @@ struct TitlePage: View {
     /// Playing what Play plays at once, once (a Top Shelf item's Play).
     @State private var playsAtOnce: Bool
 
-    /// With its details as they are, so Play is there to focus first: come
-    /// a moment later, focus had gone to the seasons' buttons.
+    /// With its details if they're kept, so Play is there to focus first;
+    /// else read off the main thread, Play focused as they come.
     init(tile: Tile, detail: TitleDetail? = nil, opening: Opening = .show) {
         self.tile = tile
         _detail = State(initialValue: detail)
@@ -60,7 +60,7 @@ struct TitlePage: View {
             }
             .padding(80)
             .background { Backdrop(tile: shown) }
-            .modifier(FocusesPlayFirst(focus: $playFocused))
+            .modifier(FocusesPlayFirst(focus: $playFocused, ready: detail != nil))
             #else
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -88,7 +88,8 @@ struct TitlePage: View {
         .task(id: library.detailsRevision) {
             // Replaced only if it differs, so what shows it (an open menu) isn't
             // redrawn by a change elsewhere.
-            let read = library.detail(tile.key)
+            let read = await library.loadDetail(tile.key)
+            guard !Task.isCancelled else { return }
             if read != detail { detail = read }
             if playsAtOnce, let detail {
                 playsAtOnce = false
@@ -208,18 +209,25 @@ struct TitlePage: View {
 #if os(tvOS)
 /// Play or Resume focused as a page first shows, not Start Over before it:
 /// by `defaultFocus`, and once set on appearing, as a page pushed at launch
-/// passed `defaultFocus` over; once, so coming back to the page leaves
-/// focus where it was.
+/// passed `defaultFocus` over, or as its details come (`ready`), read off
+/// the main thread; once, so coming back to the page leaves focus where it
+/// was.
 struct FocusesPlayFirst: ViewModifier {
     let focus: FocusState<Bool>.Binding
+    let ready: Bool
     @State private var done = false
 
     func body(content: Content) -> some View {
         content
             .defaultFocus(focus, true)
-            .onAppear {
-                if !done { done = true; focus.wrappedValue = true }
-            }
+            .onAppear(perform: focusOnce)
+            .onChange(of: ready, focusOnce)
+    }
+
+    private func focusOnce() {
+        guard ready, !done else { return }
+        done = true
+        focus.wrappedValue = true
     }
 }
 #endif

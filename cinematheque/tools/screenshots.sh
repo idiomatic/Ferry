@@ -50,8 +50,8 @@ trap cleanup EXIT
 trap 'cleanup; exit 1' ZERR
 mkdir -p $out
 
-cq=$root/cli/zig-out/bin/cinematheque
-(cd $root/cli && zig build)
+cq=$root/zig-out/bin/cinematheque
+(cd $root && zig build cli)
 zsh $here/mock-library.sh --port $port --data $tmp/data $tmp/media > /dev/null
 $cq --data $tmp/serve library create > /dev/null
 $cq --data $tmp/serve serve --port $port --media $tmp/media > $tmp/serve.log 2>&1 &

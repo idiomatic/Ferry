@@ -13,7 +13,7 @@ set -eu
 export CINEMATHEQUE_DNSSD=_cinemock._tcp
 here=${0:A:h}
 script=$0
-cq=$here/../cli/zig-out/bin/cinematheque
+cq=$here/../zig-out/bin/cinematheque
 # Written in every directory this script makes, so only those are cleared.
 mark=.cinematheque-mock
 
@@ -310,7 +310,7 @@ echo "made a mock library in $dir"
 
 # The library, crawled, with progress and lists, made through the web
 # client's API, as the command-line app makes no lists (but placeholders).
-[[ -x $cq ]] || (cd $here/../cli && zig build --release=safe)
+[[ -x $cq ]] || (cd $here/.. && zig build cli --release=safe)
 d=(--data $data)
 $cq $d library create
 $cq $d serve --port $port --media $dir > $tmp/serve.log 2>&1 &

@@ -2,8 +2,9 @@
 import SwiftUI
 
 /// The iPhone's and Apple TV's Settings, each kind of thing a page of its
-/// own: names; the library's people and your devices, each added by the
-/// code a device shows as it joins; its sources, servers added by
+/// own: the library's people (you first, renamed on your page) and your
+/// devices (this one first, renamed on its page), each added by the code a
+/// device shows as it joins; its sources, servers added by
 /// address; how often to look for new videos; and Leave This Library….
 /// A Mac's folders and downloads stay on the Mac.
 struct SettingsView: View {
@@ -11,43 +12,66 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var leaving = Leaving()
 
-    private var me: Member? { library.members.first(where: \.you) }
+    #if os(tvOS)
+    private var leavingNote: String? { leaving.problem }
+    private var sharingNote: String? { library.problem }
+    #else
+    /// Shown atop, with the library's.
+    private var leavingNote: String? { nil }
+    private var sharingNote: String? { nil }
+    #endif
 
     var body: some View {
         SettingsForm {
-            if let shown = leaving.problem ?? library.problem {
+            // On the iPhone, what went wrong atop: what an action just came
+            // to, briefly, else what stays wrong (sharing, reading). On the
+            // Apple TV, the first is in the corner's status (`Activity`), the
+            // second in Sharing's explanation, and leaving's in its own, so
+            // the list never shifts under focus. A source's is its row's.
+            #if os(iOS)
+            if let shown = leaving.problem ?? library.said ?? library.problem {
                 SettingsSection { Text(shown).foregroundStyle(.red) }
             }
-            // On the iPhone, as on the Mac and the web, you're named in People
-            // and this iPhone in Your Devices; an Apple TV's own names are
-            // first, as typing in a list's row is awkward with a remote.
-            #if os(tvOS)
-            SettingsSection(header: "Names", footer: "Names everyone in the library sees, so they know whose devices are whose.") {
-                NameField(title: "This \(Library.deviceKind)", name: library.devices.first(where: \.you)?.name) { library.setDeviceName($0) }
-                    .explained()
-                NameField(title: "You", name: me?.name) { library.setPersonName($0) }
-                    .explained()
-            }
             #endif
-            SettingsSection(header: "Sharing", footer: "Share the library with the people you watch with, each with their own progress and lists, and add your other devices, which share yours.") {
+            // You're named on your page in People, this device on its page
+            // in Your Devices, as on the Mac and the web.
+            SettingsSection(header: "Sharing", footer: "Share the library with the people you watch with, each with their own progress and lists, and add your other devices, which share yours.", problem: sharingNote) {
                 SettingsLink(title: "People", value: library.members.count.formatted()) { PeoplePage() }
                     .explained()
                 SettingsLink(title: "Your Devices", value: library.devices.count.formatted()) { DevicesPage() }
                     .explained()
             }
-            SettingsSection(header: "Library", footer: "Refresh to see videos just added, now. Looking less often lets a NAS's disks rest, as each look wakes them; this applies to everyone in the library.") {
+            SettingsSection(header: "Library", footer: "Looking less often lets a NAS's disks rest, as each look wakes them; this applies to everyone in the library.") {
                 SettingsLink(title: "Sources", value: library.sources.filter { !$0.managed }.count.formatted()) { SourcesPage() }
-                    .explained("The servers that hold your videos, such as a NAS. Add one by its address, or change or remove one.")
-                Button("Refresh Library") { Task { await library.refresh() } }
-                    .disabled(library.activity != nil || leaving.underWay)
-                    .explained()
-                if let activity = library.activity {
-                    Text(activity + "…").foregroundStyle(.secondary)
-                }
+                    .explained("The servers that hold your videos, such as a NAS. Add one by its address, or change or remove one. One that couldn't be reached says so.")
                 ChoiceRow(title: "Look for New Videos", choices: Library.crawlChoices.map { ($0.name, $0.hours) }, selection: Binding(get: { library.crawlEvery }, set: { library.setCrawlEvery($0) }))
                     .explained()
             }
-            SettingsSection(footer: "Takes this \(Library.deviceKind) out of the library, to join another or give it to someone. Its videos stay where they are.") {
+            // When this device last refreshed, and how many sources couldn't
+            // be reached: on the iPhone the section's footer, as iOS's
+            // Software Update says when it last checked; on the Apple TV,
+            // text under the row, there from the start, so nothing shifts.
+            #if os(tvOS)
+            SettingsSection(footer: "Refresh to see videos just added, now.") {
+                // Focusable while one runs (pressing it then does nothing),
+                // its progress in the corner's status.
+                Button("Refresh Library") { Task { await library.refresh() } }
+                    .disabled(leaving.underWay)
+                    .explained()
+                RefreshStatus()
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .listRowBackground(Color.clear)
+            }
+            #else
+            Section {
+                Button("Refresh Library") { Task { await library.refresh() } }
+                    .disabled(library.activity != nil || leaving.underWay)
+            } footer: {
+                RefreshStatus()
+            }
+            #endif
+            SettingsSection(footer: "Takes this \(Library.deviceKind) out of the library, to join another or give it to someone. Its videos stay where they are.", problem: leavingNote) {
                 Button(leaving.underWay ? "Leaving…" : "Leave This Library…", role: .destructive, action: leaving.ask)
                     .disabled(leaving.underWay)
                     .explained()
@@ -64,9 +88,10 @@ struct SettingsView: View {
     }
 }
 
-/// The library's people: you, and others, any of whom you may remove, by
-/// pressing them (or on the iPhone, swiping), once confirmed; and adding
-/// someone, by their device's code.
+/// The library's people: you first ("You", by your name), then others,
+/// each opening their own page (`PersonPage`: yours renames you, another's
+/// removes them); on the iPhone, others removed by swiping too, once
+/// confirmed; and adding someone, by their device's code.
 private struct PeoplePage: View {
     @Environment(Library.self) private var library
     /// Someone to remove, once confirmed: they come back only as someone new.
@@ -74,29 +99,56 @@ private struct PeoplePage: View {
 
     var body: some View {
         SettingsForm(title: "People") {
-            SettingsSection(footer: "Each keeps their own progress and lists. Press someone to remove them, with their devices.") {
-                ForEach(library.members) { member in
+            SettingsSection(footer: "Each keeps their own progress and lists, by the name everyone in the library sees. Choose yourself to change yours, or someone else to remove them.") {
+                ForEach(library.members.filter(\.you) + library.members.filter { !$0.you }) { member in
+                    NavigationLink { PersonPage(id: member.id) } label: {
+                        RowLabel(title: member.you ? "You" : member.name ?? "Someone Unnamed", value: member.you ? member.name ?? "Unnamed" : "", opens: true)
+                    }
                     #if os(iOS)
-                    if member.you {
-                        // Your name, typed in place.
-                        NameField(title: "You", name: member.name) { library.setPersonName($0) }
-                    } else {
-                        Button { removing = member } label: {
-                            RowLabel(title: member.name ?? "Someone Unnamed", value: "")
-                        }
-                        .foregroundStyle(.primary)
-                        .swipeActions { Button("Remove", role: .destructive) { removing = member } }
+                    .swipeActions {
+                        if !member.you { Button("Remove", role: .destructive) { removing = member } }
                     }
-                    #else
-                    Button { if !member.you { removing = member } } label: {
-                        RowLabel(title: member.name ?? "Someone Unnamed", value: member.you ? "You" : "")
-                    }
-                    .explained(member.you ? "You, by the name everyone in the library sees, which you change under Names." : nil)
                     #endif
+                    .explained()
                 }
             }
             NewDevices.someone
         }
+        .confirmsRemoving(member: $removing)
+    }
+}
+
+/// Someone in the library: yours, your name, typed in place, as everyone
+/// sees it; another's, their name and removing them, once confirmed.
+private struct PersonPage: View {
+    let id: String
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State private var removing: Member?
+
+    private var member: Member? { library.members.first { $0.id == id } }
+
+    var body: some View {
+        SettingsForm(title: member.map { $0.you ? "You" : $0.name ?? "Someone Unnamed" } ?? "Person") {
+            if let member {
+                if member.you {
+                    SettingsSection(footer: "The name everyone in the library sees, so they know whose devices are whose.") {
+                        NameField(title: "Name", name: member.name) { library.setPersonName($0) }
+                            .explained()
+                    }
+                } else {
+                    SettingsSection(footer: "The name they gave themselves, which everyone in the library sees.") {
+                        ValueRow(title: "Name", value: member.name ?? "Unnamed").explained()
+                    }
+                    SettingsSection(footer: "They leave the library with their devices, and come back only by joining again, as someone new.") {
+                        Button("Remove Person…", role: .destructive) { removing = member }
+                            .explained()
+                    }
+                }
+            }
+        }
+        // Gone (removed here or elsewhere): back to the list.
+        .onChange(of: member == nil) { if member == nil { dismiss() } }
         .confirmsRemoving(member: $removing)
     }
 }
@@ -108,7 +160,7 @@ private struct DevicesPage: View {
 
     var body: some View {
         SettingsForm(title: "Your Devices") {
-            SettingsSection(footer: "Your devices share your progress and lists. Choose one to rename it, or to remove it if you've given it away or no longer use it.") {
+            SettingsSection(footer: "Your devices share your progress and lists, each by the name everyone in the library sees. Choose one to rename it, or to remove it if you've given it away or no longer use it.") {
                 ForEach(library.devices.filter(\.you) + library.devices.filter { !$0.you }) { device in
                     NavigationLink { DevicePage(id: device.id) } label: { DeviceLabel(device: device) }
                         #if os(iOS)
@@ -128,25 +180,27 @@ private struct DevicesPage: View {
     }
 }
 
-/// A device, by its kind's symbol on the iPhone, with "This iPhone" or its
-/// model and when it was last seen under its name, as Apple's own lists of
-/// devices have them; on the Apple TV, its name alone, "This Apple TV" its
-/// value for this one, as a row's room is a button's, and its page says
-/// the rest.
+/// A device, by its kind's symbol on the iPhone and iPad, with its model
+/// and when it was last seen under its name, as Apple's own lists of
+/// devices have them; this one labeled as this device ("This iPhone",
+/// `Library.deviceKind`), its name under it. On the Apple TV, its name
+/// alone, this one's "This Apple TV" with its name as its value, as a
+/// row's room is a button's, and its page says the rest.
 private struct DeviceLabel: View {
     let device: Device
 
+    private var title: String { device.you ? "This \(Library.deviceKind)" : device.shownName }
     private var detail: String {
-        device.you ? "This \(Library.deviceKind)" : [device.model, device.seenText].compactMap { $0 }.joined(separator: " · ")
+        device.you ? device.shownName : [device.model, device.seenText].compactMap { $0 }.joined(separator: " · ")
     }
 
     var body: some View {
         #if os(tvOS)
-        ValueLabel(title: device.shownName, opens: true, value: device.you ? "This \(Library.deviceKind)" : "")
+        ValueLabel(title: title, opens: true, value: device.you ? device.shownName : "")
         #else
         Label {
             VStack(alignment: .leading, spacing: 2) {
-                Text(device.shownName)
+                Text(title)
                 Text(detail).font(.footnote).foregroundStyle(.secondary)
             }
         } icon: {
@@ -167,9 +221,9 @@ private struct DevicePage: View {
     private var device: Device? { library.devices.first { $0.id == id } }
 
     var body: some View {
-        SettingsForm(title: device?.name ?? "Device") {
+        SettingsForm(title: device.map { $0.you ? "This \(Library.deviceKind)" : $0.name ?? "Device" } ?? "Device") {
             if let device {
-                SettingsSection(footer: device.you ? "This \(Library.deviceKind), by the name your other devices know it by." : "The name everyone in the library sees it by.") {
+                SettingsSection(footer: device.you ? "This \(Library.deviceKind), by the name everyone in the library sees, so they know whose devices are whose." : "The name everyone in the library sees it by.") {
                     NameField(title: "Name", name: device.name ?? "") { name in
                         if device.you { library.setDeviceName(name) } else { library.renameDevice(device.id, name) }
                     }
@@ -333,27 +387,31 @@ private struct SourcesPage: View {
     private func hint(_ source: Source) -> String {
         let gone = source.unavailable.count
         let unavailable = gone == 0 ? "" : " \(gone == 1 ? "A folder" : "\(gone) folders") of it, as on a drive unplugged, \(gone == 1 ? "is" : "are") unavailable."
-        return "Choose it to change where its videos' quality comes from, or to remove it." + unavailable
+        return (source.statusText.map { $0 + " " } ?? "") + "Choose it to change where its videos' quality comes from, or to remove it." + unavailable
     }
 }
 
 /// A source, by its server and folders (the middle cut short), and its
-/// count of videos: under them on the iPhone, with any folders of it
-/// unavailable; on the Apple TV, the count alone as its value, as the page
-/// is of videos, said whole to VoiceOver.
+/// count of videos: under them on the iPhone, after how its last look here
+/// went (as Mail shows an account's: ⚠︎ "Couldn't be reached", or "Away"),
+/// with any folders of it unavailable; on the Apple TV, its status, else
+/// the count, as its value, said whole to VoiceOver.
 private struct SourceLabel: View {
     let source: Source
 
     var body: some View {
         #if os(tvOS)
-        ValueLabel(title: source.displayName, path: source.path, opens: true, value: source.copies.formatted())
-            .accessibilityValue(source.videosText)
+        ValueLabel(title: source.displayName, path: source.path, opens: true, value: source.status ?? source.copies.formatted())
+            .accessibilityValue([source.status, source.videosText].compactMap { $0 }.joined(separator: ", "))
         #else
         let gone = source.unavailable.count
         VStack(alignment: .leading, spacing: 2) {
             Text(source.displayName).lineLimit(1).truncationMode(.middle)
-            Text(gone == 0 ? source.videosText : "\(source.videosText), \(gone == 1 ? "a folder" : "\(gone) folders") unavailable")
-                .font(.footnote).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                if source.failure != nil { WarningSymbol() }
+                Text(([source.status, source.videosText] + (gone == 0 ? [] : ["\(gone == 1 ? "a folder" : "\(gone) folders") unavailable"])).compactMap { $0 }.joined(separator: " · "))
+            }
+            .font(.footnote).foregroundStyle(.secondary)
         }
         #endif
     }
@@ -376,6 +434,22 @@ private struct SourcePage: View {
     var body: some View {
         SettingsForm(title: source?.path.last ?? "Source") {
             if let source {
+                // How its last look here went, its reason whole: under it on
+                // the iPhone; on the Apple TV, its explanation.
+                if let status = source.status, let text = source.statusText {
+                    SettingsSection(footer: text) {
+                        #if os(tvOS)
+                        ValueRow(title: "Status", value: status).explained()
+                        #else
+                        LabeledContent("Status") {
+                            HStack(spacing: 4) {
+                                if source.failure != nil { WarningSymbol() }
+                                Text(status)
+                            }
+                        }
+                        #endif
+                    }
+                }
                 SettingsSection(footer: "Where every device in the library reaches it.") {
                     #if os(tvOS)
                     ValueRow(title: "Address", value: source.reached.removingPercentEncoding ?? source.reached).explained()

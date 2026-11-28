@@ -8,9 +8,11 @@ const capi = @import("../capi.zig");
 const long = @import("long.zig");
 const connection = long.connection;
 const release = long.release;
-const sources_ = @import("ferry_freight").sources;
-const download = @import("ferry_freight").download;
+const sources_ = @import("freight").sources;
+const download = @import("freight").download;
 const keep = @import("../keep/keep.zig");
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = @import("../app/app.zig").freight;
 const gpa = capi.gpa;
 const Library = capi.Library;
 const c = capi.c;
@@ -29,7 +31,7 @@ fn downloadsConfigure(lib: *Library, arena: std.mem.Allocator, dir: []const u8, 
     defer release(lib, r);
     try lib.writer.lock(lib.io());
     defer lib.writer.unlock(lib.io());
-    try download.configure(r, arena, dir, served_at);
+    try download.configure(freightOf(r), arena, dir, served_at);
 }
 
 /// Wants a title's, a season's (`<title>/e/s01`), or an item's files kept

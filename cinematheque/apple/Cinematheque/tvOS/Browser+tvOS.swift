@@ -46,9 +46,9 @@ struct Browser: View {
                     }
                 }
                 .navigationDestination(for: Tile.self) { tile in
-                    TitlePage(tile: tile, detail: library.detail(tile.key))
+                    TitlePage(tile: tile, detail: library.keptDetail(tile.key))
                 }
-                .navigationDestination(for: SeriesSeasons.self) { SeasonsView(key: $0.key, detail: library.detail($0.key)) }
+                .navigationDestination(for: SeriesSeasons.self) { SeasonsView(key: $0.key, detail: library.keptDetail($0.key)) }
                 .navigationDestination(for: WantedPageID.self) { WantedPage(key: $0.key) }
         }
         .environment(\.playNow, PlayNow { playing = $0 })
@@ -70,7 +70,7 @@ struct Browser: View {
         // view the app had, as the app came to the front, focus stayed in
         // the tab bar, now and then. Back closes it, to where the app was.
         .fullScreenCover(item: $opened) { opened in
-            TitlePage(tile: opened.tile, detail: library.detail(opened.tile.key), opening: opened.opening)
+            TitlePage(tile: opened.tile, detail: library.keptDetail(opened.tile.key), opening: opened.opening)
                 // A page of its own each time, not the one shown kept, its
                 // state too, as a cover shown already is.
                 .id(opened.id)
@@ -542,7 +542,8 @@ struct SeasonsView: View {
     @State private var playing: PlayRequest?
     @FocusState private var playFocused: Bool
 
-    /// With its details as they are, so Play is there to focus first.
+    /// With its details if they're kept, so Play is there to focus first;
+    /// else read off the main thread, Play focused as they come.
     init(key: String, detail: TitleDetail?) {
         self.key = key
         _detail = State(initialValue: detail)
@@ -572,13 +573,19 @@ struct SeasonsView: View {
             }
             .padding(.vertical, 40)
         }
-        .modifier(FocusesPlayFirst(focus: $playFocused))
-        .task(id: library.detailsRevision) { let read = library.detail(key); if read != detail { detail = read } }
+        .modifier(FocusesPlayFirst(focus: $playFocused, ready: detail != nil))
+        .task(id: library.detailsRevision) {
+            let read = await library.loadDetail(key)
+            if !Task.isCancelled, read != detail { detail = read }
+        }
         .modifier(PlaysFullScreen(request: $playing))
     }
 }
 
-/// What a refresh is doing, or what went wrong, in a corner.
+/// What a refresh is doing, in a corner; or briefly, what an action this
+/// person took came to, if it failed (`Library.said`). Nothing that stays
+/// wrong shows here, on every screen: a source's is its row's in Settings,
+/// sharing's in Sharing's explanation.
 private struct Activity: View {
     @Environment(Library.self) private var library
 
@@ -590,8 +597,8 @@ private struct Activity: View {
             }
             .font(.caption)
             .padding(24)
-        } else if let problem = library.problem {
-            Label(problem, systemImage: "exclamationmark.triangle.fill")
+        } else if let said = library.said {
+            Label(said, systemImage: "exclamationmark.triangle.fill")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(24)

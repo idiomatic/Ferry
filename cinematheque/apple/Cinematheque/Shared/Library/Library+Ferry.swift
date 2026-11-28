@@ -32,7 +32,7 @@ extension Library {
         if let collection = cq_ferry_collection(handle.pointer), let c = ferry_collection_status(collection) {
             defer { ferry_free(c) }
             let s = c.pointee
-            return Status(person: String(cString: s.person), device: String(cString: s.device), library: String(cString: s.library), others: Int(s.others), crawl_every: max(0, Int(ferry_freight_crawl_interval(collection))))
+            return Status(person: String(cString: s.person), device: String(cString: s.device), library: String(cString: s.library), others: Int(s.others), crawl_every: max(0, Int(freight_crawl_interval(collection))))
         }
         guard let suite = cq_ferry_suite(handle.pointer), let s = ferry_suite_status(suite) else { return nil }
         defer { ferry_free(s) }
@@ -48,6 +48,12 @@ extension Library {
     /// couldn't, if it couldn't, then reloads.
     func collectionChange(_ body: @escaping (OpaquePointer) -> Int32, caller: String = #function) {
         write({ handle in cq_ferry_collection(handle).map(body) ?? -1 }, caller: caller)
+    }
+
+    /// Changes the collection through Freight, by `body` on Freight over
+    /// it, as `collectionChange` does.
+    func freightChange(_ body: @escaping (OpaquePointer) -> Int32, caller: String = #function) {
+        collectionChange({ collection in withFreight(collection, body) ?? -1 }, caller: caller)
     }
 
     /// The library's members.
@@ -128,11 +134,19 @@ nonisolated func paired(_ result: UnsafePointer<FerryPaired>?) -> Paired? {
     return Paired(person: String(cString: result.pointee.person), device: String(cString: result.pointee.device))
 }
 
+/// `body` on Freight over `collection` (or a reader), as Cinematheque
+/// gives it (`cq_freight_app`), on its thread; nil if it couldn't attach.
+nonisolated func withFreight<T>(_ collection: OpaquePointer, _ body: (OpaquePointer) -> T?) -> T? {
+    guard let freight = freight_attach(collection, cq_freight_app()) else { return nil }
+    defer { freight_detach(freight) }
+    return body(freight)
+}
+
 /// The collection's sources, as Settings lists them, on the collection's
 /// thread (the main one), or a reader's (`ferry_open_reader`), any one;
 /// nil if they couldn't be read.
 nonisolated func ferrySources(_ collection: OpaquePointer) -> [Source]? {
-    guard let result = ferry_freight_sources(collection) else { return nil }
+    guard let result = withFreight(collection, freight_sources) else { return nil }
     defer { ferry_free(result) }
     return UnsafeBufferPointer(start: result.pointee.items, count: result.pointee.count).map { s in
         var settings: [String: String] = [:]
@@ -152,16 +166,17 @@ nonisolated func ferrySources(_ collection: OpaquePointer) -> [Source]? {
             unavailable: UnsafeBufferPointer(start: s.unavailable, count: s.unavailable_count).map {
                 Source.Unavailable(dir: String(cString: $0.dir), since: Double($0.since_ms))
             },
-            managed: s.origin == FERRY_SOURCE_DOWNLOADS
+            managed: s.origin == FREIGHT_SOURCE_DOWNLOADS,
+            last: Source.LastCrawl(s)
         )
     }
 }
 
-/// Runs `body` with `settings` as Ferry's (`FerrySetting`), C strings valid
+/// Runs `body` with `settings` as Ferry's (`FreightSetting`), C strings valid
 /// for its call.
-nonisolated func withSettings<T>(_ settings: [(String, String)], _ body: (UnsafePointer<FerrySetting>?, Int) -> T) -> T {
+nonisolated func withSettings<T>(_ settings: [(String, String)], _ body: (UnsafePointer<FreightSetting>?, Int) -> T) -> T {
     withCStrings(settings.flatMap { [$0.0, $0.1] }) { strings, _ in
-        let made = settings.indices.map { FerrySetting(name: strings![2 * $0], value: strings![2 * $0 + 1]) }
+        let made = settings.indices.map { FreightSetting(name: strings![2 * $0], value: strings![2 * $0 + 1]) }
         return made.withUnsafeBufferPointer { body($0.baseAddress, $0.count) }
     }
 }

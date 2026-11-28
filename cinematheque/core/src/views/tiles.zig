@@ -10,8 +10,10 @@ const titles = @import("../video/titles.zig");
 const art = @import("../art/art.zig");
 const Cover = art.Cover;
 const shapeField = art.shapeField;
-const crawl = @import("ferry_freight").crawl;
-const sources_ = @import("ferry_freight").sources;
+const crawl = @import("freight").crawl;
+const sources_ = @import("freight").sources;
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = @import("../app/app.zig").freight;
 
 /// One tile of the grid: a movie, or a season of a series.
 pub const Tile = struct {
@@ -80,7 +82,7 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]Tile {
         // Devices' downloads, whose copies' times are when they were
         // fetched, not when their files last changed.
         var fetched: std.StringHashMapUnmanaged(void) = .empty;
-        for (try sources_.sources(db, arena)) |source| if (source.managed) try fetched.put(arena, try arena.dupe(u8, &source.id), {});
+        for (try sources_.sources(freightOf(db), arena)) |source| if (source.managed) try fetched.put(arena, try arena.dupe(u8, &source.id), {});
         var seen: std.StringHashMapUnmanaged(void) = .empty;
         for (try db.scanAll(arena, "t/", &.{ "duration", sources_.copy_field, "art", "shape", "sort", "released", "added" })) |e| for (e.fields) |f| {
             const whole = e.key;

@@ -6,13 +6,15 @@ The command-line app, `cinematheque`, for macOS and Linux, built on the [core](.
 
 It needs [Zig](https://ziglang.org) 0.17 or later and SQLite (built into macOS; on Linux, your distribution's package). On Linux, finding other devices needs Avahi and its Bonjour compatibility library (`libdns_sd`; e.g., `avahi` and `avahi-compat-libdns_sd` on Alpine).
 
+From `cinematheque/`, whose [build.zig](../build.zig) builds the app with the core:
+
 ```sh
-zig build --release=safe
+zig build cli --release=safe
 cp zig-out/bin/cinematheque ~/bin/   # or anywhere on your PATH
-./test.sh       # devices, a generated source, sync, and every command
+cli/test.sh     # devices, a generated source, sync, and every command
 ```
 
-[build.zig](build.zig) builds the app and, with `zig build gen`, the test source's generator. `cinematheque --version` prints the version [Version.xcconfig](../apple/Version.xcconfig) sets, then what it was built from (`git describe`), its optimizing, and its Zig.
+`zig build gen` builds the test source's generator, and `zig build test` runs the app's tests with the core's. `cinematheque --version` prints the version [Version.xcconfig](../apple/Version.xcconfig) sets, then what it was built from (`git describe`), its optimizing, and its Zig.
 
 ## Getting started
 
@@ -30,18 +32,7 @@ cinematheque show t/m/all-systems-red/2017
 
 ## Data directory
 
-Created on first use. On macOS it's the Mac app's too, so both act as one device; `--data DIR` or `CINEMATHEQUE_DATA` names another, so one computer can run several devices, as [test.sh](test.sh) does.
-
-| File | Holds |
-|---|---|
-| `identity` | The device's random seed, from which its keys derive |
-| `user` | The person's seed, once this device is paired as another of the person's; until then, the person's seed derives from the device's |
-| `library` | The library's creator's person ID, once this device has a library |
-| `membership.db` | The library's membership: its members, removed devices, certificates, and people's and devices' names |
-| `collection.db` | Cinematheque's collection of the library: its operations, and in its `local` table, what's this device's alone (crawl snapshots, and devices added by URL) |
-| `replica.db` | A build's before the split, both in one, migrated into the two as Ferry's suite first opens it |
-
-On Linux, `identity` and `user` live in the suite's common directory instead (`$XDG_DATA_HOME/com.rbrian.media/shared/identity`), so every app of the suite there is one device. `identity` and `user` are secrets: anyone with the person's seed can act as the person. Don't copy a data directory to another device; pair it instead.
+Created on first use, at the [default](../AGENTS.md#identity-and-membership) unless `--data DIR` or `CINEMATHEQUE_DATA` names another, so one computer can run several devices, as [test.sh](test.sh) does. On macOS it's the Mac app's too, so both act as one device. It holds Ferry's files ([its AGENTS.md](../../ferry/AGENTS.md#libraries-and-collections)): this device's and its person's seeds (`identity`, `user`; on Linux, in the suite's common directory), the library's creator (`library`), its membership (`membership.db`), and Cinematheque's collection of it (`collection.db`, with this device's own state in its `local` table). The seeds are secrets: anyone with the person's seed can act as the person. Don't copy a data directory to another device; pair it instead.
 
 ## Commands
 
@@ -166,7 +157,7 @@ cinematheque device add http://hal.example.net:51234
 
 ## The web client in detail
 
-Plain HTML, CSS, and JavaScript embedded in the app, no framework; what it must do is in [AGENTS.md](../AGENTS.md#command-line-app).
+Plain HTML, CSS, and JavaScript embedded in the app, no framework; what it must do is in [AGENTS.md](../AGENTS.md#command-line-app), and how a browser is let in is [In a browser](#in-a-browser).
 
 * **Layouts** switch at 768 pixels, by a media query and `wide` in [app.js](src/web/page/app.js); crossing it shows the page again, as search then applies or doesn't. Wide has no Home (an empty address shows Movies); search filters the shelf shown, and typed on a title's page goes back to its shelf. Narrow, Search shows movies, then a tile per series, as the Apple TV's. `#in-progress` redirects to `#watching`.
 * **Carousels:** every cover one height, its width by `--shape`: the tile's `aspect` (so rows lay out before covers load), else 2:3 or square, then the loaded cover's own if different, snapped to 2:3, square, 4:3, or 16:9. A season's cover of another shape fits whole in its grid cell.
@@ -176,7 +167,7 @@ Plain HTML, CSS, and JavaScript embedded in the app, no framework; what it must 
 * **Place:** a shelf left is kept (`kept`) whole, with its scroll and open series. Shown again, a trial run of its builder that draws no tiles (`makeup`, `fill` noting its items) finds its makeup: its headings, and its tiles' identities in order. If it matches, the kept page is put back and only tiles whose data changed are drawn again (`patch`: each tile keeps the identity and look it was drawn from), as React or SwiftUI diffs a view; covers still loading load again as they near the screen. Else it's built anew and put back where it was (`places`: the series reopened without growing, and scrolled there once enough is built, a slice a frame). A page's late `route()` landing on a shelf patches it rather than resetting it. `history.scrollRestoration` is off, as the browser scrolled before a shelf was rebuilt. A new search, order, or grouping calls `route({ fromTop: true })`.
 * **Loading:** a screenful first, the rest a slice a frame. Covers are fetched as tiles near the screen, three at a time, nearest first; a tile leaving before its turn gives it up, and a page left stops its covers, as a source's disks waking can hold covers for seconds, and they mustn't take the browser's six connections to the server, which pages and playing need.
 * **Tiles:** `marksView` draws the marks, `watchedMark` the check in an item's row.
-* **Status line:** the shelf's counts (a series shelf's seasons and episodes too), fading 3 seconds after changing and back as the pointer nears; a problem stays until replaced.
+* **Status line:** the shelf's counts (a series shelf's seasons and episodes too), fading 3 seconds after changing and back as the pointer nears; a problem stays until replaced, but a refresh's failing whole, said as it ends, fades as counts do. A source's failure is its row's in Settings (its last crawl, `last` in the settings JSON: `outcome` by name and a failure's `reason` in words, made by the core's `views.reason`), and Refresh Library says when this device last did (`refreshed`).
 * **Title page:** laid out as the Mac's inspector. The quality pop-up lists what the browser plays, best first, and is text for one. The cover's column narrows before Play's row would wrap. A season's episodes are described as it's shown, each once a page load.
 * **Playing:** a history entry, so Back or Escape leaves it; the window's title names what's playing.
 * **API,** under `/api/`:
@@ -185,13 +176,7 @@ Plain HTML, CSS, and JavaScript embedded in the app, no framework; what it must 
   * copy racing (`race`, `lost`), and describing an episode (`describe`);
   * this person's writes (`progress`, `watched`, `listed`, `list-create`, `list-rename`, `list-remove`, and `list-share`);
   * a copy's file to save (`file`, streamed from its source as an attachment named as there, passing a `Range` on, under the core's download deadlines). Download says nothing of space, the browser's computer's business.
-* **Its own page alone:** the host check refuses a site rebinding its name to this device; changes must be same-origin JSON, which another site's page can't send without asking first. Open it by address or `.local` name.
-
-## Limits
-
-What's planned for them is in [DEVELOPMENT.md](../DEVELOPMENT.md).
-
-* There's no Windows build yet.
+* **Its own page alone:** the host check (Ferry's) refuses a site rebinding its name to this device; changes must be same-origin JSON, which another site's page can't send without asking first. Open it by address or `.local` name.
 
 ## Code
 
@@ -204,8 +189,4 @@ What's planned for them is in [DEVELOPMENT.md](../DEVELOPMENT.md).
 * [test.sh](test.sh): the end-to-end test. Devices on one computer, each with its own data directory, found a library and serve a generated source as media; they crawl, pair at the ports their offers print, and sync until their digests match. It checks that a removed member is refused and that progress travels only between the person's devices.
 * [test/gen.zig](test/gen.zig): the test source's generator (`gen DIR [DIVISOR]`): a media tree at the library's full scale, or a fraction, named as Plex and Jellyfin expect, of sparse files.
 
-The library itself, from parsing names to syncing, is the [core](../core/README.md)'s; how its operations work is in [ARCHITECTURE.md](../ARCHITECTURE.md).
-
-## On a real source
-
-Crawling a Caddy server on a NAS over Wi-Fi, with a folder per quality (each added as a source, its quality named) and tens of thousands of files, took under a second with 32 workers; a second crawl, with nothing changed, took about 1% of the first's requests. A second device synced the library (about 100,000 operations) in under half a second.
+The library itself is the [core](../core/README.md)'s, on [Ferry](../../ferry/README.md) and [Freight](../../freight/README.md); what it stores and serves is in [ARCHITECTURE.md](../ARCHITECTURE.md).

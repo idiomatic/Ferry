@@ -4,11 +4,11 @@ Scripts that work alongside Cinematheque, outside the apps.
 
 ## Code debt
 
-[debt.py](debt.py) reports declarations nothing uses (exiting 1 if any), files over 1,600 lines, and the specs' lengths in words (exiting 1 if one's over its budget), as [DEVELOPMENT.md](../DEVELOPMENT.md#practice)'s Practice asks before each push.
+[debt.py](debt.py) reports declarations nothing uses (exiting 1 if any), files over 1,600 lines, and the specs' lengths in words (exiting 1 if one's over its budget), as [AGENTS.md](../AGENTS.md#practice)'s Practice asks before each push.
 
 ## Release notes
 
-[release-notes.sh](release-notes.sh) prints a version's section of [CHANGELOG.md](../CHANGELOG.md) (`tools/release-notes.sh 0.1`), failing if there's none, for the [release workflow](../.github/workflows/release.yml)'s notes.
+[release-notes.sh](release-notes.sh) prints a version's section of [CHANGELOG.md](../CHANGELOG.md) (`tools/release-notes.sh 0.1`), failing if there's none, for the [release workflow](../../.github/workflows/cinematheque-release.yml)'s notes.
 
 ## A mock library
 
@@ -32,7 +32,7 @@ It refuses a directory that isn't empty unless it made it (marked by a hidden `.
 * **Covers:** the title set large over its art from [mock-art/](mock-art/prompts.md) (FLUX.1 [schnell], prompts and seeds recorded there), else a gradient; 2:3 or square JPEGs, named as Plex, Jellyfin, and Kodi name them.
 * **`--data DATA`** also makes a data directory (building the command-line app if need be): it creates a library, serves the folder on `--port` (8642), adds and crawls it, sets some progress (titles watched, partway, and untouched), and makes the Watchlist (titles, a season, and two placeholders by `want add`) and Favorites through the web client's API, as the command-line app makes no lists. It prints how to serve it again.
 
-Simulators named `Mockup …` run the mock library; `Production …` ones are a developer's own, untouched here. Everything on the mock library uses `_cinemock._tcp` (`CINEMATHEQUE_DNSSD`; `SIMCTL_CHILD_CINEMATHEQUE_DNSSD` for a simulator, `open --env` for the Mac app), so it and a person's own devices never see each other. For the simulators, it lives in `~/Library/Application Support/Cinematheque-mock/` (`media`, `data`, and a `serve` data directory with its own `bin/cinematheque`), served at `http://127.0.0.1:8642/media/`, the source its library names, while it runs:
+Simulators named `Mockup …` run the mock library, and these scripts use only them; `Production …` ones are a developer's own (see [AGENTS.md](../AGENTS.md)). Everything on the mock library uses `_cinemock._tcp` (`CINEMATHEQUE_DNSSD`; `SIMCTL_CHILD_CINEMATHEQUE_DNSSD` for a simulator, `open --env` for the Mac app), so it and a person's own devices never see each other. For the simulators, it lives in `~/Library/Application Support/Cinematheque-mock/` (`media`, `data`, and a `serve` data directory with its own `bin/cinematheque`), served at `http://127.0.0.1:8642/media/`, the source its library names, while it runs:
 
 ```sh
 M=~/Library/Application\ Support/Cinematheque-mock

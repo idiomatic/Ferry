@@ -7,7 +7,7 @@ module CCinematheque [system] {
 // Ferry's interface and its Freight's, exported from the same library (libcinematheque), so
 // it links nothing of its own.
 module CFerry [system] {
-    header "../../../include/ferry.h"
-    header "../../../include/ferry_freight.h"
+    header "../../../ferry/include/ferry.h"
+    header "../../../freight/include/freight.h"
     export *
 }

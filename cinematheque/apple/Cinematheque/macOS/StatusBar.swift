@@ -1,16 +1,17 @@
 #if os(macOS)
 import SwiftUI
 
-/// What last went wrong, along the bottom of a window, until dismissed or
-/// the next action of its kind succeeds: modeless, never an alert. Shown in
-/// one window at a time: this one while it's key, the browser's status bar
-/// otherwise (`StatusBar.shown`).
+/// What went wrong, along the bottom of a window: what an action just came
+/// to, briefly (`Library.said`), else what stays wrong until its kind next
+/// succeeds (`Library.problem`); modeless, never an alert, nothing to
+/// dismiss. A source's failure is its row's. Shown in one window at a
+/// time: this one while it's key, the browser's status bar otherwise.
 struct ProblemBar: View {
     @Environment(Library.self) private var library
     @Environment(\.controlActiveState) private var state
 
     var body: some View {
-        if state == .key, let problem = library.problem {
+        if state == .key, let problem = library.said ?? library.problem {
             VStack(spacing: 0) {
                 Divider()
                 HStack(spacing: 8) {
@@ -20,9 +21,6 @@ struct ProblemBar: View {
                         .lineLimit(2)
                         .textSelection(.enabled)
                     Spacer()
-                    Button("Dismiss", systemImage: "xmark") { library.problem = nil }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
                 }
                 .font(.callout)
                 .padding(.horizontal, 12)
@@ -34,9 +32,10 @@ struct ProblemBar: View {
 }
 
 /// Along the bottom of the grid, over it: the shelf's counts, what a long
-/// operation is doing and how far it has come, or what went wrong. It fades
-/// out a few seconds after it last changed, unless something is running or
-/// wrong, or the pointer is near it; floating, so fading moves nothing.
+/// operation is doing and how far it has come, or what went wrong (as
+/// `ProblemBar` says it). It fades out a few seconds after it last changed,
+/// unless something is running or stays wrong, or the pointer is near it;
+/// floating, so fading moves nothing.
 struct StatusBar: View {
     let counts: String
     let hovering: Bool
@@ -48,10 +47,10 @@ struct StatusBar: View {
 
     /// What went wrong, shown here unless another of the app's windows is
     /// key (Settings, which shows it itself), so it's shown once.
-    private var problem: String? { state == .active ? nil : library.problem }
+    private var problem: String? { state == .active ? nil : library.said ?? library.problem }
 
     // Not the sweep of episodes, asked for and long: it's shown as the
-    // pointer nears, not kept up.
+    // pointer nears, not kept up. What's said briefly goes on its own.
     private var sticky: Bool { problem != nil || library.activity != nil || hovering }
     private var visible: Bool { fresh || sticky }
 
@@ -68,9 +67,6 @@ struct StatusBar: View {
                 if let problem {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
                     Text(problem).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                    Button("Dismiss", systemImage: "xmark") { library.problem = nil }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
                 } else {
                     // Whole, before the line of exchanges, which shortens instead.
                     Text(counts).lineLimit(1).fixedSize()

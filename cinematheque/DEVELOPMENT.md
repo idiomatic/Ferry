@@ -1,6 +1,6 @@
 # Development
 
-Unbuilt work and open design questions, in the terms [AGENTS.md](AGENTS.md) defines; each item moves there when it ships. Measurements cited are in [ARCHITECTURE.md](ARCHITECTURE.md#measurements); Ferry's plans are in [its DEVELOPMENT.md](../ferry/DEVELOPMENT.md).
+Unbuilt work, open questions, accepted limits, and known issues, in the terms [AGENTS.md](AGENTS.md) defines; each item moves there when it ships, and how work is done is its Practice. Measurements cited are in [ARCHITECTURE.md](ARCHITECTURE.md#measurements); Ferry's plans are in [its DEVELOPMENT.md](../ferry/DEVELOPMENT.md), Freight's in [its own](../freight/DEVELOPMENT.md).
 
 ## Routine
 
@@ -12,20 +12,8 @@ When each routine task was last done, and the commit it looked at (or made), so 
 | --- | --- | --- | --- |
 | Security audit | 2026-11-28 | legacy `084f9f2` | The whole codebase, to genesis. Fixed in `b49b596` and `ce28b3c`: media open to any private host (now only this computer's names), closing's races, a canceled describe recorded as unreadable, describing's memory, progress overflow, leaving gated, a token passed to Safari. Ferry's own under [its limits](../ferry/DEVELOPMENT.md#open); Cinematheque's under Sync and sources. |
 | Documentation audit | 2026-11-28 | legacy `084f9f2` | The whole of it, to genesis; fixed in `db3a3de`. |
-| Code review | 2026-11-28 | legacy `084f9f2` | The whole codebase, to genesis: the core, the command line, and the apps. Fixed through `a7e72cd`: devices out of reach reported as failures, leaving still calling the suite, sharing ignored, a crawl skipped silently, the Apple TV presenting a failed start, marks written one by one, a reader per reread, Ferry's errors and download choices as strings, a leaked library per refresh. |
+| Code review | 2026-11-28 | after `32ae7c0` | Freight's handle in Swift (`withFreight`), the Top Shelf's rename, the iPad, the `xcode` step and build phase, the storefront's README maker, and the workflows. Fixed: "This iPhone" on an iPad, the old Top Shelf cache's cleanup, the scheme checked at compile time, the README maker's reference links and code. Before it, legacy `084f9f2`: the whole codebase, to genesis. |
 | Screenshots | 2026-11-24 | legacy `bc0fcd4` | [tools/screenshots.sh](tools/screenshots.sh): every player and the hero, on the mock library's 28 seasons; the loop (`video`) as of `773bebf` |
-
-## Practice
-
-How work keeps the code from growing faster than it earns; soften these where they chafe.
-
-* **One in, one out:** a feature's commit also simplifies something near it, and each commit reports its net change in lines; a split is exempt, as each part repeats its imports, but still reports its count.
-* **Checks:** [tools/debt.py](tools/debt.py), run before each push, reports declarations nothing uses, files over 1,600 lines, and the specs' lengths, failing on an unused declaration or a spec over its budget ([AGENTS.md](AGENTS.md) 8,000 words, [ARCHITECTURE.md](ARCHITECTURE.md) 1,200), so the specs stay terse: a requirement once, rationale in a clause, history in commits.
-* **Splits:** a file past 1,600 lines is split by what its parts do, nothing else changed, never cutting a type in two.
-* **The system's own:** controls and containers are the platform's (forms, rows, pickers, lockups, players); one is built by hand only where none exists or it can't do what's needed, with a comment saying why.
-* **One copy:** what every player decides alike (names, what plays next, how qualities rank) is the core's.
-* **Pruning:** before a push, remove what the work since the last push left unreached.
-* **Workarounds:** one needing more than a line to justify is a design to fix; an outside bug's gets one line and a Known issues entry, removed with the bug.
 
 ## Next
 
@@ -65,7 +53,7 @@ How work keeps the code from growing faster than it earns; soften these where th
 
 ## Sync and sources
 
-Ferry's plans for syncing, devices' protocol, and sources are [its DEVELOPMENT.md](../ferry/DEVELOPMENT.md)'s. Cinematheque's own:
+Plans for syncing and devices' protocol are [Ferry's](../ferry/DEVELOPMENT.md), for sources [Freight's](../freight/DEVELOPMENT.md). Cinematheque's own:
 
 * **Pairing:** by address in the apps, for a device off the network; a QR code for a phone.
 * **Limits accepted:**
@@ -74,7 +62,7 @@ Ferry's plans for syncing, devices' protocol, and sources are [its DEVELOPMENT.m
 
 ## Players
 
-* **Platforms:** iPadOS, Linux, Windows; later Wayland.
+* **Platforms:** Linux, Windows; later Wayland. The iPad, a layout of its own (a sidebar, as the Mac's), as it runs the iPhone's.
 * **Web client** (built for a browser on the server's computer), to come:
   * **Browsers elsewhere as devices:** one shows a code, a member's device adds it as Yours or Someone New, and it's a device with keys, a stream, and progress, known by an `HttpOnly`, `SameSite=Strict` cookie. Its keys stay on the server (simple, but a sniffed cookie acts as it until removed) or in the browser (requests signed, but 1,000 to 2,000 lines of JavaScript Ed25519 and CPace, and the person's seed in browser storage). Either way, one replica must host several people's private streams.
   * **Passkeys** in place of the cookie, where the server has HTTPS (WebAuthn needs a secure context).
@@ -103,6 +91,15 @@ To come:
 * **Movies:** an alphabetical jump, filters by decade and genre, and Home's recently added.
 * **People:** tvOS profiles as people (`runs-as-current-user`), each a device of its own person, joining as Someone New by another member's device entering its code, as one profile's app is terminated while another's runs; they catch up through other devices. To check: whether the app group container is per profile, and whether the simulator switches profiles. Without profiles, see Who's watching under [Players](#players).
 * **Icon:** real artwork for the placeholders (the Mac's too, and tvOS's layered assets and Top Shelf), from [draw-icons.swift](apple/draw-icons.swift).
+* **Covers described afresh:** on the developer's Apple TV, YouTube channels' 2026 seasons' covers (`art:s2026`) changed between publishings of the Top Shelf, rewriting it; check whether devices describe a dated season from different files, each taking the other's back.
+
+## Storefront
+
+For [the storefront](storefront/README.md):
+
+* **Issue templates** (a bug's device, version, and steps; a request), kept in `storefront/templates/` and copied into the storefront's `.github/ISSUE_TEMPLATE/` by the storefront workflow, which a workflow's token may change.
+* **Badges** under the title: this repository's build, and the storefront's latest release.
+* **A page** (GitHub Pages, from the same README), once there's more to say than a README holds.
 
 ## Someday
 
@@ -115,4 +112,4 @@ To come:
     * **Names suggested by the apps:** a device's name, which each app now describes to Ferry (`ferry_describe_device`), chosen in the apps (FerryKit, and the web and command-line apps' setup).
     * **The migration's code** going in the release after the one that migrates (Ferry's), and tvOS's Keychain item `com.rbrian.cinematheque.home` kept, should setup move into FerryKit.
   * **Music later,** as Discotheque, keyed `m/<album artist>/<album>/<year or ->/d1t03`: play counts and when last played per person (private, as progress), shuffle, queues, gapless playback; tens of thousands of tracks, each an item and copy, its first crawl writing as a TV library's does. **Books,** as Bibliotheque: progress as a locator in the text, not a time.
-  * Ordered collaborative playlists by a sequence CRDT (Fugue, in [specifications](docs/specifications/README.md)).
+  * Ordered collaborative playlists by a sequence CRDT (Fugue, in [Ferry's specifications](../ferry/docs/specifications/README.md)).

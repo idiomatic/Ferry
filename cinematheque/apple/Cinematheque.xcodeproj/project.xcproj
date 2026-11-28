@@ -26,19 +26,18 @@
         },
       ],
     },
-    { "path": "build-core.zsh" },
     { "path": "Signing.xcconfig" },
     { "path": "Cinematheque.entitlements" },
-    { "path": "TopShelf.entitlements" },
+    { "path": "CinemathequeTopShelf.entitlements" },
     {
       "kind": "folder",
-      "path": "TopShelf",
+      "path": "CinemathequeTopShelf",
       "target-membership": [
-        "TopShelf",
+        "CinemathequeTopShelf",
       ],
       "membership-exceptions": [
         {
-          "target": "TopShelf",
+          "target": "CinemathequeTopShelf",
           "exclusions": [
             "Info.plist",
           ],
@@ -48,14 +47,14 @@
       "kind": "group",
       "name": "Frameworks",
       "children": [
-        { "path": "<DEVELOPER>/Library/Frameworks/TVServices.framework", "target-membership": [ "TopShelf/frameworks" ] },
+        { "path": "<DEVELOPER>/Library/Frameworks/TVServices.framework", "target-membership": [ "CinemathequeTopShelf/frameworks" ] },
       ],
     }, {
       "kind": "group",
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/Cinematheque.app", "id": "00C1E0000000000000000003", "type": "wrapper.application", "index": false },
-        { "path": "<PRODUCTS>/TopShelf.appex", "id": "D393C48D30B0303500241D38", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Cinematheque/copy/Embed Foundation Extensions", "platforms": [ "tvos" ], "header-preservation": "remove-on-copy" } ] },
+        { "path": "<PRODUCTS>/CinemathequeTopShelf.appex", "id": "D393C48D30B0303500241D38", "type": "wrapper.app-extension", "index": false, "target-membership": [ { "build-phase": "Cinematheque/copy/Embed Foundation Extensions", "platforms": [ "tvos" ], "header-preservation": "remove-on-copy" } ] },
       ],
     },
   ],
@@ -70,7 +69,7 @@
         { "name": "Release", "file": "Signing.xcconfig" },
       ],
       "dependencies": [
-        { "target": "TopShelf", "platforms": [ "tvos" ] },
+        { "target": "CinemathequeTopShelf", "platforms": [ "tvos" ] },
       ],
       "build-phases": [
         {
@@ -81,7 +80,7 @@
           ],
           "run-on-every-build": true,
           "shell": "/bin/zsh",
-          "script": "\"$SRCROOT/build-core.zsh\"\n",
+          "script": "# The core, by Cinematheque's package (zig build xcode, ../build.zig): Zig's\n# Debug for Debug builds (several times faster to compile), else ReleaseSafe,\n# as releases are.\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\noptimize=ReleaseSafe; [[ $CONFIGURATION == Debug ]] && optimize=Debug\ncd \"$SRCROOT/..\" && zig build xcode -Doptimize=$optimize -Dversion=$MARKETING_VERSION \\\n    -Dplatform=$PLATFORM_NAME -Darchs=\"$ARCHS\" --sysroot \"$SDKROOT\" \\\n    -Dmacos=$MACOSX_DEPLOYMENT_TARGET -Dtvos=$TVOS_DEPLOYMENT_TARGET -Dios=$IPHONEOS_DEPLOYMENT_TARGET \\\n    --prefix \"$DERIVED_FILE_DIR/core\"\n",
         },
         "compile-sources",
         "frameworks",
@@ -109,6 +108,7 @@
         "INFOPLIST_KEY_LSApplicationCategoryType[sdk=macosx*]": "public.app-category.entertainment",
         "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=appletv*]": "YES",
         "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphone*]": "YES",
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad[sdk=iphone*]": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
         "INFOPLIST_PREPROCESS": "YES",
         "INFOPLIST_PREPROCESSOR_DEFINITIONS[sdk=appletv*]": "TVOS",
         "IPHONEOS_DEPLOYMENT_TARGET": "18.0",
@@ -132,20 +132,21 @@
         "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
         "SUPPORTED_PLATFORMS": "macosx appletvos appletvsimulator iphoneos iphonesimulator",
         "SUPPORTS_MACCATALYST": "NO",
+        "SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD": "NO",
+        "SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD": "NO",
         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
         "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
-        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/../core/include",
+        "SWIFT_INCLUDE_PATHS": "$(SRCROOT)/../core/include $(SRCROOT)/../../ferry/include",
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "6.0",
-        "TARGETED_DEVICE_FAMILY": "3",
-        "TARGETED_DEVICE_FAMILY[sdk=iphone*]": "1",
+        "TARGETED_DEVICE_FAMILY": "1,2,3",
         "TVOS_DEPLOYMENT_TARGET": "18.0",
       },
     }, {
-      "name": "TopShelf",
+      "name": "CinemathequeTopShelf",
       "id": "D393C48C30B0303500241D38",
-      "product": "Products/TopShelf.appex",
+      "product": "Products/CinemathequeTopShelf.appex",
       "product-type": "app-extension",
       "specialized-configurations": [
         { "name": "Debug", "file": "Signing.xcconfig" },
@@ -157,10 +158,10 @@
         "resources",
       ],
       "build-settings": {
-        "CODE_SIGN_ENTITLEMENTS": "TopShelf.entitlements",
+        "CODE_SIGN_ENTITLEMENTS": "CinemathequeTopShelf.entitlements",
         "CURRENT_PROJECT_VERSION": "1",
         "GENERATE_INFOPLIST_FILE": "YES",
-        "INFOPLIST_FILE": "TopShelf/Info.plist",
+        "INFOPLIST_FILE": "CinemathequeTopShelf/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Cinematheque",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "",
         "LD_RUNPATH_SEARCH_PATHS": [
@@ -168,7 +169,7 @@
           "@executable_path/Frameworks",
           "@executable_path/../../Frameworks",
         ],
-        "PRODUCT_BUNDLE_IDENTIFIER": "com.rbrian.cinematheque.TopShelf",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.rbrian.cinematheque.CinemathequeTopShelf",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SDKROOT": "appletvos",
         "SKIP_INSTALL": "YES",

@@ -291,7 +291,7 @@ extension Library {
         if let dir {
             loadFolders()
             if let folder = folders.first(where: { Self.overlap($0.path, dir) }) {
-                report(.change, "\(URL(fileURLWithPath: dir).lastPathComponent) overlaps \(folder.name), which this Mac shares as a source. Choose another folder for downloads.")
+                say("\(URL(fileURLWithPath: dir).lastPathComponent) overlaps \(folder.name), which this Mac shares as a source. Choose another folder for downloads.")
                 return
             }
         }

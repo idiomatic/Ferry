@@ -212,7 +212,7 @@ pub fn main(init: std.process.Init) void {
 
 /// What went wrong, as a person would put it, naming what to do where
 /// there's something to do; else the error's name.
-fn explain(err: anyerror) []const u8 {
+pub fn explain(err: anyerror) []const u8 {
     return switch (err) {
         error.NoLibrary => "this device has no library: create one (library create), or join one (library join)",
         error.LibraryExists => "this device already has a library (library leave forgets it)",
@@ -252,6 +252,7 @@ fn explain(err: anyerror) []const u8 {
         error.BadAddress => "that isn't a web address (http:// or https://, with a host)",
         error.TooMany => "the server lists far more than any library holds",
         error.TooDeep => "the server's folders nest too deeply",
+        error.OwnNetwork => "it points at this device's own network, and another device added it",
         else => @errorName(err),
     };
 }

@@ -12,6 +12,8 @@ const Io = std.Io;
 const http = std.http;
 const core = @import("core");
 const setup = @import("setup.zig");
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = core.app.freight;
 
 const files = [_]struct { path: []const u8, type: []const u8, body: []const u8 }{
     .{ .path = "/", .type = "text/html; charset=utf-8", .body = @embedFile("page/index.html") },
@@ -236,7 +238,7 @@ pub const Web = struct {
         const arena = arena_state.allocator();
         var r = try open(w, io, gpa);
         defer r.close();
-        const source = for (try core.sources.sources(r.c, arena)) |s| {
+        const source = for (try core.sources.sources(freightOf(r.c), arena)) |s| {
             if (std.mem.eql(u8, s.url, media.url)) break s;
         } else return;
         const done = try core.art.crawlAndDescribe(io, gpa, r.c, arena, &.{source}, .{ .writer = &w.writer });
@@ -287,7 +289,7 @@ fn respond(context: ?*anyopaque, io: Io, gpa: std.mem.Allocator, request: *http.
         if (err == error.CutShort) return err;
         const status: http.Status = switch (err) {
             error.NoSuchTitle, error.NotFound => .not_found,
-            error.Forbidden, error.NotLocal => .forbidden,
+            error.Forbidden, error.NotLocal, error.OwnNetwork => .forbidden,
             error.NoLibrary, error.LibraryExists, error.Busy => .conflict,
             error.BadRequest, error.InvalidArgument, error.SyntaxError, error.UnexpectedEndOfInput, error.InvalidCharacter, error.Overflow => .bad_request,
             else => .internal_server_error,
@@ -513,12 +515,13 @@ fn api(w: *Web, io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, reques
     const body = try (try request.readerExpectContinue(&body_buf)).allocRemaining(arena, .limited(64 * 1024));
     if (std.mem.eql(u8, name, "race")) {
         const urls = try std.json.parseFromSliceLeaky([]const []const u8, arena, body, .{});
-        {
+        const reach = reach: {
             var r = try open(w, io, gpa);
             defer r.close();
             if (!try withinSources(r.c, arena, urls)) return error.Forbidden;
-        }
-        return sendJson(arena, request, try core.race.order(io, gpa, arena, &w.racing, urls, now(io)));
+            break :reach try core.reach.Reach.load(freightOf(r.c), arena);
+        };
+        return sendJson(arena, request, try core.race.order(io, gpa, arena, &w.racing, reach, urls, now(io)));
     }
     if (std.mem.eql(u8, name, "lost")) {
         const lost = try std.json.parseFromSliceLeaky(struct { url: []const u8 }, arena, body, .{});
@@ -593,7 +596,7 @@ pub fn sendJson(arena: std.mem.Allocator, request: *http.Server.Request, value: 
 /// origin, below its path), so the server fetches (or asks) only what the
 /// library already names.
 fn withinSources(db: *core.ferry_api.Collection, arena: std.mem.Allocator, urls: []const []const u8) !bool {
-    const sources = try core.sources.sources(db, arena);
+    const sources = try core.sources.sources(freightOf(db), arena);
     for (urls) |u| {
         for (sources) |s| {
             if (core.url.within(s.at() orelse continue, u)) break;
@@ -613,16 +616,17 @@ fn cover(w: *Web, io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, requ
     const offset = try std.fmt.parseInt(u64, try param(arena, q, "offset") orelse return error.BadRequest, 10);
     const length = try std.fmt.parseInt(u64, try param(arena, q, "length") orelse return error.BadRequest, 10);
     if (length == 0 or length > max_cover_bytes) return error.BadRequest;
-    {
+    const scope = scope: {
         var r = try open(w, io, gpa);
         defer r.close();
         if (!try withinSources(r.c, arena, &.{u})) return error.Forbidden;
-    }
+        break :scope (try core.reach.Reach.load(freightOf(r.c), arena)).of(u);
+    };
     var client: http.Client = .{ .allocator = gpa, .io = io };
     defer client.deinit();
     // Within a minute, as the apps' covers are, so a source that answers a
     // byte at a time holds no connection for long.
-    const image = try core.deadline.within(io, 60 * 1000, fetchCover, .{ w, arena, &client, u, offset, length });
+    const image = try core.deadline.within(io, 60 * 1000, fetchCover, .{ w, arena, &client, scope, u, offset, length });
     try request.respond(image, .{ .extra_headers = &([_]http.Header{
         .{ .name = "content-type", .value = imageType(image) },
         .{ .name = "cache-control", .value = "max-age=31536000, immutable" },
@@ -630,9 +634,9 @@ fn cover(w: *Web, io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, requ
 }
 
 /// A cover's bytes: its range of the file at `u`.
-fn fetchCover(w: *Web, arena: std.mem.Allocator, client: *http.Client, u: []const u8, offset: u64, length: u64) ![]const u8 {
+fn fetchCover(w: *Web, arena: std.mem.Allocator, client: *http.Client, scope: core.reach.Scope, u: []const u8, offset: u64, length: u64) ![]const u8 {
     _ = std.math.add(u64, offset, length - 1) catch return error.BadRequest;
-    const got = core.client.getRange(arena, client, try std.Uri.parse(u), offset, length, .{ .partial = max_cover_bytes + 1, .whole = max_cover_bytes + 1 }) catch |err| {
+    const got = core.reach.getRange(arena, client, scope, try std.Uri.parse(u), offset, length, .{ .partial = max_cover_bytes + 1, .whole = max_cover_bytes + 1 }) catch |err| {
         if (core.client.unreachable_(err) and !w.unreachable_said.swap(true, .acq_rel)) {
             const host = if (std.Uri.parse(u)) |uri| (if (uri.host) |h| h.percent_encoded else "?") else |_| "?";
             std.log.warn("covers from {s} can't be had: {t}{s}", .{ host, err, if (err == error.HostUnreachable and @import("builtin").os.tag == .macos)
@@ -658,15 +662,16 @@ fn fetchCover(w: *Web, arena: std.mem.Allocator, client: *http.Client, u: []cons
 /// sources only.
 fn file(w: *Web, io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, request: *http.Server.Request, q: []const u8) !void {
     const u = try param(arena, q, "url") orelse return error.BadRequest;
-    {
+    const scope = scope: {
         var r = try open(w, io, gpa);
         defer r.close();
         if (!try withinSources(r.c, arena, &.{u})) return error.Forbidden;
-    }
+        break :scope (try core.reach.Reach.load(freightOf(r.c), arena)).of(u);
+    };
     var client: http.Client = .{ .allocator = gpa, .io = io };
     defer client.deinit();
     var relay: core.download.Relay = .{};
-    try relay.open(io, arena, &client, u, header(request, "range"));
+    try relay.open(io, arena, &client, scope, u, header(request, "range"));
     defer relay.deinit();
     var headers: std.ArrayList(http.Header) = .empty;
     try headers.appendSlice(arena, &.{

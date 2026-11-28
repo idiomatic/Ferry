@@ -1,0 +1,106 @@
+//! A source's address: an http or https URL, or a device's own, by its key
+//! rather than its host and port (`<scheme>://<key, 64 hex digits>/<path>`,
+//! the scheme the app's `device_scheme`): the folders a device serves, and
+//! its downloads, whose address would change with its port, which changes
+//! as another program takes it, and with it the source's ID, so every copy
+//! would be written again. Reached where its device says it serves
+//! (`servers/<device>/`).
+
+const std = @import("std");
+
+/// Whether `text` may be a source's address: an http or https URL with a
+/// host, or a device's own (see `device`), of printable ASCII (spaces
+/// escaped), without a query or fragment. A source's address replicates
+/// from any member, so a device checks it before fetching from it, or
+/// opening it: else a member could aim other devices' requests anywhere,
+/// in any form.
+pub fn fitForSource(scheme: []const u8, text: []const u8) bool {
+    if (startsScheme(text, scheme)) return printable(text) and device(scheme, text) != null;
+    return fitForHttp(text);
+}
+
+/// Whether `text` is an http or https URL with a host, of printable ASCII,
+/// without a query or fragment.
+fn fitForHttp(text: []const u8) bool {
+    if (!printable(text)) return false;
+    const uri = std.Uri.parse(text) catch return false;
+    if (!std.ascii.eqlIgnoreCase(uri.scheme, "http") and !std.ascii.eqlIgnoreCase(uri.scheme, "https")) return false;
+    const host = uri.host orelse return false;
+    return switch (host) {
+        .raw, .percent_encoded => |s| s.len > 0,
+    };
+}
+
+fn printable(text: []const u8) bool {
+    for (text) |c| if (c <= 0x20 or c >= 0x7f or c == '\\') return false;
+    return std.mem.indexOfAny(u8, text, "?#") == null;
+}
+
+fn startsScheme(text: []const u8, scheme: []const u8) bool {
+    return std.mem.startsWith(u8, text, scheme) and std.mem.startsWith(u8, text[scheme.len..], "://");
+}
+
+/// A device source's device and path within it (from its `/`), if `text`
+/// is one.
+pub fn device(scheme: []const u8, text: []const u8) ?struct { key: [32]u8, path: []const u8 } {
+    if (!startsScheme(text, scheme)) return null;
+    const rest = text[scheme.len + "://".len ..];
+    if (rest.len < 64 + 1 or rest[64] != '/') return null;
+    for (rest[0..64]) |c| if (!std.ascii.isDigit(c) and !(c >= 'a' and c <= 'f')) return null;
+    var key: [32]u8 = undefined;
+    _ = std.fmt.hexToBytes(&key, rest[0..64]) catch return null;
+    return .{ .key = key, .path = rest[64..] };
+}
+
+/// A device's own source's address: its key and the path it serves a
+/// folder at (`/Archive1841/`).
+pub fn deviceSource(arena: std.mem.Allocator, scheme: []const u8, key: [32]u8, path: []const u8) ![]const u8 {
+    return std.fmt.allocPrint(arena, "{s}://{s}{s}", .{ scheme, &std.fmt.bytesToHex(key, .lower), path });
+}
+
+/// Whether `text` may be where a device serves its own sources: an http or
+/// https URL ending in `/`.
+pub fn fitForServed(text: []const u8) bool {
+    return std.mem.endsWith(u8, text, "/") and fitForHttp(text);
+}
+
+/// Where a device source is reached: its device's address (`fitForServed`)
+/// and the path within it; null if the address isn't fit to fetch from.
+pub fn reach(arena: std.mem.Allocator, served: []const u8, path: []const u8) !?[]const u8 {
+    if (!fitForServed(served)) return null;
+    const joined = try std.fmt.allocPrint(arena, "{s}{s}", .{ served, path[1..] });
+    return if (fitForHttp(joined)) joined else null;
+}
+
+test "a device's own source, by its key" {
+    const t = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const key: [32]u8 = @splat(0xab);
+    const text = try deviceSource(arena, "haldevice", key, "/Archive1841/");
+    try t.expect(fitForSource("haldevice", text));
+    const d = device("haldevice", text).?;
+    try t.expectEqualSlices(u8, &key, &d.key);
+    try t.expectEqualStrings("/Archive1841/", d.path);
+    try t.expectEqualStrings("http://perihelion.local:58275/Archive1841/", (try reach(arena, "http://perihelion.local:58275/", d.path)).?);
+    // Not a whole key, upper case, or no path: none.
+    try t.expect(!fitForSource("haldevice", "haldevice://abab/x/"));
+    try t.expect(!fitForSource("haldevice", "haldevice://" ++ @as([64]u8, @splat('A')) ++ "/x/"));
+    try t.expect(!fitForSource("haldevice", "haldevice://" ++ @as([64]u8, @splat('a'))));
+    try t.expect(!fitForSource("haldevice", "haldevice://" ++ @as([64]u8, @splat('a')) ++ "/x/?y"));
+    // Reached only at an http address.
+    try t.expect(try reach(arena, "file:///etc/", "/x/") == null);
+    try t.expect(try reach(arena, "http://h:1", "/x/") == null);
+    try t.expect(try reach(arena, "haldevice://" ++ @as([64]u8, @splat('a')) ++ "/", "/x/") == null);
+}
+
+test "a source's address" {
+    try std.testing.expect(fitForSource("haldevice", "http://nas.local/Shared/"));
+    try std.testing.expect(fitForSource("haldevice", "https://user:pw@nas:8443/a%20b/"));
+    try std.testing.expect(!fitForSource("haldevice", "file:///Users/Shared/"));
+    try std.testing.expect(!fitForSource("haldevice", "smb://nas/share/"));
+    try std.testing.expect(!fitForSource("haldevice", "http://127.0.0.1:8080/x HTTP/1.1\r\nHost: a\r\n\r\n"));
+    try std.testing.expect(!fitForSource("haldevice", "http:///nohost/"));
+    try std.testing.expect(!fitForSource("haldevice", "http://nas/a?b"));
+}

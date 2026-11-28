@@ -33,6 +33,16 @@ struct RemoveButton: View {
     }
 }
 
+/// A row's empty place for a Remove button, so a row without one (this
+/// Mac) lines its words up with the rows that have one.
+struct RemovePlace: View {
+    var body: some View {
+        RemoveButton(help: "") {}
+            .hidden()
+            .accessibilityHidden(true)
+    }
+}
+
 extension View {
     /// A row's symbol in one width, whatever its own (a laptop's is wider
     /// than a phone's), so the rows' names line up, as an iOS list lines

@@ -591,7 +591,8 @@ const shelves = {
   },
   // Every list as a row, its See All going to its page, then a new one.
   lists: () => {
-    const parts = [el("div", { class: "new-list" }, el("button", { type: "button", title: "New list", onclick: showNewList }, "⊕ New List"))];
+    const adding = el("button", { type: "button", title: "New list", onclick: () => nameNewList(adding, (id) => { location.hash = `#lists/${id}`; }) }, "⊕ New List");
+    const parts = [el("div", { class: "new-list" }, adding)];
     for (const l of library.lists) parts.push(...listRow(l, true));
     if (!library.lists.length) parts.push(empty("Make a list to keep titles in, as a watchlist or favorites."));
     return parts;
@@ -602,9 +603,18 @@ const shelves = {
     if (!l) return [empty("That list is gone.")];
     const t = ordered(onList(l), orderOf(`lists/${l.id}`));
     // Another member's: theirs to change, so only its name.
+    // Its name renamed in place by its pencil, as Settings' names are.
+    const title = el("h2", {}, listLabel(l));
+    const rename = el("button", { class: "mark", type: "button", title: "Rename list", "aria-label": `Rename ${l.name}`, onclick: () => {
+      rename.hidden = true;
+      editInPlace(title, l.name, "List’s name", `Name for ${l.name}`, async (name) => {
+        await api("list-rename", { id: l.id, name });
+        await refresh();
+      }, () => { rename.hidden = false; });
+    } }, symbol(pencil));
     const heading = l.mine ? el("div", { class: "list-heading" },
-      el("h2", {}, listLabel(l)),
-      el("button", { class: "mark", type: "button", title: "Rename list", "aria-label": `Rename ${l.name}`, onclick: () => renameList(l) }, "✎"),
+      title,
+      rename,
       el("button", { class: "mark", type: "button", "aria-pressed": isShared(l), title: isShared(l) ? "Shared with everyone in the library" : "Share with everyone in the library", "aria-label": isShared(l) ? `Stop sharing ${l.name}` : `Share ${l.name}`, onclick: () => shareList(l) }, isShared(l) ? "Shared" : "Share"),
       el("button", { class: "mark", type: "button", title: "Delete list", "aria-label": `Delete ${l.name}`, onclick: () => deleteList(l) }, "✕"))
       : el("div", { class: "list-heading" }, el("h2", {}, listLabel(l)));
@@ -639,7 +649,7 @@ function empty(text) { return el("p", { class: "empty" }, text); }
 let shownList = null;
 
 /// The sidebar's ⊕, at the Lists heading's right: a new list, shown.
-document.getElementById("new-list").addEventListener("click", showNewList);
+document.getElementById("new-list").addEventListener("click", newListInSidebar);
 
 /// This person's lists a tile's key is on.
 function listsOf(key) { return library.mine.filter((l) => l.titles.has(key)); }
@@ -661,26 +671,50 @@ function listLabel(l) {
   return [mark, listName(l)];
 }
 
-/// Makes a new list, as asked, and shows it.
-async function showNewList() {
-  const id = await newList();
-  if (id) location.hash = `#lists/${id}`;
+/// Swaps `target` for a field holding `value`, in place, focused and
+/// selected: Return, or leaving the field, gives a changed name (not empty)
+/// to `save`; Escape gives `target` back unchanged. `done` runs as the
+/// field goes, either way.
+function editInPlace(target, value, placeholder, label, save, done) {
+  const input = el("input", { class: "in-place", value: value || "", placeholder, "aria-label": label, autocomplete: "off" });
+  let finished = false;
+  const finish = (keep) => {
+    if (finished) return;
+    finished = true;
+    const name = input.value.trim();
+    input.replaceWith(target);
+    done?.();
+    if (keep && name && name !== value) save(name);
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+  });
+  input.addEventListener("blur", () => finish(true));
+  target.replaceWith(input);
+  input.focus();
+  input.select();
 }
 
-/// Asks for a new list's name, and makes it, returning its ID.
-async function newList() {
-  const name = prompt("New list’s name:", "")?.trim();
-  if (!name) return null;
-  const id = await api("list-create", { name });
-  await refresh();
-  return id;
+/// A new list, named in a field put in `target`'s place (the button that
+/// asked); made once named, its ID given to `then`. Unnamed, none is made.
+function nameNewList(target, then) {
+  editInPlace(target, "", "New list’s name", "New list’s name", async (name) => {
+    const id = await api("list-create", { name });
+    await refresh();
+    then?.(id);
+  });
 }
 
-async function renameList(l) {
-  const name = prompt(`Rename “${l.name}” to:`, l.name)?.trim();
-  if (!name || name === l.name) return;
-  await api("list-rename", { id: l.id, name });
-  await refresh();
+/// A new list, named in the sidebar where it will show, then shown.
+function newListInSidebar() {
+  const holder = el("span");
+  sidebarLists.append(holder);
+  editInPlace(holder, "", "New list’s name", "New list’s name", async (name) => {
+    const id = await api("list-create", { name });
+    await refresh();
+    location.hash = `#lists/${id}`;
+  }, () => holder.remove());
 }
 
 /// Shares a list with everyone in the library, confirmed first, as their
@@ -705,15 +739,17 @@ async function deleteList(l) {
 /// which puts it on the new one.
 function listsMenu(key) {
   const on = listsOf(key);
+  // New List… named in the menu, in its own place, the title put on it.
+  const newItem = el("button", { type: "button", role: "menuitem", onclick: () => nameNewList(newItem, async (id) => {
+    await api("listed", { list: id, key, on: true });
+    await refresh();
+  }) }, "\u2003New List…");
   const menu = el("div", { class: "menu", popover: "auto", id: "lists-menu", role: "menu", "aria-label": "Lists" },
     ...library.mine.map((l) => el("button", { type: "button", role: "menuitemcheckbox", "aria-checked": l.titles.has(key), onclick: async () => {
       await api("listed", { list: l.id, key, on: !l.titles.has(key) });
       await refresh();
     } }, (l.titles.has(key) ? "✓ " : "\u2003") + l.name)),
-    el("button", { type: "button", role: "menuitem", onclick: async () => {
-      const id = await newList();
-      if (id) { await api("listed", { list: id, key, on: true }); await refresh(); }
-    } }, "\u2003New List…"));
+    newItem);
   // The same name whatever it's on, so nothing beside it moves; its
   // chevron says it opens a menu, as a pull-down button's does.
   const button = el("button", { class: on.length ? "mark on" : "mark", type: "button", popovertarget: "lists-menu", "aria-haspopup": "menu", "aria-expanded": "false", title: on.length ? "On " + on.map((l) => l.name).join(", ") : "Lists" },

@@ -156,7 +156,11 @@ nonisolated struct ItemKey {
 }
 
 /// One title in full: its metadata, covers, items, and where each copy is.
-struct TitleDetail: Equatable {
+/// It and its items compare by a hash of what they hold, taken as they're
+/// read (off the main thread), as SwiftUI compares them at each redraw: a
+/// long series' every episode and copy, compared whole, took a second on
+/// an Apple TV.
+nonisolated struct TitleDetail: Equatable {
     struct Copy: Hashable {
         let url: String
         let size: Int
@@ -201,14 +205,38 @@ struct TitleDetail: Equatable {
         /// the core decides.
         let next: Bool
         /// A movie's item's version, its parts' alike ("Standard").
-        var version: String?
+        let version: String?
         /// Whether it was described from one of its files as that file is
         /// now, as the core decides; else it's described as it's shown.
-        var described: Bool?
+        let described: Bool?
         var id: String { key }
+        /// What it holds, hashed as it's read.
+        private var digest = 0
 
         /// An episode's season and number (a special's, 0).
         var episode: (season: Int, number: Int)? { season.map { ($0, number ?? 0) } }
+
+        static func == (a: Item, b: Item) -> Bool { a.digest == b.digest && a.key == b.key }
+        func hash(into hasher: inout Hasher) { hasher.combine(digest) }
+
+        fileprivate mutating func sign() {
+            var h = Hasher()
+            h.combine(key)
+            h.combine(season)
+            h.combine(number)
+            h.combine(label)
+            h.combine(name)
+            h.combine(aired)
+            h.combine(fields)
+            h.combine(qualities)
+            h.combine(position)
+            h.combine(duration)
+            h.combine(watched)
+            h.combine(next)
+            h.combine(version)
+            h.combine(described)
+            digest = h.finalize()
+        }
     }
 
     let key: String
@@ -219,8 +247,11 @@ struct TitleDetail: Equatable {
     /// By field: `art`, `art:s01`...
     let covers: [String: Cover]
     let items: [Item]
+    private let digest: Int
 
-    nonisolated init(_ t: cq_title_detail) {
+    static func == (a: TitleDetail, b: TitleDetail) -> Bool { a.digest == b.digest && a.key == b.key }
+
+    init(_ t: cq_title_detail) {
         key = String(cString: t.key)
         name = String(cString: t.name)
         year = optional(t.year)
@@ -229,6 +260,13 @@ struct TitleDetail: Equatable {
         for i in 0..<t.cover_count { covers[String(cString: t.covers[i].field)] = Cover(t.covers[i].cover) }
         self.covers = covers
         items = (0..<t.item_count).map { Item(t.items[$0]) }
+        var h = Hasher()
+        h.combine(name)
+        h.combine(year)
+        h.combine(fields)
+        h.combine(covers)
+        h.combine(items)
+        digest = h.finalize()
     }
 }
 
@@ -257,6 +295,7 @@ extension TitleDetail.Item {
         next = i.next
         version = String(cString: i.version)
         described = i.described
+        sign()
     }
 }
 
@@ -350,6 +389,37 @@ nonisolated struct Source: Identifiable, Hashable {
     /// A device's downloads, which no one crawls (see the core's
     /// download.zig).
     var managed = false
+    /// How this device's last crawl of it went, nil if it hasn't crawled
+    /// it: kept on this device alone (Freight's), as each device reaches
+    /// sources its own way.
+    var last: LastCrawl?
+
+    /// A source's last crawl here: when, and how it went: crawled; away,
+    /// its device not saying where it serves or not answering, no failure;
+    /// or failed, with why.
+    struct LastCrawl: Hashable {
+        enum Outcome: Hashable { case crawled, away, failed(Failure) }
+        let at: Date
+        let outcome: Outcome
+
+        /// Freight's, nil for none or an outcome this build doesn't know.
+        init?(_ s: FreightSource) {
+            switch s.last {
+            case FREIGHT_LAST_CRAWLED: outcome = .crawled
+            case FREIGHT_LAST_AWAY: outcome = .away
+            case FREIGHT_LAST_FAILED: outcome = .failed(Failure(s.last_failure, cause: string(s.last_cause) ?? ""))
+            default: return nil
+            }
+            at = Date(timeIntervalSince1970: Double(s.last_ms) / 1000)
+        }
+    }
+
+    /// Why its last crawl here failed, if it did.
+    var failure: Failure? {
+        if case .failed(let failure) = last?.outcome { failure } else { nil }
+    }
+    /// Whether its device was away when last crawled here.
+    var away: Bool { last?.outcome == .away }
 
     /// Its server and folders, as a person reads them: "art › Movies ›
     /// 2160p".

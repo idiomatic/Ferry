@@ -22,17 +22,20 @@ const Fixture = @import("../fixture.zig").Fixture;
 const Db = @import("ferry").api.Collection;
 const deadline = @import("ferry").net.deadline;
 const Io = std.Io;
-const sources_ = @import("ferry_freight").sources;
+const sources_ = @import("freight").sources;
 const titles = @import("../video/titles.zig");
 const naming = @import("../video/naming.zig");
 const video = @import("../video/video.zig");
 const Count = @import("ferry").api.Count;
-const crawl = @import("ferry_freight").crawl;
+const crawl = @import("freight").crawl;
 const mp4 = @import("mp4.zig");
 const url = @import("ferry").net.url;
 const jpeg = @import("jpeg.zig");
 const client_ = @import("ferry").net.client;
-const testkit = @import("ferry_freight").testkit;
+const reach = @import("freight").reach;
+const testkit = @import("freight").testkit;
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = @import("../app/app.zig").freight;
 
 pub const Cover = struct {
     source: []const u8,
@@ -268,7 +271,7 @@ pub fn plan(db: *Db, arena: std.mem.Allocator, crawled: []const Crawled) !Plan {
             if (!crawled_ids.contains(c.source)) {
                 if (known == null) {
                     known = .empty;
-                    for (try sources_.sources(db, arena)) |s| try known.?.put(arena, try arena.dupe(u8, &s.id), s);
+                    for (try sources_.sources(freightOf(db), arena)) |s| try known.?.put(arena, try arena.dupe(u8, &s.id), s);
                 }
                 if (known.?.get(c.source)) |at| if (fileRank(c.path) * 2 + @intFromBool(steady(at)) >= rank(best)) {
                     unchanged += 1;
@@ -327,15 +330,17 @@ fn fieldValue(db: *Db, arena: std.mem.Allocator, key: []const u8, field: []const
     return null;
 }
 
-/// Describes one job, appending what it found to `writes`.
-fn describeJob(arena: std.mem.Allocator, client: *std.http.Client, job: Job, writes: *std.ArrayList(Write), stats: *Stats) !void {
-    if (job.item_only) return describeItemJob(arena, client, job, writes, stats);
+/// Describes one job, appending what it found to `writes`, as this device
+/// (`device`) reaches its sources (Freight's reach.zig).
+fn describeJob(arena: std.mem.Allocator, client: *std.http.Client, device: [32]u8, job: Job, writes: *std.ArrayList(Write), stats: *Stats) !void {
+    if (job.item_only) return describeItemJob(arena, client, device, job, writes, stats);
     const t = job.target;
     const source = job.source;
+    const scope = reach.scopeOf(source, device);
     // A device's own source whose device hasn't said where: next crawl.
     if (source.at() == null) return;
     if (job.shape_for) |c| {
-        const bytes = fetch(arena, client, try urlOf(arena, source, c.path), c.offset, c.length) catch |err| {
+        const bytes = fetch(arena, client, scope, try urlOf(arena, source, c.path), c.offset, c.length) catch |err| {
             try passCanceled(err);
             if (unreachable_(err)) return; // to try again next crawl
             return writeShape(arena, writes, t, null);
@@ -345,7 +350,7 @@ fn describeJob(arena: std.mem.Allocator, client: *std.http.Client, job: Job, wri
     const stamp = try job.readStamp(arena);
     if (job.sidecar) |s| {
         const size = std.fmt.parseInt(u64, s.stamp[0 .. std.mem.indexOfScalar(u8, s.stamp, '\t') orelse 0], 10) catch 0;
-        const bytes = fetch(arena, client, try urlOf(arena, source, s.path), 0, size) catch |err| blk: {
+        const bytes = fetch(arena, client, scope, try urlOf(arena, source, s.path), 0, size) catch |err| blk: {
             try passCanceled(err);
             if (unreachable_(err)) return; // to try again next crawl
             break :blk null;
@@ -360,7 +365,7 @@ fn describeJob(arena: std.mem.Allocator, client: *std.http.Client, job: Job, wri
             try writes.append(arena, .{ .key = t.title_key, .field = t.field, .value = try (Cover{ .source = &source.id, .path = t.path, .offset = 0, .length = 0, .stamp = stamp }).format(arena) });
         return;
     }
-    const info = mp4.read(arena, client, try urlOf(arena, source, t.path)) catch |err| {
+    const info = mp4.read(arena, client, scope, try urlOf(arena, source, t.path)) catch |err| {
         try passCanceled(err);
         stats.failed += 1;
         if (unreachable_(err)) return; // to try again next crawl
@@ -374,7 +379,7 @@ fn describeJob(arena: std.mem.Allocator, client: *std.http.Client, job: Job, wri
     // No cover in it: another MP4 of its title's that has one, if any.
     if (job.sidecar == null and info.cover == null and job.others.len > 0) {
         for (job.others) |other| {
-            const found = mp4.read(arena, client, (try other.source.fileUrl(arena, other.target.path)) orelse continue) catch |err| {
+            const found = mp4.read(arena, client, reach.scopeOf(other.source, device), (try other.source.fileUrl(arena, other.target.path)) orelse continue) catch |err| {
                 try passCanceled(err);
                 continue;
             };
@@ -423,14 +428,14 @@ fn writeShape(arena: std.mem.Allocator, writes: *std.ArrayList(Write), t: Target
 
 /// A file's bytes, or the range of them given; at most 16 MB.
 /// Within a minute, as `mp4.read`'s requests are.
-fn fetch(arena: std.mem.Allocator, client: *std.http.Client, target: []const u8, offset: u64, length: u64) ![]const u8 {
-    return deadline.within(client.io, 60 * 1000, fetchNow, .{ arena, client, target, offset, length });
+fn fetch(arena: std.mem.Allocator, client: *std.http.Client, scope: reach.Scope, target: []const u8, offset: u64, length: u64) ![]const u8 {
+    return deadline.within(client.io, 60 * 1000, fetchNow, .{ arena, client, scope, target, offset, length });
 }
 
-fn fetchNow(arena: std.mem.Allocator, client: *std.http.Client, target: []const u8, offset: u64, length: u64) ![]const u8 {
+fn fetchNow(arena: std.mem.Allocator, client: *std.http.Client, scope: reach.Scope, target: []const u8, offset: u64, length: u64) ![]const u8 {
     if (length > 16 << 20) return error.TooLarge;
     // Whole, only if the file is no more than what was asked for.
-    const got = try client_.getRange(arena, client, try std.Uri.parse(target), offset, length, .{ .partial = length, .whole = if (offset == 0) length else 0 });
+    const got = try reach.getRange(arena, client, scope, try std.Uri.parse(target), offset, length, .{ .partial = length, .whole = if (offset == 0) length else 0 });
     if (got.status != .partial_content and !(got.status == .ok and offset == 0)) return mp4.statusError(got.status);
     return got.body;
 }
@@ -494,6 +499,7 @@ pub fn run(io: Io, db: *Db, arena: std.mem.Allocator, client: *std.http.Client, 
     var runner: Runner = .{
         .io = io,
         .db = db,
+        .device = try db.suite.store.device(),
         .arena = arena,
         .client = client,
         .jobs = jobs,
@@ -521,6 +527,8 @@ pub fn run(io: Io, db: *Db, arena: std.mem.Allocator, client: *std.http.Client, 
 const Runner = struct {
     io: Io,
     db: *Db,
+    /// This device, as it reaches sources.
+    device: [32]u8,
     arena: std.mem.Allocator,
     client: *std.http.Client,
     jobs: []const Job,
@@ -566,7 +574,7 @@ const Runner = struct {
             defer job_arena.deinit();
             var writes: std.ArrayList(Write) = .empty;
             var stats: Stats = .{};
-            describeJob(job_arena.allocator(), r.client, r.jobs[i], &writes, &stats) catch |err| {
+            describeJob(job_arena.allocator(), r.client, r.device, r.jobs[i], &writes, &stats) catch |err| {
                 try passCanceled(err);
                 stats.failed += 1;
                 std.log.warn("describing {s}: {t}", .{ r.jobs[i].target.title_key, err });
@@ -668,10 +676,10 @@ pub fn itemRead(arena: std.mem.Allocator, source: []const u8, path: []const u8, 
 /// Describes an item alone, for the sweep (`planItems`): what its MP4 says
 /// of it (title, description, duration; its title's fields, which the
 /// title's own describing writes, left out), and what it read.
-fn describeItemJob(arena: std.mem.Allocator, client: *std.http.Client, job: Job, writes: *std.ArrayList(Write), stats: *Stats) !void {
+fn describeItemJob(arena: std.mem.Allocator, client: *std.http.Client, device: [32]u8, job: Job, writes: *std.ArrayList(Write), stats: *Stats) !void {
     const t = job.target;
     if (job.source.at() == null) return;
-    const info = mp4.read(arena, client, try urlOf(arena, job.source, t.path)) catch |err| blk: {
+    const info = mp4.read(arena, client, reach.scopeOf(job.source, device), try urlOf(arena, job.source, t.path)) catch |err| blk: {
         try passCanceled(err);
         stats.failed += 1;
         if (unreachable_(err)) return; // to try again next sweep
@@ -695,7 +703,7 @@ fn describeItemJob(arena: std.mem.Allocator, client: *std.http.Client, job: Job,
 /// such MP4 is left, as nothing could be read of it.
 pub fn planItems(db: *Db, arena: std.mem.Allocator) ![]Job {
     var sources: std.StringHashMapUnmanaged(sources_.Source) = .empty;
-    for (try sources_.sources(db, arena)) |s| if (s.at() != null and !s.managed) try sources.put(arena, try arena.dupe(u8, &s.id), s);
+    for (try sources_.sources(freightOf(db), arena)) |s| if (s.at() != null and !s.managed) try sources.put(arena, try arena.dupe(u8, &s.id), s);
     const unavailable = try sources_.UnavailableDirs.load(db, arena);
     var read_of: std.StringHashMapUnmanaged([]const u8) = .empty;
     for (try db.scanAll(arena, "t/", &.{"read"})) |e| for (e.fields) |f| {
@@ -779,10 +787,10 @@ pub fn describeItem(db: *Db, arena: std.mem.Allocator, client: *std.http.Client,
     const copy = sources_.CopyValue.parse(value);
     const path = copy.path;
     const read = try itemRead(arena, source_id, path, copy.size orelse 0, copy.mtime);
-    const source = try sources_.findSource(db, arena, source_id);
+    const source = try sources_.findSource(freightOf(db), arena, source_id);
     // A file that isn't an MP4, or can't be read, is marked described too,
     // so it isn't read again; a network failure is tried again later.
-    const info = mp4.read(arena, client, try urlOf(arena, source, path)) catch |err| if (err == error.Canceled or unreachable_(err)) return err else mp4.Info{};
+    const info = mp4.read(arena, client, reach.scopeOf(source, try db.suite.store.device()), try urlOf(arena, source, path)) catch |err| if (err == error.Canceled or unreachable_(err)) return err else mp4.Info{};
     const title_end = titles.pastTitle(item_key, "/e/") orelse titles.pastTitle(item_key, "/v/") orelse item_key.len;
     var writes: std.ArrayList(Write) = .empty;
     try appendInfo(arena, &writes, .{
@@ -890,19 +898,27 @@ pub fn crawlAndDescribe(io: Io, gpa: std.mem.Allocator, db: *Db, arena: std.mem.
     return .{ .sources = out, .plan = planned, .described = described, .describe_ms = start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds() };
 }
 
+/// Crawls and files a source, noting how it went on this device (Freight's
+/// `LastCrawl`): away, its device not saying where it serves or not
+/// answering, is no failure.
 fn crawlOne(io: Io, db: *Db, arena: std.mem.Allocator, client: *std.http.Client, source: sources_.Source, options: Options) !@FieldType(Result, "outcome") {
     if (source.managed) return .{ .skipped = .downloads };
-    if (source.at() == null) return .{ .skipped = .away };
     if (options.writer) |w| try w.lock(io);
     defer if (options.writer) |w| w.unlock(io);
     const crawler = switch (options.listing) {
         .reuse => &video.crawlSource,
         .afresh => &video.crawlSourceAfresh,
     };
-    const stats = crawler(db, io, arena, client, source, options.workers) catch |err| {
+    const stats = (if (source.at() == null) error.DeviceAway else crawler(db, io, arena, client, source, options.workers)) catch |err| {
         if (err == error.Canceled) return err;
-        return .{ .failed = err };
+        const outcome = sources_.outcomeOf(source, err);
+        try sources_.noteCrawl(db, arena, source.id, outcome);
+        return switch (outcome) {
+            .away => .{ .skipped = .away },
+            .crawled, .failed => .{ .failed = err },
+        };
     };
+    try sources_.noteCrawl(db, arena, source.id, .crawled);
     return .{ .crawled = stats };
 }
 
@@ -914,6 +930,31 @@ fn urlOf(arena: std.mem.Allocator, source: sources_.Source, path: []const u8) ![
 
 pub fn now(io: Io) u64 {
     return @intCast(Io.Timestamp.now(io, .real).toMilliseconds());
+}
+
+test "a refresh notes each source's last crawl here: a server not answering failed, a device's folder away" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    const fx = try Fixture.open(io);
+    defer fx.close();
+    // Served where nothing listens now: a port taken, then let go.
+    const port = port: {
+        var server = try (std.Io.net.IpAddress{ .ip4 = .loopback(0) }).listen(io, .{});
+        defer server.deinit(io);
+        break :port server.socket.address.getPort();
+    };
+    const server = try video.addSource(fx.c, try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/Movies/", .{port}), .{});
+    const device = try video.addSource(fx.c, try @import("freight").url.deviceSource(arena, "cqdevice", try fx.suite.store.device(), "/Movies/"), .{});
+    const done = try crawlAndDescribe(io, std.testing.allocator, fx.c, arena, try sources_.sources(freightOf(fx.c), arena), .{});
+    for (done.sources) |r| try std.testing.expect(if (std.mem.eql(u8, &r.source.id, &server)) r.outcome == .failed else r.outcome.skipped == .away);
+    const failed = (try sources_.lastCrawl(fx.c, arena, server)).?.outcome.failed;
+    try std.testing.expectEqual(error.Unreachable, failed.err);
+    try std.testing.expectEqualStrings("ConnectionRefused", failed.cause);
+    try std.testing.expect((try sources_.lastCrawl(fx.c, arena, device)).?.outcome == .away);
 }
 
 test "a title comes when a later crawl finds it; one there all along, by its files' times" {
@@ -1014,7 +1055,7 @@ test "a cover from a source not crawled now stays, unless a better file is crawl
     // Crawled together, once described from the drive's MKV, the NAS's MP4
     // is better: described from it, though the MKV's unchanged.
     try r.write(4, "t/m/network-effect/2020", "art", try (Cover{ .source = &drive.id, .path = "Network Effect (2020).mkv", .offset = 0, .length = 0, .stamp = "1\tt\t" ++ reads }).format(arena));
-    const nas = (try sources_.sources(fx.c, arena))[0];
+    const nas = (try sources_.sources(freightOf(fx.c), arena))[0];
     const both = [_]Crawled{ mkv[0], .{ .source = nas, .entries = &.{.{ .url = "http://nas/tv/Network%20Effect%20(2020).m4v", .parent = "http://nas/tv/", .is_dir = false, .size = 2, .mtime = "t" }} } };
     const better = try plan(fx.c, arena, &both);
     try std.testing.expectEqual(@as(usize, 1), better.jobs.len);
@@ -1022,7 +1063,7 @@ test "a cover from a source not crawled now stays, unless a better file is crawl
     // Described from the NAS again, then the NAS gone from the library:
     // described from what's crawled.
     try r.write(5, "t/m/network-effect/2020", "art", try (Cover{ .source = &nas_id, .path = "Network Effect (2020).m4v", .offset = 9, .length = 9, .stamp = "2\tt\t" ++ reads }).format(arena));
-    _ = try sources_.removeSource(fx.c, arena, &nas_id);
+    _ = try sources_.removeSource(freightOf(fx.c), arena, &nas_id);
     try std.testing.expectEqual(@as(usize, 1), (try plan(fx.c, arena, &mkv)).jobs.len);
 }
 
@@ -1086,7 +1127,7 @@ test "a season whose first MP4 has no cover takes another's, and one with none a
     const fx = try Fixture.open(std.testing.io);
     defer fx.close();
     _ = try video.addSource(fx.c, served.url, .{});
-    const source = (try sources_.sources(fx.c, arena))[0];
+    const source = (try sources_.sources(freightOf(fx.c), arena))[0];
     const crawled = try video.crawlSourceAfresh(fx.c, io, arena, &served.client, source, 1);
     const c = [_]Crawled{.{ .source = source, .entries = crawled.entries }};
     _ = try run(io, fx.c, arena, &served.client, (try plan(fx.c, arena, &c)).jobs, .{ .workers = 1 });
@@ -1135,7 +1176,7 @@ test "the sweep reads each item no describing read, from an MP4, once" {
     try tmp.dir.writeFile(io, .{ .sub_path = "Devs/Devs S01E02.m4v", .data = try testMp4(arena, null) });
     try tmp.dir.writeFile(io, .{ .sub_path = "Devs/Devs S01E03.mkv", .data = "not an mp4" });
     const root = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    var folders: @import("ferry_freight").folders.Folders = try .init(io, gpa, &.{.{ .path = root }}, .{});
+    var folders: @import("freight").folders.Folders = try .init(io, gpa, &.{.{ .path = root }}, .{});
     defer folders.deinit();
     var server: @import("ferry").net.host.Host = .{ .io = io, .gpa = gpa, .options = .{ .port = 0, .answers = .{ .http = .{ .handler = folders.handler() } } } };
     try server.start();
@@ -1145,7 +1186,7 @@ test "the sweep reads each item no describing read, from an MP4, once" {
     _ = try video.addSource(fx.c, try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/", .{server.port}), .{});
     var client: std.http.Client = .{ .allocator = gpa, .io = io };
     defer client.deinit();
-    _ = try video.crawlSourceAfresh(fx.c, io, arena, &client, (try sources_.sources(fx.c, arena))[0], 1);
+    _ = try video.crawlSourceAfresh(fx.c, io, arena, &client, (try sources_.sources(freightOf(fx.c), arena))[0], 1);
     // Two MP4s to read; the MKV, nothing could be read of.
     const jobs = try planItems(fx.c, arena);
     try std.testing.expectEqual(@as(usize, 2), jobs.len);
@@ -1158,4 +1199,38 @@ test "the sweep reads each item no describing read, from an MP4, once" {
     try fx.replica().write(4, "t/s/devs/-/e/s01e02", "read", "");
     const stopped = try run(io, fx.c, arena, &client, try planItems(fx.c, arena), .{ .workers = 2, .stop = &stop });
     try std.testing.expectEqual(@as(usize, 0), stopped.described);
+}
+
+test "describing a copy at another device's source on this device's own network is refused, a failed read" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(io, "Devs");
+    try tmp.dir.writeFile(io, .{ .sub_path = "Devs/Devs S01E01.m4v", .data = try testMp4(arena, null) });
+    const root = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    var folders: @import("freight").folders.Folders = try .init(io, gpa, &.{.{ .path = root }}, .{});
+    defer folders.deinit();
+    var server: @import("ferry").net.host.Host = .{ .io = io, .gpa = gpa, .options = .{ .port = 0, .answers = .{ .http = .{ .handler = folders.handler() } } } };
+    try server.start();
+    defer server.stop();
+    const fx = try Fixture.open(io);
+    defer fx.close();
+    _ = try video.addSource(fx.c, try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/", .{server.port}), .{});
+    var client: std.http.Client = .{ .allocator = gpa, .io = io };
+    defer client.deinit();
+    _ = try video.crawlSourceAfresh(fx.c, io, arena, &client, (try sources_.sources(freightOf(fx.c), arena))[0], 1);
+    // As if another device had added the source: its copy at 127.0.0.1.
+    const jobs = try arena.dupe(Job, try planItems(fx.c, arena));
+    try std.testing.expectEqual(@as(usize, 1), jobs.len);
+    jobs[0].source.owner = @splat(9);
+    const stats = try run(io, fx.c, arena, &client, jobs, .{ .workers = 1 });
+    try std.testing.expectEqual(@as(usize, 1), stats.failed);
+    // Read as nothing, so it isn't asked again until it changes.
+    try std.testing.expect(try @import("ferry").testkit.internals.reads.fieldValue(fx.replica(), arena, "t/s/devs/-/e/s01e01", "read") != null);
+    // And Freight's own reading of a range, refused before anything's sent.
+    try std.testing.expectError(error.OwnNetwork, reach.getRange(arena, &client, .off_own_network, try std.Uri.parse(try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/Devs/Devs%20S01E01.m4v", .{server.port})), 0, 8, .{ .partial = 8, .whole = 0 }));
 }

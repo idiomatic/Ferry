@@ -1,0 +1,25 @@
+# Checks every part's formatting, and that Ferry's and Freight's code and
+# headers name no app, by the monorepo's `zig build check` (build.zig), as
+# any part's code changes.
+name: Check
+
+on:
+  push:
+    paths: ["**/*.zig", "**/*.zon", "**/*.h", "**/*.modulemap", "**/*.swift", ".github/workflows/check.yml"]
+  pull_request:
+    paths: ["**/*.zig", "**/*.zon", "**/*.h", "**/*.modulemap", "**/*.swift", ".github/workflows/check.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Formatting, and Ferry and Freight naming no app
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Check
+        run: zig build check

@@ -102,7 +102,7 @@ extension Library {
     /// season's first episode, and a movie's first version; a file
     /// retagged since reads again).
     func describeItems(of key: String, season: Int?) async {
-        guard let detail = detail(key) else { return }
+        guard let detail = await loadDetail(key) else { return }
         for item in Playback.items(detail, season: season) where item.described != true {
             if Task.isCancelled { return }
             await describe("\(detail.key)/\(item.key)")

@@ -33,7 +33,8 @@ struct InspectorView: View {
         .task(id: library.detailsRevision) {
             // Replaced only if it differs, so what shows it (an open menu) isn't
             // redrawn by a change elsewhere.
-            let read = library.detail(tile.key)
+            let read = await library.loadDetail(tile.key)
+            guard !Task.isCancelled else { return }
             if read != detail { detail = read }
             // At first, the best of what Play plays, so it needs no stand-in.
             if quality == nil { quality = detail.flatMap { d in Playback.nextItem(d, season: tile.season).flatMap { QualityChoice.best([$0]) } ?? QualityChoice.best(Playback.items(d, season: tile.season)) } }
@@ -278,7 +279,10 @@ struct SeriesInspectorView: View {
             }
             .padding(16)
         }
-        .task(id: library.detailsRevision) { let read = library.detail(series.key); if read != detail { detail = read } }
+        .task(id: library.detailsRevision) {
+            let read = await library.loadDetail(series.key)
+            if !Task.isCancelled, read != detail { detail = read }
+        }
     }
 }
 

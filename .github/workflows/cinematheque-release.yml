@@ -1,0 +1,207 @@
+# Releases Cinematheque from a tag of this repository
+# (`cinematheque-v0.2`) into the repository calling it, Cinematheque's
+# storefront (cinematheque/storefront/README.md), as its release `v0.2`:
+# the command-line app for macOS and Linux, and the Mac app, with the
+# version's section of cinematheque/CHANGELOG.md as its notes. Called, not
+# run here: the release, and the token making it, are the caller's.
+name: Cinematheque release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version to release (0.2); empty for the newest tagged and not yet released
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  # This repository, where the tags and code are; the caller is where the
+  # release goes.
+  MONOREPO: idiomatic/Ferry
+
+jobs:
+  check:
+    name: Find the tag and check the notes
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: The version, else the newest tagged and not yet released
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.version }}
+        run: |
+          version=$WANTED
+          if [ -z "$version" ]; then
+            released=$(gh release list --repo "${{ github.repository }}" --json tagName --jq '.[].tagName')
+            version=$(git ls-remote --tags --refs "https://github.com/$MONOREPO" 'cinematheque-v*' \
+              | sed 's|.*refs/tags/cinematheque-v||' | sort -V | tail -1)
+            if [ -z "$version" ] || printf '%s\n' "$released" | grep -qx "v$version"; then
+              echo "Nothing to release."
+              exit 0
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=cinematheque-v$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        if: steps.version.outputs.version != ''
+        with:
+          repository: ${{ env.MONOREPO }}
+          ref: ${{ steps.version.outputs.tag }}
+      - name: The tag matches cinematheque/apple/Version.xcconfig
+        if: steps.version.outputs.version != ''
+        run: |
+          version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p' cinematheque/apple/Version.xcconfig)
+          if [ "$version" != "${{ steps.version.outputs.version }}" ]; then
+            echo "::error::tag ${{ steps.version.outputs.tag }} doesn't match Version.xcconfig's version, $version"
+            exit 1
+          fi
+      - name: The version's changelog section
+        if: steps.version.outputs.version != ''
+        run: cinematheque/tools/release-notes.sh "${{ steps.version.outputs.version }}" > notes.md
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.version != ''
+        with:
+          name: notes
+          path: notes.md
+
+  cli-linux:
+    name: Command-line app (Linux, ${{ matrix.arch }})
+    needs: check
+    if: needs.check.outputs.version != ''
+    strategy:
+      matrix:
+        include:
+          # Native runners, as it links the system's SQLite and Avahi.
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.MONOREPO }}
+          ref: ${{ needs.check.outputs.tag }}
+          fetch-depth: 0
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Install SQLite and Avahi
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-dev libavahi-compat-libdnssd-dev
+      # ReleaseSafe, never ReleaseFast (see ferry/AGENTS.md's Implementation).
+      - name: Build
+        working-directory: cinematheque
+        run: |
+          zig build cli --release=safe
+          zig-out/bin/cinematheque --version
+      - name: Package
+        run: |
+          name=cinematheque-${{ needs.check.outputs.version }}-linux-${{ matrix.arch }}
+          mkdir -p dist/$name
+          cp cinematheque/zig-out/bin/cinematheque LICENSE dist/$name/
+          tar -czf dist/$name.tar.gz -C dist $name
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-linux-${{ matrix.arch }}
+          path: dist/*.tar.gz
+
+  cli-macos:
+    name: Command-line app (macOS)
+    needs: check
+    if: needs.check.outputs.version != ''
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.MONOREPO }}
+          ref: ${{ needs.check.outputs.tag }}
+          fetch-depth: 0
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      # Each architecture for macOS 15, the apps' minimum (a native build
+      # would require the runner's), against the SDK's SQLite.
+      - name: Build and package
+        run: |
+          sdk=$(xcrun --sdk macosx --show-sdk-path)
+          for arch in aarch64 x86_64; do
+            name=cinematheque-${{ needs.check.outputs.version }}-macos-$arch
+            (cd cinematheque && zig build cli --release=safe -Dtarget=$arch-macos.15.0 --sysroot "$sdk" --search-prefix /usr --prefix "../dist/$name")
+            cp LICENSE dist/$name/
+            mv dist/$name/bin/cinematheque dist/$name/
+            rmdir dist/$name/bin
+            tar -czf dist/$name.tar.gz -C dist $name
+          done
+          dist/cinematheque-${{ needs.check.outputs.version }}-macos-aarch64/cinematheque --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-macos
+          path: dist/*.tar.gz
+
+  mac-app:
+    name: Mac app
+    needs: check
+    if: needs.check.outputs.version != ''
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.MONOREPO }}
+          ref: ${{ needs.check.outputs.tag }}
+          fetch-depth: 0
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Put Zig where the build phase finds it
+        run: sudo mkdir -p /usr/local/bin && sudo ln -sf "$(command -v zig)" /usr/local/bin/zig
+      # Release, universal, signed ad hoc (cinematheque/apple/Signing.xcconfig).
+      - name: Build
+        run: >
+          xcodebuild -project cinematheque/apple/Cinematheque.xcodeproj -scheme Cinematheque
+          -configuration Release -destination 'generic/platform=macOS'
+          -derivedDataPath build/DerivedData build
+      - name: Package
+        run: |
+          mkdir -p dist
+          app=build/DerivedData/Build/Products/Release/Cinematheque.app
+          codesign --verify --verbose "$app"
+          ditto -c -k --keepParent "$app" dist/Cinematheque-${{ needs.check.outputs.version }}-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-app
+          path: dist/*.zip
+
+  release:
+    name: GitHub release
+    needs: [check, cli-linux, cli-macos, mac-app]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Checksums
+        run: |
+          mkdir dist
+          find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' \) -exec mv {} dist/ \;
+          cd dist
+          for file in *; do sha256sum "$file" > "$file.sha256"; done
+      # Tagged `v0.2` in the caller, at its newest commit, as its tag
+      # names the release there; the code's is this repository's tag.
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v${{ needs.check.outputs.version }}" dist/*
+          --repo "${{ github.repository }}"
+          --title "Cinematheque ${{ needs.check.outputs.version }}"
+          --notes-file artifacts/notes/notes.md

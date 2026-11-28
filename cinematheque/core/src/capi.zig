@@ -18,21 +18,21 @@ pub const std = @import("std");
 /// apps' stderr: what's slow says so (copy racing, say).
 pub const std_options: std.Options = .{ .log_level = .warn };
 const Io = std.Io;
-pub const sources_ = @import("ferry_freight").sources;
+pub const sources_ = @import("freight").sources;
 pub const app = @import("app/app.zig");
 pub const art = @import("art/art.zig");
 pub const Host = @import("ferry").net.host.Host;
-pub const race = @import("ferry_freight").race;
-pub const download = @import("ferry_freight").download;
+pub const race = @import("freight").race;
+pub const download = @import("freight").download;
 pub const views = @import("views/views.zig");
-const freight_api = @import("ferry_freight").api;
+const freight_api = @import("freight").api;
 const ferry_api = @import("ferry").api;
 
 // Ferry's own C interfaces, exported beside this one, on the same core, so
 // the suite and collection pass between them.
 comptime {
     _ = @import("ferry_c");
-    _ = @import("ferry_freight_c");
+    _ = @import("freight_c");
 }
 // What the library holds of serving, pairing, and syncing, from their parts.
 
@@ -212,7 +212,7 @@ pub fn openFerryCollection(lib: *Library) !void {
     @memcpy(&lib.library, col.library);
     // This device's download records of a build before, as they are now.
     try @import("keep/keep.zig").convertRecords(col, arena_state.allocator());
-    const f = try freight_api.Fetcher.open(col);
+    const f = try freight_api.Fetcher.open(app.freight(col));
     lib.fetcher = f;
     lib.has_library.store(true, .seq_cst);
     // Held as asked while it was closed; after `has_library`, so a hold
@@ -244,6 +244,15 @@ export fn cq_ferry_suite(lib: *Library) ?*ferry_api.Suite {
 /// Ferry's collection of the library, once there's one; closed with it.
 export fn cq_ferry_collection(lib: *Library) ?*ferry_api.Collection {
     return lib.collection;
+}
+
+/// Cinematheque as Freight's C interface takes an app.
+const freight_app: @import("freight_c").header.FreightApp = .{ .device_scheme = app.device_scheme };
+
+/// Cinematheque as Freight takes an app, to attach Freight to a collection
+/// or reader (`freight_attach`). Any thread.
+export fn cq_freight_app() *const @import("freight_c").header.FreightApp {
+    return &freight_app;
 }
 
 export fn cq_close(lib: ?*Library) void {
@@ -328,6 +337,10 @@ test "the library's Ferry suite and collection: one device with it, the collecti
     const other = try ferry_api.Collection.open(suite, collection.library);
     defer other.close();
     try std.testing.expectEqualStrings("Alien", (try other.getFields(arena, "t/m/alien/1979"))[0].value);
+    // Freight, as C attaches it, with Cinematheque's app.
+    const attach = @extern(*const fn (?*ferry_api.Collection, ?*const @import("freight_c").header.FreightApp) callconv(.c) ?*anyopaque, .{ .name = "freight_attach" });
+    const detach = @extern(*const fn (?*anyopaque) callconv(.c) void, .{ .name = "freight_detach" });
+    detach(attach(collection, cq_freight_app()) orelse return error.TestUnexpectedResult);
 }
 
 test "a library founded alone is left at once, with a new identity, to found or pair again" {
@@ -378,7 +391,7 @@ test "browsing through the C interface: a crawled movie's tile and detail, as st
     const collection = cq_ferry_collection(lib).?;
     const video = @import("video/video.zig");
     const id = try video.addSource(collection, "http://nas/", .{});
-    const source = try sources_.findSource(collection, arena, &id);
+    const source = try sources_.findSource(app.freight(collection), arena, &id);
     _ = try video.ingest(collection, arena, source, &.{.{ .url = "http://nas/Alien%20(1979).m4v", .parent = "http://nas/", .is_dir = false, .size = 7, .mtime = "2001-01-01T00:00:00Z" }});
 
     const free = @extern(*const fn (?*const anyopaque) callconv(.c) void, .{ .name = "ferry_free" });

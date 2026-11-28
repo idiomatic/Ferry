@@ -12,8 +12,8 @@ How to install Cinematheque, give it your videos, and share it with your househo
 
 ## Installing
 
-* **The Mac app** and **the command-line app** (for macOS and Linux) are on the [releases page](https://github.com/idiomatic/Cinematheque/releases), with what changed in each ([CHANGELOG.md](../CHANGELOG.md)).
-* **The Apple TV and iPhone apps** aren't released yet; build them with Xcode, as [apple/README.md](../apple/README.md) says.
+* **Nothing is released yet:** build the apps with Xcode, as [apple/README.md](../apple/README.md) says, and the command-line app with Zig, as [cli/README.md](../cli/README.md) says. What follows is for once they're released.
+* **The Mac app** and **the command-line app** (for macOS and Linux) will be on the [releases page](https://github.com/idiomatic/Cinematheque/releases), with what changed in each ([CHANGELOG.md](../CHANGELOG.md)); the Apple TV, iPhone, and iPad apps come later.
 * **Without a screen,** on a home server or a NAS that runs Linux, the command-line app builds and shares a library, and offers it to browsers (see [In a browser](#in-a-browser)).
 
 Check a download against its `.sha256` file:

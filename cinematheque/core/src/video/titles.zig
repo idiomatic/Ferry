@@ -1,7 +1,7 @@
 //! Video's titles on top of Ferry's library: keys derived from parsed
 //! paths, titles and their items, their progress (milliseconds in, watched
 //! in the last 5%), and a title's detail, as players read them. Sources and
-//! copies are Freight's ([sources.zig](../../../../freight/sources.zig)), names
+//! copies are Freight's ([sources.zig](../../../../freight/src/sources.zig)), names
 //! Ferry's.
 
 const std = @import("std");
@@ -10,11 +10,13 @@ const Db = @import("ferry").api.Collection;
 const video = @import("video.zig");
 const ascii = std.ascii;
 const Replica = @import("ferry").testkit.internals.Replica;
-const sources_ = @import("ferry_freight").sources;
+const sources_ = @import("freight").sources;
 const api_ = @import("ferry").api;
-const crawl = @import("ferry_freight").crawl;
+const crawl = @import("freight").crawl;
 const naming = @import("naming.zig");
 const testkit = @import("ferry").testkit;
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = @import("../app/app.zig").freight;
 const testing = std.testing;
 
 /// How a source's file is read: the path to parse, less its quality
@@ -215,38 +217,42 @@ pub fn titles(db: *Db, arena: std.mem.Allocator) ![]Title {
     while (true) {
         _ = page_arena.reset(.retain_capacity);
         const page = try db.scan(page_arena.allocator(), "t/", &.{}, if (after) |a| try page_arena.allocator().dupe(u8, a) else null, 2048);
-        for (page.entries) |e| for (e.fields) |f| {
-            const key = e.key;
-            const title_len = prefixSegments(key, 4) orelse continue;
-            if (out.items.len == 0 or !std.mem.eql(u8, out.items[out.items.len - 1].key, key[0..title_len])) {
-                // A kind this build doesn't know (a newer device's) isn't shown.
-                const kind = std.enums.fromInt(TitleKind, key[2]) orelse continue;
-                const tk = try arena.dupe(u8, key[0..title_len]);
-                try out.append(arena, .{ .key = tk, .kind = kind, .name = "", .year = null });
-            }
-            const t = &out.items[out.items.len - 1];
-            const field = f.name;
-            const value = f.value;
-            if (key.len == title_len) {
-                if (std.mem.eql(u8, field, "name")) t.name = try arena.dupe(u8, value);
-                if (std.mem.eql(u8, field, "year")) t.year = std.fmt.parseInt(u16, value, 10) catch null;
-                continue;
-            }
-            const item_len = prefixSegments(key, 6) orelse key.len;
-            if (!std.mem.eql(u8, last_item, key[0..item_len])) {
-                last_item = try arena.dupe(u8, key[0..item_len]);
-                t.items += 1;
-            }
-            if (sources_.copyIn(field, value) != null) {
-                if (copyOf(key)) |c| {
-                    t.qualities += 1;
-                    const label = c.quality;
-                    for (t.labels.items) |l| {
-                        if (std.mem.eql(u8, l, label)) break;
-                    } else try t.labels.append(arena, try arena.dupe(u8, label));
+        for (page.entries) |e| {
+            // Its quality, once for all its fields.
+            const copy = copyOf(e.key);
+            for (e.fields) |f| {
+                const key = e.key;
+                const title_len = prefixSegments(key, 4) orelse continue;
+                if (out.items.len == 0 or !std.mem.eql(u8, out.items[out.items.len - 1].key, key[0..title_len])) {
+                    // A kind this build doesn't know (a newer device's) isn't shown.
+                    const kind = std.enums.fromInt(TitleKind, key[2]) orelse continue;
+                    const tk = try arena.dupe(u8, key[0..title_len]);
+                    try out.append(arena, .{ .key = tk, .kind = kind, .name = "", .year = null });
+                }
+                const t = &out.items[out.items.len - 1];
+                const field = f.name;
+                const value = f.value;
+                if (key.len == title_len) {
+                    if (std.mem.eql(u8, field, "name")) t.name = try arena.dupe(u8, value);
+                    if (std.mem.eql(u8, field, "year")) t.year = std.fmt.parseInt(u16, value, 10) catch null;
+                    continue;
+                }
+                const item_len = prefixSegments(key, 6) orelse key.len;
+                if (!std.mem.eql(u8, last_item, key[0..item_len])) {
+                    last_item = try arena.dupe(u8, key[0..item_len]);
+                    t.items += 1;
+                }
+                if (sources_.copyIn(field, value) != null) {
+                    if (copy) |c| {
+                        t.qualities += 1;
+                        const label = c.quality;
+                        for (t.labels.items) |l| {
+                            if (std.mem.eql(u8, l, label)) break;
+                        } else try t.labels.append(arena, try arena.dupe(u8, label));
+                    }
                 }
             }
-        };
+        }
         after = try arena.dupe(u8, page.next orelse break);
     }
     return out.items;
@@ -524,13 +530,13 @@ test "state: sources, progress, and members can be listed, set, and removed" {
     const id = try video.addSource(fx.c, "http://nas.local/Movies/", .{});
     const changed = try video.setQualityFrom(fx.c, arena, "http://nas.local/Movies", .{ .named = "4K HEVC" });
     try std.testing.expectEqualStrings("4K HEVC", video.layoutOf(changed).quality.named);
-    try std.testing.expectEqualStrings("4K HEVC", video.layoutOf(try sources_.findSource(fx.c, arena, &id)).quality.named);
+    try std.testing.expectEqualStrings("4K HEVC", video.layoutOf(try sources_.findSource(freightOf(fx.c), arena, &id)).quality.named);
     // By path, the name goes; a newer device's setting is kept, unapplied.
     _ = try video.setQualityFrom(fx.c, arena, &id, .path);
-    try std.testing.expectEqual(video.QualityFrom.path, video.layoutOf(try sources_.findSource(fx.c, arena, &id)).quality);
+    try std.testing.expectEqual(video.QualityFrom.path, video.layoutOf(try sources_.findSource(freightOf(fx.c), arena, &id)).quality);
     try r.write(4000, try std.fmt.allocPrint(arena, "sources/{s}", .{&id}), "quality-by", "file");
-    try std.testing.expectEqual(video.QualityFrom.unknown, video.layoutOf(try sources_.findSource(fx.c, arena, &id)).quality);
-    try std.testing.expectEqualStrings("", @import("video.zig").layoutOf(try sources_.findSource(fx.c, arena, &id)).skip);
+    try std.testing.expectEqual(video.QualityFrom.unknown, video.layoutOf(try sources_.findSource(freightOf(fx.c), arena, &id)).quality);
+    try std.testing.expectEqualStrings("", @import("video.zig").layoutOf(try sources_.findSource(freightOf(fx.c), arena, &id)).skip);
 
     try setProgress(fx.c, "t/m/network-effect/2020/v/-", 60_000, 6_000_000);
     try markWatched(fx.c, "t/s/worldhoppers/-/e/s01e02");

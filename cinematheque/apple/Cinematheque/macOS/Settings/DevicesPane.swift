@@ -48,7 +48,11 @@ private struct DeviceRow: View {
     var body: some View {
         LabeledContent {
             if device.you {
-                Text("This Mac")
+                // Its words where the others' are, beside a Remove it hasn't.
+                HStack {
+                    Text("This Mac")
+                    RemovePlace()
+                }
             } else {
                 HStack {
                     Text(device.seenText).foregroundStyle(.secondary)

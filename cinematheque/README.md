@@ -17,15 +17,15 @@ Cinematheque is a video library for your household. It catalogs the movies and T
 
 ## Status
 
-Early, at version 0.1: expect rough edges, and changes between versions.
+Early, and not yet released: its first release will be 0.1. Until then, build it yourself; expect rough edges, and changes between versions.
 
 | | State |
 | --- | --- |
-| **Mac** (macOS 15+) | Released, not yet notarized: browsing, playing, lists, downloads, and Settings for sources, people, and devices |
+| **Mac** (macOS 15+) | Browsing, playing, lists, downloads, and Settings for sources, people, and devices; not released yet, so build it with Xcode |
 | **Apple TV** (tvOS 18+) | Browsing, playing, lists, and Settings for people, devices, and servers; not released yet, so build it with Xcode |
-| **iPhone** (iOS 18+) | Browsing, playing, lists, and Settings for people, devices, and servers; not released yet, so build it with Xcode; its own setup and downloads still to come |
+| **iPhone and iPad** (iOS 18+) | Browsing, playing, lists, and Settings for people, devices, and servers; not released yet, so build it with Xcode; its own setup and downloads still to come |
 | **Web client** | In the command-line app (`serve`): setup, browsing, playing, and settings, for a browser on the server's own computer (or every browser, with `--permissive`) |
-| **Command-line app** | Released, for macOS and Linux |
+| **Command-line app** | For macOS and Linux; not released yet, so build it with Zig |
 | **Linux and Windows players** | Planned |
 
 Planned beyond them: metadata from outside your files, a transcoder, and a list's own order; see [DEVELOPMENT.md](DEVELOPMENT.md).
@@ -45,8 +45,8 @@ Every device keeps its own copy of the catalog, and of what you've watched, but 
 
 ## Getting it
 
-* **The Mac app** and **the command-line app** (for macOS and Linux) are on the [releases page](https://github.com/idiomatic/Cinematheque/releases). They aren't notarized yet, so macOS asks before opening them the first time; the [guide](docs/guide.md#installing) says how, and what Linux needs.
-* **The Apple TV and iPhone apps** aren't released yet; build them with Xcode (see [For developers](#for-developers)).
+* **Nothing is released yet.** Build the Mac, Apple TV, iPhone, and iPad apps with Xcode, and the command-line app with Zig (see [For developers](#for-developers)).
+* **Once released,** the Mac app and the command-line app (for macOS and Linux) will be on the [releases page](https://github.com/idiomatic/Cinematheque/releases); the [guide](docs/guide.md#installing) says how to install them.
 
 ## Getting started
 
@@ -75,11 +75,12 @@ Cinematheque has no accounts and no central server. Nothing leaves your devices 
 
 ## For developers
 
-* **Building:** the Apple apps (Mac, Apple TV, iPhone) with Xcode 27 or later, as [apple/README.md](apple/README.md) says; the command-line app with Zig, as [cli/README.md](cli/README.md) says.
-* **What's built:** [AGENTS.md](AGENTS.md) specifies it; [ARCHITECTURE.md](ARCHITECTURE.md) lists the keys and fields video writes and what devices answer, how devices write, sign, merge, and sync being [Ferry](../ferry/README.md)'s; [DEVELOPMENT.md](DEVELOPMENT.md) holds the plans, open questions, and known issues.
-* **Components:** [core](core/README.md), the Zig library, and its [C interface](core/include/README.md); [cli](cli/README.md), the command-line app and its web client; [apple](apple/README.md), the Apple players; [tools](tools/README.md), scripts beside them, among them the [mock library](tools/README.md#a-mock-library) and the [screenshots](tools/README.md#screenshots) above.
-* **Versions and releases:** major.minor from 0.1 (a third number for fixes), set once in [apple/Version.xcconfig](apple/Version.xcconfig). Each release is tagged (`v0.1`) and built by GitHub's [workflows](.github/workflows), its notes its [CHANGELOG.md](CHANGELOG.md) section.
-* **Outside specifications:** [docs/specifications](docs/specifications/README.md) indexes the specifications and papers Cinematheque relies on; [docs/design](docs/design) holds sketches of the players.
+Cinematheque is developed in the [Ferry monorepo](../README.md), on [Ferry](../ferry/README.md) and [Freight](../freight/README.md).
+
+* **Building:** the Apple apps with Xcode 27 or later, as [apple/README.md](apple/README.md) says; the command-line app with Zig, as [cli/README.md](cli/README.md) says.
+* **What's built:** [AGENTS.md](AGENTS.md) specifies it, [ARCHITECTURE.md](ARCHITECTURE.md) lists what it stores and serves, and [DEVELOPMENT.md](DEVELOPMENT.md) holds the plans and known issues.
+* **Components:** the [core](core/README.md) and its [C interface](core/include/README.md), the [command-line app](cli/README.md), the [Apple players](apple/README.md), and [tools](tools/README.md).
+* **Releases** are tagged in the monorepo (`cinematheque-v0.1`) and published at [idiomatic/Cinematheque](https://github.com/idiomatic/Cinematheque/releases) (`v0.1`), as [storefront/README.md](storefront/README.md) says, with what changed in [CHANGELOG.md](CHANGELOG.md).
 
 ## How it was made
 

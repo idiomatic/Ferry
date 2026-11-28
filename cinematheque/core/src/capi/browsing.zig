@@ -48,13 +48,16 @@ fn tiles(lib: *Library, arena: std.mem.Allocator, out: *c.cq_tile_list) !void {
 }
 
 /// One title in full (`cq_title_detail`): its metadata, covers, items, and
-/// each copy's URL, ready to play; `NoSuchTitle` if there's none.
+/// each copy's URL, ready to play; `NoSuchTitle` if there's none. Any
+/// thread, on a connection of its own, as a long series' takes a while.
 export fn cq_title(lib: *Library, key: [*:0]const u8) ?*const c.cq_title_detail {
     return capi.made(c.cq_title_detail, lib, title, .{std.mem.span(key)});
 }
 
 fn title(lib: *Library, arena: std.mem.Allocator, out: *c.cq_title_detail, key: []const u8) !void {
-    const t = try views.title(try lib.db(), arena, key);
+    const r = try long.connection(lib, arena);
+    defer long.release(lib, r);
+    const t = try views.title(r, arena, key);
     const items = try arena.alloc(c.cq_item, t.items.len);
     for (t.items, items) |item, *o| {
         const qualities = try arena.alloc(c.cq_quality, item.qualities.len);

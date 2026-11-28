@@ -108,7 +108,7 @@ pub fn serve(p: *App, c: Command) !void {
     browsers.host = &host;
     if (media) |m| {
         const path = "/" ++ media_prefix ++ "/";
-        browsers.media = .{ .dir = m, .url = try core.url.deviceSource(p.arena, core.app.ferry_app.strings.device_scheme, try web.keyOf(own.device), path) };
+        browsers.media = .{ .dir = m, .url = try core.source_url.deviceSource(p.arena, core.app.freight_app.device_scheme, try web.keyOf(own.device), path) };
     }
     try host.start();
     defer host.stop();

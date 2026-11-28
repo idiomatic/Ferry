@@ -4,16 +4,18 @@
 //! and its qualities' order, by the parsing, keys, and qualities in
 //! [naming.zig](naming.zig), unchanged. Ferry's Freight lists a source
 //! and files the copies video names (`crawl.listSource`,
-//! `sources_.fileCopies`, [sources.zig](../../../../freight/sources.zig)).
+//! `sources_.fileCopies`, [sources.zig](../../../../freight/src/sources.zig)).
 
 const std = @import("std");
 const Db = @import("ferry").api.Collection;
 const Io = std.Io;
-const crawl = @import("ferry_freight").crawl;
-const sources_ = @import("ferry_freight").sources;
+const crawl = @import("freight").crawl;
+const sources_ = @import("freight").sources;
 const titles = @import("titles.zig");
 const naming = @import("naming.zig");
 const views = @import("../views/views.zig");
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = @import("../app/app.zig").freight;
 
 /// The key prefixes only video writes: titles and their items, and unparsed
 /// files.
@@ -126,7 +128,7 @@ pub fn skipped(rel: []const u8, skip: []const u8) bool {
 
 /// Sets the prefix of names a source's crawls skip, applied at the next.
 pub fn setSkip(db: *Db, arena: std.mem.Allocator, which: []const u8, skip: []const u8) !sources_.Source {
-    return sources_.setSourceSettings(db, arena, which, &.{.{ .name = "skip", .value = skip }});
+    return sources_.setSourceSettings(freightOf(db), arena, which, &.{.{ .name = "skip", .value = skip }});
 }
 
 /// Adds a source, as `layout` reads its files.
@@ -136,14 +138,14 @@ pub fn addSource(db: *Db, target: []const u8, layout: Layout) ![16]u8 {
     defer arena_state.deinit();
     // `quality-by` only if set, as it always was; then the prefix to skip.
     const given: [3]sources_.Setting = .{ quality[0], quality[1], .{ .name = "skip", .value = layout.skip } };
-    return sources_.addSource(db, arena_state.allocator(), target, if (quality[0].value.len > 0) &given else given[1..]);
+    return sources_.addSource(freightOf(db), arena_state.allocator(), target, if (quality[0].value.len > 0) &given else given[1..]);
 }
 
 /// Sets where a source's files' quality comes from. Copies move to their
 /// new qualities at the next crawl.
 pub fn setQualityFrom(db: *Db, arena: std.mem.Allocator, which: []const u8, quality: QualityFrom) !sources_.Source {
     const stored = quality.fields() orelse return error.InvalidArgument;
-    return sources_.setSourceSettings(db, arena, which, &stored);
+    return sources_.setSourceSettings(freightOf(db), arena, which, &stored);
 }
 
 /// A source's settings for video, as `parse` takes them: where its files'
@@ -322,6 +324,34 @@ pub fn crawlSourceAfresh(db: *Db, io: Io, arena: std.mem.Allocator, client: *std
     if (layoutOf(source).quality == .unknown) return error.UnknownQualitySetting;
     const start = Io.Timestamp.now(io, .awake);
     return withFiled(db, io, arena, source, start, try crawl.listSourceAfresh(db, io, arena, client, source, workers));
+}
+
+/// When this device last finished a refresh (syncing, then crawling), in
+/// wall-clock milliseconds: this device's own (local, never synced), so a
+/// player says when its library was updated.
+const refreshed_key = "refreshed";
+
+/// Notes that this device finished a refresh now.
+pub fn noteRefreshed(db: *Db) !void {
+    var buf: [20]u8 = undefined;
+    try db.setLocal(refreshed_key, try std.fmt.bufPrint(&buf, "{d}", .{db.now()}));
+}
+
+/// When this device last finished a refresh; null if it hasn't.
+pub fn refreshedAt(db: *Db, arena: std.mem.Allocator) !?u64 {
+    const value = db.getLocal(arena, refreshed_key) catch |e| return if (e == error.NoSuchKey) null else e;
+    return std.fmt.parseInt(u64, value, 10) catch null;
+}
+
+test "when this device last refreshed, its own" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const fx = try @import("../fixture.zig").Fixture.open(std.testing.io);
+    defer fx.close();
+    try std.testing.expectEqual(@as(?u64, null), try refreshedAt(fx.c, arena_state.allocator()));
+    const before = fx.c.now();
+    try noteRefreshed(fx.c);
+    try std.testing.expect((try refreshedAt(fx.c, arena_state.allocator())).? >= before);
 }
 
 fn withFiled(db: *Db, io: Io, arena: std.mem.Allocator, source: Source, start: Io.Timestamp, listed: crawl.Listed) !CrawlStats {

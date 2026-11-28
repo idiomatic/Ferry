@@ -115,18 +115,18 @@ async function settingsPage() {
     }
   }
   const people = (s) => s.members.map((m) => {
-    // Your own name, renamed in place, as the Mac's lists do.
-    const r = row(m.you ? nameInput(m.name, "Your name", (name) => act("name-person", { id: m.id, name })) : nameOf(m, "Someone unnamed"), m.you ? "You" : null,
+    // Your own name, renamed in place by its pencil, as a device's is.
+    const [name, rename] = m.you ? renamable(m.name, "Your name", "your name", (name) => act("name-person", { id: m.id, name })) : [nameOf(m, "Someone unnamed"), null];
+    const r = row(name, m.you ? "You" : null, rename,
       m.you ? null : icon(minus, "Remove…", `Remove ${nameOf(m, "this person")}…`, () => confirm(`Remove ${nameOf(m, "them")} from the library? They come back only by joining again, as someone new.`) &&
         remove(r, "member-remove", { id: m.id }, peopleNote, `Removed ${nameOf(m, "them")}. Their devices leave the library as each next syncs.`)));
     return r;
   });
   const devices = (s) => s.devices.map((d) => {
-    // This server's name, renamed in place; another's, by its pencil.
-    const r = row(d.this ? nameInput(d.name || standing.host, standing.host, (name) => act("name-device", { id: d.id, name })) : nameOf(d, "Unnamed device"), d.this ? "This server" : seenText(d.seen),
-      ...(d.this ? [] : [
-        icon(pencil, "Rename…", `Rename ${nameOf(d, "the device")}…`, () => { const name = prompt("Name", d.name || ""); if (name) act("name-device", { id: d.id, name }); }),
-        icon(minus, "Remove", `Remove ${nameOf(d, "the device")}`, () => remove(r, "device-remove", { id: d.id }, devicesNote, `Removed ${nameOf(d, "the device")}. It leaves the library as it next syncs, in a moment if it’s on; it can join again as a new device.`))]));
+    // Every device's name, this server's too, renamed in place by its pencil.
+    const [name, rename] = renamable(d.this ? d.name || standing.host : d.name, d.this ? standing.host : "Unnamed device", nameOf(d, "the device"), (name) => act("name-device", { id: d.id, name }));
+    const r = row(name, d.this ? "This server" : seenText(d.seen), rename,
+      d.this ? null : icon(minus, "Remove", `Remove ${nameOf(d, "the device")}`, () => remove(r, "device-remove", { id: d.id }, devicesNote, `Removed ${nameOf(d, "the device")}. It leaves the library as it next syncs, in a moment if it’s on; it can join again as a new device.`)));
     return r;
   });
   const peopleList = el("div", {}, ...people(s));
@@ -159,13 +159,20 @@ async function settingsPage() {
     ...s.sources.map((src) => {
       const name = src.path.join(" › ");
       const removing = `Remove ${name}? Its ${files(src.copies)} leave the library on every device; they stay where they are.`;
+      // How its last look here went, as Mail shows an account's: a ⚠︎ by
+      // its name, the reason its tooltip; away (its device off) dimmed, no
+      // failure.
+      const outcome = src.last?.outcome;
+      const shown = outcome === "failed"
+        ? el("span", {}, name, " ", el("span", { class: "warn", title: `Couldn’t be reached: ${src.last.reason}`, "aria-label": `Couldn’t be reached: ${src.last.reason}` }, "⚠︎"))
+        : name;
       return el("div", { class: "source" },
-        row(name, files(src.copies),
+        row(shown, outcome === "away" ? `Away · ${files(src.copies)}` : files(src.copies),
           // Where it's reached: a device's own folder where it serves now,
           // none (dimmed) until it says.
           el("a", { class: "icon", href: src.address ?? undefined, "aria-disabled": src.address ? undefined : "true", target: "_blank", rel: "noopener noreferrer", title: "Open in a New Window", "aria-label": `Open ${name} in a new window` }, symbol(external)),
           icon(minus, "Remove…", `Remove ${name}…`, () => confirm(removing) && act("source-remove", { id: src.id }))),
-      ...src.unavailable.map((u) => row(`/${u.dir} is unavailable`, `since ${new Date(u.since).toLocaleDateString()}`,
+      ...src.unavailable.map((u) => row(`/${u.dir} is unavailable`, `since ${new Date(u.since).toLocaleDateString()}`, null,
         icon(minus, "Remove Videos", `Remove the videos in /${u.dir}`, () => act("unavailable-remove", { id: src.id, dir: u.dir })))));
     }),
     s.media && !s.media.added ? el("div", { class: "line" }, button(`Add This Server’s Folder (${s.media.dir})`, () => act("source-add-media", {}))) : null,
@@ -179,7 +186,7 @@ async function settingsPage() {
     el("div", { class: "line" }, every),
     el("div", { class: "line" }, button("Refresh Library", () => startRefresh("refresh")), button("Refresh Fully", () => startRefresh("refresh-fully"))),
     refreshing));
-  showRefreshing(refreshing, s.refreshing);
+  showRefreshing(refreshing, s);
   async function startRefresh(name) {
     await api(name, {}).catch((e) => problem(said(e)));
     followRefresh(refreshing);
@@ -195,7 +202,7 @@ async function settingsPage() {
 /// Symbols for buttons that show no words, drawn as the web's are, in the
 /// text's color: an external link, a square with an arrow leaving its
 /// corner (opening in a new window, as Material's `open_in_new` and SF
-/// Symbols' `arrow.up.right.square` show it); a pencil (renaming); and a
+/// Symbols' `arrow.up.right.square` show it); a pencil (renaming in place); and a
 /// minus in a circle (removing from a list or the library, as macOS and iOS
 /// show it; a trash is for deleting, files leaving a disk, which nothing
 /// here does).
@@ -229,30 +236,45 @@ function group(name) {
   return el("h2", { class: "group" }, name);
 }
 
-/// A row: what it is, a note at its end, and what's done to it.
-function row(name, note, ...actions) {
-  return el("div", { class: "row" }, el("span", { class: "name" }, name), el("span", { class: "dim" }, note || ""), ...actions);
+/// A row: what it is, a note at its end, and two places for what's done
+/// to it, `action` (renaming, opening) then `removal`, each kept empty
+/// where a row has none, so every row's symbols line up in two columns.
+function row(name, note, action, removal) {
+  const slot = (symbol) => symbol ?? el("span", { class: "icon slot", "aria-hidden": "true" });
+  return el("div", { class: "row" }, el("span", { class: "name" }, name), el("span", { class: "dim" }, note || ""), slot(action), slot(removal));
 }
 
 function button(label, onclick) {
   return el("button", { type: "button", onclick }, label);
 }
 
-/// A row's name, editable in place, saved as it's changed; `placeholder`
-/// shown while it's empty, and its spoken label.
-function nameInput(value, placeholder, save) {
-  const input = el("input", { value: value || "", placeholder, "aria-label": placeholder, autocomplete: "off", onchange: () => input.value.trim() && save(input.value.trim()) });
-  return input;
+/// A row's name and its pencil, for renaming in place: the name shown as
+/// text (`placeholder`, dim, while there's none); the pencil swaps it for a
+/// field holding it, Return or leaving the field saving a changed name,
+/// Escape putting it back. `label` is what's renamed, spoken.
+function renamable(value, placeholder, label, save) {
+  const shown = el("span", { class: value ? null : "dim" }, value || placeholder);
+  const button = icon(pencil, "Rename", `Rename ${label}`, () => {
+    button.hidden = true;
+    editInPlace(shown, value, placeholder, `Name for ${label}`, save, () => {
+      button.hidden = false;
+      button.focus();
+    });
+  });
+  return [shown, button];
 }
 
 /// When a device last synced with this one, as "Seen 5 minutes ago", or
 /// "Not seen yet".
 function seenText(ms) {
-  if (!ms) return "Not seen yet";
+  return ms ? `Seen ${ago(ms)}` : "Not seen yet";
+}
+
+/// How long ago `ms` was: "just now", "5 minutes ago", "yesterday".
+function ago(ms) {
   const minutes = Math.round((Date.now() - ms) / 60000);
-  const ago = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-  const when = minutes < 1 ? "just now" : minutes < 60 ? ago.format(-minutes, "minute") : minutes < 1440 ? ago.format(-Math.round(minutes / 60), "hour") : ago.format(-Math.round(minutes / 1440), "day");
-  return `Seen ${when}`;
+  const format = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  return minutes < 1 ? "just now" : minutes < 60 ? format.format(-minutes, "minute") : minutes < 1440 ? format.format(-Math.round(minutes / 60), "hour") : format.format(-Math.round(minutes / 1440), "day");
 }
 
 /// What went wrong, in words (an API failure is `name: status ErrorName`).
@@ -366,20 +388,34 @@ function newDevices(title, kind, feed, added, quiet) {
     el("div", { class: "line" }, toggle));
 }
 
-/// How Refresh Library is going, in `line`.
-function showRefreshing(line, r) {
+/// How Refresh Library is going, in `line`; else when this server last
+/// refreshed, and how many sources couldn't be reached (not those away).
+function showRefreshing(line, s) {
+  const r = s.refreshing;
   const phase = { syncing: "Catching up…", crawling: `Looking for new videos: ${r.done} of ${r.total} sources`, describing: `Reading covers and descriptions: ${r.done} of ${r.total}` }[r.phase];
-  line.textContent = phase || r.said;
+  line.textContent = phase || updatedText(s);
 }
 
-/// Follows Refresh Library until it's done, then shows the library afresh.
+/// "Updated 5 minutes ago · 1 source couldn’t be reached".
+function updatedText(s) {
+  if (!s.refreshed) return "Not updated yet";
+  const failed = s.sources.filter((src) => src.last?.outcome === "failed").length;
+  return `Updated ${ago(s.refreshed)}` + (failed ? ` · ${failed} ${failed === 1 ? "source" : "sources"} couldn’t be reached` : "");
+}
+
+/// Follows Refresh Library until it's done, then shows the library afresh,
+/// saying briefly in the status line if it failed whole.
 async function followRefresh(line) {
   for (;;) {
     await new Promise((r) => setTimeout(r, 1000));
     const s = await api("settings").catch(() => null);
     if (!s) return;
-    showRefreshing(line, s.refreshing);
-    if (s.refreshing.phase === "idle") return reload();
+    showRefreshing(line, s);
+    if (s.refreshing.phase === "idle") {
+      await reload();
+      if (s.refreshing.said) show(s.refreshing.said);
+      return;
+    }
   }
 }
 

@@ -11,6 +11,8 @@ const http = std.http;
 const core = @import("core");
 const lib = core.sources;
 const web = @import("web.zig");
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = core.app.freight;
 const Web = web.Web;
 
 /// Setup's and settings' calls, by their names under `/api/`.
@@ -36,11 +38,12 @@ pub const Call = enum {
 };
 
 /// Refresh Library, as it runs on a task of its own (`keepRefreshed`), and
-/// how it went, for settings to show.
+/// why the last failed whole, if it did, for settings to say once as it
+/// ends; a source's failure is its own (its last crawl).
 pub const Refreshing = struct {
     asked: std.atomic.Value(Asked) = .init(.none),
     steps: core.art.Steps = .{},
-    /// How the last one went, in words; held by `said_lock`.
+    /// Why the last failed, in words, else empty; held by `said_lock`.
     said: [256]u8 = undefined,
     said_len: usize = 0,
     said_lock: Io.Mutex = .init,
@@ -69,10 +72,11 @@ pub fn keepRefreshed(w: *Web, io: Io, gpa: std.mem.Allocator) Io.Cancelable!void
         const asked = w.refreshing.asked.swap(.none, .acq_rel);
         if (asked == .none) continue;
         defer w.refreshing.steps.finish();
+        w.refreshing.say(io, "", .{});
         refresh(w, io, gpa, if (asked == .fully) .afresh else .reuse) catch |err| switch (err) {
             error.Canceled => return error.Canceled,
             error.Removed => leaveRemoved(w, io, gpa),
-            else => w.refreshing.say(io, "Refreshing failed: {t}", .{err}),
+            else => w.refreshing.say(io, "Couldn't refresh the library: {s}.", .{@import("../main.zig").explain(err)}),
         };
     }
 }
@@ -86,24 +90,20 @@ fn refresh(w: *Web, io: Io, gpa: std.mem.Allocator, listing: core.art.Listing) !
     const arena = arena_state.allocator();
     var r = try web.open(w, io, gpa);
     defer r.close();
-    const sources = try lib.sources(r.c, arena);
+    const sources = try lib.sources(freightOf(r.c), arena);
     // The writer held for each source's crawl, as the apps hold it, so a
     // page's writes wait out one source, not all of them.
     const refreshed = try core.art.crawlAndDescribe(io, gpa, r.c, arena, sources, .{ .listing = listing, .writer = &w.writer, .steps = &state.steps });
-    var files: usize = 0;
-    var failed: usize = 0;
+    // Each source's failure is noted as its last crawl, for Sources to show.
     for (refreshed.sources) |result| switch (result.outcome) {
-        .crawled => |s| files += s.ingest.files,
-        .failed => |err| {
-            std.log.warn("crawling {s}: {t}", .{ result.source.url, err });
-            failed += 1;
-        },
-        .skipped => {},
+        .failed => |err| std.log.warn("crawling {s}: {t}", .{ result.source.url, err }),
+        .crawled, .skipped => {},
     };
-    if (failed > 0)
-        state.say(io, "Refreshed: {d} files; {d} of {d} sources couldn't be reached.", .{ files, failed, sources.len })
-    else
-        state.say(io, "Refreshed: {d} files.", .{files});
+    {
+        try w.writer.lock(io);
+        defer w.writer.unlock(io);
+        try video.noteRefreshed(r.c);
+    }
     // What's new, for this person's other devices.
     w.changed.store(@intCast(web.now(io)), .release);
 }
@@ -315,7 +315,7 @@ fn change(w: *Web, io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, cal
         _ = try web.checkKey(p.id);
         try r.suite.removeDevice(library, p.id);
         // Its downloads too, as no one would serve them again.
-        try core.freight_api.forgetDevice(r.c, p.id);
+        try core.freight_api.forgetDevice(freightOf(r.c), p.id);
     } else if (call == .@"source-add") {
         // A server's address alone: a folder of this computer's is shared
         // only as `serve --media` names it.
@@ -330,11 +330,11 @@ fn change(w: *Web, io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, cal
         _ = try video.addSource(r.c, media.url, .{});
     } else if (call == .@"source-remove") {
         const p = try std.json.parseFromSliceLeaky(struct { id: []const u8 }, arena, body, .{});
-        _ = try lib.removeSource(r.c, arena, p.id);
+        _ = try lib.removeSource(freightOf(r.c), arena, p.id);
     } else if (call == .@"unavailable-remove") {
         // An unavailable folder's videos, as if deleted.
         const p = try std.json.parseFromSliceLeaky(struct { id: []const u8, dir: []const u8 }, arena, body, .{});
-        _ = try lib.removeUnavailable(r.c, arena, try lib.findSource(r.c, arena, p.id), p.dir);
+        _ = try lib.removeUnavailable(r.c, arena, try lib.findSource(freightOf(r.c), arena, p.id), p.dir);
     } else if (call == .@"crawl-every") {
         // Hours, or 0 for only when asked.
         const p = try std.json.parseFromSliceLeaky(struct { hours: u64 }, arena, body, .{});
@@ -346,8 +346,9 @@ fn change(w: *Web, io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, cal
     return renamed;
 }
 
-/// What settings show: people, this person's devices, sources, how often
-/// they're crawled, addresses added, the folder `--media` shares, and how
+/// What settings show: people, this person's devices, sources (each with
+/// its last crawl here), how often they're crawled, addresses added, the
+/// folder `--media` shares, when this device last refreshed, and how
 /// Refresh Library is going.
 fn settings(w: *Web, io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, request: *http.Server.Request) !void {
     var r = try web.open(w, io, gpa);
@@ -378,6 +379,7 @@ fn settings(w: *Web, io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, r
         .devices = devices.items,
         .sources = sources.items,
         .crawl_every = (try lib.crawlEvery(r.c, arena)) orelse 0,
+        .refreshed = try video.refreshedAt(r.c, arena),
         .media = if (w.media) |m| .{ .dir = m.dir, .added = media_added } else null,
         .refreshing = .{
             .phase = w.refreshing.steps.phase.load(.acquire),

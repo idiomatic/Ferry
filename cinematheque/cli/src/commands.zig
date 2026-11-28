@@ -8,6 +8,8 @@ const lib = core.sources;
 const main = @import("main.zig");
 const network = @import("network.zig");
 const web = @import("web/web.zig");
+/// Freight over a collection, as Cinematheque gives it.
+const freightOf = core.app.freight;
 const App = main.App;
 const Command = main.Command;
 
@@ -132,7 +134,7 @@ pub fn device(app: *App, c: Command) !void {
         const key = try keyOf(c.rest[0]);
         try (try app.suite()).removeDevice(try app.library(), key);
         // Its downloads too, as no one would serve them again.
-        try core.freight_api.forgetDevice(try app.db(), key);
+        try core.freight_api.forgetDevice(freightOf(try app.db()), key);
         try app.out.print("removed {s}\n", .{c.rest[0]});
     } else if ((c.is("set", 0, &.{"--name"}) or c.is("set", 1, &.{"--name"})) and c.args.get("--name") != null) {
         // The name everyone in the library sees one of this person's
@@ -167,11 +169,11 @@ pub fn source(app: *App, c: Command) !void {
     const settings = &.{ "--quality", "--skip" };
     if (c.is("list", 0, &.{})) {
         const db = try app.db();
-        for (try lib.sources(db, app.arena)) |rp|
+        for (try lib.sources(freightOf(db), app.arena)) |rp|
             try app.out.print("{s}  {s}  quality: {s}, skip: \"{s}\"\n", .{ rp.id, rp.url, try qualitySetting(app.arena, video.layoutOf(rp)), video.layoutOf(rp).skip });
     } else if (c.is("show", 1, &.{})) {
         const db = try app.db();
-        const rp = try lib.findSource(db, app.arena, c.rest[0]);
+        const rp = try lib.findSource(freightOf(db), app.arena, c.rest[0]);
         try app.out.print("source     {s}\nurl        {s}\nquality    {s}\nskip       \"{s}\"\ncopies     {d}\n", .{
             rp.id, rp.url, try qualitySetting(app.arena, video.layoutOf(rp)), video.layoutOf(rp).skip, try lib.countCopies(db, app.arena, rp),
         });
@@ -188,19 +190,19 @@ pub fn source(app: *App, c: Command) !void {
         try app.out.print("added source {s}\n", .{try video.addSource(db, typed.items, layout)});
     } else if (c.is("set", 1, settings) and c.args.count() > 0) {
         const db = try app.db();
-        var rp = try lib.findSource(db, app.arena, c.rest[0]);
+        var rp = try lib.findSource(freightOf(db), app.arena, c.rest[0]);
         if (qualityFrom(c)) |q| rp = try video.setQualityFrom(db, app.arena, c.rest[0], q);
         if (c.args.get("--skip")) |v| rp = try video.setSkip(db, app.arena, c.rest[0], v);
         try app.out.print("{s}  quality: {s}, skip: \"{s}\"; crawl to apply\n", .{ rp.id, try qualitySetting(app.arena, video.layoutOf(rp)), video.layoutOf(rp).skip });
     } else if (c.is("remove", 1, &.{"--unavailable"}) and c.args.get("--unavailable") != null) {
         const db = try app.db();
-        const rp = try lib.findSource(db, app.arena, c.rest[0]);
+        const rp = try lib.findSource(freightOf(db), app.arena, c.rest[0]);
         const dir = c.args.get("--unavailable").?;
         const n = try lib.removeUnavailable(db, app.arena, rp, dir);
         try app.out.print("removed /{s}'s {d} copies\n", .{ std.mem.trim(u8, dir, "/"), n });
     } else if (c.is("remove", 1, &.{})) {
         const db = try app.db();
-        const n = try lib.removeSource(db, app.arena, c.rest[0]);
+        const n = try lib.removeSource(freightOf(db), app.arena, c.rest[0]);
         try app.out.print("removed {s} and its {d} copies\n", .{ c.rest[0], n });
     } else return error.Usage;
 }
@@ -235,7 +237,7 @@ pub fn title(app: *App, c: Command) !void {
         const db = try app.db();
         const d = try core.titles.detail(db, app.arena, c.rest[0]) orelse return error.NoSuchTitle;
         var urls: std.StringHashMapUnmanaged([]const u8) = .empty;
-        for (try lib.sources(db, app.arena)) |rp| try urls.put(app.arena, try app.arena.dupe(u8, &rp.id), rp.at() orelse continue);
+        for (try lib.sources(freightOf(db), app.arena)) |rp| try urls.put(app.arena, try app.arena.dupe(u8, &rp.id), rp.at() orelse continue);
         try out.print("{s}", .{d.name});
         if (d.year) |y| try out.print(" ({d})", .{y});
         try out.print("  {s}\n", .{d.key});
@@ -349,7 +351,7 @@ pub fn crawl(app: *App, c: Command) !void {
     try c.args.only(&.{ "--workers", "--full" });
     const workers = try c.args.number("--workers", 16);
     const db = try app.db();
-    const sources = if (c.rest.len == 1) &[_]lib.Source{try lib.findSource(db, app.arena, c.rest[0])} else try lib.sources(db, app.arena);
+    const sources = if (c.rest.len == 1) &[_]lib.Source{try lib.findSource(freightOf(db), app.arena, c.rest[0])} else try lib.sources(freightOf(db), app.arena);
     try crawlAndDescribe(app, db, sources, .{ .workers = workers, .listing = if (c.args.has("--full")) .afresh else .reuse });
 }
 
@@ -373,7 +375,10 @@ pub fn refresh(app: *App, c: Command) !void {
     // little to do, and sources others crawled lately are skipped.
     try network.syncEvery(app);
     const db = try app.db();
-    try crawlAndDescribe(app, db, try lib.sources(db, app.arena), .{ .due = try lib.due(db, app.io, app.arena, app.now()) });
+    const crawled = crawlAndDescribe(app, db, try lib.sources(freightOf(db), app.arena), .{ .due = try lib.due(db, app.io, app.arena, app.now()) });
+    // Finished, though a source failed (its own last crawl says so).
+    try video.noteRefreshed(db);
+    return crawled;
 }
 
 /// Crawls `sources`, then describes what's new, saying how each went; fails
@@ -386,7 +391,7 @@ fn crawlAndDescribe(app: *App, db: *core.ferry_api.Collection, sources: []const 
         switch (result.outcome) {
             .skipped => |why| try app.out.print("{s}: {s}\n", .{ url, switch (why) {
                 .downloads => "a device's downloads, not crawled",
-                .away => "its device hasn't said where it serves it, not crawled",
+                .away => "its device hasn't said where it serves it, or doesn't answer: away, not crawled",
                 .manual => "crawled only when asked (crawl), not now",
                 .lately => try std.fmt.allocPrint(app.arena, "crawled within the last {d} hours, not again", .{options.due.?.every.?}),
             } }),

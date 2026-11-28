@@ -1,15 +1,14 @@
 # Development
 
-The monorepo's own plans; each part's are in its DEVELOPMENT.md.
+The monorepo's own plans; each part's are in its own DEVELOPMENT.md.
 
 ## Routine
 
-Each part's routines (reviews, audits, screenshots) are in its own DEVELOPMENT.md's table; one spanning parts is recorded in each.
+None here: each part's routines (reviews, audits, screenshots) are in its own DEVELOPMENT.md's table, as [AGENTS.md](AGENTS.md) says.
 
 ## Releases
 
-* **Thin repositories for apps' releases:** a repository of each app's name (Cinematheque's, `idiomatic/Cinematheque` on GitHub) holding its release workflow alone, building a tag of this repository, so an app's releases and their page are its own. Cinematheque's workflow waits in [cinematheque/.github/workflows/release.yml](cinematheque/.github/workflows/release.yml), unrun here, written for its old repository's layout.
-* **Tags by part** (`ferry-v0.1`, `cinematheque-v0.1`): each part's build stamps the newest tag of its own (`git describe --tags --match`), not the newest of any part's, as [stamp.zig](stamp.zig) does today.
+* **Storefronts for every app:** Phonotheque's, as Cinematheque's is ([cinematheque/storefront](cinematheque/storefront/README.md)), the reusable workflows generalized by the app's directory once there are two.
 
 ## History
 

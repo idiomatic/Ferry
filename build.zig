@@ -1,204 +1,223 @@
+//! Every part's build at once, each run as its own (`zig build` in its
+//! directory, its cache its own), depending on none, so each stays a
+//! package of its own: a part is a directory holding a build.zig, at the
+//! top or one below.
+//!
+//!   zig build                    every part's build
+//!   zig build test               every part's tests, and this file's
+//!   zig build test-<part>        one part's (`test-cinematheque`)
+//!   zig build check              formatting (this file's too), and Ferry and Freight naming no app
+//!   zig build release            every part's build, ReleaseSafe, as releases are
+//!
+//! `-Doptimize` passes on to each. With `-Dapple` (on a Mac), `test` also
+//! runs each part's Swift package's tests (`<part>/apple/Package.swift`)
+//! and builds each Xcode project (`<part>/apple/*.xcodeproj`, its scheme
+//! its name) in Debug for every platform its `SUPPORTED_PLATFORMS` names
+//! (from `project.xcproj`, else `project.pbxproj`), each with
+//! derived data of its own here, the Mac's app unregistered from Launch
+//! Services after, as a stale registration confuses Bonjour.
+
 const std = @import("std");
+const Io = std.Io;
+
+/// Where only Ferry's and Freight's code goes, naming no app.
+const neutral = [_][]const u8{ "ferry", "freight" };
+/// Names that mustn't appear there.
+const apps = "cinematheque|phonotheque";
 
 pub fn build(b: *std.Build) void {
-    const target = b.standardTargetOptions(.{});
-    const optimize = b.standardOptimizeOption(.{});
-    const options = versionOptions(b);
-    // The modules apps build on, linking nothing, as an app links SQLite and
-    // DNS-SD itself (a static library for iOS can't find the system's).
-    const ferry = core(b, options, target, optimize);
-    b.modules.put(b.graph.arena, "ferry", ferry) catch @panic("OOM");
-    const freight = freightModule(b, ferry, target, optimize);
-    b.modules.put(b.graph.arena, "ferry_freight", freight) catch @panic("OOM");
+    const optimize = b.option(std.builtin.OptimizeMode, "optimize", "Passed on to every part's build");
+    const apple = b.option(bool, "apple", "Also test Swift packages and build Xcode projects (on a Mac)") orelse false;
+    const parts = partsOf(b) catch |err| std.debug.panic("finding the parts: {t}", .{err});
 
-    const capi = library(b, ferry, b.path("ferry/api/capi.zig"), b.path("include/ferry.h"), target, optimize);
-    b.installArtifact(capi);
-    b.installFile("include/ferry.h", "include/ferry.h");
-    b.installFile("include/module.modulemap", "include/module.modulemap");
-    const freight_capi = freightLibrary(b, ferry, freight, b.path("freight/capi.zig"), b.path("include/ferry_freight.h"), target, optimize);
-    b.installArtifact(freight_capi);
-    b.installFile("include/ferry_freight.h", "include/ferry_freight.h");
-    // The C interfaces as modules too, for an app exporting them from a
-    // library of its own beside its own interface, on one copy of Ferry
-    // (its handles then passing between them).
-    b.modules.put(b.graph.arena, "ferry_c", capi.root_module) catch @panic("OOM");
-    b.modules.put(b.graph.arena, "ferry_freight_c", freight_capi.root_module) catch @panic("OOM");
+    const test_step = b.step("test", "Run every part's tests, and this file's");
+    const own = b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path("build.zig"), .target = b.graph.host }) });
+    test_step.dependOn(&b.addRunArtifact(own).step);
+    const release = b.step("release", "Build every part ReleaseSafe, as releases are");
+    for (parts) |part| {
+        release.dependOn(&build_in(b, part, &.{"--release=safe"}, null).step);
+        b.getInstallStep().dependOn(&build_in(b, part, &.{}, optimize).step);
+        const tests = build_in(b, part, &.{"test"}, optimize);
+        test_step.dependOn(&tests.step);
+        const name = std.mem.replaceOwned(u8, b.allocator, part, "/", "-") catch @panic("OOM");
+        b.step(b.fmt("test-{s}", .{name}), b.fmt("Run {s}'s tests", .{part})).dependOn(&tests.step);
+    }
 
-    // Ferry's own tests, on modules of their own that link what it needs.
-    const linked = core(b, options, target, optimize);
-    link(linked, target);
-    const capi_linked = library(b, linked, b.path("ferry/api/capi.zig"), b.path("include/ferry.h"), target, optimize);
-    // The header, for the C interface's tests to check against.
-    capi_linked.root_module.addAnonymousImport("ferry.h text", .{ .root_source_file = b.path("include/ferry.h") });
-    const tests = b.addTest(.{ .root_module = linked });
-    const capi_tests = b.addTest(.{ .root_module = capi_linked.root_module });
-    const freight_linked = freightModule(b, linked, target, optimize);
-    const freight_tests = b.addTest(.{ .root_module = freight_linked });
-    const freight_capi_linked = freightLibrary(b, linked, freight_linked, b.path("freight/capi.zig"), b.path("include/ferry_freight.h"), target, optimize);
-    freight_capi_linked.root_module.addAnonymousImport("ferry_freight.h text", .{ .root_source_file = b.path("include/ferry_freight.h") });
-    const freight_capi_tests = b.addTest(.{ .root_module = freight_capi_linked.root_module });
-    // Its failures say why through libferry's `ferry_error`.
-    freight_capi_tests.root_module.linkLibrary(capi_linked);
-    const test_step = b.step("test", "Run Ferry's, its C interface's, and Freight's unit tests");
-    test_step.dependOn(&b.addRunArtifact(tests).step);
-    test_step.dependOn(&b.addRunArtifact(capi_tests).step);
-    test_step.dependOn(&b.addRunArtifact(freight_tests).step);
-    test_step.dependOn(&b.addRunArtifact(freight_capi_tests).step);
+    const check = b.step("check", "Check formatting, and that Ferry and Freight name no app");
+    var excluded: std.ArrayList(std.Build.LazyPath) = .empty;
+    for (parts) |part| excluded.append(b.allocator, b.path(b.fmt("{s}/zig-out", .{part}))) catch @panic("OOM");
+    const tops = topsOf(b, parts);
+    var paths: std.ArrayList(std.Build.LazyPath) = .empty;
+    paths.append(b.allocator, b.path("build.zig")) catch @panic("OOM");
+    for (tops) |top| paths.append(b.allocator, b.path(top)) catch @panic("OOM");
+    check.dependOn(&b.addFmt(.{ .paths = paths.items, .exclude_paths = excluded.items, .check = true }).step);
+    // grep finding none exits 1, the check's success; a match 0, and its
+    // own failure 2, each the check's failure.
+    const boundary = b.addSystemCommand(&.{ "sh", "-c", "grep -rniE '" ++ apps ++ "' \"$@\" --include='*.zig' --include='*.zon' --include='*.h' --include='*.modulemap' --include='*.swift'; [ $? -eq 1 ]", "boundary" });
+    for (neutral) |dir| boundary.addDirectoryArg(b.path(dir));
+    check.dependOn(&boundary.step);
+
+    if (apple) appleSteps(b, topsOf(b, parts), test_step) catch |err| std.debug.panic("finding the Apple builds: {t}", .{err});
 }
 
-/// The static library `libferry_freight.a`, Freight's C interface
-/// (include/ferry_freight.h), beside `libferry.a`.
-fn freightLibrary(
-    b: *std.Build,
-    ferry: *std.Build.Module,
-    freight: *std.Build.Module,
-    capi: std.Build.LazyPath,
-    header: std.Build.LazyPath,
-    target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
-) *std.Build.Step.Compile {
-    const translate = b.addTranslateC(.{
-        .root_source_file = header,
-        .target = b.graph.host,
-        .optimize = optimize,
-    });
-    translate.addIncludePath(header.dirname());
-    const lib = b.addLibrary(.{
-        .name = "ferry_freight",
-        .linkage = .static,
-        .root_module = b.createModule(.{
-            .root_source_file = capi,
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-            .imports = &.{
-                .{ .name = "ferry", .module = ferry },
-                .{ .name = "ferry_freight", .module = freight },
-                .{ .name = "ferry_freight.h", .module = translate.createModule() },
-            },
-        }),
-    });
-    lib.bundle_compiler_rt = true;
-    return lib;
+/// Each top-level part's Swift package tested and Xcode projects built, for
+/// `test`.
+fn appleSteps(b: *std.Build, tops: []const []const u8, test_step: *std.Build.Step) !void {
+    const io = b.graph.io;
+    var root = try b.root.root_dir.handle.openDir(io, if (b.root.sub_path.len > 0) b.root.sub_path else ".", .{});
+    defer root.close(io);
+    for (tops) |top| {
+        const dir_path = b.fmt("{s}/apple", .{top});
+        var dir = root.openDir(io, dir_path, .{ .iterate = true }) catch continue;
+        defer dir.close(io);
+        if (has(io, dir, "Package.swift")) {
+            const swift = b.addSystemCommand(&.{ "swift", "test" });
+            swift.setCwd(b.path(dir_path));
+            swift.setName(b.fmt("swift test in {s}", .{dir_path}));
+            swift.has_side_effects = true;
+            swift.expectExitCode(0);
+            test_step.dependOn(&swift.step);
+        }
+        var entries = dir.iterate();
+        while (try entries.next(io)) |entry| {
+            if (!std.mem.endsWith(u8, entry.name, ".xcodeproj")) continue;
+            const scheme = entry.name[0 .. entry.name.len - ".xcodeproj".len];
+            const project = b.fmt("{s}/{s}", .{ dir_path, entry.name });
+            // Its platforms from the project's JSON form (`project.xcproj`),
+            // else Xcode's own (`project.pbxproj`); a project with neither
+            // (none Xcode opens) is skipped.
+            const text = root.readFileAlloc(io, b.fmt("{s}/project.xcproj", .{project}), b.allocator, .limited(1 << 22)) catch |err| switch (err) {
+                error.FileNotFound => root.readFileAlloc(io, b.fmt("{s}/project.pbxproj", .{project}), b.allocator, .limited(1 << 24)) catch |e| switch (e) {
+                    error.FileNotFound => continue,
+                    else => return e,
+                },
+                else => return err,
+            };
+            for (platforms) |platform| {
+                if (!supports(text, platform.sdk)) continue;
+                const derived = b.fmt(".zig-cache/xcode/{s}-{s}", .{ scheme, platform.name });
+                const xcode = b.addSystemCommand(&.{ "xcodebuild", "-quiet", "-project", project, "-scheme", scheme, "-configuration", "Debug", "-destination", b.fmt("generic/platform={s}", .{platform.name}), "-derivedDataPath", derived, "build", "CODE_SIGNING_ALLOWED=NO" });
+                xcode.setCwd(b.path("."));
+                xcode.setName(b.fmt("xcodebuild {s} for {s}", .{ scheme, platform.name }));
+                xcode.has_side_effects = true;
+                xcode.expectExitCode(0);
+                if (std.mem.eql(u8, platform.name, "macOS")) {
+                    // Best effort: one not registered (unregistered last time) fails.
+                    const unregister = b.addSystemCommand(&.{ "sh", "-c", "\"$0\" -u \"$1\" || true", lsregister, b.fmt("{s}/Build/Products/Debug/{s}.app", .{ derived, scheme }) });
+                    unregister.setCwd(b.path("."));
+                    unregister.setName(b.fmt("unregister {s}'s Mac app", .{scheme}));
+                    unregister.has_side_effects = true;
+                    unregister.step.dependOn(&xcode.step);
+                    test_step.dependOn(&unregister.step);
+                } else test_step.dependOn(&xcode.step);
+            }
+        }
+    }
 }
 
-/// Freight, module `ferry_freight`, beside Ferry and on it.
-fn freightModule(b: *std.Build, ferry: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
-    return b.createModule(.{
-        .root_source_file = b.path("freight/root.zig"),
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-        .imports = &.{.{ .name = "ferry", .module = ferry }},
-    });
+/// The platforms an Xcode project's `SUPPORTED_PLATFORMS` may name, by
+/// their devices' SDK, and as `-destination` names them.
+const platforms = [_]struct { sdk: []const u8, name: []const u8 }{
+    .{ .sdk = "macosx", .name = "macOS" },
+    .{ .sdk = "appletvos", .name = "tvOS" },
+    .{ .sdk = "iphoneos", .name = "iOS" },
+};
+
+/// Whether any `SUPPORTED_PLATFORMS` in a project's text, in its JSON form
+/// (`"SUPPORTED_PLATFORMS": "macosx iphoneos"`) or Xcode's own
+/// (`SUPPORTED_PLATFORMS = "macosx iphoneos";`, or a word unquoted), names
+/// `sdk`.
+fn supports(text: []const u8, sdk: []const u8) bool {
+    const key = "SUPPORTED_PLATFORMS";
+    var at: usize = 0;
+    while (std.mem.indexOfPos(u8, text, at, key)) |found| {
+        at = found + key.len;
+        var rest = std.mem.trimStart(u8, text[at..], "\" \t");
+        if (rest.len == 0 or (rest[0] != ':' and rest[0] != '=')) continue;
+        rest = std.mem.trimStart(u8, rest[1..], " \t");
+        const value = if (std.mem.startsWith(u8, rest, "\""))
+            rest[1 .. 1 + (std.mem.indexOfScalar(u8, rest[1..], '"') orelse continue)]
+        else
+            rest[0 .. std.mem.indexOfAny(u8, rest, ";,\n") orelse rest.len];
+        var names = std.mem.tokenizeAny(u8, value, " \t");
+        while (names.next()) |name| if (std.mem.eql(u8, name, sdk)) return true;
+    }
+    return false;
 }
 
-/// What Ferry links, for Ferry's own tests: SQLite, and on Linux, Avahi's
-/// compatibility library for DNS-SD.
-fn link(m: *std.Build.Module, target: std.Build.ResolvedTarget) void {
-    m.linkSystemLibrary("sqlite3", .{});
-    if (target.result.os.tag == .linux) m.linkSystemLibrary("dns_sd", .{});
+test supports {
+    const json = "\"SDKROOT\": \"iphoneos\",\n\"SUPPORTED_PLATFORMS\": \"macosx appletvsimulator\",";
+    try std.testing.expect(supports(json, "macosx"));
+    try std.testing.expect(!supports(json, "appletvos"));
+    try std.testing.expect(!supports(json, "iphoneos"));
+    const pbx = "SDKROOT = iphoneos;\nSUPPORTED_PLATFORMS = \"iphoneos iphonesimulator\";\nSUPPORTED_PLATFORMS = appletvos;";
+    try std.testing.expect(supports(pbx, "iphoneos"));
+    try std.testing.expect(supports(pbx, "appletvos"));
+    try std.testing.expect(!supports(pbx, "macosx"));
 }
 
-/// The version to stamp Ferry with, as whoever builds it gives it (an
-/// app's build phase, its MARKETING_VERSION), as Ferry knows nothing of
-/// theirs.
-fn versionOptions(b: *std.Build) *std.Build.Step.Options {
-    const options = b.addOptions();
-    options.addOption([]const u8, "version", b.option([]const u8, "version", "The version to stamp the build with") orelse "unknown");
-    return options;
-}
+const lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 
-/// Ferry, module `ferry`, stamped with `options`' version.
-fn core(b: *std.Build, options: *std.Build.Step.Options, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
-    const ferry = b.createModule(.{
-        .root_source_file = b.path("ferry/root.zig"),
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-    });
-    ferry.addOptions("build_options", options);
-    return ferry;
-}
-
-/// The static library `libferry.a`, the C interface (include/ferry.h), one
-/// for every app, each giving its own as it opens (`FerryApp`).
-fn library(
-    b: *std.Build,
-    ferry: *std.Build.Module,
-    capi: std.Build.LazyPath,
-    header: std.Build.LazyPath,
-    target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
-) *std.Build.Step.Compile {
-    // The header translated, so the C interface takes its types from it and a
-    // mismatch fails to compile; for the build's own machine, as the types are
-    // the same on every 64-bit target Ferry builds for.
-    const translated = b.addTranslateC(.{
-        .root_source_file = header,
-        .target = b.graph.host,
-        .optimize = optimize,
-    }).createModule();
-    const lib = b.addLibrary(.{
-        .name = "ferry",
-        .linkage = .static,
-        .root_module = b.createModule(.{
-            .root_source_file = capi,
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-            .imports = &.{
-                .{ .name = "ferry", .module = ferry },
-                .{ .name = "ferry.h", .module = translated },
-            },
-        }),
-    });
-    lib.bundle_compiler_rt = true;
-    return lib;
-}
-
-/// For an app's build.zig, reached as `@import("ferry")`: `libferry.a`, given
-/// the dependency `b.dependency("ferry", .{ .target, .optimize })`.
-pub fn addLibrary(
-    b: *std.Build,
-    dependency: *std.Build.Dependency,
-    target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
-) *std.Build.Step.Compile {
-    return library(b, dependency.module("ferry"), dependency.path("ferry/api/capi.zig"), dependency.path("include/ferry.h"), target, optimize);
-}
-
-/// For an app's build.zig: `libferry_freight.a`, beside `addLibrary`'s.
-pub fn addFreightLibrary(
-    b: *std.Build,
-    dependency: *std.Build.Dependency,
-    target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
-) *std.Build.Step.Compile {
-    return freightLibrary(b, dependency.module("ferry"), dependency.module("ferry_freight"), dependency.path("freight/capi.zig"), dependency.path("include/ferry_freight.h"), target, optimize);
-}
-
-/// The stamp object an app's build links for `ferry.build.of`, exporting
-/// its version (`version_file`'s text, as its builder gives it) and what
-/// `checkout` is (`git describe --tags`, `-dirty` if a tracked file but
-/// CHANGELOG.md differs) as C strings (`ferry_stamp_version`,
-/// `ferry_stamp_revision`), from the Zig source Ferry's stamp.zig prints, a
-/// tool run on every build, as Zig caches configuring, so Git run as a build
-/// configures would stamp a checkout as it once was. An object apart, for
-/// `target`, so a commit, which changes it, recompiles it alone, not all
-/// that reads it. `ferry` is the app's dependency on Ferry.
-pub fn stamp(b: *std.Build, ferry: *std.Build.Dependency, version_file: std.Build.LazyPath, checkout: []const u8, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
-    const exe = b.addExecutable(.{ .name = "stamp", .root_module = b.createModule(.{
-        .root_source_file = ferry.path("stamp.zig"),
-        .target = b.graph.host,
-    }) });
-    const run = b.addRunArtifact(exe);
-    run.addFileArg(version_file);
-    run.addArg(checkout);
+/// `zig build` with `args` in `part`, every time, as its own build knows
+/// what's changed.
+fn build_in(b: *std.Build, part: []const u8, args: []const []const u8, optimize: ?std.builtin.OptimizeMode) *std.Build.Step.Run {
+    const run = b.addSystemCommand(&.{ b.graph.zig_exe, "build" });
+    run.addArgs(args);
+    if (optimize) |o| run.addArg(b.fmt("-Doptimize={t}", .{o}));
+    run.setCwd(b.path(part));
+    run.setName(b.fmt("zig build {s} in {s}", .{ if (args.len > 0) args[0] else "install", part }));
     run.has_side_effects = true;
-    return b.addObject(.{ .name = "stamp", .root_module = b.createModule(.{
-        .root_source_file = run.captureStdOut(.{ .basename = "stamp.zig" }),
-        .target = target,
-        .optimize = optimize,
-    }) });
+    // Its output captured, shown if it fails, so the parts' builds run at
+    // once (a step inheriting the terminal runs alone).
+    run.expectExitCode(0);
+    return run;
+}
+
+/// The directories holding a build.zig, at the top (not hidden) or one
+/// below, in order.
+fn partsOf(b: *std.Build) ![]const []const u8 {
+    const io = b.graph.io;
+    var parts: std.ArrayList([]const u8) = .empty;
+    var root = try b.root.root_dir.handle.openDir(io, if (b.root.sub_path.len > 0) b.root.sub_path else ".", .{ .iterate = true });
+    defer root.close(io);
+    var tops = root.iterate();
+    while (try tops.next(io)) |top| {
+        if (top.kind != .directory or top.name[0] == '.') continue;
+        if (has(io, root, b.fmt("{s}/build.zig", .{top.name}))) {
+            try parts.append(b.allocator, b.dupe(top.name));
+            continue;
+        }
+        var dir = try root.openDir(io, top.name, .{ .iterate = true });
+        defer dir.close(io);
+        var subs = dir.iterate();
+        while (try subs.next(io)) |sub| {
+            if (sub.kind != .directory or sub.name[0] == '.') continue;
+            const part = b.fmt("{s}/{s}", .{ top.name, sub.name });
+            if (has(io, root, b.fmt("{s}/build.zig", .{part}))) try parts.append(b.allocator, part);
+        }
+    }
+    std.mem.sort([]const u8, parts.items, {}, less);
+    // A directory's listing isn't a file the cache can track, so configuring
+    // runs again each time, finding a part added or gone.
+    b.graph.poisonCache();
+    return parts.items;
+}
+
+/// The top-level directories the parts are in, once each.
+fn topsOf(b: *std.Build, parts: []const []const u8) []const []const u8 {
+    var tops: std.ArrayList([]const u8) = .empty;
+    for (parts) |part| {
+        const top = part[0 .. std.mem.indexOfScalar(u8, part, '/') orelse part.len];
+        if (tops.items.len == 0 or !std.mem.eql(u8, tops.items[tops.items.len - 1], top)) tops.append(b.allocator, top) catch @panic("OOM");
+    }
+    return tops.items;
+}
+
+fn has(io: Io, dir: Io.Dir, path: []const u8) bool {
+    dir.access(io, path, .{}) catch return false;
+    return true;
+}
+
+fn less(_: void, a: []const u8, c: []const u8) bool {
+    return std.mem.lessThan(u8, a, c);
 }

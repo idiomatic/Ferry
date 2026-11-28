@@ -60,7 +60,9 @@ typedef struct {
 // and how many copies changed), failed (error, the failure's name, as
 // ferry_error_name gives one), or skipped (why: crawled lately by a device,
 // the interval Manually, a device's downloads, or a device's folder whose
-// device hasn't said where it serves).
+// device hasn't said where it serves, or doesn't answer: no failure). Each
+// crawled, away, or failed is noted as the source's last crawl here
+// (FreightSource's last).
 typedef enum {
     CQ_CRAWL_CRAWLED = 0,
     CQ_CRAWL_FAILED,
@@ -312,6 +314,10 @@ typedef struct FerrySuite FerrySuite;
 typedef struct FerryCollection FerryCollection;
 FerrySuite *cq_ferry_suite(cq_library *library);
 FerryCollection *cq_ferry_collection(cq_library *library);
+// Cinematheque as Freight takes an app (freight.h), to attach Freight
+// to a collection or reader (freight_attach). Any thread.
+typedef struct FreightApp FreightApp;
+const FreightApp *cq_freight_app(void);
 
 // The library's collection, and its fetcher, opened and closed on the
 // thread that uses the collection (an app's main thread). Opened once
@@ -336,9 +342,16 @@ int cq_leave(cq_library *library);
 void cq_race_warm(cq_library *library, const char *const *urls, size_t count);
 // Long (up to 1.5 s), any thread: copy racing. An item's copies' URLs in,
 // the same out, in the order to try them: those whose servers answer
-// first. cq_race_lost notes a copy that didn't load.
+// first; one of another device's sources at this device's own network
+// asked nothing, last. cq_race_lost notes a copy that didn't load.
 const cq_strings *cq_race(cq_library *library, const char *const *urls, size_t count);
 void cq_race_lost(cq_library *library, const char *url);
+// This device's last refresh (synced, then crawled), kept on it alone, for
+// players to say when the library was updated: cq_note_refreshed notes one
+// finished now; cq_refreshed is when, in wall-clock milliseconds, -1 if
+// never. A source's own last crawl here is Freight's (FreightSource's last).
+int cq_note_refreshed(cq_library *library);
+long long cq_refreshed(cq_library *library);
 
 // Downloads, this device's: kept in dir, served at served_at (a source
 // of its own, never crawled). cq_download wants a title, season
@@ -393,10 +406,10 @@ int cq_prioritize(cq_library *library, const char *const *title_keys, size_t cou
 // cq_describe_steps tells). Any thread.
 cq_steps_state cq_steps(cq_library *library);
 
-// Browsing: the grid's tiles, with their covers' byte ranges (any
-// thread: each reads on a connection of its own, so apps
-// read them off the main thread while a long operation commits), and one
-// title, with its metadata and each copy's playable URL.
+// Browsing: the grid's tiles, with their covers' byte ranges, and one
+// title, with its metadata and each copy's playable URL. Any thread: each
+// reads on a connection of its own, so apps read them off the main thread
+// while a long operation commits.
 const cq_tile_list *cq_tiles(cq_library *library);
 const cq_title_detail *cq_title(cq_library *library, const char *key);
 

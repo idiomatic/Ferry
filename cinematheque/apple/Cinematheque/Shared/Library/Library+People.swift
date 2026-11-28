@@ -81,12 +81,13 @@ extension Library {
         }
     }
 
-    /// What this device is, as a person calls it ("this Mac").
+    /// What this device is, as a person calls it ("this Mac"): on iOS, by
+    /// its form, an iPod touch by its model.
     static var deviceKind: String {
         #if os(tvOS)
         "Apple TV"
         #elseif os(iOS)
-        "iPhone"
+        if Platform.form == FERRY_FORM_TABLET { "iPad" } else if Platform.model.hasPrefix("iPod") { "iPod touch" } else { "iPhone" }
         #else
         "Mac"
         #endif
@@ -122,14 +123,14 @@ extension Library {
 
     /// Forgets a source's unavailable directory, as if it were deleted: its
     /// copies go, for every device.
-    func removeUnavailable(_ source: String, _ dir: String) { collectionChange { ferry_freight_remove_unavailable($0, source, dir) } }
+    func removeUnavailable(_ source: String, _ dir: String) { freightChange { freight_remove_unavailable($0, source, dir) } }
 
     /// Removes another of this person's devices from the library: its later
     /// writes are refused, it's served no more, and its downloads go, as no
     /// one would serve them again.
     func removeDevice(_ key: String) {
         ferryChange { ferry_remove_device($0, $1, key) }
-        collectionChange { ferry_freight_forget_device($0, key) }
+        freightChange { freight_forget_device($0, key) }
     }
 
     /// Takes in a device just paired: names it as it advertised itself, or

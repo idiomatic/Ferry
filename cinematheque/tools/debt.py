@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Code debt, by the measures DEVELOPMENT.md's Practice keeps: declarations
+"""Code debt, by the measures AGENTS.md's Practice keeps: declarations
 nothing uses, files past a length, and the specs' lengths. Prints what it
 finds; exits 1 if a declaration is unused or a spec is over its budget, so a
 check can stop on it."""
@@ -16,7 +16,7 @@ LONG = 1600
 # The most words each spec may run to.
 BUDGETS = {
     "AGENTS.md": 8000,
-    "ARCHITECTURE.md": 1200,
+    "ARCHITECTURE.md": 1800,  # with how it.s built
 }
 # Names a framework calls, not the code.
 CALLED = {

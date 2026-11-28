@@ -112,10 +112,9 @@ struct PlaysFullScreen: ViewModifier {
         // rather than a player with nothing to play.
         guard session.player.currentItem?.status == .readyToPlay else {
             session.close()
-            library.report(.play, "Couldn't play \(request.first.title): none of its copies could be loaded.")
+            library.say("Couldn't play \(request.first.title): none of its copies could be loaded.")
             return abandon()
         }
-        library.report(.play, nil)
         let shown = await TVPlayer.present(session, presented: { preparing = false }, dismissed: { self.request = nil }) {
             reveal()
         }
