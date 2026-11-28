@@ -1,0 +1,376 @@
+:root {
+  --cell: 148px;
+  --gap: 20px;
+  --accent: #0a84ff;
+  --text: CanvasText;
+  --dim: color-mix(in srgb, CanvasText 55%, transparent);
+  --raised: color-mix(in srgb, CanvasText 8%, Canvas);
+  font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+
+/* Wide: the sidebar beside the shelf's header and page, the window
+   scrolling them, the sidebar staying. Narrow (below): the tab bar. */
+body {
+  display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); grid-template-rows: auto 1fr;
+  min-height: 100vh; --sidebar: 210px;
+}
+#sidebar {
+  grid-row: 1 / span 2; position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  padding: 0 10px 48px; font-size: 14px;
+  background: color-mix(in srgb, CanvasText 5%, Canvas);
+  border-right: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+}
+/* The app's name, in the header's row, sharing its line, the shelves
+   below it. */
+#sidebar a.brand {
+  display: flex; align-items: center; gap: 8px; height: 57px; margin: 0 -10px 12px; padding: 0 18px;
+  font-size: 15px; font-weight: 600; border-radius: 0;
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+}
+#sidebar a.brand:hover { background: none; }
+#sidebar a.brand svg { width: 22px; height: 22px; flex: none; }
+#sidebar nav { display: grid; gap: 1px; }
+#sidebar a {
+  display: block; padding: 5px 10px; border-radius: 6px;
+  color: var(--text); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#sidebar a[hidden] { display: none; }
+#sidebar a:hover { background: color-mix(in srgb, CanvasText 6%, transparent); }
+/* The shelf shown, filled, as a sidebar's selection. */
+#sidebar a[aria-current="page"] { background: color-mix(in srgb, CanvasText 13%, transparent); font-weight: 500; }
+/* The Lists heading, its ⊕ making a new list at its right, always shown. */
+.lists-heading {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 18px 0 4px; padding: 0 4px 0 10px; font-size: 12px; font-weight: 600; color: var(--dim);
+}
+.lists-heading .add { border: 0; background: none; padding: 0 4px; font-size: 16px; line-height: 1; color: var(--dim); }
+.lists-heading .add:hover { color: var(--text); }
+
+header {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; gap: 16px; align-items: center; min-height: 57px;
+  padding: 10px 24px;
+  background: color-mix(in srgb, Canvas 85%, transparent);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+}
+/* The shelf's name, as the Mac's toolbar has it, giving way to the rest. */
+#shelf-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* As wide as the order shown, not the longest, so the title keeps room. */
+#order { flex: 0 0 auto; padding: 6px 10px; field-sizing: content; }
+#search {
+  flex: 0 10 220px; min-width: 120px; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, CanvasText 20%, transparent);
+  background: Canvas; color: inherit; font: inherit;
+}
+/* The tab bar, narrow only. */
+#tabs { display: none; }
+
+/* Room above the first row, as the Mac's grid has. */
+main { padding: 28px 24px 64px; }
+h2 { font-size: 20px; margin: 24px 0 12px; }
+main > h2:first-child, main > .list-heading:first-child { margin-top: 0; }
+.empty { color: var(--dim); margin-top: 48px; text-align: center; }
+
+.grid {
+  display: grid; gap: var(--gap);
+  grid-template-columns: repeat(auto-fill, var(--cell));
+}
+.tile { width: var(--cell); cursor: pointer; text-decoration: none; color: inherit; }
+.tile .cover {
+  position: relative; width: var(--cell); aspect-ratio: 2 / 3;
+  border-radius: 8px; overflow: hidden;
+  background: var(--raised) center / cover no-repeat;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+.tile.season .cover { aspect-ratio: 1; }
+.tile .cover img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover;
+}
+.tile.season .cover img { object-fit: contain; background: #000; }
+.tile .initials {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  padding: 8px; text-align: center; font-weight: 600; color: var(--dim);
+}
+.tile.unavailable .cover { opacity: 0.45; }
+.tile .name { margin-top: 6px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .sub { font-size: 12px; color: var(--dim); }
+/* A tile's name, its marks at the line's end, as the apps': a star, on a
+   list; a check, watched, white on a green circle. */
+.tile .name-row { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+.tile .name-row .name { margin-top: 0; flex: 1 1 auto; min-width: 0; }
+.tile .marks { flex: none; display: inline-flex; gap: 3px; align-items: center; margin-left: auto; }
+.mark-star { color: #ffcc00; font-size: 13px; }
+.mark-watched {
+  display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%;
+  background: #34c759; color: #fff; font-size: 9px; font-weight: 700;
+}
+.meter {
+  z-index: 1;
+  position: absolute; left: 8px; right: 8px; bottom: 8px; height: 4px;
+  border-radius: 2px; background: rgb(255 255 255 / 0.35);
+}
+.meter span { display: block; height: 100%; border-radius: 2px; background: #fff; }
+.series-name { margin: 28px 0 10px; font-size: 17px; font-weight: 600; }
+/* Group by Series: beside the order, as a checkbox. */
+#grouping { flex: 0 0 auto; display: flex; gap: 6px; align-items: center; white-space: nowrap; font-size: 13px; }
+#grouping[hidden] { display: none; }
+/* A series' tile: what its seasons come to, its year at the line's end;
+   where that line's blank, the year beside its name if an em's left, else
+   wrapped to the line below, at its end, so its lines read alike. */
+.tile .sub.split { display: flex; justify-content: space-between; gap: 4px; }
+.tile .name-year { display: flex; flex-wrap: wrap; column-gap: 1em; align-items: baseline; margin-top: 6px; }
+.tile .name-year .name-row { margin-top: 0; flex: 0 1 auto; max-width: 100%; min-width: 0; }
+.tile .year { margin-left: auto; font-size: 12px; color: var(--dim); }
+.series-tile .name-year, .series-tile .name + .sub { min-height: calc(2.8em + 2px); }
+.series-tile[aria-expanded="true"] .cover { outline: 3px solid var(--accent); outline-offset: -3px; }
+/* An open series' seasons, on a band across the grid below its row, a
+   point at its top under the series; it grows from nothing as it opens,
+   pushing the rows after it down, and shrinks as it closes. */
+.band {
+  grid-column: 1 / -1; display: grid; grid-template-rows: 0fr; opacity: 0;
+  margin: calc(var(--gap) * -0.5) -10px 0;
+  transition: grid-template-rows 0.25s ease-in-out, opacity 0.25s ease-in-out;
+}
+.band.open { grid-template-rows: 1fr; opacity: 1; }
+.band-inner { overflow: hidden; min-height: 0; }
+.band .grid {
+  position: relative; margin-top: 10px; padding: 14px 10px;
+  border-radius: 10px; background: color-mix(in srgb, CanvasText 7%, transparent);
+}
+.band .grid::before {
+  content: ""; position: absolute; top: -10px; left: calc(var(--notch) + 10px - 12px);
+  border: 12px solid transparent; border-top: 0;
+  border-bottom: 10px solid color-mix(in srgb, CanvasText 7%, transparent);
+}
+@media (prefers-reduced-motion: reduce) { .band { transition: none; } }
+/* Carousels (Home's rows, and Lists'): every cover one height, each its
+   own width, by its shape (`--shape`, width over height: its cover's, as
+   the core read it), the row scrolling sideways; a carousel isn't a grid,
+   so its gaps needn't line up across rows. */
+.row-heading { display: flex; align-items: baseline; gap: 12px; margin: 24px 0 10px; }
+.row-heading h2 { margin: 0; flex: 1 1 auto; min-width: 0; }
+main > .row-heading:first-child, main > .shelf-links:first-child + .row-heading { margin-top: 0; }
+.see-all { flex: 0 0 auto; font-size: 13px; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.see-all:hover { text-decoration: underline; }
+.carousel {
+  display: flex; gap: var(--gap); overflow-x: auto; overscroll-behavior-x: contain;
+  margin: 0 -24px; padding: 2px 24px 8px; scroll-padding-inline: 24px; scroll-snap-type: x proximity;
+}
+.carousel .tile { flex: 0 0 auto; width: calc(var(--row) * var(--shape, 0.6667)); scroll-snap-align: start; }
+.carousel .tile .cover { width: 100%; height: var(--row); aspect-ratio: auto; }
+.carousel .tile.season .cover img { object-fit: cover; background: none; }
+:root { --row: 210px; }
+/* Home's way to the shelves its rows don't show, as the Apple TV's home
+   page has its sections' buttons first. */
+.shelf-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.shelf-links a {
+  padding: 6px 14px; border-radius: 16px; text-decoration: none; color: inherit; font-size: 14px;
+  background: var(--raised); border: 1px solid color-mix(in srgb, CanvasText 15%, transparent);
+}
+.new-list { margin: 0 0 8px; }
+/* First on a shelf, it starts where the first row would, as a heading does. */
+main > div:first-child > .series-name:first-child { margin-top: 0; }
+
+/* The cover gives way first, so Play and the marks keep one row. */
+.page { display: grid; grid-template-columns: clamp(160px, 28vw, 280px) 1fr; gap: 32px; margin-top: 24px; }
+.page .art {
+  width: 100%; border-radius: 10px; overflow: hidden; align-self: start;
+  background: var(--raised) center / cover no-repeat; aspect-ratio: 2 / 3;
+}
+.page .art.square { aspect-ratio: 1; }
+.page .art img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.page h1 { margin: 0; font-size: 28px; }
+.facts { color: var(--dim); margin: 4px 0 16px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; max-width: 80ch; }
+.progress { display: flex; gap: 10px; align-items: center; max-width: 80ch; margin: -4px 0 12px; }
+.progress progress { flex: 1; height: 4px; accent-color: var(--accent); }
+.progress .left { color: var(--dim); font-size: 12px; white-space: nowrap; }
+.progress .mark { padding: 0 4px; }
+/* The marks: toggles set now and then, quieter than what plays. */
+button.mark { background: none; border-color: transparent; color: var(--dim); padding: 7px 8px; }
+button.mark:hover { color: var(--text); }
+button.mark[aria-pressed="true"], button.mark.on { color: var(--text); }
+button.mark .chevron { margin-left: 4px; font-size: 0.9em; }
+button.mark .mark-star { font-size: inherit; }
+/* A list's name with its Rename and Delete beside it. */
+.list-heading { display: flex; align-items: center; gap: 2px; margin: 24px 0 12px; }
+/* A placeholder: not in the library yet, dimmed. */
+.tile.wanted .cover { opacity: 0.45; }
+.list-heading h2 { margin: 0 6px 0 0; }
+/* A shared list's mark: two people, in the text's color, before its name. */
+.shared-mark { display: inline-block; width: 1.1em; margin-right: 0.35em; vertical-align: -0.05em; }
+.shared-mark svg { display: block; width: 100%; height: auto; }
+.dim { color: var(--dim); }
+/* The Lists menu, under its button where browsers anchor popovers: one
+   list to a row, checked if the title's on it. */
+button[popovertarget="lists-menu"] { anchor-name: --lists; }
+#lists-menu { position-anchor: --lists; inset: auto; top: anchor(bottom); left: anchor(left); margin-top: 4px; }
+.menu { margin: 0; padding: 6px; border-radius: 10px; border: 1px solid color-mix(in srgb, CanvasText 15%, transparent); background: Canvas; color: inherit; box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); }
+.menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 12px; white-space: nowrap; }
+.menu button:hover { background: var(--raised); }
+.heading { display: flex; gap: 12px; align-items: center; margin: 24px 0 4px; max-width: 80ch; }
+.heading h2 { margin: 0; font-size: 17px; }
+.quality { display: flex; gap: 10px; align-items: center; margin: 16px 0 0; }
+.quality .label { color: var(--dim); }
+.heading select { margin-left: 4px; padding: 4px 8px; font-size: 13px; }
+button, select {
+  font: inherit; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, CanvasText 15%, transparent);
+  background: var(--raised); color: inherit;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button:disabled { opacity: 0.4; cursor: default; }
+a[aria-disabled="true"] { opacity: 0.4; cursor: default; pointer-events: none; }
+.description { max-width: 70ch; }
+.episodes { list-style: none; padding: 0; margin: 0; max-width: 80ch; }
+.episodes li {
+  display: grid; grid-template-columns: 32px 1fr auto auto; gap: 4px 10px; align-items: start;
+  padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
+}
+.episodes .play {
+  width: 28px; height: 28px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center;
+}
+.episodes .title { font-weight: 500; }
+.episodes .mark-watched { margin-right: 8px; vertical-align: 1px; }
+.episodes .time { color: var(--dim); font-size: 13px; }
+.episodes .desc { grid-column: 2 / 5; color: var(--dim); font-size: 13px; }
+.episodes .progress { grid-column: 2 / 5; margin: 0; }
+/* Download, to this computer; quieter than what plays. */
+.downloads { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: -4px 0 16px; max-width: 80ch; }
+/* An episode's or version's, a button as a movie's is, smaller, as fits a
+   row. */
+.item-downloads { display: inline-flex; gap: 6px; align-items: center; }
+.item-downloads button { padding: 3px 10px; font-size: 13px; }
+
+
+#status {
+  position: fixed; left: var(--sidebar); right: 0; bottom: 0; padding: 6px 24px;
+  font-size: 12px; color: var(--dim);
+  background: color-mix(in srgb, Canvas 85%, transparent);
+  backdrop-filter: blur(20px);
+}
+#status { transition: opacity 0.5s; }
+#status.faded { opacity: 0; pointer-events: none; }
+#status:empty { display: none; }
+
+/* Nothing over the video but the browser's own controls: Back is the
+   browser's, and what's playing is the window's title. */
+#player { position: fixed; inset: 0; z-index: 10; background: #000; }
+#player video { width: 100%; height: 100%; }
+#curtain {
+  position: absolute; inset: 0; background: #000; pointer-events: none;
+  opacity: 1; transition: opacity 0.5s ease-in-out;
+}
+#curtain.open { opacity: 0; }
+
+/* Narrow, by the window's width, not the device (as `wide` in app.js):
+   the iPhone's tab bar at the bottom, in thumbs' reach, for the sidebar;
+   search on its own tab. */
+@media (max-width: 767px) {
+  body { display: block; --sidebar: 0px; }
+  #sidebar { display: none; }
+  #search { display: none; }
+  body[data-shelf="search"] #search { display: block; flex: 1 1 auto; }
+  body[data-shelf="search"] #shelf-title { display: none; }
+  /* A title's or a list's page names itself. */
+  body:is([data-shelf="title"], [data-shelf="list"]) header { display: none; }
+  #tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 3;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, Canvas 85%, transparent);
+    backdrop-filter: blur(20px);
+    border-top: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+  }
+  #tabs a {
+    display: grid; justify-items: center; gap: 2px; padding: 4px 0;
+    font-size: 10px; font-weight: 500; color: var(--dim); text-decoration: none;
+  }
+  #tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #tabs a[aria-current="page"] { color: var(--accent); }
+  #status { bottom: calc(53px + env(safe-area-inset-bottom)); }
+  main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 640px) {
+  :root { --cell: 120px; --gap: 14px; --row: 165px; }
+  header { padding: 10px 14px; }
+  main { padding: 20px 14px calc(96px + env(safe-area-inset-bottom)); }
+  .carousel { margin: 0 -14px; padding: 2px 14px 8px; scroll-padding-inline: 14px; }
+  .page { grid-template-columns: 1fr; }
+  .page .art { width: 200px; }
+}
+
+/* Settings, its own line at the sidebar's foot, apart from the shelves. */
+#sidebar .sidebar-end { margin-top: 18px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, CanvasText 12%, transparent); }
+
+/* Setup, and why a browser elsewhere can't act as this device: the page
+   alone, centered, as the apps' welcome is, without the shelves. */
+body.outside { display: block; }
+body.outside #sidebar, body.outside header, body.outside #tabs, body.outside #status { display: none; }
+.welcome { max-width: 460px; margin: 12vh auto; padding: 0 20px; display: grid; gap: 14px; text-align: center; }
+.welcome .brand { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 22px; font-weight: 600; margin-bottom: 12px; }
+.welcome .brand svg { width: 44px; height: 44px; }
+.welcome h1 { font-size: 20px; margin: 0; }
+.welcome p { margin: 0; }
+.welcome code { font-size: 13px; white-space: nowrap; }
+.welcome .choice { display: grid; gap: 2px; padding: 14px 18px; text-align: left; border-radius: 12px; }
+.welcome .choice span { color: var(--dim); font-size: 13px; }
+/* A code, a digit to a box, in two groups of three. */
+.code { display: flex; justify-content: center; gap: 18px; margin: 8px 0; }
+.code div { display: flex; gap: 6px; }
+.code span {
+  display: grid; place-items: center; width: 40px; height: 52px; border-radius: 8px;
+  background: var(--raised); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+
+/* Settings: sections of rows, each its name, a note at its end, and what's
+   done to it. */
+.settings { max-width: 720px; padding-bottom: 48px; }
+.settings section { margin: 28px 0; }
+.settings h3 { font-size: 17px; margin: 0 0 4px; }
+/* A group's heading, as the apps' Settings head theirs: small, in
+   capitals, dimmed. */
+.settings h2.group:first-child { margin-top: 0; }
+.settings h2.group { margin: 40px 0 -12px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--dim); }
+.settings section > p.dim { margin: 0 0 10px; font-size: 13px; }
+.settings .row {
+  display: flex; align-items: center; gap: 10px; padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
+}
+.settings .row .name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.settings .row .name > input { width: 100%; max-width: 320px; box-sizing: border-box; }
+.settings .row .dim { font-size: 13px; white-space: nowrap; }
+.settings .row input:not(.code-input) { flex: 0 1 260px; }
+.settings .line { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.settings .line input { flex: 1 1 260px; }
+/* Adding a device, in its section under the list: a small heading, then
+   those offering nearby. */
+.settings .adding { margin-top: 14px; }
+.settings .adding h4 { margin: 0 0 2px; font-size: 15px; }
+.settings .adding > p.dim { margin: 4px 0; font-size: 13px; }
+.settings .adding p:empty { display: none; }
+.settings [hidden] { display: none; }
+.settings .row .name .model { display: block; font-size: 13px; color: var(--dim); }
+.settings .code-input { width: 6.5em; font-variant-numeric: tabular-nums; letter-spacing: 0.1em; }
+.settings .source .row:not(:first-child) { padding-left: 18px; font-size: 13px; }
+.settings input, .settings select { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 20%, transparent); background: Canvas; color: inherit; }
+.settings p.note { margin: 8px 0 0; font-size: 13px; }
+.settings p.note:empty { display: none; }
+/* A symbol alone, as a quiet square button (or a link that looks like
+   one), its name its tooltip. */
+.settings .icon {
+  display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0;
+  border-radius: 8px; border: 0; background: none; color: var(--dim); cursor: pointer;
+}
+.settings .icon:hover { background: var(--raised); color: var(--text); }
+.settings .icon svg { width: 18px; height: 18px; display: block; }
+/* A row's symbols together at its end. */
+.settings .row .icon + .icon { margin-left: -6px; }

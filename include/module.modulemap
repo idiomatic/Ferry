@@ -1,0 +1,11 @@
+module Ferry {
+    header "ferry.h"
+    link "ferry"
+    export *
+}
+
+module FerryFreight {
+    header "ferry_freight.h"
+    link "ferry_freight"
+    export *
+}

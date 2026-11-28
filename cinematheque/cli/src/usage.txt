@@ -1,0 +1,137 @@
+Usage: cinematheque [--data DIR] NOUN VERB [ARGUMENTS]
+       cinematheque [--data DIR] crawl | sync | serve | refresh | export | import
+       cinematheque --version
+
+The app keeps this device's identity and its copy of the catalog in its
+data directory: ~/Library/Application Support/Cinematheque on macOS, and
+$XDG_DATA_HOME/cinematheque (~/.local/share/cinematheque) on Linux,
+unless --data or $CINEMATHEQUE_DATA names another directory.
+
+NOUN -h (or NOUN alone) shows only that noun's commands.
+
+PERSON is a person's ID, as person show and member list print them;
+TITLE and ITEM are title and item keys, as title list and title show
+print them; SOURCE is a source's ID or URL; DEVICE, a device's ID, as
+device list prints it.
+
+  person show                  print this person's ID
+  person set --name NAME       name this person, as everyone in the
+                               library sees them
+  person pair                  on a new device, show a code (and the port
+                               it listens on), and wait for a member's
+                               device to add this one, as another of theirs
+                               (person pair CODE) or a new person's (member
+                               pair CODE); library join does the same
+  person pair CODE [URL]       pair the new device showing CODE (found
+                               nearby, or at URL), sending it this person's
+                               seed and the library; found nearby, it's
+                               named as it advertised itself, else (at URL)
+                               unnamed until it names itself
+
+  library show                 print the library's ID, creator, member
+                               count, digest, and how often it's crawled
+  library create               create a library, with this person
+  library join                 on a new device, as person pair
+  library leave                remove this device from the library and
+                               sync, so another device hears of it, then
+                               forget the library and this device's
+                               identity, to pair again as a new device
+  library set --crawl EVERY    how often refreshes crawl the sources: 1,
+                               3, 24 (the default), or 168 hours, or
+                               manually (only crawl does), for every device
+
+  member list                  list members
+  member pair CODE [URL]       admit the person of the new device showing
+                               CODE (found nearby, or at URL), sending it
+                               the library; its device is named as person
+                               pair names one
+  member remove PERSON         remove a member
+
+  device list                  list this person's devices, by name; then
+                               devices found nearby, and addresses added
+  device add URL               add the address of a device that can't be
+                               found nearby, such as one off the network,
+                               on this device only
+  device forget URL            forget an address added
+  device remove DEVICE         remove one of this person's other devices:
+                               what it writes from now on is refused, and
+                               it's told so when it next syncs
+  device set [DEVICE] --name NAME
+                               name this device, or another of this
+                               person's, as everyone in the library sees it
+
+  source list                  list sources
+  source show SOURCE           show a source
+  source add URL [--quality NAME] [--skip PREFIX]
+                               add a source: the quality of its files,
+                               if known; else (or if empty) by path, the
+                               nearest of each file's name and its
+                               folders that says one (TV/1080p/SHOW/
+                               EPISODE.mkv); and the prefix of names to
+                               skip (default none)
+  source set SOURCE [--quality NAME] [--skip PREFIX]
+                               change a source's settings; crawl to apply
+  source remove SOURCE --unavailable DIR
+                               remove the copies in a directory the source
+                               shows as unavailable (one that held files
+                               and lists none, as an unplugged drive's
+                               mount point does), as if it were deleted,
+                               for every device (they go on their own after
+                               a year)
+  source remove SOURCE         remove a source and the copies it held, for
+                               every device
+
+  title list [TEXT]            list titles, or those whose names hold
+                               the text (shortcut: ls)
+  title show TITLE             show a title: its episodes or versions,
+                               and where each quality is
+                               (shortcut: show)
+
+  progress list [TITLE]        list this person's progress
+  progress set ITEM POSITION DURATION
+                               record how far this person has played, in
+                               seconds
+  progress set ITEM --watched | --unwatched
+                               mark an item watched, or not
+  progress remove ITEM         forget this person's progress in an item
+
+  want list                    list placeholders on this person's lists
+                               (titles not in the library yet): the list,
+                               key, name, and note, tab-separated
+  want add LIST NAME [--year YEAR] [--season SEASON] [--note NOTE]
+                               put a title not in the library yet on a
+                               list (by name or ID), as a placeholder its
+                               file takes the place of when it comes: a
+                               movie, or with --season a series' season
+  want remove LIST KEY         take a placeholder off a list, by its key
+
+  crawl [SOURCE] [--workers WORKERS] [--full]
+                               crawl every source, or one, and update
+                               copies, with concurrent workers (16);
+                               --full lists every folder afresh, to see
+                               files rewritten in place (retagged)
+  sync [URL]                   pull from a device, or from every device
+                               found or added
+  serve [--port PORT] [--media DIR] [--no-web] [--permissive]
+                               serve media (at /media/) on the port given,
+                               else on 8008 or, if that's taken, any free
+                               port, and answer other devices' syncs on
+                               another, any free one, as it prints, found
+                               nearby; and a web client at the root (unless
+                               --no-web), which sets up a library if
+                               there's none, browses and plays as this
+                               person, changes settings, and saves files
+                               to the browser's computer, for a browser on
+                               this computer alone (--permissive: every
+                               browser that reaches it)
+  refresh [--jitter SECONDS]   sync, then crawl the sources no device
+                               crawled within the library's interval
+                               (library set --crawl), first waiting a
+                               random time up to SECONDS
+  export FILE                  write this person's progress, watched marks,
+                               and lists, and the library's sources on
+                               servers, to FILE (JSON), to carry to another
+                               library
+  import FILE                  read an export into this library: progress
+                               and marks, lists (made or found by name),
+                               and sources not here yet

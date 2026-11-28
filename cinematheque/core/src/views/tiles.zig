@@ -1,0 +1,332 @@
+//! The grid's tiles, as every player shows them: titles some source holds,
+//! a series' by season, each with its cover (a season without one taking
+//! its series'), this person's progress in it, how many items it holds,
+//! and what its shelves sort it by (order.zig).
+
+const std = @import("std");
+const Db = @import("ferry").api.Collection;
+const Fixture = @import("../fixture.zig").Fixture;
+const titles = @import("../video/titles.zig");
+const art = @import("../art/art.zig");
+const Cover = art.Cover;
+const shapeField = art.shapeField;
+const crawl = @import("ferry_freight").crawl;
+const sources_ = @import("ferry_freight").sources;
+
+/// One tile of the grid: a movie, or a season of a series.
+pub const Tile = struct {
+    key: []const u8,
+    name: []const u8,
+    year: ?u16,
+    kind: titles.TitleKind,
+    season: ?u16 = null,
+    cover: ?Cover = null,
+    /// The cover's width over its height, if known.
+    aspect: ?f64 = null,
+    /// This person's: whether every item is watched; how much of its running
+    /// time has been played, in milliseconds (each watched item whole, so
+    /// one stopped in its last 5% counts in full, and each item partway to
+    /// its position), of how much (`total`, an item of unknown length
+    /// taking the average of those known), and the share (`progress`); and
+    /// whether any item has progress.
+    watched: bool = false,
+    progress: f64 = 0,
+    played: u64 = 0,
+    total: u64 = 0,
+    started: bool = false,
+    /// How many items it holds: a movie's versions and parts, or a season's
+    /// episodes (an episode's versions and parts counting once).
+    items: usize = 0,
+    /// Every copy it has is under an unavailable directory (an unplugged drive's).
+    unavailable: bool = false,
+    /// For ordering (see order.zig), in Unix milliseconds where times: what
+    /// the title sorts as, if its file says (`sort`); when it was released,
+    /// as written (`released`); when it came (its `added`, written as a
+    /// later crawl first found it, else its files' earliest modification
+    /// time, else the earliest of its copies' records); its files' latest
+    /// modification time; and when this person's progress in it last
+    /// changed.
+    sort: ?[]const u8 = null,
+    released: ?[]const u8 = null,
+    added_ms: ?u64 = null,
+    modified_ms: ?u64 = null,
+    watched_ms: ?u64 = null,
+};
+
+/// The grid's tiles: titles some source holds, a series' by season,
+/// each with its cover, a season without one taking its series'.
+pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]Tile {
+    var out: std.ArrayList(Tile) = .empty;
+    var seasons: std.StringHashMapUnmanaged(std.ArrayList(u16)) = .empty;
+    // Held items, by title key and season (0 for a movie's), for progress;
+    // and the tiles with a copy that isn't unavailable.
+    var items: std.StringHashMapUnmanaged(std.ArrayList([]const u8)) = .empty;
+    var present: std.StringHashMapUnmanaged(void) = .empty;
+    // Items' lengths, as their files' metadata gives them.
+    var durations: std.StringHashMapUnmanaged(u64) = .empty;
+    // Titles' covers and their shapes (`art`, `art:s01`, `shape`...), and
+    // what they sort as and when they were released, by their key and field
+    // (`<key> <field>`).
+    var covers: std.StringHashMapUnmanaged([]const u8) = .empty;
+    // Each tile's files' earliest and latest times (else, for the earliest,
+    // its copies' earliest record).
+    var first: std.StringHashMapUnmanaged(u64) = .empty;
+    var modified: std.StringHashMapUnmanaged(u64) = .empty;
+    {
+        // In one pass over the titles' keys, by range (as `LIKE` can't use
+        // the key's index), as this runs on each reload, every second of a
+        // crawl: copies, lengths, and covers.
+        const unavailable = try sources_.UnavailableDirs.load(db, arena);
+        // Devices' downloads, whose copies' times are when they were
+        // fetched, not when their files last changed.
+        var fetched: std.StringHashMapUnmanaged(void) = .empty;
+        for (try sources_.sources(db, arena)) |source| if (source.managed) try fetched.put(arena, try arena.dupe(u8, &source.id), {});
+        var seen: std.StringHashMapUnmanaged(void) = .empty;
+        for (try db.scanAll(arena, "t/", &.{ "duration", sources_.copy_field, "art", "shape", "sort", "released", "added" })) |e| for (e.fields) |f| {
+            const whole = e.key;
+            const field = f.name;
+            if (std.mem.eql(u8, field, "duration")) {
+                const ms = std.fmt.parseInt(u64, f.value, 10) catch continue;
+                if (ms > 0) try durations.put(arena, whole, ms);
+                continue;
+            }
+            const copy = sources_.copyIn(field, f.value) orelse {
+                if (titles.prefixSegments(whole, 4) == whole.len) try covers.put(arena, try std.fmt.allocPrint(arena, "{s} {s}", .{ whole, field }), f.value);
+                continue;
+            };
+            const here = !unavailable.has(copy.source, f.value);
+            const held = (titles.copyOf(whole) orelse continue).item;
+            if (tileOf(held)) |id| {
+                const tile = try std.fmt.allocPrint(arena, "{s}#{d}", .{ id.title, id.season });
+                const file_ms = crawl.timeMs(copy.copy.mtime);
+                const at = file_ms orelse @as(u64, @intCast(@max(0, f.written_ms)));
+                const g = try first.getOrPut(arena, tile);
+                if (!g.found_existing or at < g.value_ptr.*) g.value_ptr.* = at;
+                if (file_ms) |ms| if (!fetched.contains(copy.source)) {
+                    const m = try modified.getOrPut(arena, tile);
+                    if (!m.found_existing or ms > m.value_ptr.*) m.value_ptr.* = ms;
+                };
+            }
+            if (seen.contains(held)) {
+                if (here) if (tileOf(held)) |id| try present.put(arena, try std.fmt.allocPrint(arena, "{s}#{d}", .{ id.title, id.season }), {});
+                continue;
+            }
+            const item = try arena.dupe(u8, held);
+            try seen.put(arena, item, {});
+            const place = tileOf(item) orelse continue;
+            const id = try std.fmt.allocPrint(arena, "{s}#{d}", .{ place.title, place.season });
+            if (here) try present.put(arena, id, {});
+            const gop = try items.getOrPut(arena, id);
+            if (!gop.found_existing) {
+                gop.value_ptr.* = .empty;
+                if (titles.pastTitle(item, "/e/s") != null) {
+                    const sg = try seasons.getOrPut(arena, place.title);
+                    if (!sg.found_existing) sg.value_ptr.* = .empty;
+                    try sg.value_ptr.append(arena, place.season);
+                }
+            }
+            try gop.value_ptr.append(arena, item);
+        };
+    }
+    var heads: std.StringHashMapUnmanaged(titles.Progress) = .empty;
+    for (try titles.progressOf(db, arena, null)) |h| try heads.put(arena, h.item, h.progress);
+    // When this person's progress in each tile last changed.
+    var watched: std.StringHashMapUnmanaged(u64) = .empty;
+    for (try progressChanged(db, arena)) |c| if (tileOf(c.item)) |id| {
+        const g = try watched.getOrPut(arena, try std.fmt.allocPrint(arena, "{s}#{d}", .{ id.title, id.season }));
+        if (!g.found_existing or c.at_ms > g.value_ptr.*) g.value_ptr.* = c.at_ms;
+    };
+    for (try titles.titles(db, arena)) |t| {
+        if (t.qualities == 0) continue;
+        const own = coverOf(try coverField(arena, &covers, t.key, "art"));
+        const sort = try coverField(arena, &covers, t.key, "sort");
+        const released = try coverField(arena, &covers, t.key, "released");
+        const came = if (try coverField(arena, &covers, t.key, "added")) |v| std.fmt.parseInt(u64, v, 10) catch null else null;
+        const own_aspect = if (own != null) aspectOf(try coverField(arena, &covers, t.key, "shape")) else null;
+        switch (t.kind) {
+            .movie => {
+                const id = try std.fmt.allocPrint(arena, "{s}#0", .{t.key});
+                var tile: Tile = .{ .key = t.key, .name = t.name, .year = t.year, .kind = t.kind, .cover = own, .aspect = own_aspect, .unavailable = !present.contains(id), .sort = sort, .released = released, .added_ms = came orelse first.get(id), .modified_ms = modified.get(id), .watched_ms = watched.get(id) };
+                progress(&tile, &items, &heads, &durations, id);
+                try out.append(arena, tile);
+            },
+            .series => {
+                const list = (seasons.get(t.key) orelse std.ArrayList(u16).empty).items;
+                std.mem.sort(u16, list, {}, std.sort.asc(u16));
+                for (list) |n| {
+                    const field = try std.fmt.allocPrint(arena, "art:s{d:0>2}", .{n});
+                    const cover = coverOf(try coverField(arena, &covers, t.key, field));
+                    const id = try std.fmt.allocPrint(arena, "{s}#{d}", .{ t.key, n });
+                    var tile: Tile = .{ .key = t.key, .name = t.name, .year = t.year, .kind = t.kind, .season = n, .cover = cover orelse own, .aspect = if (cover != null) aspectOf(try coverField(arena, &covers, t.key, try shapeField(arena, field))) else own_aspect, .unavailable = !present.contains(id), .sort = sort, .released = released, .added_ms = came orelse first.get(id), .modified_ms = modified.get(id), .watched_ms = watched.get(id) };
+                    progress(&tile, &items, &heads, &durations, id);
+                    try out.append(arena, tile);
+                }
+            },
+        }
+    }
+    return out.items;
+}
+
+const ProgressChange = struct { item: []const u8, at_ms: u64 };
+
+/// When this person's progress in each item (its full key) last changed, in
+/// wall milliseconds: playing it, or marking it.
+fn progressChanged(db: *Db, arena: std.mem.Allocator) ![]const ProgressChange {
+    var out: std.ArrayList(ProgressChange) = .empty;
+    // Titles' progress alone, not this person's lists beside it.
+    for (try db.scanAllPrivate(arena, "t/", &.{})) |e| {
+        var latest: u64 = 0;
+        for (e.fields) |f| latest = @max(latest, f.written_ms);
+        try out.append(arena, .{ .item = e.key, .at_ms = latest });
+    }
+    return out.items;
+}
+
+/// A title's cover field, as `tiles` gathered them.
+fn coverField(arena: std.mem.Allocator, covers: *const std.StringHashMapUnmanaged([]const u8), key: []const u8, field: []const u8) !?[]const u8 {
+    return covers.get(try std.fmt.allocPrint(arena, "{s} {s}", .{ key, field }));
+}
+
+/// A season's number from the digits that start `rest` (after `/e/s`), of
+/// any count up to the `e` or `-` that follows.
+fn seasonNumber(rest: []const u8) ?u16 {
+    var n: usize = 0;
+    while (n < rest.len and std.ascii.isDigit(rest[n])) n += 1;
+    return std.fmt.parseInt(u16, rest[0..n], 10) catch null;
+}
+
+test "season numbers of any width" {
+    try std.testing.expectEqual(@as(?u16, 3), seasonNumber("03e17"));
+    try std.testing.expectEqual(@as(?u16, 2024), seasonNumber("2024e05"));
+    try std.testing.expectEqual(@as(?u16, 0), seasonNumber("00-special"));
+    try std.testing.expectEqual(@as(?u16, null), seasonNumber("e05"));
+}
+
+/// An item's tile: its title's key, and its season (0 for a movie's).
+fn tileOf(item: []const u8) ?struct { title: []const u8, season: u16 } {
+    const e = titles.pastTitle(item, "/e/s");
+    const title_key = item[0 .. e orelse (titles.pastTitle(item, "/v/") orelse item.len)];
+    const n: u16 = if (e) |i| seasonNumber(item[i + 4 ..]) orelse return null else 0;
+    return .{ .title = title_key, .season = n };
+}
+
+fn progress(tile: *Tile, items: anytype, heads: anytype, durations: anytype, id: []const u8) void {
+    const list = (items.get(id) orelse return).items;
+    tile.items = distinctItems(list);
+    // An item of unknown length takes the average of those known (else half
+    // an hour, an episode's usual length).
+    var known_ms: u64 = 0;
+    var known: u64 = 0;
+    for (list) |item| if (itemLength(item, heads, durations)) |ms| {
+        known_ms += ms;
+        known += 1;
+    };
+    const average = if (known > 0) known_ms / known else 30 * 60 * 1000;
+    var watched: usize = 0;
+    for (list) |item| {
+        const ms = itemLength(item, heads, durations) orelse average;
+        tile.total += ms;
+        const h = heads.get(item) orelse continue;
+        tile.started = true;
+        if (h.watched) {
+            watched += 1;
+            tile.played += ms;
+        } else if (h.duration_ms > 0) {
+            tile.played += ms * @min(h.position_ms, h.duration_ms) / h.duration_ms;
+        }
+    }
+    tile.watched = list.len > 0 and watched == list.len;
+    if (tile.total > 0) tile.progress = @as(f64, @floatFromInt(tile.played)) / @as(f64, @floatFromInt(tile.total));
+}
+
+/// How many items: an episode's versions and parts count as one.
+fn distinctItems(list: []const []const u8) usize {
+    var n: usize = 0;
+    for (list, 0..) |item, i| {
+        const here = withoutVersion(item);
+        const seen = for (list[0..i]) |before| {
+            if (std.mem.eql(u8, withoutVersion(before), here)) break true;
+        } else false;
+        if (!seen) n += 1;
+    }
+    return n;
+}
+
+/// An episode's item key without its version or part (`.../e/s01e02`).
+fn withoutVersion(item: []const u8) []const u8 {
+    const e = titles.pastTitle(item, "/e/") orelse return item;
+    const end = std.mem.indexOfScalarPos(u8, item, e + 3, '/') orelse return item;
+    return item[0..end];
+}
+
+/// An item's length: its progress's, else its file's metadata's, if known.
+fn itemLength(item: []const u8, heads: anytype, durations: anytype) ?u64 {
+    if (heads.get(item)) |h| if (h.duration_ms > 0) return h.duration_ms;
+    return durations.get(item);
+}
+
+/// `667x1000` as 0.667; null for `-`, or none.
+fn aspectOf(value: ?[]const u8) ?f64 {
+    const v = value orelse return null;
+    const x = std.mem.indexOfScalar(u8, v, 'x') orelse return null;
+    const w = std.fmt.parseInt(u16, v[0..x], 10) catch return null;
+    const h = std.fmt.parseInt(u16, v[x + 1 ..], 10) catch return null;
+    return if (w == 0 or h == 0) null else @as(f64, @floatFromInt(w)) / @as(f64, @floatFromInt(h));
+}
+
+fn coverOf(value: ?[]const u8) ?Cover {
+    const c = Cover.parse(value orelse return null) orelse return null;
+    return if (c.length > 0) c else null;
+}
+
+test "covers round-trip, and a season without one takes its series'" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const c: Cover = .{ .source = "0123456789abcdef", .path = "TV/Firefly/Firefly 101.m4v", .offset = 12345, .length = 200000, .stamp = "907600000\t2026-01-01" };
+    const back = Cover.parse(try c.format(arena)).?;
+    try std.testing.expectEqualStrings(c.path, back.path);
+    try std.testing.expectEqual(c.offset, back.offset);
+    try std.testing.expectEqualStrings(c.stamp, back.stamp);
+
+    const fx = try Fixture.open(std.testing.io);
+    defer fx.close();
+    const r = fx.replica();
+    try r.write(1, "t/s/firefly/-", "name", "Firefly");
+    try r.write(1, "t/s/firefly/-/e/s01e01/r/-", "held:0123456789abcdef", "Firefly/Firefly 101.m4v\t1\t-");
+    try r.write(1, "t/s/firefly/-/e/s02e01/r/-", "held:0123456789abcdef", "Firefly/Firefly 201.m4v\t1\t-");
+    try r.write(1, "t/s/firefly/-", "art", try c.format(arena));
+    try r.write(1, "t/s/firefly/-", "art:s02", try (Cover{ .source = c.source, .path = "Firefly/season02.jpg", .offset = 0, .length = 9, .stamp = "9\t-" }).format(arena));
+    const all = try tiles(fx.c, arena);
+    try std.testing.expectEqual(@as(usize, 2), all.len);
+    try std.testing.expectEqual(@as(?u16, 1), all[0].season);
+    try std.testing.expectEqualStrings(c.path, all[0].cover.?.path);
+    try std.testing.expectEqualStrings("Firefly/season02.jpg", all[1].cover.?.path);
+
+    try titles.markWatched(fx.c, "t/s/firefly/-/e/s01e01");
+    const after = try tiles(fx.c, arena);
+    try std.testing.expect(after[0].watched and after[0].progress == 1 and after[0].started);
+    try std.testing.expect(!after[1].watched and after[1].progress == 0 and !after[1].started);
+    // An episode begun starts its season, and counts to its position.
+    try titles.setProgress(fx.c, "t/s/firefly/-/e/s02e01", 600_000, 2_400_000);
+    const begun = try tiles(fx.c, arena);
+    try std.testing.expect(!begun[1].watched and begun[1].progress == 0.25 and begun[1].started);
+    try std.testing.expectEqual(@as(u64, 600_000), begun[1].played);
+
+    // By time, not by episode: a short episode watched, and a long one,
+    // of known length, a quarter played.
+    try r.write(4, "t/s/firefly/-/e/s01e02/r/-", "held:0123456789abcdef", "Firefly/Firefly 102.m4v\t1\t-");
+    try r.write(4, "t/s/firefly/-/e/s01e01", "duration", "1200000");
+    try r.write(4, "t/s/firefly/-/e/s01e02", "duration", "3600000");
+    try titles.setProgress(fx.c, "t/s/firefly/-/e/s01e02", 900_000, 3_600_000);
+    const timed = try tiles(fx.c, arena);
+    try std.testing.expectEqual(@as(u64, 1_200_000 + 900_000), timed[0].played);
+    try std.testing.expectEqual(@as(u64, 4_800_000), timed[0].total);
+    try std.testing.expectEqual(@as(usize, 2), timed[0].items);
+    try std.testing.expect(!timed[0].watched);
+}
+
+test "an episode's versions and parts count as one item" {
+    const list = [_][]const u8{ "t/s/x/-/e/s01e01", "t/s/x/-/e/s01e01/v/Extended", "t/s/x/-/e/s01e01/p/2", "t/s/x/-/e/s01e02" };
+    try std.testing.expectEqual(@as(usize, 2), distinctItems(&list));
+}

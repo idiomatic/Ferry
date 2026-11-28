@@ -1,0 +1,11 @@
+.{
+    .name = .cinematheque_core,
+    .version = "0.0.0",
+    .fingerprint = 0xbc970bc7db8e27ff,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        // The monorepo's root, Ferry's package.
+        .ferry = .{ .path = "../.." },
+    },
+    .paths = .{""},
+}

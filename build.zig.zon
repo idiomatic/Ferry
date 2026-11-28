@@ -1,0 +1,15 @@
+.{
+    .name = .ferry,
+    .version = "0.0.0",
+    .fingerprint = 0xbf0d1c139441fda4,
+    .minimum_zig_version = "0.17.0",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "ferry",
+        "freight",
+        "include",
+        "LICENSE",
+        "stamp.zig",
+    },
+}

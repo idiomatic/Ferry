@@ -1,0 +1,13 @@
+module CCinematheque [system] {
+    header "cinematheque.h"
+    link "cinematheque"
+    export *
+}
+
+// Ferry's interface and its Freight's, exported from the same library (libcinematheque), so
+// it links nothing of its own.
+module CFerry [system] {
+    header "../../../include/ferry.h"
+    header "../../../include/ferry_freight.h"
+    export *
+}

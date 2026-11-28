@@ -1,0 +1,119 @@
+//! The C interface (see ../capi.zig): browsing.
+
+const std = @import("std");
+const Db = @import("ferry").api.Collection;
+const capi = @import("../capi.zig");
+const views = @import("../views/views.zig");
+const long = @import("long.zig");
+const Library = capi.Library;
+const c = capi.c;
+
+/// The grid's tiles (`cq_tile`). Any thread, on a connection of its own,
+/// so the apps read it off the main thread as a long operation commits (it
+/// reads the whole catalog).
+export fn cq_tiles(lib: *Library) ?*const c.cq_tile_list {
+    return capi.made(c.cq_tile_list, lib, tiles, .{});
+}
+
+fn tiles(lib: *Library, arena: std.mem.Allocator, out: *c.cq_tile_list) !void {
+    const r = try long.connection(lib, arena);
+    defer long.release(lib, r);
+    const all = try views.tiles(r, arena);
+    const items = try arena.alloc(c.cq_tile, all.len);
+    for (all, items) |t, *o| o.* = .{
+        .key = try z(arena, t.key),
+        .name = try z(arena, t.name),
+        .year = int(t.year),
+        .kind = switch (t.kind) {
+            .movie => c.CQ_MOVIE,
+            .series => c.CQ_SERIES,
+        },
+        .season = int(t.season),
+        .cover = if (t.cover) |v| cover: {
+            const p = try arena.create(c.cq_cover);
+            p.* = try coverOf(arena, v);
+            break :cover p;
+        } else null,
+        .aspect = t.aspect orelse 0,
+        .watched = t.watched,
+        .progress = t.progress,
+        .elapsed = t.elapsed,
+        .runtime = t.runtime,
+        .started = t.started,
+        .items = t.items,
+        .unavailable = t.unavailable,
+        .order = .{ .title = @intCast(t.order.title), .released = int(t.order.released), .added = int(t.order.added), .modified = int(t.order.modified), .watched = int(t.order.watched) },
+    };
+    out.* = .{ .items = items.ptr, .count = items.len };
+}
+
+/// One title in full (`cq_title_detail`): its metadata, covers, items, and
+/// each copy's URL, ready to play; `NoSuchTitle` if there's none.
+export fn cq_title(lib: *Library, key: [*:0]const u8) ?*const c.cq_title_detail {
+    return capi.made(c.cq_title_detail, lib, title, .{std.mem.span(key)});
+}
+
+fn title(lib: *Library, arena: std.mem.Allocator, out: *c.cq_title_detail, key: []const u8) !void {
+    const t = try views.title(try lib.db(), arena, key);
+    const items = try arena.alloc(c.cq_item, t.items.len);
+    for (t.items, items) |item, *o| {
+        const qualities = try arena.alloc(c.cq_quality, item.qualities.len);
+        for (item.qualities, qualities) |q, *qo| {
+            const copies = try arena.alloc(c.cq_copy, q.copies.len);
+            for (q.copies, copies) |cp, *co| co.* = .{ .url = try z(arena, cp.url), .size = cp.size, .mtime = try z(arena, cp.mtime), .source = try z(arena, cp.source), .unavailable = cp.unavailable };
+            qo.* = .{ .label = try z(arena, q.label), .name = try z(arena, q.name), .short_name = try z(arena, q.short), .height = int(q.height), .copies = copies.ptr, .copy_count = copies.len };
+        }
+        const fields = try fieldsOf(arena, item.fields);
+        o.* = .{
+            .key = try z(arena, item.key),
+            .season = int(item.season),
+            .number = int(item.number),
+            .aired = if (item.aired) |a| try z(arena, a) else null,
+            .label = try z(arena, item.label),
+            .name = try z(arena, item.name),
+            .fields = fields.ptr,
+            .field_count = fields.len,
+            .qualities = qualities.ptr,
+            .quality_count = qualities.len,
+            .position = item.position,
+            .duration = item.duration,
+            .watched = item.watched,
+            .next = item.next,
+            .version = try z(arena, item.version),
+            .described = item.described,
+        };
+    }
+    const fields = try fieldsOf(arena, t.fields);
+    const covers = try arena.alloc(c.cq_field_cover, t.covers.map.count());
+    for (t.covers.map.keys(), t.covers.map.values(), covers) |k, v, *o| o.* = .{ .field = try z(arena, k), .cover = try coverOf(arena, v) };
+    out.* = .{
+        .key = try z(arena, t.key),
+        .name = try z(arena, t.name),
+        .year = int(t.year),
+        .fields = fields.ptr,
+        .field_count = fields.len,
+        .covers = covers.ptr,
+        .cover_count = covers.len,
+        .items = items.ptr,
+        .item_count = items.len,
+        .seasons = t.seasons.ptr,
+        .season_count = t.seasons.len,
+    };
+}
+
+const z = capi.z;
+
+/// An optional count as C has it: -1 for none.
+fn int(v: anytype) c_int {
+    return if (v) |x| @intCast(x) else -1;
+}
+
+fn coverOf(arena: std.mem.Allocator, v: views.CoverJson) !c.cq_cover {
+    return .{ .url = try z(arena, v.url), .offset = v.offset, .length = v.length, .stamp = try z(arena, v.stamp) };
+}
+
+fn fieldsOf(arena: std.mem.Allocator, fields: std.json.ArrayHashMap([]const u8)) ![]c.cq_field {
+    const out = try arena.alloc(c.cq_field, fields.map.count());
+    for (fields.map.keys(), fields.map.values(), out) |k, v, *o| o.* = .{ .name = try z(arena, k), .value = try z(arena, v) };
+    return out;
+}
