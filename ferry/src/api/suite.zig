@@ -117,12 +117,16 @@ pub const Suite = struct {
         self.strings = try strings_.of(a, self.app);
         // Else as its environment names a mock library's, else every app's.
         self.advertised = try a.dupe(u8, advertised orelse discover_.serviceType(a, &self.strings) catch |e| return wrap(e));
-        const dir = if (data_dir) |d| try a.dupe(u8, d) else if (std.c.getenv(try strings_.environment(a, &self.strings, "DATA"))) |d| try a.dupe(u8, std.mem.span(d)) else blk: {
+        const named = data_dir orelse if (std.c.getenv(try strings_.environment(a, &self.strings, "DATA"))) |d| std.mem.span(d) else null;
+        const dir = if (named) |d| try a.dupe(u8, d) else blk: {
             const home = std.c.getenv("HOME") orelse return error.InvalidArgument;
             const xdg = std.c.getenv("XDG_DATA_HOME");
             break :blk store_.defaultDataDir(a, &self.strings, std.mem.span(home), if (xdg) |x| std.mem.span(x) else null) catch |e| return wrap(e);
         };
-        self.common_dir = if (common_dir) |d| try a.dupe(u8, d) else blk: {
+        // The default common directory goes with the default data directory
+        // alone: one named is a device apart (a test's several on one
+        // computer), else they'd all take one identity there.
+        self.common_dir = if (common_dir) |d| try a.dupe(u8, d) else if (named != null) null else blk: {
             const home = std.c.getenv("HOME") orelse break :blk null;
             const xdg = std.c.getenv("XDG_DATA_HOME");
             break :blk store_.defaultCommonDir(a, self.app.suite.name, std.mem.span(home), if (xdg) |x| std.mem.span(x) else null) catch |e| return wrap(e);

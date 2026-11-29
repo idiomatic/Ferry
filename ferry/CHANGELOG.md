@@ -8,6 +8,7 @@
 * `net.client.askRange` and `takeRange` split `getRange`, so a caller can check a request's connection before it's sent.
 * A signed request (`ferry_sign`) can be sent again while fresh, as Ferry keeps none it checked: one alone authorizes a read, never a change, as the contract now says.
 * A server's answer cut short by its client closing (a player abandoning a range as it seeks) is no longer warned of; other failures still are.
+* Fixed: on Linux, every data directory named (`ferry_open_suite`'s, or its environment's `DATA`) took the default common directory's identity, so several on one computer were one device; only the default data directory has a default common directory now.
 * Fixed: stopping a server, or a link, waited for a read in progress, which a cancelation doesn't interrupt on tvOS (an app's main thread held up to 18 seconds); each shuts its connections down first.
 * A certificate's verdict is kept, by a hash of what was verified, so names and statuses no longer verify every device's at each read.
 * A device source's URL helpers (`net.url.fitForSource`, `device`, `deviceSource`, `reach`) are Freight's; `net.url` keeps percent-encoding, origins, and `within`. `internal.signed` is gone, its length the API's (`api.signed_len`). Ferry no longer reads a device's `served` address (`devices/<device>`, as older builds wrote it).

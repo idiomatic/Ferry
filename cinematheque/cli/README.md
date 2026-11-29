@@ -32,7 +32,7 @@ cinematheque show t/m/all-systems-red/2017
 
 ## Data directory
 
-Created on first use, at the [default](../AGENTS.md#identity-and-membership) unless `--data DIR` or `CINEMATHEQUE_DATA` names another, so one computer can run several devices, as [test.sh](test.sh) does. On macOS it's the Mac app's too, so both act as one device. It holds Ferry's files ([its AGENTS.md](../../ferry/AGENTS.md#libraries-and-collections)): this device's and its person's seeds (`identity`, `user`; on Linux, in the suite's common directory), the library's creator (`library`), its membership (`membership.db`), and Cinematheque's collection of it (`collection.db`, with this device's own state in its `local` table). The seeds are secrets: anyone with the person's seed can act as the person. Don't copy a data directory to another device; pair it instead.
+Created on first use, at the [default](../AGENTS.md#identity-and-membership) unless `--data DIR` or `CINEMATHEQUE_DATA` names another, so one computer can run several devices, as [test.sh](test.sh) does. On macOS it's the Mac app's too, so both act as one device. It holds Ferry's files ([its AGENTS.md](../../ferry/AGENTS.md#libraries-and-collections)): this device's and its person's seeds (`identity`, `user`; on Linux, the default's in the suite's common directory), the library's creator (`library`), its membership (`membership.db`), and Cinematheque's collection of it (`collection.db`, with this device's own state in its `local` table). The seeds are secrets: anyone with the person's seed can act as the person. Don't copy a data directory to another device; pair it instead.
 
 ## Commands
 
