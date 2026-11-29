@@ -114,6 +114,8 @@ TV Shows/Worldhoppers/Worldhoppers The Lost Signal.m4v
   %(channel)s/%(channel)s %(upload_date>%Y-%m-%d)s %(title).150B [youtube-%(id)s].%(ext)s
   ```
 
+  A year's cover is its earliest video's thumbnail, so if you keep only a channel's latest videos, it changes as the earliest goes. For one that stays, save the channel's picture in its folder as `poster.jpg` (or `season2026-poster.jpg` for one year).
+
 ### Quality
 
 A file's quality comes from its name (its resolution, origin, codec, and dynamic range), so a title's qualities can sit side by side, and the apps' Quality picker chooses which to play:

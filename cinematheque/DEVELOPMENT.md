@@ -93,7 +93,6 @@ To come:
 * **Movies:** an alphabetical jump, filters by decade and genre, and Home's recently added.
 * **People:** tvOS profiles as people (`runs-as-current-user`), each a device of its own person, joining as Someone New by another member's device entering its code, as one profile's app is terminated while another's runs; they catch up through other devices. To check: whether the app group container is per profile, and whether the simulator switches profiles. Without profiles, see Who's watching under [Players](#players).
 * **Icon:** real artwork for the placeholders (the Mac's too, and tvOS's layered assets and Top Shelf), from [draw-icons.swift](apple/draw-icons.swift).
-* **Covers described afresh:** on the developer's Apple TV, YouTube channels' 2026 seasons' covers (`art:s2026`) changed between publishings of the Top Shelf, rewriting it; check whether devices describe a dated season from different files, each taking the other's back.
 
 ## Storefront
 
