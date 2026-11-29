@@ -25,3 +25,6 @@ dist/
 
 # Drafts kept beside the project, never committed
 *.draft.md
+
+# Phonotheque, kept outside Git
+phonotheque/
