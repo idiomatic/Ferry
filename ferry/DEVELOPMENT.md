@@ -31,7 +31,7 @@ Ferry's own servers, which only Ferry speaks to, off HTTP and apart by job; the 
 
 ## Proposed by apps
 
-Items made of several files, as one item's copies.
+None now. (Items made of several files, once proposed, are an app's several copies' keys, as Phonotheque's tracks are.)
 
 ## Libraries and collections
 
