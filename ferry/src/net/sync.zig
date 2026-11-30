@@ -467,8 +467,10 @@ fn openFor(opened: *Opened, sharing: *const Sharing, io: Io, arena: std.mem.Allo
     const src = &held.src;
     // Removals its library learned, cut off here too.
     if (held.membership != null) try src.applyRevocations(now);
-    // A removed device is told so, signed, so it can leave and pair afresh.
-    if (try src.revoked(checked[0].device) != null or (if (held.membership) |*m| try m.revoked(checked[0].device) != null else false)) {
+    // A removed device is told so, signed, so it can leave and pair afresh;
+    // so is a removed person's, which this device may never have known to
+    // revoke it.
+    if (try src.revoked(checked[0].device) != null or (if (held.membership) |*m| try m.revoked(checked[0].device) != null else false) or try src.wasRemovedPerson(checked[1])) {
         const sig = try src.key_pair.sign(removedMessage(strings, src.library, checked[0].device, checked[0].time_ms).bytes(), null);
         try s.refuse(arena, .removed, &sig.toBytes());
         return null;
@@ -814,6 +816,39 @@ test "a removed device is told so, believably, and can tell" {
     const pushed = try exchange(io, arena, &a, try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}", .{b_server.port}), now + 3);
     try std.testing.expectEqual(@as(usize, 0), pushed.sent);
     try std.testing.expectEqual(@as(i64, 0), try b.db.scalar("SELECT count(*) FROM winners WHERE key = 's/3'"));
+}
+
+test "a removed person's device is told so, though the device removing them never knew it" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    // The creator's device, and someone new's, added as a member, then
+    // removed before their device ever synced: none of its was revoked.
+    const creator_seed: [32]u8 = @splat(7);
+    const creator = (try Ed25519.KeyPair.generateDeterministic(creator_seed)).public_key.toBytes();
+    const hal_seed: [32]u8 = @splat(8);
+    const hal = (try Ed25519.KeyPair.generateDeterministic(hal_seed)).public_key.toBytes();
+    const a_identity: replica_.Identity = .{ .device = @splat(1), .person = creator_seed };
+    const a_path = try std.fmt.allocPrintSentinel(arena, "{s}/a.db", .{dir}, 0);
+    var a = try Replica.open(gpa, io, &testkit.strings, a_path, creator, a_identity);
+    defer a.close();
+    var b = try Replica.open(gpa, io, &testkit.strings, try std.fmt.allocPrintSentinel(arena, "{s}/b.db", .{dir}, 0), creator, .{ .device = @splat(2), .person = hal_seed });
+    defer b.close();
+    const now: u64 = @intCast(Io.Timestamp.now(io, .real).toMilliseconds());
+    try a.addMember(now, hal);
+    try a.removeMember(now + 1, hal);
+
+    var router: @import("routes.zig").Router = .{ .strings = &testkit.strings, .identity = a_identity, .sharing = &.{.{ .strings = &testkit.strings, .path = a_path, .creator = creator, .identity = a_identity }} };
+    var server: @import("host.zig").Host = .{ .io = io, .gpa = gpa, .options = .{ .port = 0, .answers = .{ .stream = router.handler() } } };
+    try server.start();
+    defer server.stop();
+    const url = try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}", .{server.port});
+    try std.testing.expectError(error.Removed, exchange(io, arena, &b, url, now + 2));
 }
 
 test "a session opens each replica once, and takes a stranger's requests but a few" {

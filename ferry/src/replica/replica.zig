@@ -518,6 +518,15 @@ pub const Replica = struct {
         return try replica.isMember(keys.members, &std.fmt.bytesToHex(person, .lower));
     }
 
+    /// Whether `person` was a member and was removed (a removal standing,
+    /// for good): their devices are told so, as a removed device is, though
+    /// this one may never have known them.
+    pub fn wasRemovedPerson(replica: *Replica, person: Device) !bool {
+        if (replica.membership) |l| return l.wasRemovedPerson(person);
+        const length = try replica.causalLength(keys.members, &std.fmt.bytesToHex(person, .lower));
+        return length > 0 and length % 2 == 0;
+    }
+
     /// What a device's batches may hold: everything (its person is a
     /// member), nothing yet (no certificate naming a member), or, for a
     /// removed device (or a removed member's), writes through its cutoff.

@@ -626,6 +626,20 @@ test "the library's creator is a member until removed, for good, as anyone is" {
     try testing.expectError(error.RemovedForGood, b.addMember(4000, try testPerson(1)));
 }
 
+test "a person removed is told from one never a member" {
+    var p = try Devices.init();
+    defer p.deinit();
+    const a = &p.replicas[0];
+    const skynet = try testPerson(9);
+    try testing.expect(!try a.wasRemovedPerson(skynet));
+    try a.addMember(1000, skynet);
+    try testing.expect(!try a.wasRemovedPerson(skynet));
+    try a.removeMember(2000, skynet);
+    try testing.expect(try a.wasRemovedPerson(skynet));
+    try testing.expect(!try a.isMemberPerson(skynet));
+    try testing.expect(!try a.wasRemovedPerson(try testPerson(1)));
+}
+
 test "an invitation later in the same response admits earlier batches" {
     var p = try Devices.initAdding(1);
     defer p.deinit();

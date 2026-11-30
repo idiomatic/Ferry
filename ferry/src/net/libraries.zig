@@ -12,8 +12,10 @@
 //! (32) | signature (64), over `<suite> libraries` and the rest
 //!
 //! The other answers only of libraries listing the asker's person as a
-//! member, saying nothing of its own person (which would link a person's
-//! devices for anyone asking): a count (4), then for each its
+//! member, or as removed (so a removed person's device, which no sync
+//! would otherwise reach, syncs and is told so, then leaves), saying
+//! nothing of its own person (which would link a person's devices for
+//! anyone asking): a count (4), then for each its
 //! creator's ID (32, as a library's ID is of it), its member count (4), the
 //! ID of the app's collection of it this device serves (16), and its name's
 //! length (2) and name.
@@ -124,7 +126,8 @@ pub fn readAnswer(arena: std.mem.Allocator, device: [32]u8, bytes: []const u8) !
 }
 
 /// The answer to a request from another device's person (`body`), checked
-/// as for this device: the libraries of `store`'s that list them.
+/// as for this device: the libraries of `store`'s that list them, as a
+/// member or as removed.
 pub fn answerFor(store: *const Store, io: Io, arena: std.mem.Allocator, body: []const u8) ![]u8 {
     const now: u64 = @intCast(Io.Timestamp.now(io, .real).toMilliseconds());
     const person = try readRequest(store.membership_strings, body, now, try store.device());
@@ -132,7 +135,7 @@ pub fn answerFor(store: *const Store, io: Io, arena: std.mem.Allocator, body: []
     for (try store.places(arena)) |place| {
         var r = try store.openMembershipIn(arena, place);
         defer r.close();
-        if (!try r.isMemberPerson(person)) continue;
+        if (!try r.isMemberPerson(person) and !try r.wasRemovedPerson(person)) continue;
         const id = std.fmt.bytesToHex(r.library, .lower);
         try out.append(arena, .{
             .creator = try store.creatorIn(arena, place),

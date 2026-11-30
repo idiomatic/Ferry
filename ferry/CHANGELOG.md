@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: a removed person's device that no other device had seen (added as someone new, then removed before it synced) could never learn it was removed, nor leave (`NoOneReached`), as no device found it a library in common and a sync refused it as no member. Libraries in common now list a library where the asker's person was removed, and a sync tells a removed person's device it's removed, signed, as a removed device is; the device then leaves as it would.
 * Protocol 7: a session's hello names no library, so an eavesdropper can't tell which library two devices sync; every session carries every library they share, a sync asking the other's certificate in its library inside it (`certify`), and a link asking to be told of changes (`watch`). Devices of protocol 6 are refused (`Protocol`).
 * A session opens the replicas its requests name once, not for each request, and takes no more than 4 requests before one proves its device a member's, ending after; a device not yet known to be a member's answers a pull with up to 1 MiB, down from 16.
 * Discovery resolves the devices this device's libraries certify first, by their instance names, kept apart from the others browsing keeps, so a host advertising by the hundred can't crowd them out.
