@@ -5,6 +5,7 @@ import SwiftUI
 struct PeoplePane: View {
     @Environment(Library.self) private var library
     @State private var leaving = Leaving()
+    @State private var nearby: [NearbyDevice] = []
     /// Closes Settings once this Mac has left: there's nothing to set.
     @Environment(\.dismiss) private var dismiss
 
@@ -15,7 +16,17 @@ struct PeoplePane: View {
             } header: {
                 Text("People")
             } footer: {
-                Text("Share the library with the people you watch with: each keeps their own progress and watchlist. To add someone, have them choose Join a Library on their device, then enter the code it shows in Devices, under New Devices, as Someone New.")
+                Text("Share the library with the people you watch with: each keeps their own progress and watchlist.")
+            }
+            Section {
+                ForEach(nearby.filter(\.isOffering)) { device in
+                    PairRow(device: device, own: false) { done in nearby.removeAll { $0.id == done.id } }
+                }
+                if !nearby.contains(where: \.isOffering) { Looking() }
+            } header: {
+                Text("New People")
+            } footer: {
+                Text("To add someone, have them choose Join a Library on their device, and enter the code it shows here. They join with their own progress and watchlist.")
             }
             Section {
                 Button("Leave This Library…", action: leaving.ask)
@@ -25,6 +36,7 @@ struct PeoplePane: View {
             }
         }
         .formStyle(.grouped)
+        .modifier(Nearby(devices: $nearby))
         .confirmsLeaving(leaving) { if !library.hasLibrary { dismiss() } }
     }
 }

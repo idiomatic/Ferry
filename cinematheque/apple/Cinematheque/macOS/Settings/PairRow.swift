@@ -3,12 +3,12 @@ import AppKit
 import SwiftUI
 
 /// A new device nearby offering to be added: the code it shows, entered
-/// here, then Yours or Someone New, pairs it (and adds its person, if
-/// someone new's), and `paired` moves it on. Once the code's in, Yours is
-/// the default, Return in the code pressing it; someone else's device takes
-/// a click on Someone New.
+/// here, then Add (Return in the code pressing it, once it's in) pairs it,
+/// as this person's (`own`, in Devices) or someone new's, adding its person
+/// (in People), and `paired` moves it on.
 struct PairRow: View {
     let device: NearbyDevice
+    let own: Bool
     let paired: (NearbyDevice) -> Void
     @Environment(Library.self) private var library
     @State private var code = ""
@@ -37,17 +37,15 @@ struct PairRow: View {
                 if pairing {
                     ProgressView().controlSize(.small)
                 }
-                CodeField(code: $code, shakes: shakes) { pairYours() }
+                CodeField(code: $code, shakes: shakes) { add() }
                     .disabled(pairing)
-                // Whose it is, once its code is in: each pairs it.
+                // The default, drawn so only once it can act.
                 Group {
-                    // The default, drawn so only once it can act.
                     if code.count == CodeBoxes.length {
-                        Button("Yours") { pairYours() }.buttonStyle(.borderedProminent)
+                        Button("Add") { add() }.buttonStyle(.borderedProminent)
                     } else {
-                        Button("Yours") { pairYours() }
+                        Button("Add") { add() }
                     }
-                    Button("Someone New") { pairSomeoneNew() }
                 }
                 .disabled(code.count != CodeBoxes.length || pairing)
             }
@@ -57,11 +55,8 @@ struct PairRow: View {
         }
     }
 
-    /// Adds it as another of this person's devices.
-    private func pairYours() { pair(library.pairPerson) }
-
-    /// Adds it as a new member's.
-    private func pairSomeoneNew() { pair(library.pairMember) }
+    /// Adds it as another of this person's devices, or a new member's.
+    private func add() { pair(own ? library.pairPerson : library.pairMember) }
 
     private func pair(_ adding: @escaping (NearbyDevice, String) async -> String?) {
         guard code.count == CodeBoxes.length, !pairing else { return }

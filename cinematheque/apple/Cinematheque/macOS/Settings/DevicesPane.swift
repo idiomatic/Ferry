@@ -24,13 +24,13 @@ struct DevicesPane: View {
             }
             Section {
                 ForEach(nearby.filter(\.isOffering)) { device in
-                    PairRow(device: device) { done in nearby.removeAll { $0.id == done.id } }
+                    PairRow(device: device, own: true) { done in nearby.removeAll { $0.id == done.id } }
                 }
                 if !nearby.contains(where: \.isOffering) { Looking() }
             } header: {
                 Text("New Devices")
             } footer: {
-                Text("To add a device, choose Join a Library on it, and enter the code it shows here. Choose Yours for your own device, or Someone New to give the person using it their own progress and watchlist.")
+                Text("To add one of your devices, choose Join a Library on it, and enter the code it shows here. Add only your own: it can act as you, sharing your progress and watchlist. To add someone else's, use People.")
             }
         }
         .formStyle(.grouped)

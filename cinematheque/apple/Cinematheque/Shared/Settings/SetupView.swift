@@ -1,5 +1,10 @@
 import CFerry
 import SwiftUI
+#if os(macOS)
+import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 
 /// The first run, on every platform: being yourself here, by pairingAsYours this
 /// device to another of yours (first, if so), then starting a library or
@@ -33,6 +38,10 @@ struct OfferedCode: View {
                 CodeBoxes(digits: code, size: size)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Pairing code \(code.map(String.init).joined(separator: " "))")
+                // No clipboard on tvOS.
+                #if !os(tvOS)
+                CopyCodeButton(code: code)
+                #endif
                 HStack {
                     ProgressView()
                         #if os(macOS)
@@ -310,6 +319,34 @@ private struct ChoiceStyle: ButtonStyle {
                     .fill(.quaternary.opacity(configuration.isPressed ? 1 : hovering ? 0.7 : 0.4))
             )
             .onHover { hovering = $0 }
+    }
+}
+#endif
+
+#if !os(tvOS)
+/// Copies a code shown, below it, to paste on the device that takes it (in
+/// a message to someone, or into the command line), saying so a moment.
+struct CopyCodeButton: View {
+    let code: String
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            #if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(code, forType: .string)
+            #else
+            UIPasteboard.general.string = code
+            #endif
+            copied = true
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                copied = false
+            }
+        } label: {
+            Label(copied ? "Copied" : "Copy Code", systemImage: copied ? "checkmark" : "doc.on.doc")
+        }
+        .accessibilityLabel(copied ? "Copied" : "Copy the code")
     }
 }
 #endif

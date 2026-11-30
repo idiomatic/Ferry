@@ -333,6 +333,7 @@ body.outside #sidebar, body.outside header, body.outside #tabs, body.outside #st
 /* A code, a digit to a box, in two groups of three. */
 .code { display: flex; justify-content: center; gap: 18px; margin: 8px 0; }
 .code div { display: flex; gap: 6px; }
+.copy { display: block; margin: 0 auto 8px; }
 .code span {
   display: grid; place-items: center; width: 40px; height: 52px; border-radius: 8px;
   background: var(--raised); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums;

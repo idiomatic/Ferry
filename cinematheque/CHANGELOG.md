@@ -44,7 +44,7 @@ The first release: local-first video libraries, shared among a person's devices 
 
 ### Settings, pairing, and people
 
-* A new device joins by a 6-digit code it shows; the member's device entering it chooses whether it's theirs or someone new's. No app shows or takes keys.
+* A new device joins by a 6-digit code it shows, with Copy Code below it (but on the Apple TV); the member's device enters it in Devices as theirs, or in People as someone new's. No app shows or takes keys.
 * Settings, on every player and the web client: names in place (on the iPhone, iPad, and Apple TV, yours on your page in People, this device's on its page in Your Devices), people, your devices (by kind's symbol and model, with when each was last seen), sharing, sources with their settings, the crawl interval, Refresh Library, and Leave This Library….
 * Failures show as Mail shows them: a source that couldn't be reached says so in its row in Sources (a yellow warning and "Couldn't be reached", its reason on hover, a tap, or focus), one whose device is away says "Away", dimmed, each as this device last looked (kept on it across launches); Refresh Library says when this device last updated ("Updated 5 minutes ago · 1 source couldn't be reached"). The status line shows progress, and briefly a refresh you started that failed; nothing global to dismiss, and the Apple TV no longer shows a failure on every screen.
 * Every member is equal: anyone may remove anyone, confirmed; a device removed learns so at its next sync, forgets the library, and returns to setup, saying why.

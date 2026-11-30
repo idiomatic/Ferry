@@ -178,7 +178,7 @@ On a Mac, download what you'll watch away from home, or keep on hand when the ne
 
 1. On the new device, choose Join a Library. It shows a 6-digit code.
 2. On a device already in the library, find the new device among those offering nearby, enter its code, and choose whose device it is: yours, to use the library as yourself, with your progress and lists, or someone new's, who joins as a member.
-   * **A Mac:** in Settings › Devices › New Devices, then Yours or Someone New.
+   * **A Mac:** in Settings › Devices › New Devices for your own device, or Settings › People › New People for someone else's, then Add.
    * **An Apple TV or iPhone:** at the end of Settings › Your Devices (yours) or Settings › People (someone new's).
    * **The command-line app:** `cinematheque person pair CODE`, or `cinematheque member pair CODE`; off your network too (see [cli/README.md](../cli/README.md#sharing-a-library)).
 

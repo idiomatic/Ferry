@@ -58,6 +58,7 @@ function setupPage() {
       el("h1", {}, "Join a Library"),
       el("p", {}, "On a device already in the library, add a new device, and enter this code:"),
       codeView(code),
+      copyButton(code),
       el("p", { class: "dim" }, "On a Mac, in Settings › Devices; on an Apple TV, in Settings › Your Devices, or People › Add Someone; or ", el("code", {}, `cinematheque person pair ${code}`), "."),
       el("button", { type: "button", onclick: async () => {
         waiting = false;
@@ -80,6 +81,26 @@ function setupPage() {
 function codeView(code) {
   const digits = (s) => [...s].map((d) => el("span", {}, d));
   return el("div", { class: "code", "aria-label": `Code ${code}` }, el("div", {}, ...digits(code.slice(0, 3))), el("div", {}, ...digits(code.slice(3))));
+}
+
+/// Copies a code shown, below it, saying so on the button a moment: by the
+/// Clipboard API where the page is a secure context (localhost), else by a
+/// selected field's copy, as a page over plain HTTP has no Clipboard API.
+function copyButton(text) {
+  const button = el("button", { type: "button", class: "copy", onclick: async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const field = el("textarea", { readonly: true, style: "position: fixed; opacity: 0" }, text);
+      document.body.append(field);
+      field.select();
+      document.execCommand("copy");
+      field.remove();
+    }
+    button.textContent = "Copied";
+    setTimeout(() => { button.textContent = "Copy Code"; }, 1500);
+  } }, "Copy Code");
+  return button;
 }
 
 /// Settings, as the Mac's panes have them, on one page.
