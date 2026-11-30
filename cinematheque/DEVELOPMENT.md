@@ -4,16 +4,7 @@ Unbuilt work, open questions, accepted limits, and known issues, in the terms [A
 
 ## Routine
 
-Commits marked legacy are in this part's history before the monorepo (kept privately on GitHub, `idiomatic/Cinematheque-legacy`); the next of each covers from the monorepo's first commit, which also holds what came after them.
-
-When each routine task was last done, and the commit it looked at (or made), so the next covers what came after.
-
-| Task | Done | Commit | Notes |
-| --- | --- | --- | --- |
-| Security audit | 2026-11-28 | legacy `084f9f2` | The whole codebase, to genesis. Fixed in `b49b596` and `ce28b3c`: media open to any private host (now only this computer's names), closing's races, a canceled describe recorded as unreadable, describing's memory, progress overflow, leaving gated, a token passed to Safari. Ferry's own under [its limits](../ferry/DEVELOPMENT.md#open); Cinematheque's under Sync and sources. |
-| Documentation audit | 2026-11-28 | legacy `084f9f2` | The whole of it, to genesis; fixed in `db3a3de`. |
-| Code review | 2026-11-28 | after `32ae7c0` | Freight's handle in Swift (`withFreight`), the Top Shelf's rename, the iPad, the `xcode` step and build phase, the storefront's README maker, and the workflows. Fixed: "This iPhone" on an iPad, the old Top Shelf cache's cleanup, the scheme checked at compile time, the README maker's reference links and code. Before it, legacy `084f9f2`: the whole codebase, to genesis. |
-| Screenshots | 2026-11-24 | legacy `bc0fcd4` | [tools/screenshots.sh](tools/screenshots.sh): every player and the hero, on the mock library's 28 seasons; the loop (`video`) as of `773bebf` |
+In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 ## Next
 

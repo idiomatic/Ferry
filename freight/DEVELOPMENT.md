@@ -1,6 +1,6 @@
 # Development
 
-Unbuilt work and open limits for Freight; each moves into [AGENTS.md](AGENTS.md) when it ships. Its routine tasks are in [Ferry's Routine table](../ferry/DEVELOPMENT.md#routine), which covered both.
+Unbuilt work and open limits for Freight; each moves into [AGENTS.md](AGENTS.md) when it ships. Its routine tasks are in [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 ## To come
 

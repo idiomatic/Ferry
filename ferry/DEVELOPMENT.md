@@ -4,13 +4,7 @@ Unbuilt work and open questions, bound by [CONTRACT.md](CONTRACT.md); each moves
 
 ## Routine
 
-Commits marked legacy are in this part's history before the monorepo (not kept); the next of each covers from the monorepo's first commit, which also holds what came after them.
-
-| Task | Done | Commit | Notes |
-| --- | --- | --- | --- |
-| Security audit | 2026-11-28 | legacy `7c5d6da` | The whole codebase, to genesis. Fixed through `b4bcf74`: a stranger's answers capped before pulling, the web's hosts narrowed to this computer's (DNS rebinding), HTTP bodies and writes time-limited, copy racing's `SIGPIPE`, crawls' memory, plans' paths, FIFOs served, tokens logged, deadlines lost without a task, discovery crowded by one host, browsers outliving the identity, pairing's sending untimed. Then, after `fdc1829`: a library's ID out of the hello (protocol 7), replicas opened once a session and a stranger's requests but 4, a stranger's answers to 1 MiB, known devices resolved first, Freight's sources at this device's own network refused but its own; replayed signed requests accepted. |
-| Documentation audit | 2026-11-28 | legacy `e4be282` | The whole of it, to genesis; fixed in `7c5d6da`. |
-| Code review | 2026-11-28 | after `32ae7c0` | The monorepo's reshaping and Freight's decoupling (its handle, `FreightApp`, `freight_attach`; the rename to `freight`; `device_scheme`, `ferry.internal`, and the device-source URLs out of Ferry), the root and Cinematheque builds, and the workflows. Fixed: Freight's C types still `Ferry…`, the crawl interval's and `served`'s old keys still read or written, a bad scheme untested through C, the stamp's dirt and tags across parts, the root build's checks. Before it, legacy `7c5d6da`: the whole codebase, to genesis. |
+In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 ## The API
 
