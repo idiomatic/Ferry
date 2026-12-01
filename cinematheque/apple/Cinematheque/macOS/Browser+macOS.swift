@@ -93,7 +93,7 @@ struct Browser: View {
         if shelf == .watched {
             ToolbarItem(placement: .primaryAction) {
                 Button("Forget Watched…", systemImage: "eraser") { forgetting = true }
-                    .help("Forget watched titles")
+                    .help(shown.isEmpty ? "Nothing watched to forget" : "Forget watched titles")
                     .disabled(shown.isEmpty)
             }
         }
@@ -145,11 +145,18 @@ struct Browser: View {
                             .contextMenu {
                                 // Anyone's, to this Mac.
                                 ListDownloadActions(list: list)
-                                // Another member's is theirs to change.
-                                if list.isMine {
-                                    Divider()
+                                // Another member's is theirs to change:
+                                // dimmed, its section saying so.
+                                let changes = Group {
                                     Button("Rename") { renaming = list.id }
+                                        .changes(list)
                                     ListActions(list: list)
+                                }
+                                if let why = list.unchangeable {
+                                    Section(why) { changes }
+                                } else {
+                                    Divider()
+                                    changes
                                 }
                             }
                     }
@@ -252,10 +259,10 @@ struct Browser: View {
         #endif
     }
 
-    /// The list shown, if it's this person's, with what the File menu does
-    /// to it.
+    /// The list shown, with what the File menu does to it (dimmed if it's
+    /// another member's).
     private var shownList: WindowAction? {
-        guard case .list(let id) = shelf, let list = library.lists.first(where: { $0.id == id }), list.isMine else { return nil }
+        guard case .list(let id) = shelf, let list = library.lists.first(where: { $0.id == id }) else { return nil }
         return WindowAction(window: window, list: list) { renaming = id }
     }
 

@@ -196,6 +196,7 @@ main > div:first-child > .series-name:first-child { margin-top: 0; }
 /* The marks: toggles set now and then, quieter than what plays. */
 button.mark { background: none; border-color: transparent; color: var(--dim); padding: 7px 8px; }
 button.mark:hover { color: var(--text); }
+button.mark:disabled:hover { color: var(--dim); }
 button.mark[aria-pressed="true"], button.mark.on { color: var(--text); }
 button.mark .chevron { margin-left: 4px; font-size: 0.9em; }
 button.mark .mark-star { font-size: inherit; }
@@ -383,6 +384,7 @@ body.outside #sidebar, body.outside header, body.outside #tabs, body.outside #st
   border-radius: 8px; border: 0; background: none; color: var(--dim); cursor: pointer;
 }
 .settings .icon:hover { background: var(--raised); color: var(--text); }
+.settings .icon:disabled { background: none; color: var(--dim); cursor: default; }
 /* A row's empty place for a symbol, holding the columns in line. */
 .settings .icon.slot { visibility: hidden; }
 .settings .icon svg { width: 18px; height: 18px; display: block; }

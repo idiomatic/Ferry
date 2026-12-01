@@ -139,7 +139,7 @@ async function settingsPage() {
     // Your own name, renamed in place by its pencil, as a device's is.
     const [name, rename] = m.you ? renamable(m.name, "Your name", "your name", (name) => act("name-person", { id: m.id, name })) : [nameOf(m, "Someone unnamed"), null];
     const r = row(name, m.you ? "You" : null, rename,
-      m.you ? null : icon(minus, "Remove…", `Remove ${nameOf(m, "this person")}…`, () => confirm(`Remove ${nameOf(m, "them")} from the library? They come back only by joining again, as someone new.`) &&
+      m.you ? dimmed(minus, "Only another member can remove you") : icon(minus, "Remove…", `Remove ${nameOf(m, "this person")}…`, () => confirm(`Remove ${nameOf(m, "them")} from the library? They come back only by joining again, as someone new.`) &&
         remove(r, "member-remove", { id: m.id }, peopleNote, `Removed ${nameOf(m, "them")}. Their devices leave the library as each next syncs.`)));
     return r;
   });
@@ -147,7 +147,7 @@ async function settingsPage() {
     // Every device's name, this server's too, renamed in place by its pencil.
     const [name, rename] = renamable(d.this ? d.name || standing.host : d.name, d.this ? standing.host : "Unnamed device", nameOf(d, "the device"), (name) => act("name-device", { id: d.id, name }));
     const r = row(name, d.this ? "This server" : seenText(d.seen), rename,
-      d.this ? null : icon(minus, "Remove", `Remove ${nameOf(d, "the device")}`, () => remove(r, "device-remove", { id: d.id }, devicesNote, `Removed ${nameOf(d, "the device")}. It leaves the library as it next syncs, in a moment if it’s on; it can join again as a new device.`)));
+      d.this ? dimmed(minus, "This server leaves the library only by Leave This Library") : icon(minus, "Remove", `Remove ${nameOf(d, "the device")}`, () => remove(r, "device-remove", { id: d.id }, devicesNote, `Removed ${nameOf(d, "the device")}. It leaves the library as it next syncs, in a moment if it’s on; it can join again as a new device.`)));
     return r;
   });
   const peopleList = el("div", {}, ...people(s));
@@ -196,7 +196,8 @@ async function settingsPage() {
       ...src.unavailable.map((u) => row(`/${u.dir} is unavailable`, `since ${new Date(u.since).toLocaleDateString()}`, null,
         icon(minus, "Remove Videos", `Remove the videos in /${u.dir}`, () => act("unavailable-remove", { id: src.id, dir: u.dir })))));
     }),
-    s.media && !s.media.added ? el("div", { class: "line" }, button(`Add This Server’s Folder (${s.media.dir})`, () => act("source-add-media", {}))) : null,
+    // Once added, dimmed, saying so.
+    s.media ? el("div", { class: "line" }, el("button", { type: "button", disabled: s.media.added, title: s.media.added ? "Already a source, above" : null, onclick: () => act("source-add-media", {}) }, `Add This Server’s Folder (${s.media.dir})`)) : null,
     el("form", { class: "line", onsubmit: (e) => { e.preventDefault(); act("source-add", { url: addServer.value }); } }, addServer, el("button", { type: "submit" }, "Add Server"))));
 
   // Looking for new videos.
@@ -236,6 +237,11 @@ const pencil = '<path d="M15.5 5.5l3 3M4.5 19.5l1-4 10.5-10.5 3 3L8.5 18.5z"/>';
 /// (Add a Device) keep their words.
 function icon(shapes, title, label, onclick) {
   return el("button", { type: "button", class: "icon", title, "aria-label": label, onclick }, symbol(shapes));
+}
+
+/// A row's symbol that can't act now, dimmed, `why` its tooltip.
+function dimmed(shapes, why) {
+  return el("button", { type: "button", class: "icon", disabled: true, title: why, "aria-label": why }, symbol(shapes));
 }
 
 /// A symbol, from its SVG's shapes (constants above, never data).

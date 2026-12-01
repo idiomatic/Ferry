@@ -602,27 +602,29 @@ const shelves = {
     if (!library.lists.length) parts.push(empty("Make a list to keep titles in, as a watchlist or favorites."));
     return parts;
   },
-  // A list's page, with what's done to it, if it's this person's.
+  // A list's page, with what's done to it; another member's dimmed,
+  // saying why.
   list: () => {
     const l = shownList;
     if (!l) return [empty("That list is gone.")];
     const t = ordered(onList(l), orderOf(`lists/${l.id}`));
-    // Another member's: theirs to change, so only its name.
     // Its name renamed in place by its pencil, as Settings' names are.
     const title = el("h2", {}, listLabel(l));
-    const rename = el("button", { class: "mark", type: "button", title: "Rename list", "aria-label": `Rename ${l.name}`, onclick: () => {
+    // Another member's is theirs to change.
+    const why = l.mine ? null : l.ownerName ? `Only ${l.ownerName} can change it` : "Only the person who made it can change it";
+    const dim = why ? { disabled: true, title: why } : {};
+    const rename = el("button", { class: "mark", type: "button", title: "Rename list", "aria-label": `Rename ${l.name}`, ...dim, onclick: () => {
       rename.hidden = true;
       editInPlace(title, l.name, "List’s name", `Name for ${l.name}`, async (name) => {
         await api("list-rename", { id: l.id, name });
         await refresh();
       }, () => { rename.hidden = false; });
     } }, symbol(pencil));
-    const heading = l.mine ? el("div", { class: "list-heading" },
+    const heading = el("div", { class: "list-heading" },
       title,
       rename,
-      el("button", { class: "mark", type: "button", "aria-pressed": isShared(l), title: isShared(l) ? "Shared with everyone in the library" : "Share with everyone in the library", "aria-label": isShared(l) ? `Stop sharing ${l.name}` : `Share ${l.name}`, onclick: () => shareList(l) }, isShared(l) ? "Shared" : "Share"),
-      el("button", { class: "mark", type: "button", title: "Delete list", "aria-label": `Delete ${l.name}`, onclick: () => deleteList(l) }, "✕"))
-      : el("div", { class: "list-heading" }, el("h2", {}, listLabel(l)));
+      el("button", { class: "mark", type: "button", "aria-pressed": isShared(l), title: isShared(l) ? "Shared with everyone in the library" : "Share with everyone in the library", "aria-label": isShared(l) ? `Stop sharing ${l.name}` : `Share ${l.name}`, ...dim, onclick: () => shareList(l) }, isShared(l) ? "Shared" : "Share"),
+      el("button", { class: "mark", type: "button", title: "Delete list", "aria-label": `Delete ${l.name}`, ...dim, onclick: () => deleteList(l) }, "✕"));
     return [heading, ...(t.length ? shelfGrid(t) : [el("p", { class: "dim" }, query() ? "Nothing on it matches." : l.mine ? "Nothing on it yet: add titles from their pages." : "Nothing on it yet.")])];
   },
   // Played, split in two, as the Mac's sidebar has it.

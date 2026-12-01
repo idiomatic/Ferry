@@ -16,8 +16,7 @@ extension FocusedValues {
     @Entry var showsSeries: Bool?
     /// Makes a list in the library window, as File › New List does.
     @Entry var newList: WindowAction?
-    /// The list the library window shows, if it's this person's, for the
-    /// File menu's list items.
+    /// The list the library window shows, for the File menu's list items.
     @Entry var shownList: WindowAction?
 }
 
@@ -37,22 +36,24 @@ struct WindowAction: Equatable {
 }
 
 /// File's items for the list shown: Rename List, Share
-/// List… or Stop Sharing List, and Delete List…; dimmed with none shown.
+/// List… or Stop Sharing List, and Delete List…; dimmed with none shown,
+/// or another member's, saying why.
 struct ListCommands: View {
     @FocusedValue(\.shownList) private var shown
     @Environment(Library.self) private var library
 
     var body: some View {
-        Button("Rename List") { shown?() }
-            .disabled(shown == nil)
-        if let list = shown?.list, list.isShared {
-            Button("Stop Sharing List") { library.stopSharingList(list.id) }
-        } else {
-            Button("Share List…") { library.sharingList = shown?.list }
-                .disabled(shown == nil)
+        Group {
+            Button("Rename List") { shown?() }
+            if let list = shown?.list, list.isShared {
+                Button("Stop Sharing List") { library.stopSharingList(list.id) }
+            } else {
+                Button("Share List…") { library.sharingList = shown?.list }
+            }
+            Button("Delete List…") { library.deletingList = shown?.list }
         }
-        Button("Delete List…") { library.deletingList = shown?.list }
-            .disabled(shown == nil)
+        .disabled(shown?.list?.isMine != true)
+        .help(shown?.list?.unchangeable ?? "")
     }
 }
 

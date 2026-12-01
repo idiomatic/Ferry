@@ -602,6 +602,13 @@ nonisolated struct UserList: Identifiable, Hashable {
         return name
     }
 
+    /// Why it can't be renamed, shared, or deleted here; nil if it's this
+    /// person's.
+    var unchangeable: String? {
+        if isMine { return nil }
+        return ownerName.isEmpty ? "Only the person who made it can change it" : "Only \(ownerName) can change it"
+    }
+
     /// The mark of a shared list, this person's or another's.
     static let sharedSymbol = "person.2"
 }
