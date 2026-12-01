@@ -134,14 +134,20 @@ struct Browser: View {
             List(selection: $shelf) {
                 ForEach(Self.shelves) { shelf in
                     Label(shelf.title, systemImage: shelf.symbol)
+                        .contextMenu {
+                            if shelf == .downloaded { listDownloadsButton }
+                        }
                 }
                 Section {
                     ForEach(library.lists) { list in
                         ListRow(list: list, renaming: $renaming)
                             .tag(Shelf.list(list.id))
                             .contextMenu {
+                                // Anyone's, to this Mac.
+                                ListDownloadActions(list: list)
                                 // Another member's is theirs to change.
                                 if list.isMine {
+                                    Divider()
                                     Button("Rename") { renaming = list.id }
                                     ListActions(list: list)
                                 }
@@ -182,6 +188,20 @@ struct Browser: View {
                     Button("Cancel", role: .cancel) {}
                 } message: {
                     Text("Their watched marks are forgotten on all your devices. What you're partway through stays.")
+                }
+                // A list's Delete Downloads, some of them only copies.
+                .confirmationDialog(
+                    "Delete the downloads of “\(library.deletingListDownloads?.shownName ?? "")”?",
+                    isPresented: Binding(get: { library.deletingListDownloads != nil }, set: { if !$0 { library.deletingListDownloads = nil } }),
+                    presenting: library.deletingListDownloads
+                ) { list in
+                    Button("Delete", role: .destructive) { library.downloading(library.downloadKeys(list)).forEach(library.removeDownload) }
+                    Button("Cancel", role: .cancel) {}
+                } message: { list in
+                    let only = library.downloading(library.downloadKeys(list)).reduce(0) { $0 + library.onlyCopies($1) }
+                    Text(only == 1
+                        ? "This Mac holds the only copy of one of them: no source has another, so once it's deleted, it's gone from the library, on every device."
+                        : "This Mac holds the only copies of \(only) of them: no source has others, so once they're deleted, they're gone from the library, on every device.")
                 }
         }
         // Outside the split view, as Apple's own example has it: full
@@ -261,6 +281,17 @@ struct Browser: View {
         let names = Set(library.myLists.map(\.name))
         let name = (1...).lazy.map { $0 == 1 ? "New List" : "New List \($0)" }.first { !names.contains($0) }!
         return library.createList(named: name, holding: keys)
+    }
+
+    /// Downloaded's: a list of what this Mac keeps ("Downloads on
+    /// firefly"), made or brought up to date, then shown, so it can be
+    /// downloaded again should the app be deleted.
+    private var listDownloadsButton: some View {
+        let exists = library.myLists.contains { $0.name == library.downloadsListName }
+        return Button(exists ? "Update “\(library.downloadsListName)”" : "New List from Downloads", systemImage: "list.star") {
+            if let id = library.listDownloads() { shelf = .list(id) }
+        }
+        .disabled(library.downloadedTiles.isEmpty)
     }
 
     /// Whether the sidebar has a shelf: its own, or a list there is.
@@ -384,6 +415,21 @@ private struct Inspecting<Inspector: View>: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// A list's movies and seasons, downloaded to this Mac, or their downloads
+/// deleted (and those coming canceled), each disabled with nothing to do.
+struct ListDownloadActions: View {
+    let list: UserList
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        let keys = library.downloadKeys(list)
+        Button("Download All", systemImage: "arrow.down.circle") { library.downloadAll(keys) }
+            .disabled(keys.allSatisfy(library.isWanted))
+        Button("Delete Downloads", systemImage: "trash") { library.deleteDownloads(of: list) }
+            .disabled(library.downloading(keys).isEmpty)
     }
 }
 #endif

@@ -181,6 +181,66 @@ extension Library {
         reconcileSoon()
     }
 
+    /// A list's movies and seasons as downloads' keys (`<title>/e/s01` a
+    /// season's); placeholders, not in the library, left out.
+    func downloadKeys(_ list: UserList) -> [String] {
+        let inLibrary = Set(tiles.map(\.id))
+        return list.titles.filter(inLibrary.contains).compactMap { tile in
+            guard let mark = tile.firstIndex(of: "#") else { return tile }
+            return Int(tile[tile.index(after: mark)...]).map { String(tile[..<mark]) + String(format: "/e/s%02d", $0) }
+        }
+    }
+
+    /// Downloads every one of `keys` not wanted already, in one write, each
+    /// in the quality most of its items have.
+    func downloadAll(_ keys: [String]) {
+        let asked = keys.filter { !isWanted($0) }
+        guard !asked.isEmpty else { return }
+        changeKept { handle in
+            for key in asked {
+                let result = cq_download(handle, key, nil)
+                if result != 0 { return result }
+            }
+            return 0
+        }
+        reconcileSoon()
+    }
+
+    /// Of `keys`, those with something downloaded or coming.
+    func downloading(_ keys: [String]) -> [String] {
+        let items = (downloads?.held ?? []).map(\.item) + (downloads?.files ?? []).map(\.item)
+        return keys.filter { key in isWanted(key) || items.contains { Self.holds(wanted: key, $0) } }
+    }
+
+    /// Deletes a list's downloads, and stops wanting them, asking first
+    /// (`deletingListDownloads`) if any is an only copy.
+    func deleteDownloads(of list: UserList) {
+        let keys = downloading(downloadKeys(list))
+        if keys.contains(where: { onlyCopies($0) > 0 }) { deletingListDownloads = list } else { keys.forEach(removeDownload) }
+    }
+
+    /// What New List from Downloads names its list: "Downloads on firefly",
+    /// by this device's name.
+    var downloadsListName: String {
+        "Downloads on \(devices.first(where: \.you)?.name ?? Platform.deviceName)"
+    }
+
+    /// Puts every movie and season with something downloaded on this
+    /// person's list named `downloadsListName`, made if need be, and takes
+    /// off it what's no longer downloaded, so it records what this Mac
+    /// keeps, to download again should the app be deleted; returns its ID,
+    /// nil if it waits.
+    @discardableResult
+    func listDownloads() -> String? {
+        let held = downloadedTiles
+        guard let list = myLists.first(where: { $0.name == downloadsListName }) else {
+            return createList(named: downloadsListName, holding: held.sorted())
+        }
+        for key in held where !list.titles.contains(key) { addToList(key, list.id) }
+        for key in list.titles where !held.contains(key) { removeFromList(key, list.id) }
+        return list.id
+    }
+
     /// Deletes a title's, season's, or item's downloads, and stops wanting
     /// them.
     func removeDownload(_ key: String) {

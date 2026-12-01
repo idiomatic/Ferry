@@ -409,6 +409,9 @@ final class Library {
     var episodeSteps: Steps?
     /// Downloads to delete once confirmed, since they hold only copies.
     var deleting: String?
+    /// A list whose downloads to delete once confirmed, as some are only
+    /// copies.
+    var deletingListDownloads: UserList?
     /// The tiles (movies, and seasons) with something downloaded, as of the
     /// last reload.
     var downloadedTiles: Set<String> = []
