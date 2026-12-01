@@ -49,7 +49,7 @@ How the pieces are built and joined, a pattern for any app on Ferry with a Zig c
 
 ### Version and revision, a stamp apart
 
-* **One version, one source:** [Version.xcconfig](apple/Version.xcconfig)'s `MARKETING_VERSION`. Xcode passes it (`-Dversion`); other builds read it with `sed` as they build (a `Run` step's output), not as `build.zig` configures, since Zig caches configuring.
+* **One version, one source:** [build.zig.zon](build.zig.zon)'s `.version`, which [build.zig](build.zig) imports (`@import("build.zig.zon")`), the manifest being read as it configures, given as released with a zero patch dropped (`0.1.0` as `0.1`). Xcode reads its copy, [Version.xcconfig](apple/Version.xcconfig)'s `MARKETING_VERSION`, and passes it (`-Dversion`); `zig build check` fails if the two differ.
 * **The stamp object** (Ferry's `stamp`): Ferry's [stamp.zig](../ferry/tools/stamp.zig), a tool run on every build, prints a Zig source exporting the version and `git describe --tags --match 'cinematheque-v*'` (Cinematheque's own tags alone, the repository holding every part's; `-dirty` but for changelogs) as C strings, compiled to an object of its own. A commit changes the object alone, so nothing else recompiles; the library installs it beside itself (`lib/stamp.o`) rather than in, and Ferry's `ferry.build` reads it.
 
 ### The C interface

@@ -66,7 +66,7 @@ The first release: local-first video libraries, shared among a person's devices 
 ### Building and platforms
 
 * One SwiftUI app for macOS 15+, tvOS 18+, and iOS 18+ (iPhone and iPad), on a Zig core with a C interface ([core/include/README.md](core/include/README.md)); see [apple/README.md](apple/README.md) and [cli/README.md](cli/README.md).
-* One version for the apps and the command-line app, set in [Version.xcconfig](apple/Version.xcconfig); `--version`, `/version`, and the Mac's About give it and the revision built from, by Cinematheque's own tags.
+* One version for the apps and the command-line app, set in [build.zig.zon](build.zig.zon) (`0.1.0`, released as `0.1`), [Version.xcconfig](apple/Version.xcconfig) Xcode's copy, held to it by `zig build check`; `--version`, `/version`, and the Mac's About give it and the revision built from, by Cinematheque's own tags.
 * Releases are to be published at the [storefront](storefront/README.md), `idiomatic/Cinematheque`, from this repository's tags (`cinematheque-v<version>`): the command-line app for macOS and Linux on aarch64 and x86_64, and the Mac app.
 * CI builds and tests the core, the command-line app, and devices end to end on Linux and macOS, and the Apple app for macOS, tvOS, and iOS.
 * The core exports a source's address as Freight's (`source_url`: a device's own source's, and where it's reached), beside Ferry's URLs (`url`).

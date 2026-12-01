@@ -43,7 +43,7 @@ Cinematheque's own come as `FERRY_ERROR_OTHER`, `ferry_error_name` naming them:
 | `cq_ferry_suite(library)`, `cq_ferry_collection(library)` | The suite and its collection of the library (NULL until there's one) as [Ferry's interface](../../../ferry/include/ferry.h) opens them, for calling it directly; this library's, closed with it, its store theirs, so both act as one device. Any thread |
 | `cq_freight_app()` | Cinematheque as [Freight's interface](../../../freight/include/freight.h) takes an app (its device scheme, `cqdevice`), to attach Freight to the collection or a reader (`freight_attach`) for calling it directly. Any thread |
 | `cq_close(library)` | Stops serving and pairing; frees the handle |
-| `cq_version()` | *Any.* A `cq_build`, static: `app` (`command-line app`, or `macOS app`, `tvOS app`, or `iOS app` for the Apple app), `version` from its builder ([Version.xcconfig](../../apple/Version.xcconfig) for the Apple app), `revision` by `git describe --tags` of Cinematheque's own tags (`cinematheque-v…`), `mode` (its optimizing), and `zig` |
+| `cq_version()` | *Any.* A `cq_build`, static: `app` (`command-line app`, or `macOS app`, `tvOS app`, or `iOS app` for the Apple app), `version` from its builder ([build.zig.zon](../../build.zig.zon)'s, through [Version.xcconfig](../../apple/Version.xcconfig) for the Apple app), `revision` by `git describe --tags` of Cinematheque's own tags (`cinematheque-v…`), `mode` (its optimizing), and `zig` |
 
 ## Identity and membership
 

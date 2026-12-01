@@ -1,20 +1,22 @@
-# Checks every part's formatting, and that Ferry's and Freight's code and
-# headers name no app, by the monorepo's `zig build check` (build.zig), as
-# any part's code changes.
+# Checks every part's formatting, that Ferry's and Freight's code and
+# headers name no app, each part's layers, and every part's own check (its
+# code compiled for every target, emitting nothing; Cinematheque's
+# Version.xcconfig against its build.zig.zon), by the monorepo's
+# `zig build check` (build.zig), as any part's code changes.
 name: Check
 
 on:
   push:
-    paths: ["**/*.zig", "**/*.zon", "**/*.h", "**/*.modulemap", "**/*.swift", ".github/workflows/check.yml"]
+    paths: ["**/*.zig", "**/*.zon", "**/*.h", "**/*.modulemap", "**/*.swift", "**/*.xcconfig", ".github/workflows/check.yml"]
   pull_request:
-    paths: ["**/*.zig", "**/*.zon", "**/*.h", "**/*.modulemap", "**/*.swift", ".github/workflows/check.yml"]
+    paths: ["**/*.zig", "**/*.zon", "**/*.h", "**/*.modulemap", "**/*.swift", "**/*.xcconfig", ".github/workflows/check.yml"]
 
 permissions:
   contents: read
 
 jobs:
   check:
-    name: Formatting, and Ferry and Freight naming no app
+    name: Formatting, boundaries, layers, and every target compiling
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

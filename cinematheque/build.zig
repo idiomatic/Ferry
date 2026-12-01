@@ -27,30 +27,15 @@ pub fn build(b: *std.Build) void {
     const freight = b.dependency("freight", .{ .target = target, .optimize = optimize });
 
     // Its version, as the Apple apps' build phase gives it (their
-    // MARKETING_VERSION), else apple/Version.xcconfig's, read as it builds,
-    // not as this configures (cached), so a new one's seen; and what the
-    // checkout is, stamped by Ferry's tool.
-    const version = if (b.option([]const u8, "version", "The version to stamp the build with")) |given|
-        b.addWriteFiles().add("version", given)
-    else version: {
-        const sed = b.addSystemCommand(&.{ "sed", "-n", "s/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*\\([^[:space:]]*\\).*/\\1/p" });
-        sed.addFileArg(b.path("apple/Version.xcconfig"));
-        break :version sed.captureStdOut(.{ .basename = "version" });
-    };
+    // MARKETING_VERSION, which `check` holds to this), else build.zig.zon's,
+    // as released; and what the checkout is, stamped by Ferry's tool.
+    const version = b.addWriteFiles().add("version", b.option([]const u8, "version", "The version to stamp the build with") orelse released);
     const stamp = stampFor(b, ferry, version, target, optimize);
 
-    const core = b.addModule("core", .{
-        .root_source_file = b.path("core/src/root.zig"),
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-    });
+    const core = coreModule(b, ferry, freight, target, optimize);
+    b.modules.put(b.graph.arena, "core", core) catch @panic("OOM");
     core.addObject(stamp);
-    core.addImport("ferry", ferry.module("ferry"));
-    core.addImport("freight", freight.module("freight"));
-    core.linkSystemLibrary("sqlite3", .{});
-    // On Linux, Avahi's compatibility library provides DNS-SD.
-    if (target.result.os.tag == .linux) core.linkSystemLibrary("dns_sd", .{});
+    link(core, target);
 
     // The core's static library with a C interface (core/include/
     // cinematheque.h), for apps in other languages; they link SQLite
@@ -67,12 +52,7 @@ pub fn build(b: *std.Build) void {
     b.getInstallStep().dependOn(core_step);
 
     // The command-line app, on the core.
-    const cli = b.createModule(.{
-        .root_source_file = b.path("cli/src/main.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{.{ .name = "core", .module = core }},
-    });
+    const cli = cliModule(b, core, target, optimize);
     const exe = b.addExecutable(.{ .name = "cinematheque", .root_module = cli });
     const cli_step = b.step("cli", "Build the command-line app");
     cli_step.dependOn(&b.addInstallArtifact(exe, .{}).step);
@@ -85,29 +65,126 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
     // The C interface's, on a module of their own that links what an app
     // would, as the library links nothing.
-    const capi_tested = b.createModule(.{
-        .root_source_file = b.path("core/src/capi.zig"),
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-    });
-    for (capi.root_module.import_table.keys(), capi.root_module.import_table.values()) |name, module| capi_tested.addImport(name, module);
+    const capi_tested = capiModule(b, capi, target, optimize);
     capi_tested.addObject(stamp);
-    capi_tested.linkSystemLibrary("sqlite3", .{});
-    if (target.result.os.tag == .linux) capi_tested.linkSystemLibrary("dns_sd", .{});
+    link(capi_tested, target);
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = capi_tested })).step);
     // The app's own, from main.zig's (the web client's, say).
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = cli })).step);
 
     // test.sh's test source's generator.
-    const gen = b.addExecutable(.{ .name = "gen", .root_module = b.createModule(.{
-        .root_source_file = b.path("cli/test/gen.zig"),
-        .target = target,
-        .optimize = optimize,
-    }) });
+    const gen = b.addExecutable(.{ .name = "gen", .root_module = genModule(b, target, optimize) });
     b.step("gen", "Build test.sh's test source's generator").dependOn(&b.addInstallArtifact(gen, .{}).step);
 
     xcode(b, version, optimize);
+    checkStep(b, optimize);
+}
+
+/// The `check` step: Version.xcconfig's MARKETING_VERSION, Xcode's copy of
+/// the version, held to build.zig.zon's; and for every target Ferry's
+/// `check` names, the core, its C interface, and the command-line app
+/// compiled, with their tests, and test.sh's generator, emitting nothing,
+/// so linking nothing (no SQLite, DNS-SD, or stamp).
+fn checkStep(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
+    const step = b.step("check", "Check apple/Version.xcconfig against build.zig.zon, and compile everything for every target Ferry's `check` names, emitting nothing");
+    const xcconfig = b.addSystemCommand(&.{
+        "sh",       "-c",
+        \\v=$(sed -n 's/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p' "$1")
+        \\[ "$v" = "$2" ] || { echo "apple/Version.xcconfig's MARKETING_VERSION is '$v', not build.zig.zon's version as released, $2" >&2; exit 1; }
+        ,
+        "xcconfig",
+    });
+    xcconfig.addFileArg(b.path("apple/Version.xcconfig"));
+    xcconfig.addArg(released);
+    xcconfig.setName("check apple/Version.xcconfig's version");
+    xcconfig.expectExitCode(0);
+    step.dependOn(&xcconfig.step);
+    for (@import("ferry").checked) |query| {
+        const target = b.resolveTargetQuery(query);
+        const ferry = b.dependency("ferry", .{ .target = target, .optimize = optimize });
+        const freight = b.dependency("freight", .{ .target = target, .optimize = optimize });
+        const core = coreModule(b, ferry, freight, target, optimize);
+        step.dependOn(&b.addTest(.{ .root_module = core }).step);
+        step.dependOn(&b.addTest(.{ .root_module = capiModule(b, coreLibrary(b, ferry, freight, target, optimize), target, optimize) }).step);
+        const cli = cliModule(b, core, target, optimize);
+        step.dependOn(&b.addTest(.{ .root_module = cli }).step);
+        step.dependOn(&b.addExecutable(.{ .name = "cinematheque", .root_module = cli }).step);
+        step.dependOn(&b.addExecutable(.{ .name = "gen", .root_module = genModule(b, target, optimize) }).step);
+    }
+}
+
+/// Cinematheque's version, build.zig.zon's (semantic, as Zig requires) as
+/// released: its patch dropped when zero (0.1.0 is 0.1), as tags
+/// (`cinematheque-v0.1`), Version.xcconfig, and the apps give it.
+const released = release(@import("build.zig.zon").version);
+
+fn release(comptime semantic: []const u8) []const u8 {
+    const v = std.SemanticVersion.parse(semantic) catch @compileError("build.zig.zon's version isn't semantic: " ++ semantic);
+    return if (v.patch == 0 and v.pre == null and v.build == null)
+        std.fmt.comptimePrint("{d}.{d}", .{ v.major, v.minor })
+    else
+        semantic;
+}
+
+comptime {
+    for ([_][2][]const u8{
+        .{ "0.1.0", "0.1" },
+        .{ "1.2.3", "1.2.3" },
+        .{ "0.2.0-beta.1", "0.2.0-beta.1" },
+    }) |case| if (!std.mem.eql(u8, release(case[0]), case[1])) @compileError("release(" ++ case[0] ++ ") isn't " ++ case[1]);
+}
+
+/// The core, module `core`, linking nothing.
+fn coreModule(b: *std.Build, ferry: *std.Build.Dependency, freight: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = b.path("core/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{
+            .{ .name = "ferry", .module = ferry.module("ferry") },
+            .{ .name = "freight", .module = freight.module("freight") },
+        },
+    });
+}
+
+/// What the core links, beside its stamp: SQLite, and on Linux, Avahi's
+/// compatibility library for DNS-SD.
+fn link(m: *std.Build.Module, target: std.Build.ResolvedTarget) void {
+    m.linkSystemLibrary("sqlite3", .{});
+    if (target.result.os.tag == .linux) m.linkSystemLibrary("dns_sd", .{});
+}
+
+/// The command-line app's module, on `core`.
+fn cliModule(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = b.path("cli/src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "core", .module = core }},
+    });
+}
+
+/// The C interface's module for its tests, importing what `capi`'s does,
+/// linking nothing.
+fn capiModule(b: *std.Build, capi: *std.Build.Step.Compile, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    const m = b.createModule(.{
+        .root_source_file = b.path("core/src/capi.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    for (capi.root_module.import_table.keys(), capi.root_module.import_table.values()) |name, module| m.addImport(name, module);
+    return m;
+}
+
+/// test.sh's test source's generator's module.
+fn genModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = b.path("cli/test/gen.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
 }
 
 /// The stamp object for `target`: the version, and what the checkout is

@@ -29,7 +29,34 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run Ferry's and its C interface's unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
     test_step.dependOn(&b.addRunArtifact(capi_tests).step);
+
+    // Every target's compile, emitting nothing, so linking nothing.
+    const check = b.step("check", "Compile Ferry and its C interface, with their tests, for every target it supports, emitting nothing");
+    for (checked) |query| {
+        const t = b.resolveTargetQuery(query);
+        check.dependOn(&b.addTest(.{ .root_module = core(b, options, t, optimize) }).step);
+        const c = library(b, core(b, options, t, optimize), b.path("src/api/capi.zig"), b.path("include/ferry.h"), t, optimize);
+        c.root_module.addAnonymousImport("ferry.h text", .{ .root_source_file = b.path("include/ferry.h") });
+        check.dependOn(&b.addTest(.{ .root_module = c.root_module }).step);
+    }
 }
+
+/// The targets a part's `check` compiles for, every one Ferry and the apps
+/// on it build for: macOS's and Linux's (glibc and musl) on aarch64 and
+/// x86_64, and iOS's, tvOS's, and their simulators' on aarch64 (x86_64's
+/// simulators differing from x86_64 macOS in nothing the code names).
+pub const checked = [_]std.Target.Query{
+    .{ .cpu_arch = .aarch64, .os_tag = .macos },
+    .{ .cpu_arch = .x86_64, .os_tag = .macos },
+    .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .gnu },
+    .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu },
+    .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .musl },
+    .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .musl },
+    .{ .cpu_arch = .aarch64, .os_tag = .ios },
+    .{ .cpu_arch = .aarch64, .os_tag = .ios, .abi = .simulator },
+    .{ .cpu_arch = .aarch64, .os_tag = .tvos },
+    .{ .cpu_arch = .aarch64, .os_tag = .tvos, .abi = .simulator },
+};
 
 /// What Ferry links, for Ferry's own tests and a dependent's: SQLite, and on
 /// Linux, Avahi's compatibility library for DNS-SD.

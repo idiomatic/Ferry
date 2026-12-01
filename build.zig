@@ -7,8 +7,9 @@
 //!   zig build test               every part's tests, and this file's
 //!   zig build test-<part>        one part's (`test-cinematheque`)
 //!   zig build check              formatting (this file's and tools/'s too), Ferry and Freight
-//!                                naming no app, and each part's imports going down its layers
-//!                                (tools/layers.zig)
+//!                                naming no app, each part's imports going down its layers
+//!                                (tools/layers.zig), and every part's own check (its code
+//!                                compiled for every target, emitting nothing)
 //!   zig build release            every part's build, ReleaseSafe, as releases are
 //!
 //! `-Doptimize` passes on to each. With `-Dapple` (on a Mac), `test` also
@@ -47,7 +48,8 @@ pub fn build(b: *std.Build) void {
         b.step(b.fmt("test-{s}", .{name}), b.fmt("Run {s}'s tests", .{part})).dependOn(&tests.step);
     }
 
-    const check = b.step("check", "Check formatting, that Ferry and Freight name no app, and each part's layers");
+    const check = b.step("check", "Check formatting, that Ferry and Freight name no app, each part's layers, and every part's own check");
+    for (parts) |part| check.dependOn(&build_in(b, part, &.{"check"}, optimize).step);
     var excluded: std.ArrayList(std.Build.LazyPath) = .empty;
     for (parts) |part| excluded.append(b.allocator, b.path(b.fmt("{s}/zig-out", .{part}))) catch @panic("OOM");
     const tops = topsOf(b, parts);

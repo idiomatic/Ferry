@@ -14,7 +14,7 @@ cp zig-out/bin/cinematheque ~/bin/   # or anywhere on your PATH
 cli/test.sh     # devices, a generated source, sync, and every command
 ```
 
-`zig build gen` builds the test source's generator, and `zig build test` runs the app's tests with the core's. `cinematheque --version` prints the version [Version.xcconfig](../apple/Version.xcconfig) sets, then what it was built from (`git describe`), its optimizing, and its Zig.
+`zig build gen` builds the test source's generator, and `zig build test` runs the app's tests with the core's. `cinematheque --version` prints the version [build.zig.zon](../build.zig.zon) sets (`0.1.0` as `0.1`), then what it was built from (`git describe`), its optimizing, and its Zig.
 
 ## Getting started
 

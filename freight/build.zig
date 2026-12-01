@@ -34,6 +34,19 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run Freight's and its C interface's unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
     test_step.dependOn(&b.addRunArtifact(capi_tests).step);
+
+    // Every target's compile, as Ferry's `check`, emitting nothing.
+    const check = b.step("check", "Compile Freight and its C interface, with their tests, for every target Ferry's `check` names, emitting nothing");
+    for (ferry_build.checked) |query| {
+        const t = b.resolveTargetQuery(query);
+        const dep = b.dependency("ferry", .{ .target = t, .optimize = optimize });
+        const f = dep.module("ferry");
+        const m = module(b, f, t, optimize);
+        check.dependOn(&b.addTest(.{ .root_module = m }).step);
+        const c = library(b, f, dep.path("include"), m, b.path("src/capi.zig"), b.path("include/freight.h"), t, optimize);
+        c.root_module.addAnonymousImport("freight.h text", .{ .root_source_file = b.path("include/freight.h") });
+        check.dependOn(&b.addTest(.{ .root_module = c.root_module }).step);
+    }
 }
 
 /// Freight, module `freight`, on Ferry.

@@ -53,12 +53,15 @@ jobs:
         with:
           repository: ${{ env.MONOREPO }}
           ref: ${{ steps.version.outputs.tag }}
-      - name: The tag matches cinematheque/apple/Version.xcconfig
+      # build.zig.zon's version is semantic (0.2.0); a release's drops a
+      # zero patch (0.2), as cinematheque/build.zig's `released` does.
+      - name: The tag matches cinematheque/build.zig.zon
         if: steps.version.outputs.version != ''
         run: |
-          version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p' cinematheque/apple/Version.xcconfig)
+          version=$(sed -n 's/^[[:space:]]*\.version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' cinematheque/build.zig.zon)
+          if printf '%s\n' "$version" | grep -qE '^[0-9]+\.[0-9]+\.0$'; then version=${version%.0}; fi
           if [ "$version" != "${{ steps.version.outputs.version }}" ]; then
-            echo "::error::tag ${{ steps.version.outputs.tag }} doesn't match Version.xcconfig's version, $version"
+            echo "::error::tag ${{ steps.version.outputs.tag }} doesn't match build.zig.zon's version as released, $version"
             exit 1
           fi
       - name: The version's changelog section

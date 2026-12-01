@@ -18,7 +18,8 @@ Every part at once from here, or each from its own directory:
 ```sh
 zig build test                         # every part's
 zig build test-cinematheque            # one part's
-zig build check                        # formatting; Ferry and Freight name no app
+zig build check                        # formatting; Ferry and Freight name no app; layers;
+                                       # every part compiled for every target
 zig build release                      # every part ReleaseSafe
 zig build test -Dapple                 # and Swift's tests and the Xcode builds
 (cd ferry && zig build test)
