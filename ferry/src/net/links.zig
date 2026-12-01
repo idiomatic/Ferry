@@ -54,6 +54,17 @@ pub const Watchers = struct {
         /// reading holds up no other.
         due: std.ArrayList([16]u8) = .empty,
         pending: Io.Event = .unset,
+        /// Set as its session ends, `tell` returning as it wakes: on Darwin,
+        /// canceling a task waiting on an event (Zig 0.17.1's `Threaded`)
+        /// leaves it waiting, and its canceler (stopping a server) with it.
+        ending: std.atomic.Value(bool) = .init(false),
+
+        /// Ends its `tell`: marked, then woken, so it returns of itself
+        /// before it's canceled.
+        pub fn end(w: *Watcher, io: Io) void {
+            w.ending.store(true, .release);
+            w.pending.set(io);
+        }
     };
 
     pub const Pulled = struct { id: [16]u8, device: [32]u8 };
@@ -90,6 +101,7 @@ pub const Watchers = struct {
         var buf: [16 * 64]u8 = undefined;
         while (true) {
             try w.pending.wait(io);
+            if (w.ending.load(.acquire)) return;
             w.pending.reset();
             var ids: std.ArrayList([16]u8) = .initBuffer(@ptrCast(&buf));
             {
@@ -480,7 +492,7 @@ pub const Link = struct {
             // Shut down first, so its blocked read returns, as a
             // cancelation alone doesn't interrupt one on tvOS.
             const was = io.swapCancelProtection(.blocked);
-            connection.shutdown(io, .both) catch {};
+            @import("connecting.zig").shutDown(io, connection);
             _ = io.swapCancelProtection(was);
             reading.cancel(io) catch {};
         }

@@ -120,7 +120,7 @@ const Connections = struct {
         c.guard.lockUncancelable(io);
         defer c.guard.unlock(io);
         c.stopped = true;
-        for (c.streams) |s| if (s) |stream| stream.shutdown(io, .both) catch {};
+        for (c.streams) |s| if (s) |stream| @import("connecting.zig").shutDown(io, stream);
     }
 
     /// Counts a connection from `slot` in, unless there are too many, in

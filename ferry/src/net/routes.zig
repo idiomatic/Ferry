@@ -92,7 +92,10 @@ fn answer(r: *Router, io: Io, gpa: std.mem.Allocator, reader: *Io.Reader, writer
     defer if (r.watchers) |ws| ws.forget(io, &watcher);
     // Its own task telling the peer of changes, once it's watching.
     var telling: ?Io.Future(Io.Cancelable!void) = null;
-    defer if (telling) |*t| t.cancel(io) catch {};
+    defer if (telling) |*t| {
+        watcher.end(io);
+        t.cancel(io) catch {};
+    };
     while (true) {
         _ = arena_state.reset(.retain_capacity);
         const arena = arena_state.allocator();

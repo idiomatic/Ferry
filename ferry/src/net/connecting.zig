@@ -24,6 +24,14 @@
 //! this goes, and `of` with it. `Suite.open` takes its `Io` so (`of`); an
 //! app connecting with its own `Io` (copy racing, say)
 //! takes it so too.
+//!
+//! Likewise a socket's reads and writes (its table's `operate`, for
+//! `net_read` and `net_write`, the rest the base's): `Threaded` takes
+//! `EINVAL`, `EBADF`, and `ENOTSOCK` from `recvmsg` and `sendmsg` for
+//! programmer's errors, but iOS gives them for the sockets it takes back
+//! from a suspended app (or one gone to the background), mid-request, so a
+//! Debug build aborted where a connection was only lost. Here they're
+//! `SocketUnconnected`, as a connection closed under it is.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -56,10 +64,126 @@ fn table(base: *const Io.VTable) *const Io.VTable {
         original = base;
         fixed = base.*;
         fixed.netConnectIp = &netConnectIpPosix;
+        fixed.operate = &operate;
         made.store(true, .release);
     }
     return &fixed;
 }
+
+/// In place of `Threaded`'s `operate`: a socket's reads and writes Ferry's
+/// own (`netRead`, `netWrite`), the rest the base's.
+fn operate(userdata: ?*anyopaque, operation: Io.Operation) Io.Cancelable!Io.Operation.Result {
+    const io: Io = .{ .userdata = userdata, .vtable = original.? };
+    switch (operation) {
+        .net_read => |o| return .{ .net_read = netRead(io, o) catch |err| switch (err) {
+            error.Canceled => |e| return e,
+            else => |e| e,
+        } },
+        .net_write => |o| return .{ .net_write = netWrite(io, o) catch |err| switch (err) {
+            error.Canceled => |e| return e,
+            else => |e| e,
+        } },
+        else => return original.?.operate(userdata, operation),
+    }
+}
+
+/// `Threaded`'s `netReadPosix`, but for the errors iOS gives a socket it
+/// took back (see the top).
+fn netRead(io: Io, o: Io.Operation.NetRead) (Io.Operation.NetRead.Error || Io.Cancelable)!net.Stream.ReadResult {
+    var iovecs: [max_iovecs]posix.iovec = undefined;
+    var n: usize = 0;
+    for (o.data) |buf| {
+        if (n == iovecs.len) break;
+        if (buf.len == 0) continue;
+        iovecs[n] = .{ .base = buf.ptr, .len = buf.len };
+        n += 1;
+    }
+    if (n == 0) return .{ .data_len = 0 };
+    var msg: posix.msghdr = .{
+        .name = null,
+        .namelen = 0,
+        .iov = &iovecs,
+        .iovlen = @intCast(n),
+        .control = if (o.control.len == 0) null else o.control.ptr,
+        .controllen = @intCast(o.control.len),
+        .flags = 0,
+    };
+    while (true) {
+        const rc = posix.system.recvmsg(o.socket_handle, &msg, 0);
+        switch (posix.errno(rc)) {
+            .SUCCESS => return .{
+                .data_len = @intCast(rc),
+                .control_len = @intCast(msg.controllen),
+                .control_truncated = (msg.flags & posix.MSG.CTRUNC) != 0,
+            },
+            .INTR => {
+                try io.checkCancel();
+                continue;
+            },
+            // Taken back by the system, or closed under it: gone.
+            .INVAL, .BADF, .NOTSOCK, .NOTCONN, .PIPE => return error.SocketUnconnected,
+            .NOBUFS, .NOMEM => return error.SystemResources,
+            .CONNRESET => return error.ConnectionResetByPeer,
+            .TIMEDOUT => return error.ConnectionTimedOut,
+            .NETDOWN => return error.NetworkDown,
+            else => return error.Unexpected,
+        }
+    }
+}
+
+/// `Threaded`'s `netWritePosix`, but for the errors iOS gives a socket it
+/// took back (see the top): a pattern repeated (`splat`) as many times as
+/// vectors are left, the writer writing the rest after.
+fn netWrite(io: Io, o: Io.Operation.NetWrite) (Io.Operation.NetWrite.Error || Io.Cancelable)!usize {
+    var iovecs: [max_iovecs]posix.iovec_const = undefined;
+    var n: usize = 0;
+    const add = struct {
+        fn add(v: []posix.iovec_const, at: *usize, bytes: []const u8) void {
+            // The system checks a vector's address before its length, so
+            // empty ones go.
+            if (bytes.len == 0 or at.* == v.len) return;
+            v[at.*] = .{ .base = bytes.ptr, .len = bytes.len };
+            at.* += 1;
+        }
+    }.add;
+    add(&iovecs, &n, o.header);
+    if (o.data.len > 0) {
+        for (o.data[0 .. o.data.len - 1]) |bytes| add(&iovecs, &n, bytes);
+        for (0..@min(o.splat, iovecs.len)) |_| add(&iovecs, &n, o.data[o.data.len - 1]);
+    }
+    if (n == 0) return 0;
+    const msg: posix.msghdr_const = .{
+        .name = null,
+        .namelen = 0,
+        .iov = &iovecs,
+        .iovlen = @intCast(n),
+        .control = if (o.control.len == 0) null else o.control.ptr,
+        .controllen = @intCast(o.control.len),
+        .flags = 0,
+    };
+    while (true) {
+        const rc = posix.system.sendmsg(o.socket_handle, &msg, posix.MSG.NOSIGNAL);
+        switch (posix.errno(rc)) {
+            .SUCCESS => return @intCast(rc),
+            .INTR => {
+                try io.checkCancel();
+                continue;
+            },
+            // Taken back by the system, or closed under it: gone.
+            .INVAL, .BADF, .NOTSOCK, .NOTCONN, .PIPE => return error.SocketUnconnected,
+            .CONNRESET => return error.ConnectionResetByPeer,
+            .NOBUFS, .NOMEM => return error.SystemResources,
+            .HOSTUNREACH => return error.HostUnreachable,
+            .NETUNREACH => return error.NetworkUnreachable,
+            .TIMEDOUT => return error.ConnectionTimedOut,
+            .NETDOWN => return error.NetworkDown,
+            else => return error.Unexpected,
+        }
+    }
+}
+
+/// As many vectors as `Threaded` gives a read or write.
+const max_iovecs = 8;
 
 /// How often a connection under way is looked at, waiting through `Io`.
 const step_ms = 10;
@@ -208,4 +332,34 @@ test "connecting through Ferry's: a listener's port answers, a closed one refuse
     _ = &other_table;
     const other: Io = .{ .userdata = null, .vtable = &other_table };
     try std.testing.expectEqual(other.vtable, of(other).vtable);
+}
+
+/// Shuts `stream` down both ways, best effort, waking a read blocked on it:
+/// by the system's call itself, as Zig 0.17.1's `Threaded`
+/// (`netShutdownPosix`) takes `EINVAL`, which Darwin gives for a socket its
+/// peer already closed or reset (or iOS took back), for a bug, aborting a
+/// Debug build where the caller would let any failure go.
+pub fn shutDown(io: std.Io, stream: std.Io.net.Stream) void {
+    if (@import("builtin").os.tag == .windows) {
+        stream.shutdown(io, .both) catch {};
+        return;
+    }
+    _ = std.posix.system.shutdown(stream.socket.handle, std.posix.SHUT.RDWR);
+}
+
+test "a socket gone under a read or write is unconnected, not a bug (as iOS takes one back)" {
+    const io = of(std.testing.io);
+    var server = try (try net.IpAddress.parse("127.0.0.1", 0)).listen(io, .{});
+    defer server.deinit(io);
+    const stream = try (try net.IpAddress.parse("127.0.0.1", server.socket.address.getPort())).connect(io, .{ .mode = .stream });
+    // A socket that isn't one any more, as a write after the system took it
+    // back meets (`EBADF` here; iOS's `EINVAL`, mapped alike).
+    const fd = stream.socket.handle;
+    _ = posix.system.close(fd);
+    const written = io.vtable.operate(io.userdata, .{ .net_write = .{ .socket_handle = fd, .data = &.{"GET / HTTP/1.1\r\n\r\n"} } });
+    try std.testing.expectError(error.SocketUnconnected, (try written).net_write);
+    var buf: [16]u8 = undefined;
+    var bufs = [_][]u8{&buf};
+    const read = io.vtable.operate(io.userdata, .{ .net_read = .{ .socket_handle = fd, .data = &bufs } });
+    try std.testing.expectError(error.SocketUnconnected, (try read).net_read);
 }
