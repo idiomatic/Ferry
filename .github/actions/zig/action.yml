@@ -1,0 +1,45 @@
+# Installs Zig from ziglang.org, its download checked against the SHA-256
+# pinned here, the one place every workflow's Zig is pinned (the sums are
+# https://ziglang.org/download/index.json's). Not mlugg/setup-zig, which
+# pins no hash of its own. Runs on Linux and macOS, on aarch64 and x86_64,
+# in containers too (POSIX sh, curl, xz, and tar).
+name: Zig
+description: Zig, its download checked by SHA-256
+
+runs:
+  using: composite
+  steps:
+    - name: Zig
+      shell: sh
+      env:
+        ZIG_VERSION: 0.17.1
+        ZIG_SHA256_aarch64_linux: a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795
+        ZIG_SHA256_aarch64_macos: 75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d
+        ZIG_SHA256_x86_64_linux: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+        ZIG_SHA256_x86_64_macos: 9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7
+      run: |
+        set -eu
+        arch=$(uname -m)
+        case $arch in arm64) arch=aarch64 ;; esac
+        case $(uname -s) in
+          Linux) os=linux ;;
+          Darwin) os=macos ;;
+          *) os=unknown ;;
+        esac
+        if ! sum=$(printenv "ZIG_SHA256_${arch}_$os"); then
+          echo "::error::no Zig pinned for $arch-$os"
+          exit 1
+        fi
+        name=zig-$arch-$os-$ZIG_VERSION
+        dir=$RUNNER_TEMP/zig
+        mkdir -p "$dir"
+        curl -fsSL --retry 3 -o "$dir/$name.tar.xz" "https://ziglang.org/download/$ZIG_VERSION/$name.tar.xz"
+        echo "$sum  $dir/$name.tar.xz" > "$dir/$name.sha256"
+        if command -v sha256sum > /dev/null; then
+          sha256sum -c "$dir/$name.sha256"
+        else
+          shasum -a 256 -c "$dir/$name.sha256"
+        fi
+        tar -xJf "$dir/$name.tar.xz" -C "$dir"
+        echo "$dir/$name" >> "$GITHUB_PATH"
+        "$dir/$name/zig" version

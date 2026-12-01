@@ -19,16 +19,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           path: storefront
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: idiomatic/Ferry
           path: monorepo
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
+      # The monorepo's pinned Zig (.github/actions/zig).
+      - uses: ./monorepo/.github/actions/zig
       - name: Make them
         run: |
           zig run monorepo/cinematheque/storefront/readme.zig -- \

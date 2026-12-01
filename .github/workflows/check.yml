@@ -7,9 +7,9 @@ name: Check
 
 on:
   push:
-    paths: ["**/*.zig", "**/*.zon", "**/*.h", "**/*.modulemap", "**/*.swift", "**/*.xcconfig", ".github/workflows/check.yml"]
+    paths: ["**/*.zig", "**/*.zon", "**/*.h", "**/*.modulemap", "**/*.swift", "**/*.xcconfig", ".github/workflows/check.yml", ".github/actions/**"]
   pull_request:
-    paths: ["**/*.zig", "**/*.zon", "**/*.h", "**/*.modulemap", "**/*.swift", "**/*.xcconfig", ".github/workflows/check.yml"]
+    paths: ["**/*.zig", "**/*.zon", "**/*.h", "**/*.modulemap", "**/*.swift", "**/*.xcconfig", ".github/workflows/check.yml", ".github/actions/**"]
 
 permissions:
   contents: read
@@ -19,9 +19,7 @@ jobs:
     name: Formatting, boundaries, layers, and every target compiling
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: ./.github/actions/zig
       - name: Check
         run: zig build check

@@ -1,39 +1,87 @@
-# Builds and tests Ferry on Linux and macOS, and FerryKit on macOS, as
-# Ferry changes (not its documentation alone, which nothing built reads).
+# Builds and tests Ferry on macOS and Linux (Ubuntu on x86_64 and
+# aarch64; Alpine, Fedora, and Debian on x86_64, as containers), and
+# FerryKit on macOS, as Ferry changes (not its documentation alone, which
+# nothing built reads).
 name: Ferry
 
 on:
   push:
-    paths: ["ferry/**", ".github/workflows/ferry.yml", "!**/*.md", "!**/docs/**"]
+    paths: ["ferry/**", ".github/workflows/ferry.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
   pull_request:
-    paths: ["ferry/**", ".github/workflows/ferry.yml", "!**/*.md", "!**/docs/**"]
+    paths: ["ferry/**", ".github/workflows/ferry.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
 
 permissions:
   contents: read
 
 jobs:
   zig:
-    name: Ferry (${{ matrix.os }})
+    name: Ferry (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        # xcode-27: macOS 27 on Apple silicon, as the apps need Xcode 27.
-        os: [ubuntu-24.04, xcode-27]
-    runs-on: ${{ matrix.os }}
+        include:
+          # xcode-27: macOS 27 on Apple silicon, as the apps need Xcode 27.
+          - name: macOS
+            runner: xcode-27
+          - name: Ubuntu x86_64
+            runner: ubuntu-24.04
+          - name: Ubuntu aarch64
+            runner: ubuntu-24.04-arm
+          - name: Alpine
+            runner: ubuntu-24.04
+            container: alpine:3.24
+          - name: Fedora
+            runner: ubuntu-24.04
+            container: fedora:45
+          - name: Debian
+            runner: ubuntu-24.04
+            container: debian:13
+    runs-on: ${{ matrix.runner }}
+    # None where the matrix names none.
+    container: ${{ matrix.container }}
     defaults:
       run:
         working-directory: ferry
     steps:
-      - uses: actions/checkout@v5
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
+      # Before the checkout, which needs git in a container. Linux needs
+      # SQLite, and Avahi's DNS-SD compatibility library and its daemon,
+      # for discovery; a container, curl and xz for Zig, and dbus and
+      # Avahi started by hand, as it has no systemd.
       - name: Linux's libraries
         if: runner.os == 'Linux'
+        working-directory: /
+        shell: sh
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libsqlite3-dev libavahi-compat-libdnssd-dev avahi-daemon
-          sudo systemctl start avahi-daemon
+          set -eu
+          . /etc/os-release
+          case $ID in
+            ubuntu)
+              sudo apt-get update
+              sudo apt-get install -y libsqlite3-dev libavahi-compat-libdnssd-dev avahi-daemon
+              ;;
+            debian)
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git xz-utils libsqlite3-dev libavahi-compat-libdnssd-dev avahi-daemon dbus
+              ;;
+            alpine)
+              apk add --no-cache curl git tar xz sqlite-dev avahi avahi-dev avahi-compat-libdns_sd dbus
+              ;;
+            fedora)
+              dnf install -y --setopt=install_weak_deps=False curl git tar xz sqlite-devel avahi avahi-compat-libdns_sd-devel dbus-daemon
+              ;;
+          esac
+          if [ -d /run/systemd/system ]; then
+            sudo systemctl start avahi-daemon
+          else
+            mkdir -p /run/dbus
+            dbus-daemon --system --fork
+            avahi-daemon --daemonize
+            # The workspace is the runner's, not root's, which git refuses
+            # once the checkout's own exception ends (actions/checkout#1169).
+            git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: ./.github/actions/zig
       - name: Tests
         run: zig build test
       - name: Static library, ReleaseSafe
@@ -43,7 +91,7 @@ jobs:
     name: FerryKit
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Tests
         working-directory: ferry/apple
         run: swift test

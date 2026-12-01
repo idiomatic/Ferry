@@ -48,7 +48,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=cinematheque-v$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         if: steps.version.outputs.version != ''
         with:
           repository: ${{ env.MONOREPO }}
@@ -67,7 +67,7 @@ jobs:
       - name: The version's changelog section
         if: steps.version.outputs.version != ''
         run: cinematheque/tools/release-notes.sh "${{ steps.version.outputs.version }}" > notes.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.version.outputs.version != ''
         with:
           name: notes
@@ -87,14 +87,13 @@ jobs:
             arch: aarch64
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: ${{ env.MONOREPO }}
           ref: ${{ needs.check.outputs.tag }}
           fetch-depth: 0
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
+      # The tag's own pinned Zig (.github/actions/zig).
+      - uses: ./.github/actions/zig
       - name: Install SQLite and Avahi
         run: |
           sudo apt-get update
@@ -111,7 +110,7 @@ jobs:
           mkdir -p dist/$name
           cp cinematheque/zig-out/bin/cinematheque LICENSE dist/$name/
           tar -czf dist/$name.tar.gz -C dist $name
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cli-linux-${{ matrix.arch }}
           path: dist/*.tar.gz
@@ -122,14 +121,13 @@ jobs:
     if: needs.check.outputs.version != ''
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: ${{ env.MONOREPO }}
           ref: ${{ needs.check.outputs.tag }}
           fetch-depth: 0
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
+      # The tag's own pinned Zig (.github/actions/zig).
+      - uses: ./.github/actions/zig
       # Each architecture for macOS 15, the apps' minimum (a native build
       # would require the runner's), against the SDK's SQLite.
       - name: Build and package
@@ -144,7 +142,7 @@ jobs:
             tar -czf dist/$name.tar.gz -C dist $name
           done
           dist/cinematheque-${{ needs.check.outputs.version }}-macos-aarch64/cinematheque --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cli-macos
           path: dist/*.tar.gz
@@ -155,14 +153,13 @@ jobs:
     if: needs.check.outputs.version != ''
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: ${{ env.MONOREPO }}
           ref: ${{ needs.check.outputs.tag }}
           fetch-depth: 0
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
+      # The tag's own pinned Zig (.github/actions/zig).
+      - uses: ./.github/actions/zig
       - name: Put Zig where the build phase finds it
         run: sudo mkdir -p /usr/local/bin && sudo ln -sf "$(command -v zig)" /usr/local/bin/zig
       # Release, universal, signed ad hoc (cinematheque/apple/Signing.xcconfig).
@@ -177,7 +174,7 @@ jobs:
           app=build/DerivedData/Build/Products/Release/Cinematheque.app
           codesign --verify --verbose "$app"
           ditto -c -k --keepParent "$app" dist/Cinematheque-${{ needs.check.outputs.version }}-macos.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mac-app
           path: dist/*.zip
@@ -189,7 +186,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
       - name: Checksums

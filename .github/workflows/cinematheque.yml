@@ -1,43 +1,89 @@
 # Builds and tests Cinematheque: its core and command-line app (and its
-# end-to-end test) on Linux and macOS, its storefront's README maker, and
-# its Apple app for macOS and the tvOS and iOS simulators, as it, Freight,
-# or Ferry changes (not documentation alone).
+# end-to-end test) on macOS and Linux (Ubuntu on x86_64 and aarch64;
+# Alpine, Fedora, and Debian on x86_64, as containers), its storefront's
+# README maker, and its Apple app for macOS and the tvOS and iOS
+# simulators, as it, Freight, or Ferry changes (not documentation alone).
 name: Cinematheque
 
 on:
   push:
-    paths: ["cinematheque/**", "freight/**", "ferry/**", ".github/workflows/cinematheque.yml", "!**/*.md", "!**/docs/**"]
+    paths: ["cinematheque/**", "freight/**", "ferry/**", ".github/workflows/cinematheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
   pull_request:
-    paths: ["cinematheque/**", "freight/**", "ferry/**", ".github/workflows/cinematheque.yml", "!**/*.md", "!**/docs/**"]
+    paths: ["cinematheque/**", "freight/**", "ferry/**", ".github/workflows/cinematheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
 
 permissions:
   contents: read
 
 jobs:
   cinematheque:
-    name: Cinematheque's core and command-line app (${{ matrix.os }})
+    name: Cinematheque's core and command-line app (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, xcode-27]
-    runs-on: ${{ matrix.os }}
+        include:
+          # xcode-27: macOS 27 on Apple silicon, as the apps need Xcode 27.
+          - name: macOS
+            runner: xcode-27
+          - name: Ubuntu x86_64
+            runner: ubuntu-24.04
+          - name: Ubuntu aarch64
+            runner: ubuntu-24.04-arm
+          - name: Alpine
+            runner: ubuntu-24.04
+            container: alpine:3.24
+          - name: Fedora
+            runner: ubuntu-24.04
+            container: fedora:45
+          - name: Debian
+            runner: ubuntu-24.04
+            container: debian:13
+    runs-on: ${{ matrix.runner }}
+    # None where the matrix names none.
+    container: ${{ matrix.container }}
     steps:
-      - uses: actions/checkout@v5
+      # Before the checkout, which needs git in a container. macOS has
+      # SQLite and DNS-SD; Linux needs SQLite, Avahi's DNS-SD compatibility
+      # library and its daemon (for test.sh's discovery), and zsh, which
+      # test.sh is written in; a container, curl and xz for Zig, and dbus
+      # and Avahi started by hand, as it has no systemd.
+      - name: Install SQLite, Avahi, and zsh
+        if: runner.os == 'Linux'
+        working-directory: /
+        shell: sh
+        run: |
+          set -eu
+          . /etc/os-release
+          case $ID in
+            ubuntu)
+              sudo apt-get update
+              sudo apt-get install -y libsqlite3-dev libavahi-compat-libdnssd-dev avahi-daemon zsh
+              ;;
+            debian)
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git xz-utils libsqlite3-dev libavahi-compat-libdnssd-dev avahi-daemon dbus zsh
+              ;;
+            alpine)
+              apk add --no-cache curl git tar xz sqlite-dev avahi avahi-dev avahi-compat-libdns_sd dbus zsh
+              ;;
+            fedora)
+              dnf install -y --setopt=install_weak_deps=False curl git tar xz sqlite-devel avahi avahi-compat-libdns_sd-devel dbus-daemon zsh
+              ;;
+          esac
+          if [ -d /run/systemd/system ]; then
+            sudo systemctl start avahi-daemon
+          else
+            mkdir -p /run/dbus
+            dbus-daemon --system --fork
+            avahi-daemon --daemonize
+            # The workspace is the runner's, not root's, which git refuses
+            # once the checkout's own exception ends (actions/checkout#1169).
+            git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # All of history and tags, for the build's `git describe`.
           fetch-depth: 0
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
-      # macOS has SQLite and DNS-SD; Linux needs SQLite, Avahi's DNS-SD
-      # compatibility library and its daemon (for test.sh's discovery),
-      # and zsh, which test.sh is written in.
-      - name: Install SQLite, Avahi, and zsh
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libsqlite3-dev libavahi-compat-libdnssd-dev avahi-daemon zsh
-          sudo systemctl start avahi-daemon
+      - uses: ./.github/actions/zig
       - name: The storefront's README maker
         run: zig test cinematheque/storefront/readme.zig
       - name: Tests (the core's, its C interface's, and the command-line app's)
@@ -64,12 +110,10 @@ jobs:
         destination: [macOS, tvOS Simulator, iOS Simulator]
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
+      - uses: ./.github/actions/zig
       # The core's build phase looks for Zig where Homebrew puts it, as
       # Xcode gives build phases a PATH of its own.
       - name: Put Zig where the build phase finds it
