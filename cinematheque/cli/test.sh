@@ -2,7 +2,7 @@
 # The command-line app, end to end: device A founds a library, serves a generated source as
 # media, and crawls it; device B pairs to join, syncs, and must match A
 # exactly; a change on A reaches B through discovery, and one on B reaches
-# A by push; C, paired then removed, is refused; and B's progress reaches
+# A by push; C, paired then removed, is told so, signed; and B's progress reaches
 # B's other device, B2 (paired to be B's), only directly.
 set -eu
 
@@ -94,7 +94,7 @@ $cq $a want list | grep -q . && { echo "FAIL: want remove"; exit 1; }
 
 pair $work/c "library join" $work/a "member pair"
 $cq $a member remove $($cq $c person show)
-$cq $c sync http://127.0.0.1:$a_sync | grep -q NotAMember || { echo "FAIL: a removed member was served"; exit 1; }
+$cq $c sync http://127.0.0.1:$a_sync | grep -q Removed || { echo "FAIL: a removed member wasn't told"; exit 1; }
 
 item=t/m/movie-0003/1923/v/-
 pair $work/b2 "person pair" $work/b "person pair"
@@ -132,9 +132,10 @@ $cq $a crawl $source --workers 4
 $cq $a source show $source | grep -q 'quality    "Test 720p"' || { echo "FAIL: source set"; exit 1; }
 $cq $a show t/m/movie-0003/1923 | grep -q test-720p || { echo "FAIL: source set didn't move copies"; exit 1; }
 # Two devices without --port: one may get 8008, the other must fall back.
-$cq $c serve > $work/c1.log 2>&1 &
+# New ones, in setup, syncing nothing (C, removed, would leave as it synced).
+$cq --data $work/e1 serve > $work/c1.log 2>&1 &
 c1_pid=$!
-$cq $c serve > $work/c2.log 2>&1 &
+$cq --data $work/e2 serve > $work/c2.log 2>&1 &
 c2_pid=$!
 sleep 1
 kill $c1_pid $c2_pid
