@@ -75,6 +75,7 @@ Plans for syncing and devices' protocol are [Ferry's](../ferry/DEVELOPMENT.md), 
 Open:
 
 * **Linux and Windows players:** UI toolkit and playback engine. Explored in other projects.
+* **Confirming in place, never in a pop-up,** as Phonotheque does ([its AGENTS.md](../phonotheque/AGENTS.md#apple-apps)): the row opening, within it, to say what the action does, with Cancel and the action in red. On the iPhone and iPad that would replace the alert for leaving and the confirmation dialogs for removing someone or a source and deleting or sharing a list ([Confirmations.swift](apple/Cinematheque/Shared/Settings/Confirmations.swift), [TitlePresentation.swift](apple/Cinematheque/Shared/Browsing/TitlePresentation.swift)'s `ListRequests`), and Modelessness's "dialogs only to confirm what's hard to undo" would become "never". To decide: whether the sheets go too (a list's name typed in place, in its row or title; Add Server as a section of Sources; Settings a page pushed, not a sheet), and the Mac's and Apple TV's dialogs with them.
 
 ## Apple TV player
 
