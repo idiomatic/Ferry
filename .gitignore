@@ -12,6 +12,10 @@ xcuserdata/
 # Files collected to fork or migrate elsewhere
 *.egress/
 
+# Downloads, test data, and scratch output, fetched by committed scripts
+local/
+var/
+
 # Agents' coordination, never committed
 .coordination/
 
