@@ -674,11 +674,13 @@ pub const Replica = struct {
         }
     }
 
-    /// A shared list's field (`lists/<owner>/<id>`) is one a list has; its
-    /// owner's devices alone write it (`owned.core`).
+    /// A shared list's field (`lists/<owner>/<id>`) is one a list has, a
+    /// member's for a collaborative one (`lists/<member>/c/<owner>/<id>`) an
+    /// entry; the first person's devices alone write each (`owned.core`).
     fn listFieldValid(op: Op) bool {
-        _ = lists.parsePublic(op.key) orelse return false;
-        return lists.validPublicField(op.field, op.value);
+        if (lists.parsePublic(op.key) != null) return lists.validPublicField(op.field, op.value);
+        if (lists.parseContribution(op.key) != null) return lists.validContributionField(op.field, op.value);
+        return false;
     }
 
     fn validLength(length: u32) bool {

@@ -532,6 +532,7 @@ pub const Collection = struct {
             .mode = switch (l.mode) {
                 .private => .private,
                 .shared => .shared,
+                .collaborative => .collaborative,
             },
             .entries = l.entries,
         };
@@ -555,8 +556,9 @@ pub const Collection = struct {
         lists_.remove(&self.replica, arena_state.allocator(), self.now(), id) catch |e| return wrap(e);
     }
 
-    /// Puts an entry on one of this person's lists, its value the app's, or
-    /// takes it off (an empty value).
+    /// Puts an entry on one of this person's lists, or another member's
+    /// collaborative one (`<owner>/<id>`), its value the app's, or takes it
+    /// off (an empty value).
     pub fn setListEntry(self: *Collection, id: []const u8, key: []const u8, value: []const u8) Error!void {
         if (!self.inTypes(key)) return error.OutsideTypes;
         if (key.len > limits.key or value.len > limits.value) return error.TooLarge;
@@ -565,15 +567,16 @@ pub const Collection = struct {
         lists_.setEntry(&self.replica, arena_state.allocator(), self.now(), id, key, value) catch |e| return wrap(e);
     }
 
-    /// Shares one of this person's lists with every member, or makes it
-    /// theirs alone again.
+    /// Shares one of this person's lists with every member (to see, or to
+    /// change its entries too), or makes it theirs alone again.
     pub fn setListMode(self: *Collection, id: []const u8, mode: Mode) Error!void {
         var arena_state: std.heap.ArenaAllocator = .init(self.suite.gpa);
         defer arena_state.deinit();
-        const a = arena_state.allocator();
-        (switch (mode) {
-            .shared => lists_.share(self.suite.io, &self.replica, a, self.now(), id),
-            .private => lists_.stopSharing(self.suite.io, &self.replica, a, self.now(), id),
-        }) catch |e| return wrap(e);
+        const m: lists_.Mode = switch (mode) {
+            .private => .private,
+            .shared => .shared,
+            .collaborative => .collaborative,
+        };
+        lists_.setMode(self.suite.io, &self.replica, arena_state.allocator(), self.now(), id, m) catch |e| return wrap(e);
     }
 };

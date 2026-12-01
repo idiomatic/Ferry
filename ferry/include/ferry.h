@@ -380,7 +380,9 @@ typedef struct {
     size_t device_count;
 } FerryProgress;
 
-typedef enum { FERRY_MODE_PRIVATE = 0, FERRY_MODE_SHARED = 1 } FerryMode;
+// Who sees a list, and who changes it: its owner alone; every member
+// seeing it; or every member changing its entries too.
+typedef enum { FERRY_MODE_PRIVATE = 0, FERRY_MODE_SHARED = 1, FERRY_MODE_COLLABORATIVE = 2 } FerryMode;
 
 // An entry on a list: its key (any string under the app's content types'
 // prefixes, an item's or one to come), and its value, the app's own ("1",
@@ -666,17 +668,20 @@ const FerrySyncs *ferry_sync_recent(FerryCollection *collection);
 int ferry_set_progress(FerryCollection *collection, const char *key, const uint8_t *place, size_t place_len);
 const FerryProgress *ferry_progress(FerryCollection *collection, const char *key);
 int ferry_clear_progress(FerryCollection *collection, const char *key);
-// This person's lists, then other members' shared ones, by name.
+// This person's lists, then other members' shared and collaborative ones,
+// by name.
 const FerryLists *ferry_lists(FerryCollection *collection);
 // A new list's ID.
 const char *ferry_create_list(FerryCollection *collection, const char *name);
 int ferry_rename_list(FerryCollection *collection, const char *id, const char *name);
 int ferry_remove_list(FerryCollection *collection, const char *id);
-// Puts an entry on one of this person's lists, its value the app's, or takes
+// Puts an entry on one of this person's lists, or another member's
+// collaborative one (its id, "<owner>/<id>"), its value the app's, or takes
 // it off (an empty value).
 int ferry_set_list_entry(FerryCollection *collection, const char *id, const char *key, const char *value);
-// Shares one of this person's lists with every member, or makes it theirs
-// alone again.
+// Shares one of this person's lists with every member (FERRY_MODE_SHARED, to
+// see; FERRY_MODE_COLLABORATIVE, to change its entries too), or makes it
+// theirs alone again; its entries, as they read, kept.
 int ferry_set_list_mode(FerryCollection *collection, const char *id, FerryMode mode);
 
 // Ferry's version, as its builder stamped it; static, never freed.

@@ -16,6 +16,16 @@
 //! write's clock can be told however they arrive. Made private again, its
 //! entries go back, and the public copy is emptied: other devices hold what
 //! they received, so unsharing hides a list, it doesn't recall it.
+//!
+//! A collaborative list is a shared one every member changes the entries
+//! of: each puts theirs at a key of their own, `lists/<member>/c/<owner>/<id>`,
+//! which every device admits from that member's devices as it does any
+//! `lists/<person>/…`, so no device turns a change away for arriving before
+//! the mode allowing it. Read, while it's collaborative, an entry is the
+//! newest of the owner's and every member's writes of it (by clock, then
+//! key). Only its owner names, deletes, or changes its mode; made shared or
+//! private again, the entries as merged are written back to the owner's own
+//! key first, so what members put on it stays.
 
 const std = @import("std");
 const Io = std.Io;
@@ -56,9 +66,10 @@ pub const Entry = struct {
     value: []const u8,
 };
 
-/// Who sees a list: its owner alone, or every member, as its mode's log
-/// names it (`private`, `shared`).
-pub const Mode = enum { private, shared };
+/// Who sees a list, and who changes it: its owner alone, every member
+/// seeing it, or every member changing its entries too, as its mode's log
+/// names it (`private`, `shared`, `collaborative`).
+pub const Mode = enum { private, shared, collaborative };
 
 /// This person's lists, then other members' shared ones, each by name.
 pub fn lists(replica: *Replica, arena: std.mem.Allocator, first_name: []const u8) ![]const List {
@@ -77,10 +88,11 @@ pub fn lists(replica: *Replica, arena: std.mem.Allocator, first_name: []const u8
     if (!named_watchlist) try out.append(arena, .{ .id = first_list_id, .name = first_name, .owner = me, .entries = &.{} });
     for (out.items) |*l| {
         l.mode = try modeOf(replica, try public(arena, me, l.id));
-        l.entries = try listed(replica, arena, switch (l.mode) {
-            .private => try key(replica, arena, l.id),
-            .shared => try public(arena, me, l.id),
-        });
+        l.entries = switch (l.mode) {
+            .private => try listed(replica, arena, try key(replica, arena, l.id)),
+            .shared => try listed(replica, arena, try public(arena, me, l.id)),
+            .collaborative => try merged(replica, arena, me, l.id),
+        };
     }
     sort(out.items);
     const mine = out.items.len;
@@ -97,7 +109,7 @@ fn sort(items: []List) void {
     }.less);
 }
 
-/// Other members' shared lists, named.
+/// Other members' shared and collaborative lists, named.
 fn others(replica: *Replica, arena: std.mem.Allocator, me: []const u8, out: *std.ArrayList(List)) !void {
     const members = try replica.members(arena);
     const names = try names_.names(replica, arena);
@@ -111,44 +123,54 @@ fn others(replica: *Replica, arena: std.mem.Allocator, me: []const u8, out: *std
         for (members) |m| {
             if (std.mem.eql(u8, &m, &owner)) break;
         } else continue;
-        if (try modeOf(replica, k) != .shared) continue;
-        const on = try listed(replica, arena, k);
+        const mode = try modeOf(replica, k);
+        const on = switch (mode) {
+            .private => continue,
+            .shared => try listed(replica, arena, k),
+            .collaborative => try merged(replica, arena, parsed.owner, parsed.id),
+        };
         try out.append(arena, .{
             .id = k[keys.lists.len..],
             .name = try arena.dupe(u8, s.blob(0)),
             .owner = parsed.owner,
             .ownerName = names_.nameOf(names, parsed.owner) orelse "",
             .mine = false,
-            .mode = .shared,
+            .mode = mode,
             .entries = on,
         });
     }
 }
 
-/// Shares a list of this person's with every member.
-pub fn share(io: Io, replica: *Replica, arena: std.mem.Allocator, wall_ms: u64, id: []const u8) !void {
+/// Sets a list of this person's to `mode`: its entries, as they read now
+/// (a collaborative one's merged), moved where its mode keeps them (a
+/// private list's to its private key; else the public one, those no longer
+/// on it emptied there), written before what they left is emptied, so a
+/// failure between leaves them in both, not neither; then the mode's log.
+pub fn setMode(io: Io, replica: *Replica, arena: std.mem.Allocator, wall_ms: u64, id: []const u8, mode: Mode) !void {
     const list = try own(replica, arena, id);
-    if (list.mode == .shared) return;
+    if (list.mode == mode) return;
     const public_key = try public(arena, list.owner, id);
     const private_key = try key(replica, arena, id);
-    // Its entries to the public key first, then off the private one, so a
-    // failure between leaves them in both, not neither.
-    const moved = try entries(replica, arena, private_key);
-    try writePublic(replica, wall_ms, public_key, &.{ .{ "name", list.name }, .{ try newMode(io, arena), @tagName(Mode.shared) } }, moved);
-    try writePrivate(replica, wall_ms, private_key, try emptied(arena, moved));
-}
-
-/// Makes a shared list its owner's alone again: its entries back to its
-/// private key first, then off the public one, emptied (hiding it, not
-/// recalling what other devices hold).
-pub fn stopSharing(io: Io, replica: *Replica, arena: std.mem.Allocator, wall_ms: u64, id: []const u8) !void {
-    const list = try own(replica, arena, id);
-    if (list.mode == .private) return;
-    const public_key = try public(arena, list.owner, id);
-    const private_key = try key(replica, arena, id);
-    const moved = try entries(replica, arena, public_key);
-    try writePrivate(replica, wall_ms, private_key, moved);
-    try writePublic(replica, wall_ms, public_key, &.{ .{ "name", "" }, .{ try newMode(io, arena), @tagName(Mode.private) } }, try emptied(arena, moved));
+    var now: std.ArrayList([2][]const u8) = .empty;
+    for (list.entries) |e| try now.append(arena, .{ e.key, e.value });
+    switch (mode) {
+        .private => {
+            try writePrivate(replica, wall_ms, private_key, now.items);
+            try writePublic(replica, wall_ms, public_key, &.{ .{ "name", "" }, .{ try newMode(io, arena), @tagName(mode) } }, try emptied(arena, try entries(replica, arena, public_key)));
+        },
+        .shared, .collaborative => {
+            // What the public key holds that's no longer on it (taken off
+            // by a member, while it was collaborative), emptied.
+            var off: std.ArrayList([2][]const u8) = .empty;
+            for (try entries(replica, arena, public_key)) |f| {
+                for (now.items) |n| {
+                    if (std.mem.eql(u8, n[0], f[0])) break;
+                } else try off.append(arena, .{ f[0], "" });
+            }
+            try writePublic(replica, wall_ms, public_key, &.{ .{ "name", list.name }, .{ try newMode(io, arena), @tagName(mode) } }, try std.mem.concat(arena, [2][]const u8, &.{ now.items, off.items }));
+            if (list.mode == .private) try writePrivate(replica, wall_ms, private_key, try emptied(arena, now.items));
+        },
+    }
 }
 
 /// A field of the mode's log, written once: `mode:` and a random suffix.
@@ -200,12 +222,20 @@ fn writePublic(replica: *Replica, wall_ms: u64, k: []const u8, first: []const [2
     try replica.commit();
 }
 
-/// Writes fields of a list's entries, where they are.
+/// Writes fields of a list's entries, where they are: an own list's at its
+/// key, private or public; another member's collaborative one's at this
+/// person's own key for it.
 pub fn writeEntries(replica: *Replica, arena: std.mem.Allocator, wall_ms: u64, list: List, fields: []const [2][]const u8) !void {
-    if (list.mode == .shared)
-        try writePublic(replica, wall_ms, try public(arena, list.owner, list.id), &.{}, fields)
-    else
-        try writePrivate(replica, wall_ms, try key(replica, arena, list.id), fields);
+    if (!list.mine) {
+        if (list.mode != .collaborative) return error.ReadOnly;
+        const me = std.fmt.bytesToHex(replica.personId(), .lower);
+        const own_id = list.id[list.owner.len + 1 ..];
+        return writePublic(replica, wall_ms, try contribution(arena, &me, list.owner, own_id), &.{}, fields);
+    }
+    switch (list.mode) {
+        .private => try writePrivate(replica, wall_ms, try key(replica, arena, list.id), fields),
+        .shared, .collaborative => try writePublic(replica, wall_ms, try public(arena, list.owner, list.id), &.{}, fields),
+    }
 }
 
 /// Makes a list, empty, returning its ID.
@@ -222,7 +252,7 @@ pub fn rename(replica: *Replica, arena: std.mem.Allocator, wall_ms: u64, id: []c
     const n = try checkName(name);
     const list = try own(replica, arena, id);
     try replica.writePrivate(wall_ms, try key(replica, arena, null), &.{.{ id, n }});
-    if (list.mode == .shared) try writePublic(replica, wall_ms, try public(arena, list.owner, id), &.{.{ "name", n }}, &.{});
+    if (list.mode != .private) try writePublic(replica, wall_ms, try public(arena, list.owner, id), &.{.{ "name", n }}, &.{});
 }
 
 /// Deletes a list, for good: its name emptied, so no device brings it
@@ -233,17 +263,20 @@ pub fn remove(replica: *Replica, arena: std.mem.Allocator, wall_ms: u64, id: []c
     var off: std.ArrayList([2][]const u8) = .empty;
     for (list.entries) |e| try off.append(arena, .{ e.key, "" });
     // A shared one's name emptied too, so other members' devices drop it.
-    if (list.mode == .shared)
+    if (list.mode != .private)
         try writePublic(replica, wall_ms, try public(arena, list.owner, id), &.{.{ "name", "" }}, off.items)
     else
         try writePrivate(replica, wall_ms, try key(replica, arena, id), off.items);
 }
 
 /// Puts an entry on a list, its value the app's (`1`, say), or takes it
-/// off (an empty value).
+/// off (an empty value): one of this person's, or another member's
+/// collaborative one (`<owner>/<id>`).
 pub fn setEntry(replica: *Replica, arena: std.mem.Allocator, wall_ms: u64, id: []const u8, entry: []const u8, value: []const u8) !void {
-    const list = try own(replica, arena, id);
     if (!validEntry(entry)) return error.InvalidArgument;
+    const list = for (try lists(replica, arena, "")) |l| {
+        if (std.mem.eql(u8, l.id, id)) break l;
+    } else return error.NotFound;
     try writeEntries(replica, arena, wall_ms, list, &.{.{ entry, value }});
 }
 
@@ -273,6 +306,39 @@ fn listed(replica: *Replica, arena: std.mem.Allocator, k: []const u8) ![]const E
     return out.items;
 }
 
+/// A collaborative list's entries as they read: for each, the newest of its
+/// owner's write (at the public key) and every member's (at theirs, by
+/// clock, then key, so every device picks alike), those with a value.
+fn merged(replica: *Replica, arena: std.mem.Allocator, owner: []const u8, id: []const u8) ![]const Entry {
+    const public_key = try public(arena, owner, id);
+    const suffix = try std.fmt.allocPrint(arena, "/c/{s}/{s}", .{ owner, id });
+    var newest: std.StringArrayHashMapUnmanaged(struct { value: []const u8, hlc: i64, key: []const u8 }) = .empty;
+    const s = try replica.db.prepare("SELECT key, field, value, hlc FROM winners WHERE key >= '" ++ keys.lists ++ "' AND key < '" ++ keys.past(keys.lists) ++ "' AND (key = ?1 OR substr(key, -length(?2)) = ?2)");
+    defer s.finalize();
+    try s.bind(.{ public_key, suffix });
+    while (try s.step()) {
+        const k = s.blob(0);
+        if (!std.mem.eql(u8, k, public_key)) {
+            const c = parseContribution(k) orelse continue;
+            if (!std.mem.eql(u8, c.owner, owner) or !std.mem.eql(u8, c.id, id)) continue;
+        }
+        const field = s.blob(1);
+        if (!validEntry(field)) continue;
+        const hlc = s.int(3);
+        const gop = try newest.getOrPut(arena, try arena.dupe(u8, field));
+        if (gop.found_existing and (gop.value_ptr.hlc > hlc or gop.value_ptr.hlc == hlc and std.mem.order(u8, gop.value_ptr.key, k) != .lt)) continue;
+        gop.value_ptr.* = .{ .value = try arena.dupe(u8, s.blob(2)), .hlc = hlc, .key = try arena.dupe(u8, k) };
+    }
+    var out: std.ArrayList(Entry) = .empty;
+    for (newest.keys(), newest.values()) |field, v| if (v.value.len > 0) try out.append(arena, .{ .key = field, .value = v.value });
+    std.mem.sort(Entry, out.items, {}, struct {
+        fn less(_: void, a: Entry, b: Entry) bool {
+            return std.mem.lessThan(u8, a.key, b.key);
+        }
+    }.less);
+    return out.items;
+}
+
 /// The lists' names' key (no `id`), or a list's entries'.
 fn key(replica: *Replica, arena: std.mem.Allocator, id: ?[]const u8) ![]const u8 {
     const person = std.fmt.bytesToHex(replica.personId(), .lower);
@@ -286,6 +352,36 @@ fn public(arena: std.mem.Allocator, owner: []const u8, id: []const u8) ![]const 
     return std.fmt.allocPrint(arena, keys.lists ++ "{s}/{s}", .{ owner, id });
 }
 
+/// A member's key for their changes to a collaborative list.
+fn contribution(arena: std.mem.Allocator, member: []const u8, owner: []const u8, id: []const u8) ![]const u8 {
+    return std.fmt.allocPrint(arena, keys.lists ++ "{s}/c/{s}/{s}", .{ member, owner, id });
+}
+
+/// A member's collaborative key's member, owner (64 hex digits each), and
+/// list ID, if it's well formed.
+pub fn parseContribution(k: []const u8) ?struct { member: []const u8, owner: []const u8, id: []const u8 } {
+    const n = keys.lists.len;
+    if (k.len < n + 64 + 3 + 64 + 2 or !std.mem.startsWith(u8, k, keys.lists)) return null;
+    const member = k[n..][0..64];
+    if (!isHex(member) or !std.mem.eql(u8, k[n + 64 ..][0..3], "/c/")) return null;
+    const owner = k[n + 67 ..][0..64];
+    if (!isHex(owner) or k[n + 67 + 64] != '/') return null;
+    const id = k[n + 67 + 65 ..];
+    return if (validId(id)) .{ .member = member, .owner = owner, .id = id } else null;
+}
+
+fn isHex(s: []const u8) bool {
+    for (s) |c| if (!std.ascii.isDigit(c) and !(c >= 'a' and c <= 'f')) return false;
+    return true;
+}
+
+/// Whether a field of a member's collaborative key is one it has: an
+/// entry, as only the owner names a list or changes its mode.
+pub fn validContributionField(field: []const u8, value: []const u8) bool {
+    _ = value;
+    return validEntry(field);
+}
+
 /// A public list key's owner (64 hex digits) and ID, if it's well formed.
 pub fn parsePublic(k: []const u8) ?struct { owner: []const u8, id: []const u8 } {
     const n = keys.lists.len;
@@ -297,8 +393,8 @@ pub fn parsePublic(k: []const u8) ?struct { owner: []const u8, id: []const u8 } 
 }
 
 /// Whether a field of a public list key is one a list has: its `name`, a
-/// change of its mode (`mode:` and 16 hex digits, `shared` or `private`),
-/// or an entry.
+/// change of its mode (`mode:` and 16 hex digits, a `Mode`'s name), or an
+/// entry.
 pub fn validPublicField(field: []const u8, value: []const u8) bool {
     if (std.mem.eql(u8, field, "name")) return value.len <= max_name;
     if (std.mem.startsWith(u8, field, "mode:")) {
@@ -365,7 +461,7 @@ test "a list shared keeps its entries, renamed and changed where they are" {
     var r = try testkit.replica(1);
     defer r.close();
     try setEntry(&r, arena, 1, first_list_id, "s/hal/03-daisy", "1");
-    try share(std.testing.io, &r, arena, 2, first_list_id);
+    try setMode(std.testing.io, &r, arena, 2, first_list_id, .shared);
     var l = (try lists(&r, arena, "Favorites"))[0];
     try std.testing.expectEqual(Mode.shared, l.mode);
     try std.testing.expectEqualStrings("s/hal/03-daisy", l.entries[0].key);
@@ -377,14 +473,14 @@ test "a list shared keeps its entries, renamed and changed where they are" {
     try std.testing.expectEqual(@as(usize, 2), l.entries.len);
     try std.testing.expectEqualStrings("Ours", l.name);
     // Shared again, nothing changes; made private, its entries come back.
-    try share(std.testing.io, &r, arena, 5, first_list_id);
-    try stopSharing(std.testing.io, &r, arena, 6, first_list_id);
+    try setMode(std.testing.io, &r, arena, 5, first_list_id, .shared);
+    try setMode(std.testing.io, &r, arena, 6, first_list_id, .private);
     l = (try lists(&r, arena, "Favorites"))[0];
     try std.testing.expectEqual(Mode.private, l.mode);
     try std.testing.expectEqual(@as(usize, 2), l.entries.len);
     try std.testing.expectEqual(@as(usize, 0), (try entries(&r, arena, try public(arena, l.owner, first_list_id))).len);
     // Deleted while shared, its public name's emptied too.
-    try share(std.testing.io, &r, arena, 7, first_list_id);
+    try setMode(std.testing.io, &r, arena, 7, first_list_id, .shared);
     try remove(&r, arena, 8, first_list_id);
     try std.testing.expectEqual(@as(usize, 0), (try lists(&r, arena, "Favorites")).len);
 }

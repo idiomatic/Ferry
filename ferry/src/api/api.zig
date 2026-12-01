@@ -319,7 +319,7 @@ pub const Progress = struct {
     devices: []const DeviceProgress,
 };
 
-pub const Mode = enum { private, shared };
+pub const Mode = enum { private, shared, collaborative };
 
 pub const List = struct {
     /// Another member's is `<owner>/<id>`.
