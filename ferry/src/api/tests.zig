@@ -380,6 +380,11 @@ test "a device in two libraries: joined to another person's, then its own, each 
     try std.testing.expectEqual(@as(?Error, null), synced.failure);
     try std.testing.expectEqualStrings("Daisy", (try at_hal.getFields(arena, "s/1"))[0].value);
     try std.testing.expectEqual(@as(usize, 0), (try at_hal.getFields(arena, "s/2")).len);
+    // Who wrote a field, by its writer's certificate: Art's, then Hal's own.
+    try std.testing.expectEqualStrings((try art.status(arena)).person, try at_hal.author(arena, "s/1", "name"));
+    try at_hal.setField("s/3", "name", "Hal");
+    try std.testing.expectEqualStrings((try hal.status(arena)).person, try at_hal.author(arena, "s/3", "name"));
+    try std.testing.expectError(error.NoSuchKey, at_hal.author(arena, "s/3", "skynet"));
 
     // Art leaves its own: Hal's remains, in the first place.
     try art.leaveLibrary(arts);

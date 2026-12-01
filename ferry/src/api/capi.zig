@@ -624,6 +624,13 @@ export fn ferry_local_keys(collection: ?*Collection, prefix: ?[*:0]const u8, aft
 export fn ferry_field_writer(collection: ?*Collection, key: ?[*:0]const u8, field: ?[*:0]const u8) ?[*:0]const u8 {
     return writerOf(Collection, collection, key, field);
 }
+export fn ferry_field_author(collection: ?*Collection, key: ?[*:0]const u8, field: ?[*:0]const u8) ?[*:0]const u8 {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const col = collection orelse return fail(?[*:0]const u8, error.InvalidArgument, null);
+    const by = col.author(arena.allocator(), span(key) catch |e| return fail(?[*:0]const u8, e, null), span(field) catch |e| return fail(?[*:0]const u8, e, null)) catch |e| return fail(?[*:0]const u8, e, null);
+    return stringResult(by) catch |e| fail(?[*:0]const u8, e, null);
+}
 export fn ferry_count_fields(collection: ?*Collection, prefix: ?[*:0]const u8) ?*const c.FerryFieldCounts {
     return made(c.FerryFieldCounts, countsOf, .{ Collection, collection, prefix });
 }

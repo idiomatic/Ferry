@@ -614,6 +614,11 @@ const FerryPage *ferry_local_keys(FerryCollection *collection, const char *prefi
 // The device that wrote key's field as it's won (its ID in hex);
 // FERRY_ERROR_NO_SUCH_KEY if none's held.
 const char *ferry_field_writer(FerryCollection *collection, const char *key, const char *field);
+// The person whose device wrote key's field as it's won, by that device's
+// certificate, never by what the value says (their ID in hex); a content type
+// telling who wrote what (an edit's "by Avery") names them by ferry_members.
+// FERRY_ERROR_NO_SUCH_KEY if none's held, or its writer is certified by none.
+const char *ferry_field_author(FerryCollection *collection, const char *key, const char *field);
 // How many keys hold each field (not empty) beginning prefix (as "held:",
 // copy fields, a source's copies), by name, in order.
 typedef struct {

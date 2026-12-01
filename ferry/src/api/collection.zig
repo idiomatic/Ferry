@@ -287,6 +287,15 @@ pub const Collection = struct {
         return writerOf(&self.replica, arena, key, field);
     }
 
+    /// The person whose device wrote `key`'s `field` as it's won, by that
+    /// device's certificate here, never by what the value says (their ID in
+    /// hex); `NoSuchKey` if none's held, or its writer is certified by none.
+    pub fn author(self: *Collection, arena: std.mem.Allocator, key: []const u8, field: []const u8) Error![]const u8 {
+        const by = (reads_.Reads.of(&self.replica).writer(key, field) catch |e| return wrap(e)) orelse return error.NoSuchKey;
+        const person = (self.replica.certifiedPerson(by, &.{}) catch |e| return wrap(e)) orelse return error.NoSuchKey;
+        return common.hex(arena, person);
+    }
+
     /// How many keys hold each field (not empty) beginning `prefix` (as
     /// `held:`, a source's copies), by name, in order.
     pub fn countFields(self: *Collection, arena: std.mem.Allocator, prefix: []const u8) Error![]const FieldCount {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* `ferry_field_author` (`Collection.author`): the person whose device wrote a field as it's won, by that device's certificate, so an app can say who made a change ("Edited by Avery") without trusting what the value says.
 * Fixed: a Debug build aborted reading or writing a socket iOS had taken back from a suspended app (or one gone to the background), mid-request, as Zig 0.17.1's `Threaded` takes the `EINVAL`, `EBADF`, and `ENOTSOCK` that `recvmsg` and `sendmsg` give then for programmer's errors. `net.connecting.of`'s `Io` reads and writes sockets itself, those errors `SocketUnconnected`.
 * Fixed: a Debug build aborted stopping a server, or ending a link, whose connection its peer had already closed or reset: Darwin gives `shutdown` `EINVAL` there, which Zig 0.17.1 takes for a bug; Ferry shuts connections down through the system's call itself, best effort (`net.connecting.shutDown`).
 * Collaborative lists (`FERRY_MODE_COLLABORATIVE`): every member puts entries on one, or takes them off (`ferry_set_list_entry` with its ID as they see it, `<owner>/<id>`), each at a key of their own, read merged, the newest write of an entry winning, alike on every device whatever order changes arrive in; only its owner names it, deletes it, or changes its mode, the merged entries kept as it leaves collaborative. `lists.share` and `stopSharing` are `setMode`. Devices of builds before refuse a member's changes and the mode, as they don't know them.
