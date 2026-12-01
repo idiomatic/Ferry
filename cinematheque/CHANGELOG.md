@@ -59,6 +59,7 @@ The first release: local-first video libraries, shared among a person's devices 
 
 * Devices sync in encrypted, signed sessions, advertise nothing of the library or its people on the network, and tell nothing to devices outside it; a member can't read another's private progress and lists, or take over their sources or downloads.
 * Folders and downloads are served to the library's devices alone, by tokens only they can make; the web client and media answer only by a host no other site can take, so a site rebinding its name can't read them.
+* The web client's every change carries Ferry's request header (`x-ferry-request`), and the server refuses one without it, so another site's page or form can't change the library through a visitor's browser.
 * Another device's source at this device's own network (loopback, link-local) is neither crawled, raced, described, downloaded, nor relayed to a browser (files and covers), its row in Sources saying why; one this device added, or at a LAN's address, is.
 * What servers and other devices send is bounded and checked (listings, metadata, covers, syncs, slow or silent hosts, and pairing's wrong codes), and the core is built with Zig's safety checks on (ReleaseSafe) for release.
 

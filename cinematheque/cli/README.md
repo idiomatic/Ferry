@@ -176,7 +176,7 @@ Plain HTML, CSS, and JavaScript embedded in the app, no framework; what it must 
   * copy racing (`race`, `lost`), and describing an episode (`describe`);
   * this person's writes (`progress`, `watched`, `listed`, `list-create`, `list-rename`, `list-remove`, and `list-share`);
   * a copy's file to save (`file`, streamed from its source as an attachment named as there, passing a `Range` on, under the core's download deadlines). Download says nothing of space, the browser's computer's business.
-* **Its own page alone:** the host check (Ferry's) refuses a site rebinding its name to this device; changes must be same-origin JSON, which another site's page can't send without asking first. Open it by address or `.local` name.
+* **Its own page alone:** the host check (Ferry's) refuses a site rebinding its name to this device; changes must be same-origin JSON carrying Ferry's request header (`x-ferry-request: 1`, sent by `api()` in [app.js](src/web/page/app.js)), neither of which another site's page can send without asking first. Open it by address or `.local` name.
 
 ## Code
 

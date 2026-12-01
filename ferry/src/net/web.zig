@@ -2,16 +2,27 @@
 //! browser's request before answering it, as Ferry's port answers no
 //! browser: a host name no other site can take (so a site rebinding its
 //! name to this device is refused), a change sent from the front-end's own
-//! pages or none (by `Origin` and `Sec-Fetch-Site`), and a browser on this
-//! device or paired as its person's (browsers.zig).
+//! pages or none (by `Origin` and `Sec-Fetch-Site`) carrying Ferry's
+//! request header, and a browser on this device or paired as its person's
+//! (browsers.zig).
 
 const std = @import("std");
 const Io = std.Io;
 
 pub const Method = enum { get, head, post, put, delete };
 
+/// The header a front-end's own pages send with every change, by its name
+/// (lowercase, as HTTP/2 sends it) and value (the header's
+/// `FERRY_REQUEST_HEADER` and `FERRY_REQUEST_VALUE`): a page elsewhere
+/// can't send a header of its own choosing without the browser asking the
+/// front-end first (CORS's preflight), which a front-end refuses, so a form
+/// or a plain request from another site lacks it.
+pub const request_header = "x-ferry-request";
+pub const request_value = "1";
+
 /// What the checks read of a request: its method, headers (each as sent,
-/// null if none), and the address it came from.
+/// null if none; `ferry_request` the `request_header`'s), and the address
+/// it came from.
 pub const Request = struct {
     method: Method,
     host: ?[]const u8 = null,
@@ -19,13 +30,14 @@ pub const Request = struct {
     fetch_site: ?[]const u8 = null,
     cookie: ?[]const u8 = null,
     from: Io.net.IpAddress,
+    ferry_request: ?[]const u8 = null,
 };
 
 /// What the checks found: the request may be answered, or why not.
-pub const Verdict = enum { allowed, host, cross_site, unpaired };
+pub const Verdict = enum { allowed, host, cross_site, unpaired, unmarked };
 
 /// Whether `request` may be answered by its host and, changing anything, its
-/// origin, before asking who sent it.
+/// origin and Ferry's request header, before asking who sent it.
 pub fn reachable(request: Request) Verdict {
     if (!privateHost(request.host orelse "")) return .host;
     const changes = switch (request.method) {
@@ -33,7 +45,14 @@ pub fn reachable(request: Request) Verdict {
         .post, .put, .delete => true,
     };
     if (changes and !sameOrigin(request)) return .cross_site;
+    if (changes and !marked(request)) return .unmarked;
     return .allowed;
+}
+
+/// Whether a request carries Ferry's request header, with its value.
+pub fn marked(request: Request) bool {
+    const value = request.ferry_request orelse return false;
+    return std.mem.eql(u8, value, request_value);
 }
 
 /// Whether a request's `Origin`, if it has one, is the server it was sent
@@ -131,11 +150,18 @@ test "only this device's own addresses are local" {
     try std.testing.expect(!local(try Io.net.IpAddress.parse("fe80::1", 8008)));
 }
 
-test "a change only from the front-end's own pages, or none" {
+test "a change only from the front-end's own pages, or none, with Ferry's header" {
     const here: Io.net.IpAddress = .{ .ip4 = .loopback(8008) };
-    try std.testing.expectEqual(Verdict.allowed, reachable(.{ .method = .post, .host = "192.168.1.5:8008", .origin = "http://192.168.1.5:8008", .from = here }));
-    try std.testing.expectEqual(Verdict.allowed, reachable(.{ .method = .post, .host = "192.168.1.5:8008", .from = here }));
-    try std.testing.expectEqual(Verdict.cross_site, reachable(.{ .method = .post, .host = "192.168.1.5:8008", .origin = "http://skynet.example", .from = here }));
+    try std.testing.expectEqual(Verdict.allowed, reachable(.{ .method = .post, .host = "192.168.1.5:8008", .origin = "http://192.168.1.5:8008", .ferry_request = request_value, .from = here }));
+    try std.testing.expectEqual(Verdict.allowed, reachable(.{ .method = .post, .host = "192.168.1.5:8008", .ferry_request = request_value, .from = here }));
+    try std.testing.expectEqual(Verdict.cross_site, reachable(.{ .method = .post, .host = "192.168.1.5:8008", .origin = "http://skynet.example", .ferry_request = request_value, .from = here }));
+    // Without the header, or with another value, a change is refused, as a
+    // form on another site's page could send it; a read needs none.
+    try std.testing.expectEqual(Verdict.unmarked, reachable(.{ .method = .post, .host = "192.168.1.5:8008", .origin = "http://192.168.1.5:8008", .from = here }));
+    try std.testing.expectEqual(Verdict.unmarked, reachable(.{ .method = .put, .host = "localhost:8008", .fetch_site = "same-origin", .ferry_request = "0", .from = here }));
+    try std.testing.expectEqual(Verdict.unmarked, reachable(.{ .method = .delete, .host = "localhost:8008", .ferry_request = "", .from = here }));
+    try std.testing.expectEqual(Verdict.allowed, reachable(.{ .method = .get, .host = "localhost:8008", .from = here }));
+    try std.testing.expectEqual(Verdict.allowed, reachable(.{ .method = .head, .host = "localhost:8008", .from = here }));
     try std.testing.expectEqual(Verdict.cross_site, reachable(.{ .method = .delete, .host = "192.168.1.5:8008", .fetch_site = "cross-site", .from = here }));
     try std.testing.expectEqual(Verdict.allowed, reachable(.{ .method = .get, .host = "192.168.1.5:8008", .fetch_site = "cross-site", .from = here }));
     try std.testing.expectEqual(Verdict.host, reachable(.{ .method = .get, .host = "rebind.skynet.example", .from = here }));

@@ -19,10 +19,15 @@ const wide = matchMedia("(min-width: 768px)");
 /// with its titles' keys; and every key on any list.
 let library = { tiles: [], lists: [], mine: [], listed: new Set(), shown: new Set() };
 
+/// Ferry's request header, which every change carries, as the server
+/// refuses one without it (Ferry's FERRY_REQUEST_HEADER and its value; the
+/// server's test checks they match).
+const ferryRequest = { "x-ferry-request": "1" };
+
 async function api(name, body) {
   const response = await fetch("api/" + name, body === undefined ? {} : {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...ferryRequest },
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`${name}: ${response.status} ${await response.text()}`);

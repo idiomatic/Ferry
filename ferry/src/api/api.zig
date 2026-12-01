@@ -92,13 +92,20 @@ pub const Method = web_.Method;
 
 /// What the web's checks read of a browser's request to a front-end (an
 /// app's own server; Ferry's port answers no browser): its method, `Host`,
-/// `Origin`, `Sec-Fetch-Site`, and `Cookie` headers, as sent (null if none),
-/// and the address it came from.
+/// `Origin`, `Sec-Fetch-Site`, `Cookie`, and Ferry's request headers, as
+/// sent (null if none), and the address it came from.
 pub const WebRequest = web_.Request;
+
+/// Ferry's request header's name and value, which a front-end's own pages
+/// send on every change (any method but GET and HEAD), a change without it
+/// refused (`WebVerdict.unmarked`), as another site's page can't send it.
+pub const request_header = web_.request_header;
+pub const request_value = web_.request_value;
 
 /// What the web's checks found: the request may be answered, or why not:
 /// a host name another site could take, a change from another site's page,
-/// or a browser neither on this device nor paired.
+/// a browser neither on this device nor paired, or a change without Ferry's
+/// request header.
 pub const WebVerdict = web_.Verdict;
 
 /// The checks' verdict, and, allowed, whose paired browser sent it (null for

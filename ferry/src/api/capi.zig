@@ -426,7 +426,13 @@ fn webRequestOf(request: ?*const c.FerryWebRequest) !ferry.api.WebRequest {
         .fetch_site = optional(r.fetch_site),
         .cookie = optional(r.cookie),
         .from = std.Io.net.IpAddress.parse(try span(r.from), 0) catch return error.InvalidArgument,
+        .ferry_request = optional(r.ferry_request),
     };
+}
+
+comptime {
+    if (!std.mem.eql(u8, c.FERRY_REQUEST_HEADER, ferry.api.request_header)) @compileError("FERRY_REQUEST_HEADER is the interface's");
+    if (!std.mem.eql(u8, c.FERRY_REQUEST_VALUE, ferry.api.request_value)) @compileError("FERRY_REQUEST_VALUE is the interface's");
 }
 
 // Serving, long, returning once listening.
@@ -863,11 +869,21 @@ test "opening checks the app it's given" {
     // Served, for devices; a browser's checks made for its front-end.
     const port = ferry_serve(suite);
     try std.testing.expect(port > 0);
-    const asked: c.FerryWebRequest = .{ .method = c.FERRY_METHOD_GET, .host = "192.168.1.5:8080", .origin = null, .fetch_site = null, .cookie = null, .from = "192.168.1.20" };
+    const asked: c.FerryWebRequest = .{ .method = c.FERRY_METHOD_GET, .host = "192.168.1.5:8080", .origin = null, .fetch_site = null, .cookie = null, .from = "192.168.1.20", .ferry_request = null };
     const checked = ferry_check_web(suite, &asked) orelse return error.TestUnexpectedResult;
     defer ferry_free(checked);
     try std.testing.expectEqual(@as(c_uint, c.FERRY_WEB_UNPAIRED), checked.verdict);
-    const begun = ferry_begin_browser_pairing(suite, &asked) orelse return error.TestUnexpectedResult;
+    // A change needs Ferry's request header: beginning pairing is one.
+    var unmarked = asked;
+    unmarked.method = c.FERRY_METHOD_POST;
+    const refused = ferry_check_web(suite, &unmarked) orelse return error.TestUnexpectedResult;
+    defer ferry_free(refused);
+    try std.testing.expectEqual(@as(c_uint, c.FERRY_WEB_UNMARKED), refused.verdict);
+    try std.testing.expect(ferry_begin_browser_pairing(suite, &unmarked) == null);
+    try std.testing.expectEqual(Code.refused, ferry_error());
+    var marked = unmarked;
+    marked.ferry_request = c.FERRY_REQUEST_VALUE;
+    const begun = ferry_begin_browser_pairing(suite, &marked) orelse return error.TestUnexpectedResult;
     defer ferry_free(begun);
     try std.testing.expectEqual(@as(usize, 6), std.mem.span(begun.code).len);
     try std.testing.expectEqual(@as(c_int, c.FERRY_BROWSER_NONE), ferry_browser_state(suite, null));

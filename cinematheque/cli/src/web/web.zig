@@ -388,22 +388,28 @@ pub fn header(request: *http.Server.Request, name: []const u8) ?[]const u8 {
 }
 
 /// Whether a request is this page's own (by a private host, as checked
-/// first): from this origin, as Ferry's checks tell it, and a change (a
-/// POST) JSON, which a page elsewhere can't send without asking first.
+/// first): from this origin, as Ferry's checks tell it, and a change (any
+/// method but GET and HEAD) carrying Ferry's request header, and JSON,
+/// neither of which a page elsewhere can send without asking first.
 fn fromThisPage(request: *http.Server.Request) bool {
     const checked: core.web_checks.Request = .{
         .method = .get,
         .host = header(request, "host"),
         .origin = header(request, "origin"),
         .fetch_site = header(request, "sec-fetch-site"),
+        .ferry_request = header(request, core.web_checks.request_header),
         .from = undefined,
     };
     if (!core.web_checks.sameOrigin(checked)) return false;
-    if (request.head.method == .POST) {
-        const t = request.head.content_type orelse return false;
-        if (!std.mem.startsWith(u8, t, "application/json")) return false;
-    }
-    return true;
+    if (request.head.method == .GET or request.head.method == .HEAD) return true;
+    if (!core.web_checks.marked(checked)) return false;
+    const t = request.head.content_type orelse return false;
+    return std.mem.startsWith(u8, t, "application/json");
+}
+
+test "the page sends Ferry's request header, as Ferry names it" {
+    const sent = "\"" ++ core.web_checks.request_header ++ "\": \"" ++ core.web_checks.request_value ++ "\"";
+    try std.testing.expect(std.mem.indexOf(u8, @embedFile("page/app.js"), sent) != null);
 }
 
 fn query(target: []const u8) []const u8 {

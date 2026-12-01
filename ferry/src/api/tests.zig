@@ -485,17 +485,21 @@ test "a browser pairs as this person's through a front-end: a code shown, taken 
     try std.testing.expectError(error.WrongCode, suite.pairBrowser("123456"));
     const here: std.Io.net.IpAddress = .{ .ip4 = .loopback(8080) };
     const there = try std.Io.net.IpAddress.parse("192.168.1.20", 50000);
-    const asking: WebRequest = .{ .method = .post, .host = "192.168.1.5:8080", .from = there };
+    const asking: WebRequest = .{ .method = .post, .host = "192.168.1.5:8080", .from = there, .ferry_request = api.request_value };
 
     // A browser on this device is answered; one elsewhere, not yet.
     try std.testing.expectEqual(WebVerdict.allowed, (try suite.checkWeb(arena, .{ .method = .get, .host = "localhost:8080", .from = here })).verdict);
     try std.testing.expectEqual(WebVerdict.unpaired, (try suite.checkWeb(arena, .{ .method = .get, .host = "192.168.1.5:8080", .from = there })).verdict);
     try std.testing.expectEqual(WebVerdict.host, (try suite.checkWeb(arena, .{ .method = .get, .host = "rebind.skynet.example", .from = here })).verdict);
     try std.testing.expectEqual(WebVerdict.cross_site, (try suite.checkWeb(arena, .{ .method = .post, .host = "localhost:8080", .fetch_site = "cross-site", .from = here })).verdict);
+    // A change, from this device too, needs Ferry's request header.
+    try std.testing.expectEqual(WebVerdict.unmarked, (try suite.checkWeb(arena, .{ .method = .post, .host = "localhost:8080", .from = here })).verdict);
+    try std.testing.expectEqual(WebVerdict.allowed, (try suite.checkWeb(arena, .{ .method = .post, .host = "localhost:8080", .from = here, .ferry_request = api.request_value })).verdict);
 
     // Asked from another site's page: refused. Asked rightly: a code, and
     // a cookie.
-    try std.testing.expectError(error.Refused, suite.beginBrowserPairing(arena, .{ .method = .post, .host = "192.168.1.5:8080", .origin = "http://skynet.example", .from = there }));
+    try std.testing.expectError(error.Refused, suite.beginBrowserPairing(arena, .{ .method = .post, .host = "192.168.1.5:8080", .origin = "http://skynet.example", .from = there, .ferry_request = api.request_value }));
+    try std.testing.expectError(error.Refused, suite.beginBrowserPairing(arena, .{ .method = .post, .host = "192.168.1.5:8080", .from = there }));
     const begun = try suite.beginBrowserPairing(arena, asking);
     try std.testing.expectEqual(@as(usize, 6), begun.code.len);
     try std.testing.expect(std.mem.indexOf(u8, begun.set_cookie, "; HttpOnly") != null);

@@ -136,8 +136,9 @@ typedef enum {
 
 // What the web's checks read of a browser's request to a front-end (an app's
 // own server; ferry_serve answers no browser): its method, Host, Origin,
-// Sec-Fetch-Site, and Cookie headers, as sent (NULL if none), and the address
-// it came from, as text ("192.168.1.20", "::1").
+// Sec-Fetch-Site, and Cookie headers, as sent (NULL if none), the address it
+// came from, as text ("192.168.1.20", "::1"), and Ferry's request header's
+// value, as sent (NULL if none).
 typedef struct {
     FerryMethod method;
     const char *host;
@@ -145,7 +146,17 @@ typedef struct {
     const char *fetch_site;
     const char *cookie;
     const char *from;
+    const char *ferry_request;
 } FerryWebRequest;
+
+// Ferry's request header, which a front-end's own pages send, with this
+// value, on every change (any method but GET and HEAD), a change without it
+// refused (FERRY_WEB_UNMARKED): a page elsewhere can't send a header of its
+// choosing without the browser asking the front-end first (CORS's
+// preflight), which a front-end refuses. Its name lowercase, as HTTP/2 sends
+// it.
+#define FERRY_REQUEST_HEADER "x-ferry-request"
+#define FERRY_REQUEST_VALUE "1"
 
 // Results. Each pointer returned is the caller's, freed whole (what it
 // points to with it) by ferry_free; strings are valid UTF-8, NULL if absent;
@@ -503,10 +514,11 @@ int ferry_forget_browser(FerrySuite *suite, const char *id);
 
 // The web, for a front-end's server: any thread. ferry_check_web makes the
 // web's checks of a browser's request before the front-end answers it: by its
-// host, by its origin if it changes anything, then by its browser, on this
-// device or paired (person, then, in hex; NULL for this device's).
-// ferry_begin_browser_pairing begins pairing the browser that sent request
-// (FERRY_ERROR_REFUSED by its host or origin): the code to show it, and the
+// host, by its origin and Ferry's request header if it changes anything, then
+// by its browser, on this device or paired (person, then, in hex; NULL for
+// this device's). ferry_begin_browser_pairing begins pairing the browser that
+// sent request (FERRY_ERROR_REFUSED by its host, origin, or a missing request
+// header, as it's a change): the code to show it, and the
 // Set-Cookie header's value to answer with. ferry_browser_state says where the
 // browser whose Cookie header this is stands, or -1.
 typedef enum {
@@ -514,6 +526,7 @@ typedef enum {
     FERRY_WEB_HOST, // a host name another site could take
     FERRY_WEB_CROSS_SITE, // a change from another site's page
     FERRY_WEB_UNPAIRED, // a browser neither on this device nor paired
+    FERRY_WEB_UNMARKED, // a change without Ferry's request header
 } FerryWebVerdict;
 typedef struct {
     FerryWebVerdict verdict;
