@@ -7,6 +7,10 @@ struct CinemathequeApp: App {
 
     init() {
         Perf.start()
+        // A write to a socket the system took back (iOS and tvOS reclaim a
+        // suspended app's) fails with an error Ferry handles, rather than
+        // raising SIGPIPE, which would end the app.
+        signal(SIGPIPE, SIG_IGN)
         #if os(macOS)
         // Paging by the scroll bar's track jumps rather than animating: the
         // grid's rows coming into view, and their covers, mid-animation had
@@ -149,12 +153,14 @@ private struct PhaseWatcher: View {
             // Back at the front (as an Apple TV app returns from the home
             // screen, never relaunched), what other devices changed meanwhile.
             .onChange(of: phase) {
-                #if os(tvOS)
-                // The Mac keeps syncing behind other apps; an Apple TV app in
-                // the background is about to be suspended, its port closed
-                // though its advertisement stayed, so devices kept trying
-                // it: it stops serving, withdrawing that, and serves again
-                // (on its port) at the front.
+                #if !os(macOS)
+                // The Mac keeps syncing behind other apps; an iPhone's or
+                // Apple TV's app in the background is about to be suspended,
+                // its port closed though its advertisement stayed, so
+                // devices kept trying it, and its sockets taken back, which
+                // its server's `accept` found on waking (a Debug build's
+                // core aborting): it stops serving, withdrawing them, and
+                // serves again (on its port) at the front.
                 library.active = phase == .active
                 if phase == .background {
                     library.stopServing()

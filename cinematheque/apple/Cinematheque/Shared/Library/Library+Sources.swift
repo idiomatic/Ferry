@@ -4,6 +4,8 @@ import Foundation
 import os
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 
 extension Library {
@@ -369,9 +371,20 @@ extension Library {
         servingPort = nil
         guard let handle else { return }
         servingAsks += 1
-        _ = inServingTurn(handle) { handle in
+        let turn = inServingTurn(handle) { handle in
             if let suite = cq_ferry_suite(handle.pointer) { ferry_stop_serving(suite) }
         }
+        #if !os(macOS)
+        // Time asked for to finish stopping, as iOS and tvOS suspend an app
+        // in the background at once, halting the stop part way.
+        let time = UIApplication.shared.beginBackgroundTask(withName: "Stop serving")
+        Task {
+            await turn.value
+            UIApplication.shared.endBackgroundTask(time)
+        }
+        #else
+        _ = turn
+        #endif
     }
 
     /// Runs `body` off the main thread once what was asked of Ferry's

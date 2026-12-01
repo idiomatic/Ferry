@@ -8,7 +8,7 @@ The first release: local-first video libraries, shared among a person's devices 
 
 ### Library and sync
 
-* A library's titles, descriptions, and each person's progress and lists replicate among its devices through [Ferry](../ferry/AGENTS.md), so every device works offline and catches up when it reconnects; running devices keep links open, so a change shows on the others in a second or two.
+* A library's titles, descriptions, and each person's progress and lists replicate among its devices through [Ferry](../ferry/AGENTS.md), so every device works offline and catches up when it reconnects; running devices keep links open, so a change shows on the others in a second or two. The iPhone, iPad, and Apple TV share only while at the front, stopping as they go to the background, before the system suspends them.
 * Refresh Library syncs first, then crawls, so what others found arrives described; a refresh not asked for skips a source any device crawled within the library's interval (Manually, every hour, 3 hours, day by default, or week), sparing a NAS's disks. Refresh Library Fully (`crawl --full`) lists every folder afresh, for files retagged in place.
 * Names are read the way Plex, Jellyfin, and Kodi lay them out, and as downloads name them: years, editions, parts, `S01E02`, `1x02`, air dates (a season a year, named by its year), season folders, specials, and yt-dlp's IDs; hidden files are never videos.
 * Describing reads covers (sidecar images, else an MP4's own, by range requests) and MP4 metadata (descriptions, genres, release dates, sort names, episodes' titles and lengths), across sources, titles on screen first; the Mac's File › Describe All Episodes names every episode ahead of time.
