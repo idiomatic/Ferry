@@ -210,6 +210,7 @@ final class TVPlayer: NSObject, AVPlayerViewControllerDelegate {
         // lose the seconds the switch blanks the screen.
         controller.appliesPreferredDisplayCriteriaAutomatically = false
         session.player.volume = 0
+        session.onGaveUp = { [weak self] in self?.leave() }
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in

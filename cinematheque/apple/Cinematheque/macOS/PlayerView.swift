@@ -355,6 +355,7 @@ private struct Player: NSViewRepresentable {
         let title = $title
         session.onItem = { title.wrappedValue = $0.title }
         session.onFinished = finished
+        session.onGaveUp = finished
         view.player = session.player
         curtain.session = session
         let curtain = curtain

@@ -18,7 +18,7 @@ The first release: local-first video libraries, shared among a person's devices 
 
 * A source is anything serving videos over HTTP: a NAS or web server, a Mac's folders and downloads, or the command-line app's `--media` folder. Static servers run no Cinematheque code.
 * A file's quality is its source's, if named, else the nearest its name or folders say (`Video/TV Shows/1080p/30 Rock/…`), shown by short names ("4K HDR"); a source can skip names with a prefix.
-* Playing races the chosen quality's copies, the first to answer winning, and falls back to its others, then the nearest lower quality; a folder that's gone (a drive unplugged) is marked unavailable at once, its titles dimmed, and comes back as it does.
+* Playing races the chosen quality's copies, the first to answer winning, and falls back to its others, then the nearest lower quality, mid-play too, from where it was (a download deleted from the Mac serving it), waiting while no copy answers (a Mac not sharing) and playing on once one does, but leaving, saying so, at a next episode none of whose copies answers; a folder that's gone (a drive unplugged) is marked unavailable at once, its titles dimmed, and comes back as it does.
 * An MKV or ISO, which Apple's players can't play, opens in VLC if it's installed ("Play in VLC"), on the Mac, iPhone, and Apple TV.
 
 ### Browsing and playing

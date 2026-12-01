@@ -44,6 +44,7 @@ private struct PhonePlayer: View {
             let session = PlaybackSession(request: request, library: library)
             self.session = session
             curtain.session = session
+            session.onGaveUp = leave
             if await session.begin() {
                 curtain.raise()
             } else {
