@@ -25,3 +25,13 @@ Ferry, Freight, and the apps on them, in one repository, so a change to Ferry an
 * **Tags by part:** each part's own, `<part>-v<version>` (`cinematheque-v0.1`), its build stamping its newest of them alone (Ferry's `stamp`, given the prefix).
 * **Storefronts:** an app's own repository on GitHub (Cinematheque's, `idiomatic/Cinematheque`) holds no code: its README and license made from the app's directory here, and its releases built from this repository's tags (`cinematheque-v0.2`), by stubs calling this repository's reusable workflows, as [cinematheque/storefront](cinematheque/storefront/README.md) says.
 * **Builds and tests:** each part's from its own directory, as its AGENTS.md says, or every part's at once from here by [build.zig](build.zig) (`zig build`, `zig build test`, `zig build test-<part>`, `zig build check`, checking every part's formatting and Ferry's and Freight's naming no app, and `zig build release`, every part ReleaseSafe), which runs each part's own `zig build` in its directory, at once, a part being a directory holding a build.zig, at the top or one below; with `-Dapple`, on a Mac, `test` also runs each part's Swift package's tests and builds its Xcode project for every platform the project supports, each build's derived data its own and the Mac's app unregistered after.
+
+## Agent hazards
+
+What an agent may touch, and how; the repository is public, so it names no personal device or host.
+
+* **GitHub:** `idiomatic/Ferry` (this repository) and the storefront `idiomatic/Cinematheque`, both public: read freely; push, tag, release, or create a repository only when the user asks for that action; never force-push or rewrite pushed commits.
+* **Simulators:** `Mockup …` ones are free to use; `Production …` ones are the developer's, used only once the developer approves it in that conversation, and never erased.
+* **Real devices** (the developer's Apple TV, iPhone, and Macs): never install, launch, restart, or quit apps on them; the developer runs them from Xcode, often with the debugger attached.
+* **The developer's own library:** its data directories (`~/Library/Application Support/Cinematheque`), the Keychain's items, and their NAS and sources are never read or changed; tests use scratch data directories, the mock library, and `_cinemock._tcp`.
+* **Mac apps:** never launched on the host, as they take the developer's screen and keyboard; run in a terrarium macOS VM of 4 GB at most instead.

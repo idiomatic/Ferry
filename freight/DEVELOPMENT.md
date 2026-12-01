@@ -1,6 +1,6 @@
 # Development
 
-Unbuilt work and open limits for Freight; each moves into [AGENTS.md](AGENTS.md) when it ships. Its routine tasks are in [the monorepo's Routine table](../DEVELOPMENT.md#routine).
+Unbuilt work and open questions for Freight (accepted limits are [AGENTS.md](AGENTS.md)'s `Limit:` lines); each moves into [AGENTS.md](AGENTS.md) when it ships. Its routine tasks are in [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 ## To come
 
@@ -18,8 +18,3 @@ Unbuilt work and open limits for Freight; each moves into [AGENTS.md](AGENTS.md)
 ## Open
 
 * **Folders' refusals** answer a 403 or 404 keeping the connection open, where Ferry's server closes its own.
-* **Limits the security audit accepted:**
-  * Sources at any URL ([reach.zig](src/reach.zig)): another device's source at a private LAN address (192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12, fc00::/7) is crawled, raced, and downloaded from like any, as NASes live there, so a member can aim every device at a service on its LAN (a router's page) and see what it lists without credentials (a crawl sends none, and files only what a listing names). Only this device's own network (loopback, link-local) is refused, as only it reaches services bound to this device alone.
-  * A player given a copy's URL connects on its own (AVFoundation, a browser), unchecked: the race asks nothing of a copy its scope refuses and puts it last, but an app playing one after the others fail fetches it.
-  * HTTP leaves a device's folders' content readable on the wire (and a token seen there good for a day): accepted for now, on local networks.
-  * A device's folders follow symlinks, out of the folder too: what's in a folder is its owner's to choose, and films are linked in from other drives.

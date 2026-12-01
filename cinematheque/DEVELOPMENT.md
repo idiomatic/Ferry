@@ -1,6 +1,6 @@
 # Development
 
-Unbuilt work, open questions, accepted limits, and known issues, in the terms [AGENTS.md](AGENTS.md) defines; each item moves there when it ships, and how work is done is its Practice. Measurements cited are in [ARCHITECTURE.md](ARCHITECTURE.md#measurements); Ferry's plans are in [its DEVELOPMENT.md](../ferry/DEVELOPMENT.md), Freight's in [its own](../freight/DEVELOPMENT.md).
+Unbuilt work, open questions, and known issues (accepted limits are [AGENTS.md](AGENTS.md)'s `Limit:` lines), in the terms [AGENTS.md](AGENTS.md) defines; each item moves there when it ships, and how work is done is its Practice. Measurements cited are in [ARCHITECTURE.md](ARCHITECTURE.md#measurements); Ferry's plans are in [its DEVELOPMENT.md](../ferry/DEVELOPMENT.md), Freight's in [its own](../freight/DEVELOPMENT.md).
 
 ## Routine
 
@@ -49,9 +49,6 @@ In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 Plans for syncing and devices' protocol are [Ferry's](../ferry/DEVELOPMENT.md), for sources [Freight's](../freight/DEVELOPMENT.md). Cinematheque's own:
 
 * **Pairing:** by address in the apps, for a device off the network; a QR code for a phone.
-* **Limits accepted:**
-  * VLC is handed a copy's URL with its token (`?ferry=`), which it may keep in its history: good for a day, for that folder, and VLC can't be given a header instead.
-  * A crawl's titles and its copies are two writes ([video.zig](core/src/video/video.zig)'s `ingest`), so a crash between leaves titles without copies until the next crawl, which files them (the source's crawl noted only with its copies).
 
 ## Players
 
@@ -75,7 +72,6 @@ Plans for syncing and devices' protocol are [Ferry's](../ferry/DEVELOPMENT.md), 
 Open:
 
 * **Linux and Windows players:** UI toolkit and playback engine. Explored in other projects.
-* **Confirming in place, never in a pop-up,** as Phonotheque does ([its AGENTS.md](../phonotheque/AGENTS.md#apple-apps)): the row opening, within it, to say what the action does, with Cancel and the action in red. On the iPhone and iPad that would replace the alert for leaving and the confirmation dialogs for removing someone or a source and deleting or sharing a list ([Confirmations.swift](apple/Cinematheque/Shared/Settings/Confirmations.swift), [TitlePresentation.swift](apple/Cinematheque/Shared/Browsing/TitlePresentation.swift)'s `ListRequests`), and Modelessness's "dialogs only to confirm what's hard to undo" would become "never". To decide: whether the sheets go too (a list's name typed in place, in its row or title; Add Server as a section of Sources; Settings a page pushed, not a sheet), and the Mac's and Apple TV's dialogs with them.
 
 ## Apple TV player
 

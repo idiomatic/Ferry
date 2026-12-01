@@ -23,3 +23,11 @@ zig build test
 | [url](src/url.zig) | A source's address: an http or https URL, or a device's own by its ID, and where that's reached |
 | [volumes](src/volumes.zig) | Whether the computer's volumes have changed (a drive plugged in or out), for crawls |
 | [testkit](src/testkit.zig) | What Freight's tests share: a folder served over HTTP, with an `INDEX` or without |
+
+## How it was made
+
+Freight was written with [Claude](https://claude.com).
+
+## License
+
+Freight is licensed under the BSD 3-Clause License; see [LICENSE](../LICENSE).

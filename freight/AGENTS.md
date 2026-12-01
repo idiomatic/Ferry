@@ -36,6 +36,7 @@ What Freight does with them, for every app; an app's own settings and choices (w
 
 * **A source** ([url.zig](src/url.zig)) is a URL (percent-encoded as typed; http or https with a host, no query or fragment, else taken for none), or a device's own folder's, port-free (`<device_scheme>://<its ID>/<path>`, the scheme its app's), taken only from that device and reached where it says it serves (`servers/<device>/`), so a new port is one field; a crawl skips one whose device hasn't said where, or doesn't answer (`away`). Its ID hashes its URL, which its `url` must match (or be empty), standing from the device that wrote it, the only one whose `managed` is taken. Removing it clears its settings, name, crawl, unavailable directories, and copies everywhere.
 * **Reached** ([reach.zig](src/reach.zig)): as any member may write a source at any URL, which every device fetches from, one at this device's own network (loopback, link-local, unspecified, or multicast) is crawled, raced, and downloaded from (and relayed, `Relay`, and read by range for an app's describing, `reach.getRange`) only if this device wrote it (its `url`'s writer), else refused (`OwnNetwork`); checked at the address connected to, after its name resolved and before anything's sent, so DNS can't rebind past it, a copy's URL scoped by the source of this device's it's within (`Reach`). A private LAN's addresses stay open, as NASes live there.
+  * **Limit:** another device's source at a private LAN address (192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12, fc00::/7) is crawled, raced, and downloaded from like any, as NASes live there, so a member can aim every device at a service on its LAN (a router's page) and see what it lists without credentials (a crawl sends none, and files only what a listing names).
 * **Settings:** a source's name, as its owner calls it (`freight_name_source`, taken from its owner alone); a source's app's own (`FreightSetting`, fields Freight doesn't know, kept unread); the crawl interval (up to a year, one past it, as any member may write, read as the default), and noting a source crawled (`freight_mark_crawled`, as filing a crawl's copies does in the same batch), which crawls keep to.
 * **Copies:** an app files the files a crawl listed (`FreightListing`: files, and directories, which tell an unavailable folder from one gone) as copies at keys it names, at once (`freight_file_copies`; two at one key in one source kept as `~2`, `~3`, and on), removing a source's copies it no longer files, but under its unavailable directories; a device's own sources are filed by it alone, any other's writes to them refused. The copies at a key and under it (`freight_copies`, on a reader from another thread): each one's key, source, resolved URL, path, size, time, and whether unavailable, Freight reading nothing of their keys.
 * **Unavailable:** a directory still listed but holding none of the files it held is one field (`absent:<directory>`, the topmost), its copies kept, cleared once it lists files, once it's gone from its parent (its copies going), or a year on; its copies may be removed by hand.
@@ -48,6 +49,7 @@ What Freight does with them, for every app; an app's own settings and choices (w
 * **Last crawl here:** each crawl of a source notes, on this device alone (`crawl:<source>`, local, so surviving relaunch and syncing nowhere), when and how it went (`LastCrawl`): crawled, away (`outcomeOf`; no failure), or failed, with its error as the API names it and its cause's name for display; a crawl skipping it (lately, Manually, downloads) leaves it as it was. Freight's crawls note it themselves, an app's own driver by `noteCrawl`; listed with each source (`Source.last`; `FreightSource`'s `last`, `last_ms`, `last_failure`, `last_cause`), one another build wrote that this one can't read refused as none; removing or adding the source here clears it.
 * **Volumes** ([volumes.zig](src/volumes.zig)): whether the computer's mounted volumes changed, for an app to crawl again, and free space.
 * **Copy racing** ([race.zig](src/race.zig)): an item's copies' URLs ordered, servers answering first, fastest first, one that didn't lately last, one its copies' scope refuses (above) asked nothing, last.
+  * **Limit:** a player given a copy's URL (AVFoundation, a browser) connects on its own, unchecked: racing asks nothing of a copy its scope refuses and puts it last, but an app playing one after the others fail fetches it.
 
 ## Downloads
 
@@ -59,7 +61,20 @@ What Freight does with them, for every app; an app's own settings and choices (w
 ## Folders served
 
 * **Served** ([server.zig](src/server.zig), `freight_serve`; [folders.zig](src/folders.zig), a handler of Ferry's server, which an app's own server may chain with its own): files with ranges, listings (HTML, or JSON asked for), and any directory's `INDEX` (its tree, each file's size and time), made as it's asked for, never stale; nothing hidden, nothing but files and directories, and no name a crawl wouldn't take (a control character, or not UTF-8); on a port of their own, the last one kept (this device's own, `folders/port`), the address recorded at the host the app names (`hal.local`), and folders changed in place on it (`freight_set_folders`), requests under way finishing.
+  * **Limit:** folders follow symlinks, out of the folder too: what's in a folder is its owner's to choose, and films are linked in from other drives.
 * **Who may read** ([access.zig](src/access.zig)): each request as the app's policy says (`Policy`, `FreightPolicy`: given its mount and where it came from, `open`, `token`, or `refused`), else by a folder's token alone: signed by a member's device for this device and the folder's mount, within a day (`ferry_check_signed`'s longer form), as a header (`x-ferry-token`, crawls') or in the URL (`?ferry=`, copies' URLs, `Source.fileUrl`), each device's own source's token minted as it's read; an app's own server decides by the same (`decide`).
+  * **Limit:** HTTP leaves folders' content readable on the wire, and a token seen there good for a day: accepted for now, on local networks.
+
+## Trust
+
+Ferry's ([its AGENTS.md](../ferry/AGENTS.md#trust)) holds; Freight adds:
+
+* **Trusted:** this device's own sources and folders, and its own writes, so only it reaches its own network; members' devices, for tokens to its folders and sources' settings by their owners.
+* **Not trusted, and bounded:**
+  * **URLs written by other devices:** any member's source at this device's own network refused (`OwnNetwork`, at the address connected to); a device's own source filed by it alone, its `url` matching its ID, `managed` from its writer.
+  * **Sources' listings and files:** names, entries, a listing's 2 minutes and 64 MiB, a crawl's 1 GiB, and 3 redirects within the origin, as Crawls says; downloads never past their size, within their folder, of the size planned.
+  * **Requests to folders served:** the app's policy, else a member's device's token, within a day; nothing hidden, nothing a crawl wouldn't take.
+* **Unresolved:** folders' refusals keeping the connection open ([DEVELOPMENT.md](DEVELOPMENT.md#open)).
 
 ## Failures
 
