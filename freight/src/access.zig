@@ -24,11 +24,14 @@ fn tokenBytes(arena: std.mem.Allocator, prefix: []const u8) ![]const u8 {
     return std.fmt.allocPrint(arena, "ferry folder /{s}", .{std.mem.trim(u8, prefix, "/")});
 }
 
-/// The mount a device's own source's path is under (`/downloads/` and
-/// below: `downloads`).
-pub fn mountOf(path: []const u8) []const u8 {
+/// The mount a device's own source's URL path is under, decoded, as a
+/// server matches a request's decoded path to its mounts (`/downloads/` and
+/// below: `downloads`; `/TV%20Shows/`: `TV Shows`), so a token signs the
+/// name the server checks.
+pub fn mountOf(arena: std.mem.Allocator, path: []const u8) ![]const u8 {
     const trimmed = std.mem.trimStart(u8, path, "/");
-    return trimmed[0 .. std.mem.indexOfScalar(u8, trimmed, '/') orelse trimmed.len];
+    const encoded = trimmed[0 .. std.mem.indexOfScalar(u8, trimmed, '/') orelse trimmed.len];
+    return ferry.net.url.decode(try arena.dupe(u8, encoded));
 }
 
 /// A folder's token, minted as this device for `device` (the folder's) and
@@ -94,8 +97,12 @@ fn tokenOf(request: *http.Server.Request) ?[]const u8 {
     return null;
 }
 
-test "a folder's mount, by a device's own source's path" {
-    try std.testing.expectEqualStrings("downloads", mountOf("/downloads/"));
-    try std.testing.expectEqualStrings("downloads", mountOf("/downloads/Hal/"));
-    try std.testing.expectEqualStrings("", mountOf("/"));
+test "a folder's mount, by a device's own source's path, decoded" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try std.testing.expectEqualStrings("downloads", try mountOf(arena, "/downloads/"));
+    try std.testing.expectEqualStrings("downloads", try mountOf(arena, "/downloads/Hal/"));
+    try std.testing.expectEqualStrings("", try mountOf(arena, "/"));
+    try std.testing.expectEqualStrings("YouTube 2", try mountOf(arena, "/YouTube%202/"));
 }

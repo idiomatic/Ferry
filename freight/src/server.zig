@@ -142,6 +142,29 @@ test "a device's folder answers a copy's URL with its token, and refuses one wit
     try std.testing.expectEqual(std.http.Status.ok, (try client.fetch(.{ .location = .{ .url = listing }, .extra_headers = &.{.{ .name = access.token_header, .value = tok }} })).status);
 }
 
+test "a device's own folder named with a space is crawled by the token Freight mints for it" {
+    const io = std.testing.io;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const sources_ = @import("sources.zig");
+    const freight_api = @import("api.zig");
+    var t = try sources_.Testing.open(arena, io);
+    defer t.close();
+    const f = t.freight();
+    const folder = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}/shows", .{t.tmp.sub_path});
+    try t.tmp.dir.createDirPath(io, "shows");
+    try t.tmp.dir.writeFile(io, .{ .sub_path = "shows/Daisy.smp", .data = "daisy" });
+    // Served at its name, which its source's URL carries encoded.
+    const s = try Server.open(t.c, "127.0.0.1", &.{.{ .prefix = "TV Shows", .path = folder }}, .{});
+    defer s.close();
+    try sources_.recordServed(t.c, arena, try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/", .{s.port()}));
+    _ = try sources_.addSource(f, arena, try @import("url.zig").deviceSource(arena, f.app.device_scheme, try t.suite.store.device(), "/TV%20Shows/"), &.{});
+    const source = (try freight_api.sources(f, arena))[0];
+    const crawled = try freight_api.crawlSource(f, arena, source.id);
+    try std.testing.expect(crawled.outcome == .crawled);
+}
+
 test "an app's policy opens a folder to some, refuses others, and leaves the rest to a token; any directory's INDEX made as it's asked for" {
     const io = std.testing.io;
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);

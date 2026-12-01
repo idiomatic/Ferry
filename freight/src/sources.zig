@@ -493,7 +493,7 @@ pub fn sources(freight: Freight, arena: std.mem.Allocator) ![]Source {
             const gop = try served.getOrPut(arena, d.key);
             if (!gop.found_existing) gop.value_ptr.* = try servedBy(db, arena, d.key);
             r.address = if (gop.value_ptr.*) |at| try source_url.reach(arena, at, d.path) else null;
-            if (r.address != null) r.token = try @import("access.zig").token(db, arena, d.key, @import("access.zig").mountOf(d.path));
+            if (r.address != null) r.token = try @import("access.zig").token(db, arena, d.key, try @import("access.zig").mountOf(arena, d.path));
         } else r.address = r.url;
         try out.append(arena, r);
         try shown.append(arena, try std.ascii.allocLowerString(arena, try std.mem.join(arena, " › ", try shownPath(arena, r))));
