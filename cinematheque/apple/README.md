@@ -54,7 +54,9 @@ Shared, by area ([Shared](Cinematheque/Shared)):
 
 macOS:
 
-* [Browser+macOS.swift](Cinematheque/macOS/Browser+macOS.swift): `Browser`, the sidebar beside `CoverGrid`, the toolbar, and list naming (`NewListCommand`, `ListRow`); see [In detail](#macos).
+* [Browser+macOS.swift](Cinematheque/macOS/Browser+macOS.swift): `Browser`, the sidebar beside `CoverGrid`, the toolbar, and list naming (`ListRow`), its body in parts each type-checked alone (`grid`, `publishing`, `gridToolbar`), as one chain of two dozen modifiers was the slowest expression to compile; see [In detail](#macos).
+* [CoverGrid+macOS.swift](Cinematheque/macOS/CoverGrid+macOS.swift): `CoverGrid`, its bands and keys, and `TileView`.
+* [Commands+macOS.swift](Cinematheque/macOS/Commands+macOS.swift): the menu commands (`ListCommands`, `NewListCommand`, `GroupCommand`, `InspectorCommand`, `SortCommand`, `FindCommand`), the `WindowAction`s they reach the focused window by, and search's `SearchField`.
 * [InspectorView.swift](Cinematheque/macOS/InspectorView.swift): the inspector (`SeriesInspectorView` for a series); `qualityPicker`; and `DownloadControls`: `DownloadGauge`, `DownloadMark`, and the menus (`DownloadMenuItems`, `PlaceItems`, `DownloadSection`, a movie tile's too). Items described on demand are counted in `Library.described`, apart from `revision`, so download sizes, worked out on the main thread, aren't redone per episode.
 * [PlayerView.swift](Cinematheque/macOS/PlayerView.swift): `WindowPlayer` (in the library's window) and `PlayerView` (a window of its own), chosen by `PlayAction` (the `play` environment value) by ⌘; `KeyedPlayerView`; `NowPlaying`.
 * [StatusBar.swift](Cinematheque/macOS/StatusBar.swift): `StatusBar`, along the grid's foot (the shelf's counts, a long operation's progress, or what went wrong, fading when idle), and `ProblemBar`, what went wrong along a window's foot (Settings'), shown in one window at a time: `said`, else `problem`, neither dismissed.
