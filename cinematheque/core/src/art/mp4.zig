@@ -9,6 +9,7 @@ const std = @import("std");
 const deadline = @import("ferry").net.deadline;
 const reach = @import("freight").reach;
 const http = std.http;
+const fuzz = @import("../fuzz.zig");
 
 pub const Image = enum { jpeg, png };
 
@@ -259,51 +260,42 @@ fn setItem(info: *Info, name: [4]u8, kind: u32, value: []const u8, offset: u64) 
     }
 }
 
-test "items are read from udta, with the cover's place in the file" {
-    // udta > meta (full box) > hdlr, ilst > ©nam, sosn, tvsn, covr.
-    var buf: std.ArrayList(u8) = .empty;
-    defer buf.deinit(std.testing.allocator);
-    const a = std.testing.allocator;
-    const W = struct {
-        fn atom(list: *std.ArrayList(u8), gpa: std.mem.Allocator, kind: []const u8, body: []const u8) !void {
-            var size: [4]u8 = undefined;
-            std.mem.writeInt(u32, &size, @intCast(8 + body.len), .big);
-            try list.appendSlice(gpa, &size);
-            try list.appendSlice(gpa, kind);
-            try list.appendSlice(gpa, body);
-        }
-        fn data(gpa: std.mem.Allocator, kind: u8, value: []const u8) ![]u8 {
-            var list: std.ArrayList(u8) = .empty;
-            try atom(&list, gpa, "data", try std.mem.concat(gpa, u8, &.{ &.{ 0, 0, 0, kind, 0, 0, 0, 0 }, value }));
-            return list.toOwnedSlice(gpa);
-        }
-    };
-    var arena_state = std.heap.ArenaAllocator.init(a);
-    defer arena_state.deinit();
-    const ar = arena_state.allocator();
-    var items: std.ArrayList(u8) = .empty;
-    try W.atom(&items, ar, "\xa9nam", try W.data(ar, 1, "Serenity"));
-    try W.atom(&items, ar, "sosn", try W.data(ar, 1, "Firefly"));
-    try W.atom(&items, ar, "tvsn", try W.data(ar, 21, &.{ 0, 0, 0, 1 }));
-    try W.atom(&items, ar, "covr", try W.data(ar, 13, "\xff\xd8\xff\xe0JPEG"));
-    var ilst: std.ArrayList(u8) = .empty;
-    try W.atom(&ilst, ar, "ilst", items.items);
-    var meta_body: std.ArrayList(u8) = .empty;
-    try meta_body.appendSlice(ar, &.{ 0, 0, 0, 0 });
-    try W.atom(&meta_body, ar, "hdlr", &@as([25]u8, @splat(0)));
-    try meta_body.appendSlice(ar, ilst.items);
-    var meta: std.ArrayList(u8) = .empty;
-    try W.atom(&meta, ar, "meta", meta_body.items);
-    try W.atom(&buf, a, "udta", meta.items);
+/// An atom of `kind` holding `body`.
+fn testAtom(arena: std.mem.Allocator, kind: *const [4]u8, body: []const u8) ![]u8 {
+    var size: [4]u8 = undefined;
+    std.mem.writeInt(u32, &size, @intCast(8 + body.len), .big);
+    return std.mem.concat(arena, u8, &.{ &size, kind, body });
+}
 
+/// An item's `data` atom: its type, its locale, then its value.
+fn testData(arena: std.mem.Allocator, kind: u8, value: []const u8) ![]u8 {
+    return testAtom(arena, "data", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, kind, 0, 0, 0, 0 }, value }));
+}
+
+/// udta > meta (full box) > hdlr, ilst > ©nam, sosn, tvsn, covr.
+fn testUdta(arena: std.mem.Allocator) ![]u8 {
+    const items = try std.mem.concat(arena, u8, &.{
+        try testAtom(arena, "\xa9nam", try testData(arena, 1, "Serenity")),
+        try testAtom(arena, "sosn", try testData(arena, 1, "Firefly")),
+        try testAtom(arena, "tvsn", try testData(arena, 21, &.{ 0, 0, 0, 1 })),
+        try testAtom(arena, "covr", try testData(arena, 13, "\xff\xd8\xff\xe0JPEG")),
+    });
+    const meta_body = try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, 0 }, try testAtom(arena, "hdlr", &@as([25]u8, @splat(0))), try testAtom(arena, "ilst", items) });
+    return testAtom(arena, "udta", try testAtom(arena, "meta", meta_body));
+}
+
+test "items are read from udta, with the cover's place in the file" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const udta = try testUdta(arena_state.allocator());
     var info: Info = .{};
-    parseContainer(&info, buf.items, 1000, false);
+    parseContainer(&info, udta, 1000, false);
     try std.testing.expectEqualStrings("Serenity", info.title.?);
     try std.testing.expectEqualStrings("Firefly", info.sort_show.?);
     try std.testing.expectEqual(@as(?u32, 1), info.season);
     const cover = info.cover.?;
     try std.testing.expectEqual(@as(u64, 8), cover.length);
-    try std.testing.expectEqualStrings("\xff\xd8\xff\xe0JPEG", buf.items[@intCast(cover.offset - 1000)..][0..8]);
+    try std.testing.expectEqualStrings("\xff\xd8\xff\xe0JPEG", udta[@intCast(cover.offset - 1000)..][0..8]);
 }
 
 test "mvhd's duration, in either version" {
@@ -382,6 +374,58 @@ test "many udta atoms in moov fail as malformed, reading no more of them than th
     var f: Bytes = .{ .bytes = crafted };
     try std.testing.expectError(error.Malformed, walk(&f));
     try std.testing.expect(f.served <= max_udta + (64 << 10));
+}
+
+test "fuzz: any file (a source's) walks to its cover and metadata within it, in bounds" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.fuzz({}, fuzzFile, .{ .corpus = try fuzz.seeds(arena_state.allocator(), &.{ one_second, try withUdta(arena_state.allocator()) }) });
+}
+
+/// The real file, its moov (the last atom) holding `testUdta`'s too.
+fn withUdta(arena: std.mem.Allocator) ![]u8 {
+    const moov = std.mem.indexOf(u8, one_second, "moov").? - 4;
+    const udta = try testUdta(arena);
+    const out = try std.mem.concat(arena, u8, &.{ one_second, udta });
+    std.mem.writeInt(u32, out[moov..][0..4], @intCast(one_second.len - moov + udta.len), .big);
+    return out;
+}
+
+fn fuzzFile(_: void, smith: *std.testing.Smith) !void {
+    var buf: [32 << 10]u8 = undefined;
+    const bytes = fuzz.bytes(smith, &buf);
+    var f: Bytes = .{ .bytes = bytes };
+    const info = walk(&f) catch return;
+    try expectWithin(info, bytes, 0);
+}
+
+test "fuzz: any udta or meta atom's items are read within it" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const udta = try testUdta(arena_state.allocator());
+    try std.testing.fuzz({}, fuzzUdta, .{ .corpus = try fuzz.seeds(arena_state.allocator(), &.{ udta, udta[8..] }) });
+}
+
+fn fuzzUdta(_: void, smith: *std.testing.Smith) !void {
+    var buf: [4096]u8 = undefined;
+    const bytes = fuzz.bytes(smith, &buf);
+    for ([_]bool{ false, true }) |is_meta| {
+        var info: Info = .{};
+        parseContainer(&info, bytes, 1000, is_meta);
+        try expectWithin(info, bytes, 1000);
+    }
+}
+
+/// That `info`'s cover lies within `bytes` (at `base` in its file), and its
+/// texts are UTF-8 of 64 KiB at most.
+fn expectWithin(info: Info, bytes: []const u8, base: u64) !void {
+    if (info.cover) |c| {
+        try std.testing.expect(c.offset >= base and c.offset - base <= bytes.len and c.length <= bytes.len - (c.offset - base));
+        try std.testing.expectEqualSlices(u8, bytes[@intCast(c.offset - base)..][0..@intCast(c.length)], c.bytes);
+    }
+    for ([_]?[]const u8{ info.title, info.genre, info.released, info.sort_name, info.sort_show, info.description, info.show, info.network }) |text| if (text) |t| {
+        try std.testing.expect(t.len <= 64 << 10 and std.unicode.utf8ValidateSlice(t));
+    };
 }
 
 test "a busy server isn't a verdict on the file" {

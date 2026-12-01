@@ -3,6 +3,7 @@
 const std = @import("std");
 const parse_ = @import("naming.zig");
 const Kind = parse_.Kind;
+const fuzz = @import("../fuzz.zig");
 
 const Case = struct {
     path: []const u8,
@@ -141,6 +142,33 @@ test "a name saying no quality takes the nearest folder's that does" {
     // None anywhere: none.
     p = parse_.parse("Movies/Alien (1979)/Alien (1979).mkv", &scratch);
     try std.testing.expectEqual(@as(?[]const u8, null), p.quality);
+}
+
+test "fuzz: any path (a source's file and folder names) parses, its strings within it or the scratch" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    var paths: [cases.len][]const u8 = undefined;
+    for (cases, &paths) |case, *p| p.* = case.path;
+    try std.testing.fuzz({}, fuzzPath, .{ .corpus = try fuzz.seeds(arena_state.allocator(), &paths) });
+}
+
+fn fuzzPath(_: void, smith: *std.testing.Smith) !void {
+    var buf: [2048]u8 = undefined;
+    const path = fuzz.bytes(smith, &buf);
+    // As callers give it, and a scratch too small for anything.
+    var scratch: [1024]u8 = undefined;
+    var tiny: [8]u8 = undefined;
+    for ([_][]u8{ &scratch, &tiny }) |s| {
+        const p = parse_.parse(path, s);
+        // (An extra's kind may be a constant's, a suffix's name.)
+        for ([_]?[]const u8{ p.title, p.tmdb, p.imdb, p.tvdb, p.edition, p.resolution, p.quality }) |field| if (field) |text|
+            try std.testing.expect(fuzz.within(text, path) or fuzz.within(text, s));
+    }
+    _ = parse_.isVideo(path);
+    _ = parse_.namesQuality(path);
+    _ = parse_.readsAsTitle(path);
+    _ = parse_.isSeasonFolder(path);
+    _ = parse_.hasResolution(path);
 }
 
 fn check(case: Case, p: parse_.Parsed) !void {

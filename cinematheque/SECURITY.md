@@ -1,0 +1,33 @@
+# Security
+
+What Cinematheque parses that others give it, how each is bounded, and its fuzz target; who's trusted is [AGENTS.md](AGENTS.md#trust)'s. Ferry's parsers (sessions, pairing, operations, the web's checks) are in [Ferry's SECURITY.md](../ferry/SECURITY.md), Freight's (listings, `INDEX`, ranges, folders served) in [Freight's](../freight/SECURITY.md).
+
+## Reporting a vulnerability
+
+Report it privately, by GitHub's [private vulnerability reporting](https://github.com/idiomatic/Ferry/security/advisories/new) on `idiomatic/Ferry`, not in a public issue: what's affected, how to reproduce it, and what it lets someone do.
+
+## Parsers
+
+Each target is a test named `fuzz: …`; `zig build test` runs it on its seeds alone, and `zig build test --fuzz=1M -Dtest-filter='fuzz: any path'` (from this directory, one target at a time) searches, asserting no crash, leak, or bound exceeded (the C interface's tests repeat the core's targets, and give way, as "in use by another fuzzer", to the core's).
+
+| Parser | Parses | From | Bounds | Fuzz target |
+|---|---|---|---|---|
+| Names ([naming.zig](core/src/video/naming.zig)'s `parse`, `namesQuality`, `readsAsTitle`, `isSeasonFolder`) | A file's path: titles, years, episodes, IDs, editions, parts, scene tokens, qualities | Sources' listings | Freight's paths (4,096 bytes, 255 a name); the last 16 names read; strings within the path or a 1 KiB scratch, else left as they are; nothing allocated | `fuzz: any path` ([naming_tests.zig](core/src/video/naming_tests.zig)) |
+| Listings ([video.zig](core/src/video/video.zig)'s `parse`, with [titles.zig](core/src/video/titles.zig)'s `named`, `parseFile`, `keys`, `qualityOf`) | A source's paths, whole, into keys and qualities | Sources; settings from members | Freight's crawl (4 Mi entries); a title's key four names, its copy's key giving back its item and quality | `fuzz: any listing` ([video.zig](core/src/video/video.zig)) |
+| MP4 atoms ([mp4.zig](core/src/art/mp4.zig)'s `walk`, `parseContainer`) | Atom headers to `moov`, `mvhd`'s duration, `udta` and `meta` items | Sources' files, by range | 256 atoms a level; `udta` and `meta` 16 MiB in all; texts 64 KiB of UTF-8; sizes saturating; each request within a minute | `fuzz: any file (a source's)` and `fuzz: any udta or meta atom's` ([mp4.zig](core/src/art/mp4.zig)) |
+| JPEG frame header ([jpeg.zig](core/src/art/jpeg.zig)'s `size`) | A cover's width and height | Sources' images | A cover read is 16 MiB at most ([art.zig](core/src/art/art.zig)'s `fetch`); nothing allocated | `fuzz: any cover (a source's image)` ([jpeg.zig](core/src/art/jpeg.zig)) |
+| Exports ([carry.zig](core/src/carry/carry.zig)'s `read`) | `import`'s JSON, values base64 | A file the person gives, maybe from elsewhere | 256 MiB read; refused whole (`BadExport`) before anything's written | `fuzz: any export` ([carry.zig](core/src/carry/carry.zig)) |
+| Keys ([titles.zig](core/src/video/titles.zig)'s `copyOf`, `prefixSegments`, `pastTitle`, `normalize`, `detail`) | Copies' keys into items and qualities; a title's key | Other devices' writes; a browser's or command line's key | Ferry's keys; a copy has an item below its title, and `detail` takes only a title's key | `fuzz: any key (another device's)` ([titles.zig](core/src/video/titles.zig)) |
+| Items and qualities ([views.zig](core/src/views/views.zig)'s `episodeCode`, `itemLabel`, `fullName`, `shortNames`, `height`) | Item keys into labels; quality labels and names into short names | Other devices' writes | Ferry's keys and fields | `fuzz: any item key and quality` ([views.zig](core/src/views/views.zig)) |
+| Tiles' fields ([tiles.zig](core/src/views/tiles.zig)'s `aspectOf`, `seasonNumber`, `coverOf`) | Shapes (`667x1000`), seasons, covers | Other devices' writes | Ferry's fields | `fuzz: any shape, cover, or season` ([tiles.zig](core/src/views/tiles.zig)) |
+| Covers' fields ([art.zig](core/src/art/art.zig)'s `Cover.parse`) | A cover's source, path, range, and stamp | Other devices' writes | Ferry's fields; a range fetched only within its sources (Freight's reach) | `fuzz: any cover's field` ([art.zig](core/src/art/art.zig)) |
+| Downloads' records ([keep.zig](core/src/keep/keep.zig)'s `Choice.parse`, `episodeCode`) | A series' choice (`all`, at most 1,000 next); episodes' keys | This device's own; other devices' keys | Ferry's fields | `fuzz: any series' choice or item key` ([keep.zig](core/src/keep/keep.zig)) |
+| Web client's requests ([web.zig](cli/src/web/web.zig)'s `query`, `param`, `disposition`, `keyOf`; JSON bodies by `std.json` there and in [setup.zig](cli/src/web/setup.zig)) | Query parameters, percent-decoded; a download's file name; IDs in hex; bodies into structs | Browsers on this computer (any, with `--permissive`) | Bodies 64 KiB, each request's in an arena of its own; a cover 8 MiB, within a minute; only URLs within the library's sources fetched | `fuzz: any request's target` ([web.zig](cli/src/web/web.zig)) |
+
+Not fuzzed here: Zig's own `std.json` and `std.Uri`, which the above use; the command line, which is the person's own; and the Apple apps' Swift, which reads what the core's C interface gives it.
+
+## What others can grow
+
+* **Unreachable devices** the web client remembers, to say once: 256 at most ([web.zig](cli/src/web/web.zig)'s `Asleep`), as anyone on the network can advertise ever more.
+* **Describing's memory:** 16 workers, each job reading up to 16 MiB of `udta` from each MP4 it tries (5 at most) or a 16 MiB sidecar cover, kept until the job ends; see [DEVELOPMENT.md](DEVELOPMENT.md#security)'s findings.
+* **What describing writes** into the library: see the same findings.

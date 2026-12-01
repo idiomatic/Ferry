@@ -332,3 +332,17 @@ test "an episode's versions and parts count as one item" {
     const list = [_][]const u8{ "t/s/x/-/e/s01e01", "t/s/x/-/e/s01e01/v/Extended", "t/s/x/-/e/s01e01/p/2", "t/s/x/-/e/s01e02" };
     try std.testing.expectEqual(@as(usize, 2), distinctItems(&list));
 }
+
+test "fuzz: any shape, cover, or season (another device's) reads or is refused" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.fuzz({}, fuzzFields, .{ .corpus = try @import("../fuzz.zig").seeds(arena_state.allocator(), &.{ "667x1000", "-", "03e17", "2024e0312", "a1b2\tAlien (1979)/Alien (1979).m4v\t1234\t5678\t11729\t1700000000" }) });
+}
+
+fn fuzzFields(_: void, smith: *std.testing.Smith) !void {
+    var buf: [1024]u8 = undefined;
+    const value = @import("../fuzz.zig").bytes(smith, &buf);
+    if (aspectOf(value)) |a| try std.testing.expect(a > 0 and std.math.isFinite(a));
+    _ = seasonNumber(value);
+    if (coverOf(value)) |c| try std.testing.expect(c.length > 0);
+}

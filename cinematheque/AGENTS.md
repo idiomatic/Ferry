@@ -99,7 +99,8 @@ Ferry's ([its](../ferry/AGENTS.md#trust)) and Freight's ([its](../freight/AGENTS
 * **Browsers other than this computer's:** refused by the web client unless `--permissive`, and by Ferry's web checks; its API fetches only URLs within the library's sources.
 * **URLs written by other devices:** the apps open or fetch only http(s), a cover no more than its length, and only paths within a folder shown or played.
 * **Text from others** (names, notes): the command-line app shows control characters as `?`.
-* **Unresolved:** none beyond Ferry's and Freight's.
+* **Parsers:** each of what others send has a fuzz target and a row in [SECURITY.md](SECURITY.md), with its bounds and how to report a vulnerability; the web client remembers at most 256 unreachable devices.
+* **Unresolved:** what describing writes and holds, bounded per text and file but not in all ([DEVELOPMENT.md](DEVELOPMENT.md#security)).
 
 ## Command-line app
 

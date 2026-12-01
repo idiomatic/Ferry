@@ -11,6 +11,7 @@ When each routine task was last done, for which part, and the commit it looked a
 | Security audit | Ferry and Freight: the whole codebase, to genesis; then protocol 7, sessions' limits on strangers, and Freight's sources at this device's own network | 2026-11-28 | `e287964` |
 | Security audit | Cinematheque: the whole codebase, to genesis | 2026-11-28 | legacy `084f9f2` |
 | Fuzzing | Ferry and Freight: every parser of untrusted input ([ferry/SECURITY.md](ferry/SECURITY.md), [freight/SECURITY.md](freight/SECURITY.md)), each target about 100 seconds | 2026-12-01 | `31f0488` |
+| Fuzzing | Cinematheque: every target in [its SECURITY.md](cinematheque/SECURITY.md), 300K runs each (`--fuzz=300K`) | 2026-12-01 | `a245353` |
 | Documentation audit | Ferry and Freight: the whole of it, to genesis | 2026-11-28 | legacy `e4be282` |
 | Documentation audit | Cinematheque: the whole of it, to genesis | 2026-11-28 | legacy `084f9f2` |
 | Code review | Ferry and Freight: the whole codebase, to genesis; then the monorepo's reshaping and Freight's decoupling, the builds, and the workflows | 2026-11-28 | `e287964` |

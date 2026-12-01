@@ -305,9 +305,11 @@ fn wholeLabel(arena: std.mem.Allocator, key: []const u8, fields: std.StringArray
     }
     if (fields.get("edition")) |e| return e;
     if (std.mem.startsWith(u8, key, "v/-")) return "Standard";
-    // An edition's key, words capitalized ("v/directors-cut": "Directors Cut").
-    const end = std.mem.indexOfScalarPos(u8, key, 2, '/') orelse key.len;
-    const out = try arena.dupe(u8, key[2..end]);
+    // An edition's key, words capitalized ("v/directors-cut": "Directors Cut");
+    // another device's shorter one ("x") whole.
+    const start: usize = if (key.len >= 2) 2 else 0;
+    const end = std.mem.indexOfScalarPos(u8, key, start, '/') orelse key.len;
+    const out = try arena.dupe(u8, key[start..end]);
     for (out, 0..) |*ch, k| {
         if (ch.* == '-') ch.* = ' ';
         if (k == 0 or out[k - 1] == ' ') ch.* = std.ascii.toUpper(ch.*);
@@ -553,6 +555,9 @@ test "items' labels and names, and qualities' short names" {
     try std.testing.expectEqualStrings("Episode 17, Part 1", try itemLabel(arena, "e/s03e17/p/1", none, episodeCode("e/s03e17/p/1")));
     try none.put(arena, "edition", "Director's Cut");
     try std.testing.expectEqualStrings("Director's Cut", try itemLabel(arena, "v/directors-cut", none, null));
+    // Another device's item of one letter (a copy `t/m/x/2000/x/r/1080p`).
+    try std.testing.expectEqualStrings("X", try itemLabel(arena, "x", .empty, null));
+    try std.testing.expectEqualStrings("", try itemLabel(arena, "", .empty, null));
 
     try std.testing.expectEqualStrings("4K HDR", try short(arena, "2160p-hdr", "2160p-hdr"));
     try std.testing.expectEqualStrings("Other", try short(arena, "-", "-"));
@@ -579,4 +584,39 @@ test "items' labels and names, and qualities' short names" {
     try shortNames(arena, &items);
     try std.testing.expectEqualStrings("1080p HQ x264", by_option[0].short);
     try std.testing.expectEqualStrings("1080p HQ x265", by_option[1].short);
+}
+
+test "fuzz: any item key and quality (another device's) is labeled and named" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    // An item's key, its quality's label, and its quality's name, by tabs.
+    try std.testing.fuzz({}, fuzzLabels, .{ .corpus = try @import("../fuzz.zig").seeds(arena_state.allocator(), &.{
+        "e/s03e17/p/1\t1080p~2\tHQ 1080p30 Surround --encoder=x265",
+        "e/s2024e0312\t2160p-hdr\t2160p-hdr",
+        "e/s00-the-gathering\t-\t-",
+        "v/directors-cut\thq-720p30\tVery Fast 720p30 --colorspace=bt709",
+        "v/-/p/2\t-~2\t4K Dolby Vision",
+    }) });
+}
+
+fn fuzzLabels(_: void, smith: *std.testing.Smith) !void {
+    var buf: [1024]u8 = undefined;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var parts = std.mem.splitScalar(u8, @import("../fuzz.zig").bytes(smith, &buf), '\t');
+    const key = parts.first();
+    const label = parts.next() orelse "";
+    const name = parts.rest();
+    const code = episodeCode(key);
+    _ = try itemLabel(arena, key, .empty, code);
+    _ = try wholeLabel(arena, key, .empty, null);
+    const full = try fullName(arena, label, name);
+    _ = height(label, full);
+    var qualities = [_]QualityJson{
+        .{ .label = label, .name = full, .short = "", .height = null, .copies = &.{} },
+        .{ .label = name, .name = label, .short = "", .height = null, .copies = &.{} },
+    };
+    var items = [_]ItemJson{.{ .key = key, .season = null, .number = null, .aired = null, .label = "", .name = "", .fields = .{}, .qualities = &qualities, .position = 0, .duration = 0, .watched = false, .next = false }};
+    try shortNames(arena, &items);
 }

@@ -80,6 +80,7 @@ Cinematheque is developed in the [Ferry monorepo](../README.md), on [Ferry](../f
 * **Building:** the Apple apps with Xcode 27 or later, as [apple/README.md](apple/README.md) says; the command-line app with Zig, as [cli/README.md](cli/README.md) says.
 * **What's built:** [AGENTS.md](AGENTS.md) specifies it, [ARCHITECTURE.md](ARCHITECTURE.md) lists what it stores and serves, and [DEVELOPMENT.md](DEVELOPMENT.md) holds the plans and known issues.
 * **Components:** the [core](core/README.md) and its [C interface](core/include/README.md), the [command-line app](cli/README.md), the [Apple players](apple/README.md), and [tools](tools/README.md).
+* **Security:** [SECURITY.md](SECURITY.md) lists what it parses from others, how each is bounded and fuzzed, and how to report a vulnerability privately.
 * **Releases** are tagged in the monorepo (`cinematheque-v0.1`) and published at [idiomatic/Cinematheque](https://github.com/idiomatic/Cinematheque/releases) (`v0.1`), as [storefront/README.md](storefront/README.md) says, with what changed in [CHANGELOG.md](CHANGELOG.md).
 
 ## How it was made

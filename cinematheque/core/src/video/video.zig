@@ -410,6 +410,46 @@ test "settings carry where quality comes from" {
     try std.testing.expectEqual(@as(?u32, null), rankQuality("-"));
 }
 
+test "fuzz: any listing (a source's paths) parses to well-formed keys" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    // The source's settings on the first line, then its paths.
+    try std.testing.fuzz({}, fuzzListing, .{ .corpus = try @import("../fuzz.zig").seeds(arena_state.allocator(), &.{
+        "path\nBabylon 5/Babylon 5 S01E01 Midnight on the Firing Line.m4v\nBabylon 5/Babylon 5 The Gathering.m4v\nAlien (1979)/Alien (1979)-trailer.m4v\n123.m4v",
+        "path\nSeries/Sanctuary Moon/Season 01/Sanctuary Moon S01E02 1080p.mp4\nSeries/Sanctuary Moon/Specials/Sanctuary Moon S00E01 1080p.mp4\nSeries/Daily/Daily 2024-03-12 720p.mp4",
+        "path\nSalt (2010) - Director's Cut/1080p/Salt (2010) - Director's Cut.m4v\nTV Shows/HQ 1080p30 Surround/30 Rock/30 Rock 101 Pilot.m4v\n30 Rock (2006) 1080p/30 Rock 102.m4v",
+        "named:Very Fast 720p30\nMovies/Alien (1979).m4v\nMovies/Blade Runner (1982) {edition-Final Cut}.mkv",
+        "unknown\nTV/Firefly/Firefly 1x02 The Train Job.avi",
+    }) });
+}
+
+fn fuzzListing(_: void, smith: *std.testing.Smith) !void {
+    var buf: [4096]u8 = undefined;
+    const input = @import("../fuzz.zig").bytes(smith, &buf);
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var lines = std.mem.splitScalar(u8, input, '\n');
+    const source_settings = lines.first();
+    var paths: std.ArrayList([]const u8) = .empty;
+    while (lines.next()) |line| try paths.append(arena, line);
+    for (try parse(arena, source_settings, paths.items)) |p| switch (p) {
+        .item => |item| {
+            // A title's key of four segments, its item's below it, and
+            // its copy's key giving back its item and quality.
+            try std.testing.expectEqual(item.title.len, titles.prefixSegments(item.title, 4));
+            try std.testing.expect(std.mem.startsWith(u8, item.key, item.title));
+            try std.testing.expect(item.quality.len > 0 and std.mem.indexOfScalar(u8, item.quality, '/') == null);
+            const copy = titles.copyOf(try titles.copyKey(arena, item.key, item.quality)).?;
+            try std.testing.expectEqualStrings(item.key, copy.item);
+            try std.testing.expectEqualStrings(item.quality, copy.quality);
+        },
+        .unparsed => |key| try std.testing.expect(std.mem.startsWith(u8, key, "u/")),
+        .ignored => {},
+    };
+    for (paths.items) |path| _ = takes(path);
+}
+
 test "takes naming's extensions, never a hidden file" {
     var buf: [64]u8 = undefined;
     for (naming.video_extensions) |e| try std.testing.expect(takes(try std.fmt.bufPrint(&buf, "Alien (1979){s}", .{e})));

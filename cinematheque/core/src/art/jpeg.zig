@@ -2,6 +2,7 @@
 //! before players load it.
 
 const std = @import("std");
+const fuzz = @import("../fuzz.zig");
 
 pub const Size = struct { width: u16, height: u16 };
 
@@ -38,4 +39,16 @@ test "a JPEG's size, baseline or progressive" {
     try std.testing.expectEqual(Size{ .width = 80, .height = 120 }, try size(@embedFile("testdata/pattern-progressive.jpg")));
     try std.testing.expectError(error.NotJpeg, size("\x89PNG\r\n"));
     try std.testing.expectError(error.Corrupt, size("\xff\xd8\xff\xc0\x00\x11\x08\x00\x00"));
+}
+
+test "fuzz: any cover (a source's image) gives a size or an error" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.fuzz({}, fuzzSize, .{ .corpus = try fuzz.seeds(arena_state.allocator(), &.{ @embedFile("testdata/pattern.jpg"), @embedFile("testdata/pattern-progressive.jpg") }) });
+}
+
+fn fuzzSize(_: void, smith: *std.testing.Smith) !void {
+    var buf: [8192]u8 = undefined;
+    const s = size(fuzz.bytes(smith, &buf)) catch return;
+    try std.testing.expect(s.width > 0 and s.height > 0);
 }

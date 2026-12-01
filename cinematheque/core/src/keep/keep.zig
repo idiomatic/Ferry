@@ -786,3 +786,21 @@ test "a build's download records before, by item and quality, are converted to c
     try std.testing.expectEqual(@as(u64, 7), files[0].size);
     try std.testing.expectEqual(@as(u64, 5000), try download.fetchedAt(fx.c, arena, "t/m/alien/1979/v/-/r/1080p"));
 }
+
+test "fuzz: any series' choice or item key (another device's, or this one's own) reads or is refused" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.fuzz({}, fuzzChoice, .{ .corpus = try @import("../fuzz.zig").seeds(arena_state.allocator(), &.{ "all", "3", "1000000", "e/s03e17", "e/s2024e0312/p/1", "e/s00-the-gathering" }) });
+}
+
+fn fuzzChoice(_: void, smith: *std.testing.Smith) !void {
+    var buf: [256]u8 = undefined;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const text = @import("../fuzz.zig").bytes(smith, &buf);
+    if (Choice.parse(text)) |c| {
+        if (c == .next) try std.testing.expect(c.next >= 1 and c.next <= 1000);
+        try std.testing.expectEqual(c, Choice.parse(try c.write(arena_state.allocator())).?);
+    }
+    _ = episodeCode(text);
+}

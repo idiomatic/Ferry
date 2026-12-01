@@ -1234,3 +1234,22 @@ test "describing a copy at another device's source on this device's own network 
     // And Freight's own reading of a range, refused before anything's sent.
     try std.testing.expectError(error.OwnNetwork, reach.getRange(arena, &client, .off_own_network, try std.Uri.parse(try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/Devs/Devs%20S01E01.m4v", .{server.port})), 0, 8, .{ .partial = 8, .whole = 0 }));
 }
+
+test "fuzz: any cover's field (another device's) reads as it was written, or not at all" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.fuzz({}, fuzzCover, .{ .corpus = try @import("../fuzz.zig").seeds(arena_state.allocator(), &.{ "a1b2\tAlien (1979)/Alien (1979).m4v\t1234\t5678\t11729\t1700000000\t3", "a1b2\tAlien (1979)/poster.jpg\t0\t3292\t" }) });
+}
+
+fn fuzzCover(_: void, smith: *std.testing.Smith) !void {
+    var buf: [1024]u8 = undefined;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const c = Cover.parse(@import("../fuzz.zig").bytes(smith, &buf)) orelse return;
+    const again = Cover.parse(try c.format(arena_state.allocator())).?;
+    try std.testing.expectEqualStrings(c.source, again.source);
+    try std.testing.expectEqualStrings(c.path, again.path);
+    try std.testing.expectEqual(c.offset, again.offset);
+    try std.testing.expectEqual(c.length, again.length);
+    try std.testing.expectEqualStrings(c.stamp, again.stamp);
+}

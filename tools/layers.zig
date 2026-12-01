@@ -85,6 +85,7 @@ const parts = [_]Part{
         .levels = .initComptime(.{
             .{ "root", null },
             .{ "fixture", null },
+            .{ "fuzz", null },
             .{ "app", 0 },
             .{ "video", 1 },
             .{ "art", 2 },

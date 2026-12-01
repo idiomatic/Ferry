@@ -16,6 +16,8 @@ pub const views = @import("views/views.zig");
 pub const json = @import("views/json.zig");
 pub const keep = @import("keep/keep.zig");
 pub const carry = @import("carry/carry.zig");
+/// Fuzz targets' helpers, for the command-line app's too.
+pub const fuzz = @import("fuzz.zig");
 
 // Ferry's, as the command-line app uses them.
 pub const ferry_api = @import("ferry").api;

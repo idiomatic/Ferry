@@ -8,6 +8,8 @@
 //!   zig build cli      the command-line app alone
 //!   zig build run      the command-line app, run (`-- ARGS`)
 //!   zig build test     the core's, its C interface's, and the app's tests
+//!                      (`-Dtest-filter=TEXT`, those named with it; with
+//!                      `--fuzz`, to fuzz one target)
 //!   zig build gen      test.sh's test source's generator
 //!   zig build xcode    the Apple apps' core, as their build phase asks:
 //!                      the core's library for each architecture of a
@@ -62,15 +64,17 @@ pub fn build(b: *std.Build) void {
     b.step("run", "Run the command-line app").dependOn(&run.step);
 
     const test_step = b.step("test", "Run the core's, its C interface's, and the command-line app's unit tests");
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
+    // Only the tests named with this, as to fuzz one target (SECURITY.md).
+    const filters: []const []const u8 = if (b.option([]const u8, "test-filter", "Run only the tests whose names hold this")) |f| b.dupeStrings(&.{f}) else &.{};
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core, .filters = filters })).step);
     // The C interface's, on a module of their own that links what an app
     // would, as the library links nothing.
     const capi_tested = capiModule(b, capi, target, optimize);
     capi_tested.addObject(stamp);
     link(capi_tested, target);
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = capi_tested })).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = capi_tested, .filters = filters })).step);
     // The app's own, from main.zig's (the web client's, say).
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = cli })).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = cli, .filters = filters })).step);
 
     // test.sh's test source's generator.
     const gen = b.addExecutable(.{ .name = "gen", .root_module = genModule(b, target, optimize) });

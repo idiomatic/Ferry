@@ -188,7 +188,7 @@ pub const Web = struct {
         // saved as it plays) wait out none of it.
         for (try r.c.sync(arena)) |s| {
             const err = s.failure orelse {
-                if (w.asleep.woke(io, s.url)) std.log.info("{s} answers again", .{s.url});
+                if (w.asleep.woke(io, gpa, s.url)) std.log.info("{s} answers again", .{s.url});
                 continue;
             };
             switch (err) {
@@ -306,16 +306,21 @@ const guarded = [_]http.Header{
     .{ .name = "x-content-type-options", .value = "nosniff" },
 };
 
-/// The devices that couldn't be reached, by their sync URLs.
+/// The devices that couldn't be reached, by their sync URLs: at most
+/// `max_asleep`, as anyone on the network can advertise ever more, each
+/// found anew at the next sync; past that, one more isn't said.
 const Asleep = struct {
     urls: std.StringHashMapUnmanaged(void) = .empty,
     lock: Io.Mutex = .init,
 
-    /// Notes `url` unreachable; whether it wasn't already.
+    const max_asleep = 256;
+
+    /// Notes `url` unreachable; whether to say so (it wasn't already, and
+    /// there's room to remember it).
     fn fell(a: *Asleep, io: Io, gpa: std.mem.Allocator, url: []const u8) bool {
         a.lock.lockUncancelable(io);
         defer a.lock.unlock(io);
-        if (a.urls.contains(url)) return false;
+        if (a.urls.contains(url) or a.urls.count() == max_asleep) return false;
         const key = gpa.dupe(u8, url) catch return true;
         a.urls.put(gpa, key, {}) catch gpa.free(key);
         return true;
@@ -328,12 +333,27 @@ const Asleep = struct {
     }
 
     /// Notes `url` reached; whether it had been unreachable.
-    fn woke(a: *Asleep, io: Io, url: []const u8) bool {
+    fn woke(a: *Asleep, io: Io, gpa: std.mem.Allocator, url: []const u8) bool {
         a.lock.lockUncancelable(io);
         defer a.lock.unlock(io);
-        return a.urls.remove(url);
+        const kv = a.urls.fetchRemove(url) orelse return false;
+        gpa.free(kv.key);
+        return true;
     }
 };
+
+test "unreachable devices are remembered, and said, up to the most" {
+    const gpa = std.testing.allocator;
+    var a: Asleep = .{};
+    defer a.deinit(gpa);
+    var buf: [64]u8 = undefined;
+    for (0..Asleep.max_asleep) |i| try std.testing.expect(a.fell(std.testing.io, gpa, try std.fmt.bufPrint(&buf, "http://skynet.local:{d}/", .{i})));
+    try std.testing.expect(!a.fell(std.testing.io, gpa, "http://skynet.local:0/"));
+    try std.testing.expect(!a.fell(std.testing.io, gpa, "http://skynet.local:9999/"));
+    try std.testing.expectEqual(@as(usize, Asleep.max_asleep), a.urls.count());
+    try std.testing.expect(a.woke(std.testing.io, gpa, "http://skynet.local:0/"));
+    try std.testing.expect(a.fell(std.testing.io, gpa, "http://skynet.local:9999/"));
+}
 
 /// Whether a request comes from this computer: its loopback address, as a
 /// browser on it reaches it by `localhost`, or an SSH tunnel's end does.
@@ -736,4 +756,30 @@ fn imageType(bytes: []const u8) []const u8 {
     if (std.mem.startsWith(u8, bytes, "\x89PNG")) return "image/png";
     if (std.mem.startsWith(u8, bytes, "\xff\xd8")) return "image/jpeg";
     return "application/octet-stream";
+}
+
+test "fuzz: any request's target (a browser's) gives its parameters, and any URL a file's name" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.fuzz({}, fuzzTarget, .{ .corpus = try core.fuzz.seeds(arena_state.allocator(), &.{
+        "/api/cover?url=http%3A%2F%2Fnas%2FMovies%2FAlien%20(1979).m4v&offset=1234&length=5678",
+        "/api/title?key=t%2Fm%2Falien%2F1979",
+        "http://nas/Movies/Am%C3%A9lie%20",
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    }) });
+}
+
+fn fuzzTarget(_: void, smith: *std.testing.Smith) !void {
+    var buf: [1024]u8 = undefined;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const target = core.fuzz.bytes(smith, &buf);
+    for ([_][]const u8{ "url", "key", "offset", "length" }) |name| _ = param(arena, query(target), name) catch {};
+    if (disposition(arena, target)) |d| {
+        // One header's value: no line ends, no quote but its own.
+        try std.testing.expect(std.mem.indexOfAny(u8, d, "\r\n") == null);
+        try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, d, "\""));
+    } else |_| {}
+    _ = keyOf(target) catch {};
 }

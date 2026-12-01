@@ -157,10 +157,11 @@ pub fn copyKey(arena: std.mem.Allocator, item: []const u8, quality: []const u8) 
 
 /// A copy's item and quality, from its key: its last `/r/` past its
 /// title's key (a quality holds no `/`, though an edition or a title may be
-/// `r`); null for one of no quality (an unparsed file's, or an item's).
+/// `r`); null for one of no quality (an unparsed file's, or an item's), or
+/// of no item (`t/m/x/2000/r/1080p`, which another device may write).
 pub fn copyOf(key: []const u8) ?struct { item: []const u8, quality: []const u8 } {
     const r = std.mem.lastIndexOf(u8, key, "/r/") orelse return null;
-    if (r < prefixSegments(key, 4) orelse return null) return null;
+    if (r <= prefixSegments(key, 4) orelse return null) return null;
     return .{ .item = key[0..r], .quality = key[r + "/r/".len ..] };
 }
 
@@ -264,6 +265,21 @@ pub fn titles(db: *Db, arena: std.mem.Allocator) ![]Title {
 /// `t/m/r/2010`).
 pub fn pastTitle(key: []const u8, needle: []const u8) ?usize {
     return std.mem.indexOfPos(u8, key, prefixSegments(key, 4) orelse key.len, needle);
+}
+
+test "a copy filed right under its title (another device's) is no copy, and its title still reads; a key not a title's is none" {
+    try std.testing.expect(copyOf("t/m/a/2000/r/1080p") == null);
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const fx = try Fixture.open(std.testing.io);
+    defer fx.close();
+    try fx.c.setField("t/m/a/2000", "name", "A");
+    try fx.c.setField("t/m/a/2000/r/1080p", "held:abcd", "A (2000).m4v\t1\t2");
+    try std.testing.expectEqual(@as(usize, 0), (try detail(fx.c, arena_state.allocator(), "t/m/a/2000")).?.items.items.len);
+    // Nor is a key that isn't a title's one.
+    try fx.c.setField("t/m/a/2000/v/-/r/1080p", "held:abcd", "A (2000).m4v\t1\t2");
+    try std.testing.expectEqual(@as(usize, 1), (try detail(fx.c, arena_state.allocator(), "t/m/a/2000")).?.items.items.len);
+    for ([_][]const u8{ "t/m/a/2000/v/-/r", "t/m/a/2000/v", "t/m", "" }) |key| try std.testing.expect(try detail(fx.c, arena_state.allocator(), key) == null);
 }
 
 test "a title's own name isn't taken for what's below it" {
@@ -418,8 +434,10 @@ pub const Detail = struct {
     fields: std.StringArrayHashMapUnmanaged([]const u8) = .empty,
 };
 
-/// Everything the library holds about one title.
+/// Everything the library holds about one title; null if there's none, or
+/// `key` isn't a title's (as a browser or command line may give).
 pub fn detail(db: *Db, arena: std.mem.Allocator, key: []const u8) !?Detail {
+    if (prefixSegments(key, 4) != key.len) return null;
     var d: Detail = .{ .key = key };
     var found = false;
     const unavailable = try sources_.UnavailableDirs.load(db, arena);
@@ -686,4 +704,28 @@ test "a placeholder's kind is one the library knows, or refused" {
     const series = try std.json.parseFromSliceLeaky(WantJson, arena, "{\"kind\":\"series\",\"name\":\"The Chair\"}", .{});
     try std.testing.expectEqual(TitleKind.series, series.kind);
     try std.testing.expectError(error.InvalidEnumTag, std.json.parseFromSliceLeaky(WantJson, arena, "{\"kind\":\"album\",\"name\":\"Kid A\"}", .{}));
+}
+
+test "fuzz: any key (another device's) splits within it, and any name normalizes to a key's segment" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.fuzz({}, fuzzKey, .{ .corpus = try @import("../fuzz.zig").seeds(arena_state.allocator(), &.{ "t/m/alien/1979/v/-/r/1080p", "t/m/x/2000/v/r/r/-", "t/m/r/2010/v/-", "u/Hal/Daisy.smp", "t/s/firefly/-/e/s01e01", "Amélie (2001) - Director's Cut" }) });
+}
+
+fn fuzzKey(_: void, smith: *std.testing.Smith) !void {
+    var buf: [1024]u8 = undefined;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const key = @import("../fuzz.zig").bytes(smith, &buf);
+    if (copyOf(key)) |c| {
+        // An item below its title, as callers take what follows the title.
+        try std.testing.expect(prefixSegments(c.item, 4).? < c.item.len);
+        try std.testing.expect(c.item.len + "/r/".len + c.quality.len == key.len);
+        try std.testing.expect(std.mem.indexOf(u8, c.quality, "/r/") == null);
+    }
+    for (0..8) |n| if (prefixSegments(key, n + 1)) |at| try std.testing.expect(at <= key.len);
+    if (pastTitle(key, "/r/")) |at| try std.testing.expect(at < key.len);
+    const n = try normalize(arena_state.allocator(), key);
+    try std.testing.expect(std.mem.indexOfScalar(u8, n, '/') == null);
+    try std.testing.expectEqualStrings(n, try normalize(arena_state.allocator(), n));
 }

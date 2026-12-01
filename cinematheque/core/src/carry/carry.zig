@@ -81,12 +81,11 @@ pub const Imported = struct { keys: usize = 0, lists: usize = 0, entries: usize 
 /// list's into the first list), their entries set and modes, and sources
 /// not there yet added.
 pub fn importFrom(c: *Collection, arena: std.mem.Allocator, text: []const u8) !Imported {
-    const e = std.json.parseFromSliceLeaky(Export, arena, text, .{ .ignore_unknown_fields = true }) catch return error.BadExport;
-    if (e.cinematheque_export != version) return error.BadExport;
+    const e = try read(arena, text);
     var out: Imported = .{};
     var writes: std.ArrayList(api.Write) = .empty;
     for (e.private) |k| {
-        for (k.fields) |f| try writes.append(arena, .{ .key = k.key, .field = f.name, .value = try decode(arena, f.value) });
+        for (k.fields) |f| try writes.append(arena, .{ .key = k.key, .field = f.name, .value = f.value });
         out.keys += 1;
     }
     var rest = writes.items;
@@ -102,7 +101,7 @@ pub fn importFrom(c: *Collection, arena: std.mem.Allocator, text: []const u8) !I
         } else try c.createList(arena, l.name);
         if (l.first) try c.renameList(id, l.name);
         for (l.entries) |entry| {
-            try c.setListEntry(id, entry.key, try decode(arena, entry.value));
+            try c.setListEntry(id, entry.key, entry.value);
             out.entries += 1;
         }
         if (l.shared) try c.setListMode(id, .shared);
@@ -120,6 +119,27 @@ pub fn importFrom(c: *Collection, arena: std.mem.Allocator, text: []const u8) !I
         out.sources += 1;
     }
     return out;
+}
+
+/// An export (`text`, JSON), its values decoded, so a bad one is refused
+/// (`error.BadExport`) before anything's written.
+pub fn read(arena: std.mem.Allocator, text: []const u8) !Export {
+    const e = std.json.parseFromSliceLeaky(Export, arena, text, .{ .ignore_unknown_fields = true }) catch return error.BadExport;
+    if (e.cinematheque_export != version) return error.BadExport;
+    const private = try arena.alloc(Keyed, e.private.len);
+    for (e.private, private) |k, *o| {
+        const fields = try arena.alloc(Field, k.fields.len);
+        for (k.fields, fields) |f, *d| d.* = .{ .name = f.name, .value = try decode(arena, f.value) };
+        o.* = .{ .key = k.key, .fields = fields };
+    }
+    const lists = try arena.alloc(List, e.lists.len);
+    for (e.lists, lists) |l, *o| {
+        const entries = try arena.alloc(Entry, l.entries.len);
+        for (l.entries, entries) |x, *d| d.* = .{ .key = x.key, .value = try decode(arena, x.value) };
+        o.* = l;
+        o.entries = entries;
+    }
+    return .{ .private = private, .lists = lists, .sources = e.sources };
 }
 
 fn encode(arena: std.mem.Allocator, bytes: []const u8) ![]const u8 {
@@ -173,4 +193,26 @@ test "a person's progress, watched marks, lists, and sources carried to another 
     _ = try importFrom(to.c, arena, written.written());
     try std.testing.expectEqual(@as(usize, 1), (try freight.api.sources(freightOf(to.c), arena)).len);
     try std.testing.expectError(error.BadExport, importFrom(to.c, arena, "{}"));
+}
+
+test "fuzz: any export (a file to import) reads as one or is refused" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.fuzz({}, fuzzRead, .{ .corpus = try @import("../fuzz.zig").seeds(arena_state.allocator(), &.{
+        \\{"cinematheque_export":1,"private":[{"key":"t/m/alien/1979/v/-","fields":[{"name":"finished","value":"MQ=="},{"name":"position","value":"MzYwMA=="}]}],
+        \\"lists":[{"first":true,"name":"Watchlist","shared":false,"entries":[{"key":"t/m/alien/1979","value":"MQ=="}]},{"first":false,"name":"Kept","shared":true,"entries":[{"key":"t/s/firefly/-#1","value":"dwlTZXJlbml0eQk="}]}],
+        \\"sources":[{"url":"http://hal.local/Video/","settings":[{"name":"skip","value":","}]}]}
+        ,
+        \\{"cinematheque_export":1,"private":[],"lists":[],"sources":[]}
+        ,
+    }) });
+}
+
+fn fuzzRead(_: void, smith: *std.testing.Smith) !void {
+    var buf: [4096]u8 = undefined;
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    _ = read(arena_state.allocator(), @import("../fuzz.zig").bytes(smith, &buf)) catch |err| switch (err) {
+        error.BadExport, error.OutOfMemory => return,
+    };
 }

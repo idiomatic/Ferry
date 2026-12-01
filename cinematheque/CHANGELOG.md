@@ -63,6 +63,7 @@ The first release: local-first video libraries, shared among a person's devices 
 * The web client's every change carries Ferry's request header (`x-ferry-request`), and the server refuses one without it, so another site's page or form can't change the library through a visitor's browser.
 * Another device's source at this device's own network (loopback, link-local) is neither crawled, raced, described, downloaded, nor relayed to a browser (files and covers), its row in Sources saying why; one this device added, or at a LAN's address, is.
 * What servers and other devices send is bounded and checked (listings, metadata, covers, syncs, slow or silent hosts, and pairing's wrong codes), and the core is built with Zig's safety checks on (ReleaseSafe) for release.
+* Every parser of what others send has a fuzz target ([SECURITY.md](SECURITY.md)), which, with a review of their callers, found two crashes, fixed: a title whose copy another device filed with no item, or with an item named by one letter, no longer crashes the app showing it, nor does a title key of another shape given to `title show` or the web client; the web client remembers at most 256 unreachable devices, freeing each as it answers again.
 
 ### Building and platforms
 
