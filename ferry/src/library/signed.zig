@@ -25,7 +25,7 @@ pub const len = 32 + 96 + 8 + 64;
 pub const freshness_ms = 10 * 60 * 1000;
 
 /// What follows the suite's name in the separator.
-pub const role = " signed";
+pub const role = strings_.signed_role;
 
 /// The separator: the suite's name and `role`.
 pub fn separator(strings: *const Strings) strings_.Separator {

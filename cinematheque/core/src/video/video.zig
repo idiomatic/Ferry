@@ -13,13 +13,11 @@ const crawl = @import("freight").crawl;
 const sources_ = @import("freight").sources;
 const titles = @import("titles.zig");
 const naming = @import("naming.zig");
-const views = @import("../views/views.zig");
 /// Freight over a collection, as Cinematheque gives it.
 const freightOf = @import("../app/app.zig").freight;
 
-/// The key prefixes only video writes: titles and their items, and unparsed
-/// files.
-pub const prefixes = [_][]const u8{ "t/", "u/" };
+/// The key prefixes only video writes (`app.video_prefixes`).
+pub const prefixes = @import("../app/app.zig").video_prefixes;
 
 /// Extensions taken, lowercase, without the dot.
 pub const extensions = [_][]const u8{ "mkv", "mp4", "m4v", "avi", "mov", "ts", "m2ts", "iso", "wmv", "webm", "mpg" };
@@ -215,7 +213,24 @@ pub fn parse(arena: std.mem.Allocator, source_settings: []const u8, paths: []con
 /// A quality's rank, its height in lines (`2160p`, or `4K`), else null, by
 /// which downloads take the nearest lower, else higher, quality.
 pub fn rankQuality(quality: []const u8) ?u32 {
-    return if (views.height(quality, quality)) |h| h else null;
+    return if (height(quality, quality)) |h| h else null;
+}
+
+/// A quality's resolution's lines, from its label or name ("1080p",
+/// "2160p", "4K"), if either says.
+pub fn height(label: []const u8, name: []const u8) ?u16 {
+    for ([_][]const u8{ label, name }) |text| {
+        var i: usize = 0;
+        while (i < text.len) : (i += 1) {
+            var j = i;
+            while (j < text.len and std.ascii.isDigit(text[j])) j += 1;
+            if (j - i >= 3 and j - i <= 4 and j < text.len and (text[j] == 'p' or text[j] == 'P') and (i == 0 or !std.ascii.isDigit(text[i - 1])))
+                return std.fmt.parseInt(u16, text[i..j], 10) catch null;
+            if (j > i) i = j;
+        }
+        if (std.ascii.findIgnoreCase(text, "4k") != null) return 2160;
+    }
+    return null;
 }
 
 pub const IngestStats = struct {

@@ -57,6 +57,8 @@ Ferry's words, every app's, in code, docs, and interfaces alike; a content type 
   * [library](src/library/store.zig): a device's store, the split's migration, a suite's apps keeping a membership in common, keys, names, lists, models, paired browsers, and signed requests.
   * [net](src/net/sync.zig): sync and its sessions, discovery, hosting and serving, requests to other hosts and their deadlines, Ferry's routes, libraries in common, links, pairing, URLs (percent-encoding, origins, and what lies within one), and the web's checks.
   * [api](src/api/api.zig): the API in Zig (a suite and a collection, each in a file of its own) and in C ([capi.zig](src/api/capi.zig)), results, and progress.
+
+  **Layers:** a file imports its own layer's and lower ones', app, replica, library, net, then api, lowest first, with three leaves lowest ([cancel.zig](src/net/cancel.zig), [keys.zig](src/library/keys.zig), and [progress.zig](src/api/progress.zig)); [root.zig](src/root.zig) and [testkit.zig](src/testkit.zig) outside them, as [tools/layers.zig](../tools/layers.zig) declares and `zig build check` enforces; the imports against it as they stand are findings in [DEVELOPMENT.md](DEVELOPMENT.md#open).
 * **Freight** ([its AGENTS.md](../freight/AGENTS.md)): module `freight`, beside Ferry, on its API alone.
 * **FerryKit** ([apple](apple/README.md)): the Swift package over the module `Ferry`, so it declares no type named `Ferry`. So far an app's [identity](apple/Sources/FerryKit/Identity.swift): its app group (`group.` and more).
 

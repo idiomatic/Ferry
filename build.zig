@@ -6,7 +6,9 @@
 //!   zig build                    every part's build
 //!   zig build test               every part's tests, and this file's
 //!   zig build test-<part>        one part's (`test-cinematheque`)
-//!   zig build check              formatting (this file's too), and Ferry and Freight naming no app
+//!   zig build check              formatting (this file's and tools/'s too), Ferry and Freight
+//!                                naming no app, and each part's imports going down its layers
+//!                                (tools/layers.zig)
 //!   zig build release            every part's build, ReleaseSafe, as releases are
 //!
 //! `-Doptimize` passes on to each. With `-Dapple` (on a Mac), `test` also
@@ -30,9 +32,11 @@ pub fn build(b: *std.Build) void {
     const apple = b.option(bool, "apple", "Also test Swift packages and build Xcode projects (on a Mac)") orelse false;
     const parts = partsOf(b) catch |err| std.debug.panic("finding the parts: {t}", .{err});
 
-    const test_step = b.step("test", "Run every part's tests, and this file's");
+    const test_step = b.step("test", "Run every part's tests, and this file's and tools/'s");
     const own = b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path("build.zig"), .target = b.graph.host }) });
     test_step.dependOn(&b.addRunArtifact(own).step);
+    const layers_module = b.createModule(.{ .root_source_file = b.path("tools/layers.zig"), .target = b.graph.host });
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = layers_module })).step);
     const release = b.step("release", "Build every part ReleaseSafe, as releases are");
     for (parts) |part| {
         release.dependOn(&build_in(b, part, &.{"--release=safe"}, null).step);
@@ -43,12 +47,13 @@ pub fn build(b: *std.Build) void {
         b.step(b.fmt("test-{s}", .{name}), b.fmt("Run {s}'s tests", .{part})).dependOn(&tests.step);
     }
 
-    const check = b.step("check", "Check formatting, and that Ferry and Freight name no app");
+    const check = b.step("check", "Check formatting, that Ferry and Freight name no app, and each part's layers");
     var excluded: std.ArrayList(std.Build.LazyPath) = .empty;
     for (parts) |part| excluded.append(b.allocator, b.path(b.fmt("{s}/zig-out", .{part}))) catch @panic("OOM");
     const tops = topsOf(b, parts);
     var paths: std.ArrayList(std.Build.LazyPath) = .empty;
     paths.append(b.allocator, b.path("build.zig")) catch @panic("OOM");
+    paths.append(b.allocator, b.path("tools")) catch @panic("OOM");
     for (tops) |top| paths.append(b.allocator, b.path(top)) catch @panic("OOM");
     check.dependOn(&b.addFmt(.{ .paths = paths.items, .exclude_paths = excluded.items, .check = true }).step);
     // grep finding none exits 1, the check's success; a match 0, and its
@@ -56,6 +61,11 @@ pub fn build(b: *std.Build) void {
     const boundary = b.addSystemCommand(&.{ "sh", "-c", "grep -rniE '" ++ apps ++ "' \"$@\" --include='*.zig' --include='*.zon' --include='*.h' --include='*.modulemap' --include='*.swift'; [ $? -eq 1 ]", "boundary" });
     for (neutral) |dir| boundary.addDirectoryArg(b.path(dir));
     check.dependOn(&boundary.step);
+    const layers = b.addRunArtifact(b.addExecutable(.{ .name = "layers", .root_module = layers_module }));
+    layers.addDirectoryArg(b.path("."));
+    layers.has_side_effects = true;
+    layers.expectExitCode(0);
+    check.dependOn(&layers.step);
 
     if (apple) appleSteps(b, topsOf(b, parts), test_step) catch |err| std.debug.panic("finding the Apple builds: {t}", .{err});
 }

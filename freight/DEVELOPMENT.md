@@ -17,4 +17,5 @@ Unbuilt work and open questions for Freight (accepted limits are [AGENTS.md](AGE
 
 ## Open
 
+* **An import up the layers** ([tools/layers.zig](../tools/layers.zig)'s known exception): [sources.zig](src/sources.zig) names a failed crawl's error by [api.zig](src/api.zig)'s `crawlFailure`, which wants a home below the API (sources' own, the API keeping `wrap`).
 * **Folders' refusals** answer a 403 or 404 keeping the connection open, where Ferry's server closes its own.

@@ -10,6 +10,7 @@ const url = @import("ferry").net.url;
 const order = @import("order.zig");
 const sources_ = @import("freight").sources;
 const titles = @import("../video/titles.zig");
+const height = video.height;
 /// Freight over a collection, as Cinematheque gives it.
 const freightOf = @import("../app/app.zig").freight;
 
@@ -473,23 +474,6 @@ fn markNext(arena: std.mem.Allocator, items: []ItemJson) ![]const u16 {
         start = end;
     }
     return seasons.items;
-}
-
-/// A quality's resolution's lines, from its label or name ("1080p",
-/// "2160p", "4K"), if either says.
-pub fn height(label: []const u8, name: []const u8) ?u16 {
-    for ([_][]const u8{ label, name }) |text| {
-        var i: usize = 0;
-        while (i < text.len) : (i += 1) {
-            var j = i;
-            while (j < text.len and std.ascii.isDigit(text[j])) j += 1;
-            if (j - i >= 3 and j - i <= 4 and j < text.len and (text[j] == 'p' or text[j] == 'P') and (i == 0 or !std.ascii.isDigit(text[i - 1])))
-                return std.fmt.parseInt(u16, text[i..j], 10) catch null;
-            if (j > i) i = j;
-        }
-        if (std.ascii.findIgnoreCase(text, "4k") != null) return 2160;
-    }
-    return null;
 }
 
 test "items in order, each season's next, and qualities' heights" {

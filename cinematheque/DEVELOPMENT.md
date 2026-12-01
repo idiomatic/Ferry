@@ -42,6 +42,7 @@ In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
   * Tests reaching this Mac by its `.local` name (copy racing's, [cli/test.sh](cli/test.sh)'s discovery) fail while mDNS doesn't answer for it, as after VMs come and go.
   * On the Mac, search collapses to a button for a moment as the inspector opens: SwiftUI moves it into the inspector's narrow, animating toolbar section, and `DefaultToolbarItem(kind: .search)` doesn't keep it.
   * Local Network privacy blocks the command-line app as a launch agent or when started by another app (`HostUnreachable`); Terminal, SSH, and system daemons are exempt (TN3179). The fix is a signed app bundle whose `Info.plist` says why; until then, test devices run in Terminal.
+  * An import up the core's layers ([tools/layers.zig](../tools/layers.zig)'s known exception): a test of [art.zig](core/src/art/art.zig) reads what it described through [tiles.zig](core/src/views/tiles.zig) (views), so it wants a home in views' tests.
   * The Mac app, after its Bonjour types changed (`_cinematheque._tcp` to `_ferry._tcp`), was refused advertising at its usual DerivedData path (DNS-SD -65555, `NoAuth`, now logged), though the same build anywhere else advertised; restarting, re-registering with Launch Services, and removing and re-allowing its Local Network row didn't help. What did: remove the row, build and run with [Info.plist](apple/Cinematheque/Info.plist)'s `#if TVOS` block taken out, allow Local Network, restore the block, and run again. Which step mattered is unknown.
 
 ## Sync and sources

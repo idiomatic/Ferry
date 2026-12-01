@@ -109,7 +109,7 @@ pub const App = struct {
         try content_type.check(self.types);
     }
 
-    const suite_roles = strings_.membership_roles ++ .{@import("../library/signed.zig").role};
+    const suite_roles = strings_.membership_roles ++ .{strings_.signed_role};
 
     /// Every separator: the suite's, the app's, the suite's membership's
     /// (`<name> batch` and on), and a signed request's (`<name> signed`,

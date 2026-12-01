@@ -4,6 +4,10 @@
 
 const std = @import("std");
 
+/// The key prefixes only video writes: titles and their items, and unparsed
+/// files.
+pub const video_prefixes = [_][]const u8{ "t/", "u/" };
+
 /// Video's fields renamed with the split, which Ferry renames as it
 /// migrates a replica of a build before it.
 pub const renamed_fields = [_][2][]const u8{.{ "watched", "finished" }};
@@ -20,7 +24,7 @@ pub const ferry_app: @import("ferry").api.App = .{
         .data_directory = "Cinematheque",
     },
     // Video, and Freight's sources beside it, with their rule.
-    .types = &.{ .{ .name = "video", .prefixes = &@import("../video/video.zig").prefixes }, @import("freight").content_type },
+    .types = &.{ .{ .name = "video", .prefixes = &video_prefixes }, @import("freight").content_type },
     .renamed_fields = &renamed_fields,
     // Its first list, as Cinematheque has always named it.
     .first_list = "Watchlist",
