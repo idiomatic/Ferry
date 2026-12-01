@@ -197,7 +197,7 @@ Ferry's rules ([its AGENTS.md](../ferry/AGENTS.md#implementation)) hold for the 
 
 How work keeps the code from growing faster than it earns; soften these where they chafe.
 
-* **One in, one out:** a feature's commit also simplifies something near it, and each commit reports its net change in lines; a split is exempt, as each part repeats its imports, but still reports its count.
+* **One in, one out:** a feature's commit also simplifies something near it, and each change's net change in lines is reported to the developer, never in its commit message; a split is exempt, as each part repeats its imports, but its count is still reported.
 * **Checks:** [tools/debt.py](tools/debt.py), run before each push, failing on an unused declaration or a spec over its budget (this file 8,000 words, [ARCHITECTURE.md](ARCHITECTURE.md) 1,800, with how it's built), so the specs stay terse: a requirement once, rationale in a clause, history in commits.
 * **Splits:** a file past 1,600 lines is split by what its parts do, nothing else changed, never cutting a type in two.
 * **The system's own:** controls and containers are the platform's (forms, rows, pickers, lockups, players); one is built by hand only where none exists or it can't do what's needed, with a comment saying why.
