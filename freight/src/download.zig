@@ -855,3 +855,29 @@ test "fetches a file, resuming a part, and keeps one whole" {
     try std.testing.expectError(error.Stopped, fetch(io, gpa, arena, &served.client, &memory, own, out, unwanted, 1000, .{ .context = &pause, .report = @TypeOf(pause).report }));
     try std.testing.expectEqual(@as(u64, 1234), (try out.statFile(io, "Hal/Again.smp.part", .{})).size);
 }
+
+// Fuzz target: what a source answers a download with (`Content-Range`),
+// and a copy's path as another device filed it, as `std.testing.fuzz`
+// varies them.
+
+fn fuzzDownload(_: void, smith: *std.testing.Smith) !void {
+    var buf: [1024]u8 = undefined;
+    const text = buf[0..smith.slice(&buf)];
+    _ = rangeStart(text);
+    _ = rangeTotal(text);
+    // Nothing hidden along it, so nothing above its folder (`..`).
+    if (safe(text)) {
+        var segments = std.mem.splitScalar(u8, text, '/');
+        while (segments.next()) |s| try std.testing.expect(s.len > 0 and s[0] != '.');
+    }
+    const copy = library.CopyValue.parse(text);
+    try std.testing.expect(copy.path.len <= text.len);
+}
+
+test "fuzz: downloads' answers and paths" {
+    try std.testing.fuzz({}, fuzzDownload, .{ .corpus = @import("testkit.zig").seeds(&.{
+        &.{"bytes 100-199/300"},
+        &.{"Hal/Part 1/Hal 01.smp\t1024\t2026-10-24T04:44:00Z"},
+        &.{"../.ssh/authorized_keys"},
+    }) });
+}

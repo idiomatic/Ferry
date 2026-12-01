@@ -516,8 +516,13 @@ fn crawlIndex(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope
     if (status != .ok) return statusError(status);
     // A page in its place (a server answering every path with one) is none.
     if (isPage(got)) return null;
-    var result: Result = .{ .requests = 1, .listing_bytes = got.body.len };
-    var lines = std.mem.splitScalar(u8, got.body, '\n');
+    return try parseIndex(arena, base, got.body, entries);
+}
+
+/// An `INDEX`'s entries (`body`), under `base`, appended to `entries`.
+fn parseIndex(arena: std.mem.Allocator, base: []const u8, body: []const u8, entries: ?*std.ArrayList(Entry)) !Result {
+    var result: Result = .{ .requests = 1, .listing_bytes = body.len };
+    var lines = std.mem.splitScalar(u8, body, '\n');
     while (lines.next()) |line| {
         if (line.len == 0) continue;
         var fields = std.mem.splitScalar(u8, line, '\t');
@@ -716,4 +721,100 @@ test "paths that leave or loop within the tree are refused" {
     try std.testing.expect(escapes(&deep));
     try std.testing.expect(escapes("a\tb.smp"));
     try std.testing.expect(escapes("a\x00.smp"));
+}
+
+// Fuzz targets: a source's listings, as `std.testing.fuzz` varies them.
+
+const seeds = @import("testkit.zig").seeds;
+
+/// Whether every entry found is under `base`, its path there one a crawl
+/// takes, as no listing may name a file outside its tree.
+fn expectWithin(arena: std.mem.Allocator, base: []const u8, entries: []const Entry) !void {
+    for (entries) |e| {
+        try std.testing.expect(std.mem.startsWith(u8, e.url, base));
+        try std.testing.expect(std.mem.startsWith(u8, e.parent, base));
+        const rel = try url.decode(try arena.dupe(u8, e.url[base.len..]));
+        try std.testing.expect(rel.len > 0 and !escapes(rel));
+    }
+}
+
+fn fuzzIndex(_: void, smith: *std.testing.Smith) !void {
+    var buf: [64 << 10]u8 = undefined;
+    const body = buf[0..smith.slice(&buf)];
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const base = "http://hal.local/Shared/";
+    var entries: std.ArrayList(Entry) = .empty;
+    const result = parseIndex(arena, base, body, &entries) catch return;
+    try std.testing.expectEqual(result.files + result.dirs, entries.items.len);
+    try expectWithin(arena, base, entries.items);
+}
+
+test "fuzz: INDEX listings" {
+    try std.testing.fuzz({}, fuzzIndex, .{ .corpus = seeds(&.{
+        &.{"./a/\n./a/Hal 01.smp\t1024\t1795689543\nINDEX\n"},
+        &.{"../etc/passwd\n./a/./b\n/abs\nx\x01y\t-1\n"},
+    }) });
+}
+
+/// A worker parsing a listing alone, as its crawl's worker would.
+fn fuzzWorker(arena: std.mem.Allocator, seen: *std.atomic.Value(usize), listed: *std.atomic.Value(usize), format: Format) Worker {
+    return .{ .client = undefined, .arena = arena, .format = format, .dirs = &.{}, .prev = null, .seen = seen, .listed = listed, .scope = undefined };
+}
+
+fn fuzzListing(format: Format, smith: *std.testing.Smith) !void {
+    var buf: [64 << 10]u8 = undefined;
+    const text = buf[0..smith.slice(&buf)];
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var seen: std.atomic.Value(usize) = .init(0);
+    var listed: std.atomic.Value(usize) = .init(0);
+    var w = fuzzWorker(arena, &seen, &listed, format);
+    const dir = "http://hal.local/Shared/";
+    switch (format) {
+        .json => if (isJsonListing(text)) w.parseJson(arena, dir, text) catch return,
+        else => w.parseHtml(arena, dir, text) catch return,
+    }
+    try expectWithin(arena, dir, w.entries.items);
+}
+
+test "fuzz: JSON listings" {
+    try std.testing.fuzz(Format.json, fuzzListing, .{ .corpus = seeds(&.{
+        &.{
+            \\[{"name":"a/","size":0,"is_dir":true,"mod_time":"2026-10-24T04:44:00Z"},
+            \\ {"name":"Hal 01.smp","size":1024,"type":"file","mtime":"Sat, 24 Oct 2026 04:44:00 GMT"},
+            \\ {"name":"..","is_dir":true}]
+        },
+        &.{"[{\"name\":\"\\u0000\"}, 1, {}]"},
+    }) });
+}
+
+test "fuzz: HTML listings" {
+    try std.testing.fuzz(Format.html, fuzzListing, .{ .corpus = seeds(&.{
+        &.{"<a href=\"../\">Parent</a><a href=\"a/\">a/</a><a href=\"Hal%2001.smp\">Hal 01</a><a href=\"?C=N\">x</a>"},
+        &.{"<a href=\"./%2e%2e/\"><a href=\"a&amp;b/\"><a href=\"%\"><a href=\"&#39;"},
+    }) });
+}
+
+/// Listings' times, and a crawl's snapshot as kept (its listings' text).
+fn fuzzTimes(_: void, smith: *std.testing.Smith) !void {
+    var buf: [4096]u8 = undefined;
+    const text = buf[0..smith.slice(&buf)];
+    _ = timeMs(text);
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const entries = try Snapshot.load(arena_state.allocator(), text);
+    _ = try Snapshot.init(arena_state.allocator(), entries);
+}
+
+test "fuzz: listings' times and snapshots" {
+    try std.testing.fuzz({}, fuzzTimes, .{ .corpus = seeds(&.{
+        &.{"2026-10-24T04:44:00Z"},
+        &.{"Sat, 24 Oct 2026 04:44:00 GMT"},
+        &.{"1795689543"},
+        &.{"9999-12-31 23:59:60"},
+        &.{"http://hal.local/a/\thttp://hal.local/\td\t0\t\n"},
+    }) });
 }

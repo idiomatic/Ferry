@@ -228,3 +228,30 @@ test "an answer reads back as written" {
     try std.testing.expectError(error.Malformed, readAnswer(arena, @splat(3), written[0 .. written.len - 1]));
     try std.testing.expectError(error.Malformed, readAnswer(arena, @splat(3), try std.mem.concat(arena, u8, &.{ written, "x" })));
 }
+
+// Fuzz targets: what another device sends, as `std.testing.fuzz` varies it.
+
+const testkit = @import("../testkit.zig");
+
+fn fuzzLibraries(_: void, smith: *std.testing.Smith) !void {
+    var buf: [16 << 10]u8 = undefined;
+    const bytes = buf[0..smith.slice(&buf)];
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    _ = readRequest(&testkit.strings, bytes, 1_000_000, @splat(3)) catch {};
+    const answer = readAnswer(arena_state.allocator(), @splat(3), bytes) catch return;
+    try std.testing.expect(answer.libraries.len <= 4096);
+}
+
+test "fuzz: libraries in common, asked and answered" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const held: []const Held = &.{.{ .creator = @splat(1), .members = 2, .collection = @splat(2), .name = "Den" }};
+    const answer = try writeAnswer(arena, held);
+    const person = try Ed25519.KeyPair.generateDeterministic(@splat(4));
+    const request = try writeRequest(&testkit.strings, person, 1_000_000, @splat(3));
+    const seeds = try arena.alloc([]const u8, 2);
+    for (seeds, [_][]const u8{ answer, &request }) |*s, b| s.* = try std.mem.concat(arena, u8, &.{ std.mem.asBytes(&std.mem.nativeToLittle(u32, @intCast(b.len))), b });
+    try std.testing.fuzz({}, fuzzLibraries, .{ .corpus = seeds });
+}

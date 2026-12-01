@@ -191,3 +191,18 @@ test "paired browsers kept, listed, and forgotten" {
     try std.testing.expectEqual(@as(usize, 1), (try list(io, arena, dir)).len);
     try std.testing.expectError(error.NoSuchKey, forget(io, arena, dir, "skynet"));
 }
+
+// Fuzz target: a browser's `Cookie` header, as `std.testing.fuzz` varies it.
+
+fn fuzzCookie(_: void, smith: *std.testing.Smith) !void {
+    var buf: [4096]u8 = undefined;
+    const cookie = buf[0..smith.slice(&buf)];
+    _ = tokenOf(cookie, "ferry-hal");
+}
+
+test "fuzz: a browser's cookie" {
+    try std.testing.fuzz({}, fuzzCookie, .{ .corpus = @import("../testkit.zig").seeds(&.{
+        &.{"theme=dark; ferry-hal=" ++ @as([64]u8, @splat('a'))},
+        &.{"ferry-hal=" ++ @as([64]u8, @splat('z')) ++ ";;"},
+    }) });
+}

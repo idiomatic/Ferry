@@ -7,6 +7,7 @@ const folders = @import("folders.zig");
 
 pub const replica = ferry.testkit.replica;
 pub const strings = ferry.testkit.strings;
+pub const seeds = ferry.testkit.seeds;
 
 /// A temporary folder, its `sub` folder served (or all of it, if empty)
 /// and a client to fetch with: as a device's own are, any directory's

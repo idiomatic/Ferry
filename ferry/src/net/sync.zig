@@ -1062,3 +1062,54 @@ test "a collection syncs after its library in one session, each at its own ID, s
     try libraries[0].revokeDevice(now + 2, libraries[1].device());
     try std.testing.expectError(error.Removed, exchange(io, arena, b, base, now + 3));
 }
+
+// Fuzz targets: what another device sends, as `std.testing.fuzz` varies it.
+
+/// A pull's or push's request, as the device answering reads it.
+fn fuzzReadRequest(seed: []const u8, smith: *std.testing.Smith) !void {
+    _ = seed;
+    var buf: [16 << 10]u8 = undefined;
+    const body = buf[0..smith.slice(&buf)];
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const library: [16]u8 = @splat(5);
+    _ = readRequest(arena_state.allocator(), &testkit.strings, library, library, body, 1_000_000, @splat(3)) catch {};
+}
+
+test "fuzz: sync requests" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var r = try testkit.replica(2);
+    defer r.close();
+    const body = try writeRequest(arena, &r, 1_000_000, @splat(3));
+    const seed = try std.mem.concat(arena, u8, &.{ std.mem.asBytes(&std.mem.nativeToLittle(u32, @intCast(body.len))), body });
+    try std.testing.fuzz(@as([]const u8, seed), fuzzReadRequest, .{ .corpus = &.{seed} });
+}
+
+/// Names and addresses another device gives: as DNS-SD advertises and
+/// resolves it, and as a URL typed or kept.
+fn fuzzNames(_: void, smith: *std.testing.Smith) !void {
+    var buf: [1024]u8 = undefined;
+    const text = buf[0..smith.slice(&buf)];
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const base = baseUrl(text);
+    try std.testing.expect(base.len <= text.len);
+    _ = isOwn(text, "hal-6c30b441");
+    _ = isRemoved("hal-", text, &.{"6c30b441c95f147fc1911d8a095fa74f648cd004e089c763e9ab19dea6757d7c"});
+    if (foundUrl(arena_state.allocator(), .{ .name = "", .host = text, .port = 8008, .txt = "" })) |found| {
+        // Never naming another authority (`a@skynet.example`).
+        const uri = std.Uri.parse(found) catch return;
+        try std.testing.expect(uri.user == null);
+    } else |_| {}
+}
+
+test "fuzz: devices' names and addresses" {
+    try std.testing.fuzz({}, fuzzNames, .{ .corpus = testkit.seeds(&.{
+        &.{"http://hal.local:8008/sync/"},
+        &.{"hal-6c30b441 (2)"},
+        &.{"a@skynet.example"},
+        &.{"://"},
+    }) });
+}

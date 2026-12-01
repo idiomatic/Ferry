@@ -169,3 +169,32 @@ test "a change only from the front-end's own pages, or none, with Ferry's header
     try std.testing.expectEqual(Verdict.host, reachable(.{ .method = .get, .host = "skynet-rebound.local:8008", .from = here }));
     try std.testing.expectEqual(Verdict.host, reachable(.{ .method = .get, .host = "skynet-rebound:8008", .from = here }));
 }
+
+// Fuzz target: a browser's request, as `std.testing.fuzz` varies it.
+
+fn fuzzChecks(_: void, smith: *std.testing.Smith) !void {
+    var bufs: [4][512]u8 = undefined;
+    var fields: [4]?[]const u8 = undefined;
+    for (&bufs, &fields) |*b, *f| {
+        const n = smith.slice(b);
+        f.* = if (n == 0) null else b[0..n];
+    }
+    const methods = [_]Method{ .get, .head, .post, .put, .delete };
+    for (methods) |method| {
+        const request: Request = .{ .method = method, .host = fields[0], .origin = fields[1], .fetch_site = fields[2], .ferry_request = fields[3], .from = .{ .ip4 = .loopback(8008) } };
+        const verdict = reachable(request);
+        // A host no other site can take, as the checks require of all.
+        if (verdict != .host) try std.testing.expect(privateHost(fields[0].?));
+        // A change allowed is from its own pages, marked as Ferry's.
+        if (verdict == .allowed and method != .get and method != .head) try std.testing.expect(sameOrigin(request) and marked(request));
+    }
+}
+
+test "fuzz: the web's checks" {
+    try std.testing.fuzz({}, fuzzChecks, .{ .corpus = @import("../testkit.zig").seeds(&.{
+        &.{ "localhost:8008", "http://localhost:8008", "same-origin", "1" },
+        &.{ "[::1]:8008", "https://[::1]:8008", "cross-site", "" },
+        &.{ "rebind.skynet.example:8008", "http://rebind.skynet.example:8008", "none", "1" },
+        &.{ "192.168.1.20.", "", "", "0" },
+    }) });
+}

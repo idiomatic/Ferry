@@ -104,3 +104,26 @@ test "a source's address" {
     try std.testing.expect(!fitForSource("haldevice", "http:///nohost/"));
     try std.testing.expect(!fitForSource("haldevice", "http://nas/a?b"));
 }
+
+// Fuzz target: a source's address as any member may write it, and where a
+// device says it serves, as `std.testing.fuzz` varies them.
+
+fn fuzzSourceUrl(_: void, smith: *std.testing.Smith) !void {
+    var a_buf: [2048]u8 = undefined;
+    var b_buf: [2048]u8 = undefined;
+    const a = a_buf[0..smith.slice(&a_buf)];
+    const b = b_buf[0..smith.slice(&b_buf)];
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    _ = fitForSource("cqdevice", a);
+    if (device("cqdevice", a)) |d| try std.testing.expect(d.path[0] == '/');
+    if (b.len > 0 and b[0] == '/') if (try reach(arena_state.allocator(), a, b)) |joined| try std.testing.expect(fitForHttp(joined));
+}
+
+test "fuzz: sources' addresses" {
+    try std.testing.fuzz({}, fuzzSourceUrl, .{ .corpus = @import("testkit.zig").seeds(&.{
+        &.{ "http://hal.local:8008/", "/Shared/" },
+        &.{ "cqdevice://" ++ @as([64]u8, @splat('a')) ++ "/downloads/", "/x?y" },
+        &.{ "https://a@skynet.example/#", "/" },
+    }) });
+}

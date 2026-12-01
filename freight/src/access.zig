@@ -72,10 +72,7 @@ pub fn decide(policy: ?Policy, db: anytype, gpa: std.mem.Allocator, request: *ht
 /// or a reader, one request at a time) checks it: for a server of an app's
 /// own that serves its folders beside other things.
 pub fn allowed(db: anytype, gpa: std.mem.Allocator, request: *http.Server.Request, prefix: []const u8) bool {
-    const text = tokenOf(request) orelse return false;
-    var signed: [ferry.api.signed_len]u8 = undefined;
-    if (text.len != 2 * signed.len) return false;
-    _ = std.fmt.hexToBytes(&signed, text) catch return false;
+    const signed = signedOf(tokenOf(request) orelse return false) orelse return false;
     var arena_state = std.heap.ArenaAllocator.init(gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -84,11 +81,23 @@ pub fn allowed(db: anytype, gpa: std.mem.Allocator, request: *http.Server.Reques
     return true;
 }
 
+/// A folder's token's signed bytes, from its hex.
+fn signedOf(text: []const u8) ?[ferry.api.signed_len]u8 {
+    var signed: [ferry.api.signed_len]u8 = undefined;
+    if (text.len != 2 * signed.len) return null;
+    _ = std.fmt.hexToBytes(&signed, text) catch return null;
+    return signed;
+}
+
 /// A request's folder's token: its header's, else its URL's.
 fn tokenOf(request: *http.Server.Request) ?[]const u8 {
     var it = request.iterateHeaders();
     while (it.next()) |h| if (std.ascii.eqlIgnoreCase(h.name, token_header)) return h.value;
-    const target = request.head.target;
+    return queryToken(request.head.target);
+}
+
+/// The folder's token a request's target carries (`?ferry=`), if any.
+fn queryToken(target: []const u8) ?[]const u8 {
     const q = std.mem.indexOfScalar(u8, target, '?') orelse return null;
     var params = std.mem.splitScalar(u8, target[q + 1 ..], '&');
     while (params.next()) |p| {
@@ -105,4 +114,23 @@ test "a folder's mount, by a device's own source's path, decoded" {
     try std.testing.expectEqualStrings("downloads", try mountOf(arena, "/downloads/Hal/"));
     try std.testing.expectEqualStrings("", try mountOf(arena, "/"));
     try std.testing.expectEqualStrings("YouTube 2", try mountOf(arena, "/YouTube%202/"));
+}
+
+// Fuzz target: a request's folder's token, as `std.testing.fuzz` varies it.
+
+fn fuzzToken(_: void, smith: *std.testing.Smith) !void {
+    var buf: [2048]u8 = undefined;
+    const target = buf[0..smith.slice(&buf)];
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    _ = mountOf(arena_state.allocator(), target) catch {};
+    const text = queryToken(target) orelse target;
+    _ = signedOf(text);
+}
+
+test "fuzz: folders' tokens" {
+    try std.testing.fuzz({}, fuzzToken, .{ .corpus = @import("testkit.zig").seeds(&.{
+        &.{"/downloads/a.smp?x=1&ferry=" ++ @as([400]u8, @splat('a'))},
+        &.{"/downloads/?ferry=&ferry=zz"},
+    }) });
 }

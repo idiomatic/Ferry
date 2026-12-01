@@ -140,7 +140,9 @@ pub const Service = struct {
     pub fn get(s: Service, key: []const u8) ?[]const u8 {
         var i: usize = 0;
         while (i < s.txt.len) {
-            const n = s.txt[i];
+            // As `usize`, so an entry of 255 bytes, as anyone may advertise,
+            // doesn't overflow `1 + n`.
+            const n: usize = s.txt[i];
             if (i + 1 + n > s.txt.len) return null;
             const entry = s.txt[i + 1 ..][0..n];
             if (entry.len > key.len and std.mem.startsWith(u8, entry, key) and entry[key.len] == '=') return entry[key.len + 1 ..];
@@ -201,6 +203,15 @@ test "a device is shown by its host's name when it advertises a generic one" {
     const modeled = try txtRecord(arena, &.{ .{ "name", "iPhone 13 mini" }, .{ "model", "iPhone 13 mini" } });
     try std.testing.expectEqual(null, (Service{ .name = "", .host = "", .port = 1, .txt = modeled }).shownModel("iPhone 13 mini"));
     try std.testing.expectEqualStrings("iPhone 13 mini", (Service{ .name = "", .host = "", .port = 1, .txt = modeled }).shownModel("lint").?);
+}
+
+test "a TXT record's entry of 255 bytes, the most there is, is read past" {
+    var txt: [1 + 255 + 1 + "name=Den".len]u8 = undefined;
+    txt[0] = 255;
+    @memset(txt[1..256], 'x');
+    txt[256] = "name=Den".len;
+    @memcpy(txt[257..], "name=Den");
+    try std.testing.expectEqualStrings("Den", (Service{ .name = "", .host = "", .port = 1, .txt = &txt }).get("name").?);
 }
 
 const Found = struct { name: [:0]const u8, regtype: [:0]const u8, domain: [:0]const u8, interface: u32, known: bool };
@@ -533,4 +544,28 @@ test "a TXT value too long is cut at a character, not refused" {
     try std.testing.expect(n <= 255);
     try std.testing.expect(std.unicode.utf8ValidateSlice(txt[1 + 5 .. 1 + n]));
     try std.testing.expectEqualStrings("path=/sync", txt[1 + n + 1 ..]);
+}
+
+// Fuzz target: what DNS-SD tells of another device (its instance's name,
+// host, and TXT record), as `std.testing.fuzz` varies it.
+
+fn fuzzService(_: void, smith: *std.testing.Smith) !void {
+    var bufs: [3][512]u8 = undefined;
+    var parts: [3][]const u8 = undefined;
+    for (&bufs, &parts) |*b, *p| p.* = b[0..smith.slice(b)];
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const s: Service = .{ .name = parts[0], .host = parts[1], .port = 8008, .txt = parts[2] };
+    if (s.get("name")) |v| try std.testing.expect(v.len < s.txt.len);
+    _ = s.shownModel(try s.shownName(arena_state.allocator()));
+    const known: Known = .{ .prefix = "hal-", .ids = &.{"6c30b441".*} };
+    _ = known.names(s.name);
+}
+
+test "fuzz: devices DNS-SD tells of" {
+    try std.testing.fuzz({}, fuzzService, .{ .corpus = @import("../testkit.zig").seeds(&.{
+        &.{ "hal-6c30b441 (2)", "Not-Your-AppleTV.local.", "\x0bname=iPhone\x0bmodel=Mac16" },
+        &.{ "hal-", "localhost", "\xffname=" },
+        &.{ "", ".local", "\x05name=" },
+    }) });
 }

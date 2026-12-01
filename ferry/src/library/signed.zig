@@ -73,3 +73,34 @@ pub fn checkWithin(arena: std.mem.Allocator, r: *Replica, signed: [len]u8, bytes
     if (r.membership) |l| if (try l.revoked(device) != null) return error.NotAMember;
     return .{ .device = device, .person = person };
 }
+
+// Fuzz target: a signed request another layer received, as
+// `std.testing.fuzz` varies it.
+
+const testkit = @import("../testkit.zig");
+
+fn fuzzCheck(_: void, smith: *std.testing.Smith) !void {
+    var signed: [len]u8 = undefined;
+    smith.bytes(&signed);
+    var bytes_buf: [1024]u8 = undefined;
+    const bytes = bytes_buf[0..smith.slice(&bytes_buf)];
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    var r = try testkit.replica(1);
+    defer r.close();
+    _ = check(arena_state.allocator(), &r, signed, bytes, 1_000_000) catch {};
+}
+
+test "fuzz: signed requests" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var r = try testkit.replica(1);
+    defer r.close();
+    const signed = try sign(arena, &r, r.device(), 1_000_000, "a folder");
+    var seed: std.Io.Writer.Allocating = .init(arena);
+    try seed.writer.writeAll(&signed);
+    try seed.writer.writeInt(u32, "a folder".len, .little);
+    try seed.writer.writeAll("a folder");
+    try std.testing.fuzz({}, fuzzCheck, .{ .corpus = &.{seed.written()} });
+}

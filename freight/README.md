@@ -2,7 +2,7 @@
 
 Freight carries what Ferry's libraries point at: sources (servers and devices' folders), their copies, crawls, copy racing, downloads, and a device's folders served. An app calls it beside Ferry, on Ferry's API alone; a package of its own beside Ferry's ([build.zig](build.zig): module `freight`, `libfreight.a`, [freight.h](include/freight.h)).
 
-* [AGENTS.md](AGENTS.md) specifies what's built, in [Ferry's words](../ferry/AGENTS.md#lexicon) and [its own](AGENTS.md#lexicon) and on [Ferry's terms](../ferry/CONTRACT.md) with apps; [DEVELOPMENT.md](DEVELOPMENT.md) holds the plans; [CHANGELOG.md](CHANGELOG.md) records its changes; [docs/specifications](docs/specifications/README.md) indexes what it relies on.
+* [AGENTS.md](AGENTS.md) specifies what's built, in [Ferry's words](../ferry/AGENTS.md#lexicon) and [its own](AGENTS.md#lexicon) and on [Ferry's terms](../ferry/CONTRACT.md) with apps; [DEVELOPMENT.md](DEVELOPMENT.md) holds the plans; [CHANGELOG.md](CHANGELOG.md) records its changes; [SECURITY.md](SECURITY.md) lists what it parses from others, within what bounds, each parser's fuzz target, and how to report a vulnerability; [docs/specifications](docs/specifications/README.md) indexes what it relies on.
 
 ```sh
 zig build test

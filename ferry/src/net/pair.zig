@@ -492,3 +492,48 @@ test "codes are six digits" {
     try std.testing.expect(!isCode("12345"));
     try std.testing.expect(!isCode("12a456"));
 }
+
+// Fuzz target: what each side of pairing reads from the other, as
+// `std.testing.fuzz` varies it.
+
+/// The challenge as the sending device reads it, the answer as the new
+/// device does (its session's ID the attempt's, as one sent to it would
+/// have), and the reply as the sending device does.
+fn fuzzPairing(_: void, smith: *std.testing.Smith) !void {
+    const io = std.testing.io;
+    const secrets: Secrets = .{ .person = @splat(7), .creator = @splat(9) };
+    var challenge_buf: [256]u8 = undefined;
+    const challenge = challenge_buf[0..smith.slice(&challenge_buf)];
+    var key: [32]u8 = @splat(5);
+    if (challenge.len == challenge_length) {
+        if (answerFor(io, challenge[0..challenge_length].*, "042917", secrets)) |answered| key = answered[1] else |_| {}
+    }
+    var offer: Offer = .{ .strings = &strings_.sample, .code = "042917".*, .person = @splat(3), .device = @splat(4), .reuse_ms = 0 };
+    const c = try offer.challenge(io, testPeer(1));
+    var answer_buf: [1024]u8 = undefined;
+    const body = answer_buf[0..smith.slice(&answer_buf)];
+    if (body.len >= sid_length) body[0..sid_length].* = c[0..sid_length].*;
+    _ = offer.answer(io, testPeer(1), body) catch {};
+    var reply_buf: [256]u8 = undefined;
+    _ = openReply(strings_.sample.suite.pairing, key, reply_buf[0..smith.slice(&reply_buf)]) catch {};
+}
+
+test "fuzz: pairing's messages" {
+    const io = std.testing.io;
+    const secrets: Secrets = .{ .person = @splat(7), .creator = @splat(9) };
+    var offer: Offer = .{ .strings = &strings_.sample, .code = "042917".*, .person = @splat(3), .device = @splat(4), .reuse_ms = 0 };
+    const c = try offer.challenge(io, testPeer(1));
+    const right, _ = try answerFor(io, c, "042917", secrets);
+    const wrong, _ = try answerFor(io, c, "000000", secrets);
+    var seeds: [2][]const u8 = undefined;
+    var bufs: [2][4 + challenge_length + 4 + answer_length + 4 + reply_length]u8 = undefined;
+    for (&seeds, &bufs, [_][answer_length]u8{ right, wrong }) |*s, *b, a| {
+        var w: Io.Writer = .fixed(b);
+        for ([_][]const u8{ &c, &a, &@as([reply_length]u8, @splat(1)) }) |part| {
+            try w.writeInt(u32, @intCast(part.len), .little);
+            try w.writeAll(part);
+        }
+        s.* = w.buffered();
+    }
+    try std.testing.fuzz({}, fuzzPairing, .{ .corpus = &seeds });
+}

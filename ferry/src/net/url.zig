@@ -25,7 +25,10 @@ pub fn decode(text: []u8) ![]u8 {
     while (i < text.len) : (out += 1) {
         if (text[i] == '%') {
             if (i + 2 >= text.len) return error.BadEscape;
-            text[out] = std.fmt.parseInt(u8, text[i + 1 ..][0..2], 16) catch return error.BadEscape;
+            // Two hex digits, no sign (`%+1`), as `parseInt` would take.
+            const hi = std.fmt.charToDigit(text[i + 1], 16) catch return error.BadEscape;
+            const lo = std.fmt.charToDigit(text[i + 2], 16) catch return error.BadEscape;
+            text[out] = hi * 16 + lo;
             i += 3;
         } else {
             text[out] = text[i];
@@ -57,6 +60,12 @@ test "encode and decode round-trip" {
     try encode(gpa, &out, name);
     try std.testing.expectEqualStrings("H%C3%A9l%C3%A8ne%20%282001%29%20100%25%20%26%20more%3F.smp", out.items);
     try std.testing.expectEqualStrings(name, try decode(out.items));
+    // Only two hex digits make an escape.
+    for ([_][]const u8{ "%+1", "%-0", "%_1", "%4", "%" }) |bad| {
+        var buf: [3]u8 = undefined;
+        @memcpy(buf[0..bad.len], bad);
+        try std.testing.expectError(error.BadEscape, decode(buf[0..bad.len]));
+    }
 }
 
 /// Percent-encodes what can't appear in a URL as typed (spaces, quotes,
@@ -135,4 +144,36 @@ test "what lies within a URL" {
     try std.testing.expect(!within("http://nas/media/", "http://nas/media/../etc/passwd"));
     try std.testing.expect(!within("http://nas/media/", "http://nas/media/%2e%2E/x"));
     try std.testing.expect(!within("http://nas/media/", "http://nas/media/a.smp?x"));
+}
+
+// Fuzz target: URLs and paths from other devices, as `std.testing.fuzz`
+// varies them.
+
+fn fuzzUrls(_: void, smith: *std.testing.Smith) !void {
+    var a_buf: [1024]u8 = undefined;
+    var b_buf: [1024]u8 = undefined;
+    const a = a_buf[0..smith.slice(&a_buf)];
+    const b = b_buf[0..smith.slice(&b_buf)];
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    _ = within(a, b);
+    _ = within(b, a);
+    // A segment encoded decodes to itself.
+    var encoded: std.ArrayList(u8) = .empty;
+    try encode(arena, &encoded, a);
+    try std.testing.expectEqualSlices(u8, a, try decode(encoded.items));
+    var escaped: std.ArrayList(u8) = .empty;
+    try escape(arena, &escaped, a);
+    _ = try fileUrl(arena, "http://hal.local:8008/", b);
+    const decoded = decode(try arena.dupe(u8, b)) catch return;
+    try std.testing.expect(decoded.len <= b.len);
+}
+
+test "fuzz: URLs" {
+    try std.testing.fuzz({}, fuzzUrls, .{ .corpus = @import("../testkit.zig").seeds(&.{
+        &.{ "http://hal.local:8008/Shared/", "http://hal.local:8008/Shared/a%20b" },
+        &.{ "%2e%2e/%00", "http://[::1]:8008/../x?y#z" },
+        &.{ "%", "%4" },
+    }) });
 }

@@ -110,10 +110,7 @@ fn answer(context: ?*anyopaque, io: Io, gpa: std.mem.Allocator, request: *http.S
         ctx.mutex.lockUncancelable(ctx.io);
         defer ctx.mutex.unlock(ctx.io);
         for (ctx.mounts) |m| {
-            const within = if (m.prefix.len == 0) path else if (path.len > m.prefix.len and std.mem.eql(u8, path[1 .. 1 + m.prefix.len], m.prefix) and (path.len == 1 + m.prefix.len or path[1 + m.prefix.len] == '/'))
-                path[1 + m.prefix.len ..]
-            else
-                continue;
+            const within = mountPath(path, m.prefix) orelse continue;
             if (m.prefix.len + m.path.len > mount_buf.len) return false;
             @memcpy(mount_buf[0..m.prefix.len], m.prefix);
             @memcpy(mount_buf[m.prefix.len..][0..m.path.len], m.path);
@@ -124,6 +121,15 @@ fn answer(context: ?*anyopaque, io: Io, gpa: std.mem.Allocator, request: *http.S
     var mount = found.mount;
     try respond(ctx, request, from, raw[0..path_end], path, &mount, found.within);
     return true;
+}
+
+/// A request's path (`/downloads/a.smp`, decoded, beginning `/`) within the
+/// mount at `prefix` (`downloads`; empty for one at `/`), else null.
+fn mountPath(path: []const u8, prefix: []const u8) ?[]const u8 {
+    if (prefix.len == 0) return path;
+    if (path.len > prefix.len and std.mem.eql(u8, path[1 .. 1 + prefix.len], prefix) and (path.len == 1 + prefix.len or path[1 + prefix.len] == '/'))
+        return path[1 + prefix.len ..];
+    return null;
 }
 
 fn respond(ctx: *Folders, request: *http.Server.Request, from: Io.net.IpAddress, raw_path: []const u8, path: []const u8, mount: *Mount, found_within: []const u8) !void {
@@ -429,4 +435,33 @@ test "parseRange" {
     try std.testing.expectEqual(Range{ .start = 90, .len = 10 }, parseRange("bytes=90-500", 100).?);
     try std.testing.expect(parseRange("bytes=100-", 100) == null);
     try std.testing.expect(parseRange("bytes=0-1,5-6", 100) == null);
+}
+
+// Fuzz target: a request's target and `Range`, as `std.testing.fuzz`
+// varies them.
+
+fn fuzzRequest(_: void, smith: *std.testing.Smith) !void {
+    var target_buf: [4096]u8 = undefined;
+    const target = target_buf[0..smith.slice(&target_buf)];
+    var range_buf: [256]u8 = undefined;
+    const range = range_buf[0..smith.slice(&range_buf)];
+    const size = smith.value(u64);
+    if (parseRange(range, size)) |r| {
+        try std.testing.expect(r.len > 0 and r.start < size and r.len <= size - r.start);
+    }
+    if (target.len == 0 or target[0] != '/') return;
+    const path = url.decode(target) catch return;
+    for ([_][]const u8{ "", "downloads", "Shared" }) |prefix| {
+        const within = mountPath(path, prefix) orelse continue;
+        try std.testing.expect(within.len <= path.len);
+    }
+    _ = listable(path);
+}
+
+test "fuzz: folders' requests" {
+    try std.testing.fuzz({}, fuzzRequest, .{ .corpus = @import("testkit.zig").seeds(&.{
+        &.{ "/downloads/Hal%2001.smp", "bytes=0-99" },
+        &.{ "/downloads", "bytes=-5" },
+        &.{ "/%2e%2e/x", "bytes=5-,1-2" },
+    }) });
 }

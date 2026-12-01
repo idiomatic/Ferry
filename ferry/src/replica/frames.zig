@@ -399,3 +399,67 @@ pub fn sync(arena: std.mem.Allocator, dst: *Replica, src: *Replica) !Stats {
     stats.wire_bytes = request.written().len + response.written().len;
     return stats;
 }
+
+// Fuzz targets: frames from another device (a pull's answer, a push, or a
+// file in the suite's common directory), as `std.testing.fuzz` varies them.
+
+const testkit = @import("../testkit.zig");
+
+/// A sync's frames as a device sends them, the founder's writes to a replica
+/// of device 2's, length-prefixed as a fuzz test's seed.
+fn framesSeed(arena: std.mem.Allocator) !struct { seed: []const u8, sender: Device } {
+    var src = try testkit.replica(1);
+    defer src.close();
+    try src.write(1000, "s/1", "name", "Daisy");
+    try src.write(1001, "s/2", "name", "Hal");
+    var out: std.Io.Writer.Allocating = .init(arena);
+    try out.writer.writeAll(&.{ 0, 0, 0, 0 });
+    _ = try writeSync(&src, arena, &.{}, @splat(0), @splat(0), &out.writer);
+    const seed = out.written();
+    std.mem.writeInt(u32, seed[0..4], @intCast(seed.len - 4), .little);
+    return .{ .seed = seed, .sender = src.device() };
+}
+
+const FuzzFrames = struct { sender: Device, verify: bool };
+
+fn fuzzReadSync(context: FuzzFrames, smith: *std.testing.Smith) !void {
+    var buf: [64 << 10]u8 = undefined;
+    const bytes = buf[0..smith.slice(&buf)];
+    var dst = try testkit.replica(2);
+    defer dst.close();
+    dst.verify = context.verify;
+    var r: std.Io.Reader = .fixed(bytes);
+    _ = readSync(&dst, &r, null, .{ .request = @splat(0), .sender = context.sender }) catch {};
+}
+
+test "fuzz: sync frames" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const seeded = try framesSeed(arena_state.allocator());
+    try std.testing.fuzz(FuzzFrames{ .sender = seeded.sender, .verify = true }, fuzzReadSync, .{ .corpus = &.{ seeded.seed, "\x01\x00\x00\x00E" } });
+}
+
+test "fuzz: batches reaching admission, signatures unchecked" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const seeded = try framesSeed(arena_state.allocator());
+    try std.testing.fuzz(FuzzFrames{ .sender = seeded.sender, .verify = false }, fuzzReadSync, .{ .corpus = &.{seeded.seed} });
+}
+
+fn fuzzReadVector(_: void, smith: *std.testing.Smith) !void {
+    var buf: [16 << 10]u8 = undefined;
+    const bytes = buf[0..smith.slice(&buf)];
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    var r: std.Io.Reader = .fixed(bytes);
+    const vector = readVector(arena_state.allocator(), &r) catch return;
+    try std.testing.expect(vector.len <= max_vector_entries);
+}
+
+test "fuzz: version vectors" {
+    try std.testing.fuzz({}, fuzzReadVector, .{ .corpus = testkit.seeds(&.{
+        &.{"\x00\x00\x00\x00"},
+        &.{"\x01\x00\x00\x00" ++ @as([32]u8, @splat('d')) ++ "\x05\x00\x00\x00\x00\x00\x00\x00"},
+        &.{"\xff\xff\xff\xff"},
+    }) });
+}

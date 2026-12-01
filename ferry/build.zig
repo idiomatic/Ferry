@@ -24,8 +24,11 @@ pub fn build(b: *std.Build) void {
     const capi_linked = library(b, linked, b.path("src/api/capi.zig"), b.path("include/ferry.h"), target, optimize);
     // The header, for the C interface's tests to check against.
     capi_linked.root_module.addAnonymousImport("ferry.h text", .{ .root_source_file = b.path("include/ferry.h") });
-    const tests = b.addTest(.{ .root_module = linked });
-    const capi_tests = b.addTest(.{ .root_module = capi_linked.root_module });
+    // Only the tests whose names hold one of these (`-Dtest-filter=fuzz:`,
+    // the fuzz targets, as `--fuzz` runs them).
+    const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose names hold this") orelse &.{};
+    const tests = b.addTest(.{ .root_module = linked, .filters = filters });
+    const capi_tests = b.addTest(.{ .root_module = capi_linked.root_module, .filters = filters });
     const test_step = b.step("test", "Run Ferry's and its C interface's unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
     test_step.dependOn(&b.addRunArtifact(capi_tests).step);

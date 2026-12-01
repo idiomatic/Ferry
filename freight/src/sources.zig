@@ -138,7 +138,11 @@ pub const Source = struct {
 /// something new. Any member writes it, so one past `max_crawl_hours` is
 /// taken for the default.
 pub fn crawlEvery(db: anytype, arena: std.mem.Allocator) !?u64 {
-    const value = if (field(try db.getFields(arena, crawl_key), "every")) |f| f.value else "";
+    return everyOf(if (field(try db.getFields(arena, crawl_key), "every")) |f| f.value else "");
+}
+
+/// The crawl interval a member wrote (`value`), as `crawlEvery` reads it.
+fn everyOf(value: []const u8) ?u64 {
     if (value.len == 0) return default_crawl_hours;
     const hours = std.fmt.parseInt(u64, value, 10) catch return default_crawl_hours;
     if (hours > max_crawl_hours) return default_crawl_hours;
@@ -1071,4 +1075,29 @@ test "a source's path, as a person reads it" {
     // Its last folder as its owner calls it, where its address couldn't.
     const folder: Source = .{ .id = @splat('0'), .url = "http://perihelion.local:8008/archive1841/", .name = "Archive1841" };
     try std.testing.expectEqualStrings("perihelion › Archive1841", try std.mem.join(arena, " › ", try shownPath(arena, folder)));
+}
+
+// Fuzz target: values another member's device writes (a copy, the crawl
+// interval) and this device's own kept (its last crawl, a snapshot's
+// pieces), as `std.testing.fuzz` varies them.
+
+fn fuzzValues(_: void, smith: *std.testing.Smith) !void {
+    var buf: [2048]u8 = undefined;
+    const value = buf[0..smith.slice(&buf)];
+    _ = CopyValue.parse(value);
+    if (everyOf(value)) |hours| try std.testing.expect(hours <= max_crawl_hours);
+    _ = parseLastCrawl(value);
+    _ = piecesOf(value);
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    _ = relativeOrNull(arena_state.allocator(), "http://hal.local/", value);
+}
+
+test "fuzz: sources' values" {
+    try std.testing.fuzz({}, fuzzValues, .{ .corpus = @import("testkit.zig").seeds(&.{
+        &.{"Hal 01.smp\t1024\t1795689543"},
+        &.{"8760"},
+        &.{"1795689543000\tfailed\tRefused\tOwnNetwork"},
+        &.{"http://hal.local/a%20b"},
+    }) });
 }

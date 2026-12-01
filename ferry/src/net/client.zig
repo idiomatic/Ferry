@@ -42,8 +42,7 @@ pub fn takeRange(arena: std.mem.Allocator, request: *http.Client.Request, limits
     var out: Ranged = .{ .status = response.head.status };
     var headers = response.head.iterateHeaders();
     while (headers.next()) |h| if (std.ascii.eqlIgnoreCase(h.name, "content-range")) {
-        const slash = std.mem.lastIndexOfScalar(u8, h.value, '/') orelse continue;
-        out.size = std.fmt.parseInt(u64, h.value[slash + 1 ..], 10) catch null;
+        out.size = sizeOf(h.value) orelse continue;
     };
     const limit = switch (out.status) {
         .partial_content => limits.partial,
@@ -54,6 +53,13 @@ pub fn takeRange(arena: std.mem.Allocator, request: *http.Client.Request, limits
     var transfer: [64 * 1024]u8 = undefined;
     out.body = try response.reader(&transfer).allocRemaining(arena, .limited(limit));
     return out;
+}
+
+/// The whole file's size a `Content-Range` gives (`bytes 0-99/300`), null
+/// for `*` or a value that isn't one.
+fn sizeOf(content_range: []const u8) ?u64 {
+    const slash = std.mem.lastIndexOfScalar(u8, content_range, '/') orelse return null;
+    return std.fmt.parseInt(u64, content_range[slash + 1 ..], 10) catch null;
 }
 
 /// Sends `request` (made with `.redirect_behavior = .not_allowed`) its
@@ -77,4 +83,19 @@ pub fn unreachable_(err: anyerror) bool {
         error.ConnectionRefused, error.ConnectionResetByPeer, error.ConnectionTimedOut, error.NetworkUnreachable, error.HostUnreachable, error.TemporaryNameServerFailure, error.UnknownHostName, error.NameServerFailure, error.Timeout => true,
         else => false,
     };
+}
+
+// Fuzz target: a server's `Content-Range`, as `std.testing.fuzz` varies it.
+
+fn fuzzContentRange(_: void, smith: *std.testing.Smith) !void {
+    var buf: [256]u8 = undefined;
+    _ = sizeOf(buf[0..smith.slice(&buf)]);
+}
+
+test "fuzz: a response's Content-Range" {
+    try std.testing.fuzz({}, fuzzContentRange, .{ .corpus = @import("../testkit.zig").seeds(&.{
+        &.{"bytes 0-99/300"},
+        &.{"bytes */*"},
+        &.{"bytes 0-1/99999999999999999999999"},
+    }) });
 }

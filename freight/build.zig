@@ -23,11 +23,14 @@ pub fn build(b: *std.Build) void {
     // Freight's own tests, linking what Ferry needs.
     const linked = module(b, ferry, target, optimize);
     ferry_build.link(linked, target);
-    const tests = b.addTest(.{ .root_module = linked });
+    // Only the tests whose names hold one of these (`-Dtest-filter=fuzz:`,
+    // the fuzz targets, as `--fuzz` runs them).
+    const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose names hold this") orelse &.{};
+    const tests = b.addTest(.{ .root_module = linked, .filters = filters });
     const capi_linked = library(b, ferry, ferry_include, linked, b.path("src/capi.zig"), b.path("include/freight.h"), target, optimize);
     // The header, for the C interface's tests to check against.
     capi_linked.root_module.addAnonymousImport("freight.h text", .{ .root_source_file = b.path("include/freight.h") });
-    const capi_tests = b.addTest(.{ .root_module = capi_linked.root_module });
+    const capi_tests = b.addTest(.{ .root_module = capi_linked.root_module, .filters = filters });
     // Its failures say why through libferry's `ferry_error`.
     capi_tests.root_module.linkLibrary(ferry_build.addLibrary(b, ferry_dep, target, optimize));
     ferry_build.link(capi_tests.root_module, target);

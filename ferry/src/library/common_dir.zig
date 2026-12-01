@@ -354,3 +354,22 @@ test "a file from a stranger is refused, and believed of nothing" {
     try std.testing.expectEqual(@as(i64, 0), try ours.db.scalar("SELECT count(*) FROM version_vector WHERE seq > 0 AND device != 1"));
     _ = taken;
 }
+
+// Fuzz target: a file's name in the common directory, as
+// `std.testing.fuzz` varies it (its contents are sync frames,
+// frames.zig's target).
+
+fn fuzzFileName(_: void, smith: *std.testing.Smith) !void {
+    var buf: [512]u8 = undefined;
+    const name = buf[0..smith.slice(&buf)];
+    const f = parse(name) orelse return;
+    try std.testing.expect(f.app.len < name.len);
+}
+
+test "fuzz: the common directory's file names" {
+    const device: [64]u8 = @splat('a');
+    try std.testing.fuzz({}, fuzzFileName, .{ .corpus = @import("../testkit.zig").seeds(&.{
+        &.{device ++ "-hal-9000-1795689543000.frames"},
+        &.{device ++ "--.frames"},
+    }) });
+}

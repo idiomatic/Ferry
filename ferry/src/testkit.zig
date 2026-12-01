@@ -13,6 +13,26 @@ pub fn replica(device: u8) !Replica {
     return Replica.open(std.testing.allocator, std.testing.io, &strings, ":memory:", creator, .from(&strings, @splat(device)));
 }
 
+/// A fuzz test's corpus (`std.testing.fuzz`'s), each input its parts, one
+/// for each `Smith.slice` the test takes, length-prefixed as `Smith` reads
+/// them; plain `zig build test` runs each once.
+pub inline fn seeds(comptime inputs: []const []const []const u8) []const []const u8 {
+    return comptime blk: {
+        var out: [inputs.len][]const u8 = undefined;
+        for (inputs, &out) |parts, *o| {
+            var s: []const u8 = "";
+            for (parts) |p| {
+                var len: [4]u8 = undefined;
+                std.mem.writeInt(u32, &len, p.len, .little);
+                s = s ++ len ++ p;
+            }
+            o.* = s;
+        }
+        const final = out;
+        break :blk &final;
+    };
+}
+
 /// The strings tests' replicas take, as Ferry names no real app.
 pub const strings = @import("app/strings.zig").sample;
 

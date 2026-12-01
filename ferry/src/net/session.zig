@@ -198,6 +198,18 @@ pub const Session = struct {
 
     /// Sends a message of `kind`, its body `parts` one after another.
     pub fn send(s: *Session, arena: std.mem.Allocator, kind: Kind, parts: []const []const u8) !void {
+        try s.sending.lock(s.io);
+        defer s.sending.unlock(s.io);
+        const head, const sealed = try s.seal(arena, kind, parts);
+        // Within a request head's time and a minute a mebibyte, so a device
+        // that stops reading holds no task (and its connection) for good; a
+        // session timed out mid-message is done.
+        const ms: i64 = 30 * 1000 + @as(i64, @intCast(sealed.len / step_bytes + 1)) * 60 * 1000;
+        try deadline.within(s.io, ms, writeSealed, .{ s.writer, &head, sealed });
+    }
+
+    /// The next message sent, sealed: its head (its length) and the rest.
+    fn seal(s: *Session, arena: std.mem.Allocator, kind: Kind, parts: []const []const u8) !struct { [4]u8, []u8 } {
         var len: usize = 1;
         for (parts) |p| len += p.len;
         if (len > max_body + 1) return error.TooLarge;
@@ -211,15 +223,9 @@ pub const Session = struct {
         const sealed = try arena.alloc(u8, len + Aead.tag_length);
         var head: [4]u8 = undefined;
         std.mem.writeInt(u32, &head, @intCast(sealed.len), .little);
-        try s.sending.lock(s.io);
-        defer s.sending.unlock(s.io);
         Aead.encrypt(sealed[0..len], sealed[len..][0..Aead.tag_length], plain, &head, nonce(s.sent), s.send_key);
         s.sent += 1;
-        // Within a request head's time and a minute a mebibyte, so a device
-        // that stops reading holds no task (and its connection) for good; a
-        // session timed out mid-message is done.
-        const ms: i64 = 30 * 1000 + @as(i64, @intCast(sealed.len / step_bytes + 1)) * 60 * 1000;
-        try deadline.within(s.io, ms, writeSealed, .{ s.writer, &head, sealed });
+        return .{ head, sealed };
     }
 
     fn writeSealed(writer: *Io.Writer, head: *const [4]u8, sealed: []const u8) Io.Writer.Error!void {
@@ -279,6 +285,11 @@ pub const Session = struct {
     /// The next message, within `first_ms`, as `kind` or a refusal.
     pub fn answer(s: *Session, io: Io, arena: std.mem.Allocator, first_ms: i64, kind: Kind) !Answer {
         const m = if (s.inbox) |box| try box.take(io, arena, first_ms) else try s.receiveWithin(io, arena, first_ms);
+        return answerOf(m, kind);
+    }
+
+    /// A message read as an answer: of `kind`, else a refusal.
+    fn answerOf(m: Message, kind: Kind) !Answer {
         if (m.kind == kind) return .{ .given = m.body };
         if (m.kind != .refused or m.body.len < 1) return error.Malformed;
         return .{ .refused = .{ .reason = std.enums.fromInt(Reason, m.body[0]) orelse return error.Malformed, .rest = m.body[1..] } };
@@ -570,4 +581,92 @@ test "the device answering takes little from a device not yet proved, and a mess
     var small: Io.Reader = .fixed(&head);
     s.reader = &small;
     try std.testing.expectError(error.TooLarge, s.receive(arena));
+}
+
+// Fuzz targets: what another device sends a session, as `std.testing.fuzz`
+// varies it.
+
+/// The device answering, reading a hello.
+fn fuzzAccept(_: void, smith: *std.testing.Smith) !void {
+    var buf: [256]u8 = undefined;
+    var in: Io.Reader = .fixed(buf[0..smith.slice(&buf)]);
+    var out_buf: [256]u8 = undefined;
+    var out: Io.Writer.Discarding = .init(&out_buf);
+    const device = try Ed25519.KeyPair.generateDeterministic(@splat(3));
+    _ = accept(std.testing.io, &testkit.strings, &in, &out.writer, device) catch {};
+}
+
+test "fuzz: a session's hello" {
+    try std.testing.fuzz({}, fuzzAccept, .{ .corpus = testkit.seeds(&.{
+        &.{&(magic ++ @as([32]u8, @splat(9)))},
+        &.{"FRY\x06" ++ @as([32]u8, @splat(9))},
+        &.{"GET / HTTP/1.1\r\n"},
+    }) });
+}
+
+/// The device connecting, reading the hello's answer.
+fn fuzzInitiate(_: void, smith: *std.testing.Smith) !void {
+    var buf: [512]u8 = undefined;
+    var in: Io.Reader = .fixed(buf[0..smith.slice(&buf)]);
+    var out_buf: [256]u8 = undefined;
+    var out: Io.Writer.Discarding = .init(&out_buf);
+    _ = initiate(std.testing.io, &testkit.strings, &in, &out.writer) catch {};
+}
+
+test "fuzz: a session hello's answer" {
+    try std.testing.fuzz({}, fuzzInitiate, .{ .corpus = testkit.seeds(&.{
+        &.{&(magic ++ @as([answer_len - 4]u8, @splat(9)))},
+        &.{"FRY\x08"},
+    }) });
+}
+
+/// Messages after the hello, as they come: lengths and seals.
+fn fuzzReceive(_: void, smith: *std.testing.Smith) !void {
+    var buf: [64 << 10]u8 = undefined;
+    var in: Io.Reader = .fixed(buf[0..smith.slice(&buf)]);
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    var s: Session = .{ .reader = &in, .writer = undefined, .send_key = @splat(0), .receive_key = @splat(0), .device = @splat(0), .limit = .init(unproved_body), .io = std.testing.io };
+    while (s.receive(arena_state.allocator())) |_| {} else |_| {}
+}
+
+test "fuzz: a session's messages, sealed" {
+    try std.testing.fuzz({}, fuzzReceive, .{ .corpus = testkit.seeds(&.{
+        &.{"\x11\x00\x00\x00" ++ @as([17]u8, @splat(0))},
+        &.{"\xff\xff\xff\xff"},
+    }) });
+}
+
+/// Messages after the hello, opened (as the other device sealed them, its
+/// session's keys known): each as an answer to a pull, or a refusal. No
+/// task is begun, as `std.testing.io`'s would outlive a run's allocator.
+fn fuzzAnswer(_: void, smith: *std.testing.Smith) !void {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var sealed: Io.Writer.Allocating = .init(arena);
+    var sender: Session = .{ .reader = undefined, .writer = &sealed.writer, .send_key = @splat(1), .receive_key = @splat(2), .device = @splat(0), .io = std.testing.io };
+    var buf: [4096]u8 = undefined;
+    while (true) {
+        const plain = buf[0..smith.slice(&buf)];
+        if (plain.len == 0) break;
+        const kind = std.enums.fromInt(Kind, plain[0]) orelse continue;
+        // Sealed as `send` does, without its deadline's task, which would
+        // outlive the run's allocator.
+        const head, const body = try sender.seal(arena, kind, &.{plain[1..]});
+        try sealed.writer.writeAll(&head);
+        try sealed.writer.writeAll(body);
+    }
+    var in: Io.Reader = .fixed(sealed.written());
+    var s: Session = .{ .reader = &in, .writer = undefined, .send_key = @splat(2), .receive_key = @splat(1), .device = @splat(0), .limit = .init(answer_body), .io = std.testing.io };
+    while (s.receive(arena)) |m| {
+        _ = Session.answerOf(m, .frames) catch {};
+    } else |_| {}
+}
+
+test "fuzz: a session's messages, opened, as answers" {
+    try std.testing.fuzz({}, fuzzAnswer, .{ .corpus = testkit.seeds(&.{
+        &.{ "\x02frames", "\x09\x01", "\x09\x63", "\x09" },
+        &.{ "\x0d", "\x0e" },
+    }) });
 }
