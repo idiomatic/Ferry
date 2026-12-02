@@ -18,23 +18,25 @@ struct DevicesPane: View {
             // The list, and at its foot − (adding is New Devices'), as System
             // Settings' Login Items has.
             Section {
-                ListHeading(leading: "Device", trailing: "Last Seen")
-                SelectableList(selection: $selection, order: library.devices.map(\.id), delete: remove, open: { renaming = $0 }) {
-                    ForEach(library.devices) { device in
-                        DeviceRow(device: device, renaming: $renaming)
-                            .selectableRow(device.id) { renaming = device.id }
-                            .contextMenu {
-                                Button("Rename") { renaming = device.id }
-                                Button(device.you ? "Leave This Library…" : "Remove", role: .destructive) { remove(device.id) }
-                                    .disabled(device.you && leaving.underWay)
-                            }
+                ListBox(heading: ListHeading(leading: "Device", trailing: "Last Seen")) {
+                    SelectableList(selection: $selection, order: library.devices.map(\.id), delete: remove, open: { renaming = $0 }) {
+                        ForEach(library.devices) { device in
+                            DeviceRow(device: device, renaming: $renaming)
+                                .selectableRow(device.id) { renaming = device.id }
+                                .contextMenu {
+                                    Button("Rename") { renaming = device.id }
+                                    Button(device.you ? "Leave This Library…" : "Remove", role: .destructive) { remove(device.id) }
+                                        .disabled(device.you && leaving.underWay)
+                                }
+                        }
                     }
-                }
-                ListFooter {
-                    FooterButton(title: "Remove", systemImage: "minus", help: removeHelp) {
-                        if let selection { remove(selection) }
+                } footer: {
+                    ListFooter {
+                        FooterButton(title: "Remove", systemImage: "minus", help: removeHelp) {
+                            if let selection { remove(selection) }
+                        }
+                        .disabled(selection == nil || (selected?.you == true && leaving.underWay))
                     }
-                    .disabled(selection == nil || (selected?.you == true && leaving.underWay))
                 }
             } footer: {
                 Text("Names tell your devices apart wherever they're listed. Remove one you've given away or no longer use: it leaves the library the next time it catches up, and comes back only by joining again.")

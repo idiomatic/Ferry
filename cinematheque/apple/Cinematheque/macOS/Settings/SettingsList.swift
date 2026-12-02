@@ -2,12 +2,11 @@
 import AppKit
 import SwiftUI
 
-/// A list in a grouped form's section, as System Settings' Login Items
-/// and Xcode's Custom Paths are: its rows inside the section's rounded box,
-/// one selected at a time, highlighted inset within it as `NSTableView`
+/// A `ListBox`'s rows, as System Settings' Login Items' are: one selected
+/// at a time, highlighted inset within it as `NSTableView`
 /// highlights (accent while the list has focus in the key window, gray
 /// otherwise); a click selects, arrow keys move, Delete removes. Its rows
-/// are `selectableRow`s; the section's last row is a `ListFooter`.
+/// are `selectableRow`s.
 struct SelectableList<ID: Hashable & Sendable, Rows: View>: View {
     @Binding var selection: ID?
     /// The rows' IDs in order, for the arrow keys.
@@ -21,8 +20,6 @@ struct SelectableList<ID: Hashable & Sendable, Rows: View>: View {
     @Environment(\.appearsActive) private var active
 
     var body: some View {
-        // Inset as the form insets its rows, the highlight in line with
-        // the hairline over the foot.
         VStack(spacing: 0) { rows }
             .environment(\.listSelection, ListSelection(
                 selected: selection.map(AnyHashable.init),
@@ -76,7 +73,10 @@ extension View {
     }
 }
 
-private struct SelectableRow: ViewModifier {
+struct SelectableRow: ViewModifier {
+    /// Where a row's content starts and ends, in from the box's edges: its
+    /// highlight's inset, then its padding, as Login Items' rows.
+    static let inset: CGFloat = 10
     let id: AnyHashable
     let open: (() -> Void)?
     @Environment(\.listSelection) private var list
@@ -84,7 +84,7 @@ private struct SelectableRow: ViewModifier {
     func body(content: Content) -> some View {
         let selected = list.selected == id
         content
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 5)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             // White on the accent, as a table's selected row; its secondary
@@ -98,6 +98,7 @@ private struct SelectableRow: ViewModifier {
                         .fill(Color(nsColor: list.emphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor))
                 }
             }
+            .padding(.horizontal, Self.inset - 5)
             .contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded { list.select(id) })
             .simultaneousGesture(TapGesture(count: 2).onEnded { open?() })
@@ -118,10 +119,77 @@ private struct Emphasized: ViewModifier {
     }
 }
 
-/// A list's column headings, its first row, as System Settings' Login
-/// Items has them: the leading column's, and the trailing one's at the
-/// row's end, `inset` in from it, over what its rows show there. Inset as
-/// a `selectableRow` is, so each lines up with its column.
+/// A list in its own grouped form section, drawn as System Settings'
+/// Login Items draws its table: the column headings on a band, the rows
+/// below (at least `minRowsHeight` tall, so the box doesn't jump as rows
+/// come and go), and a bar of symbols on a band at its foot, each band
+/// edge to edge under or over a hairline. Its section's only row.
+struct ListBox<Rows: View, Footer: View>: View {
+    let heading: ListHeading
+    @ViewBuilder let rows: Rows
+    /// Its `ListFooter`.
+    @ViewBuilder let footer: Footer
+
+    /// Login Items' table's, measured: its blank space under few rows.
+    static var minRowsHeight: CGFloat { 68 }
+
+    /// The heading's and foot's bands, a shade over the box, as Login
+    /// Items' (measured: #F2 on its #F8 in light mode).
+    static var band: Color { .primary.opacity(0.04) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            heading
+                .frame(height: 27)
+                .frame(maxWidth: .infinity)
+                .background(Self.band)
+            Hairline()
+            rows
+                .padding(.vertical, 1)
+                .frame(maxWidth: .infinity, minHeight: Self.minRowsHeight, alignment: .top)
+            Hairline()
+            footer
+                .frame(height: 23)
+                .frame(maxWidth: .infinity)
+                .background(Self.band)
+        }
+        // To the section's edges and its rounded corners: macOS's grouped
+        // form insets its rows by 10 points, ignoring `listRowInsets`.
+        .clipShape(.rect(cornerRadius: Self.formInset, style: .continuous))
+        .padding(-Self.formInset)
+    }
+
+    /// A grouped form's row's inset on every side, and its section's corner
+    /// radius, as measured on macOS 27.
+    private static var formInset: CGFloat { 10 }
+}
+
+/// A band's edge, as a table's header's and its button bar's.
+private struct Hairline: View {
+    /// Login Items' (measured: #EA on #F8 in light mode).
+    static var color: Color { .primary.opacity(0.09) }
+
+    var body: some View {
+        Rectangle().fill(Self.color).frame(height: 1)
+    }
+}
+
+/// A `ListBox`'s rows' place when there are none ("No Sources"), in the
+/// middle of its blank space.
+struct ListEmpty: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, minHeight: ListBox<EmptyView, EmptyView>.minRowsHeight)
+    }
+}
+
+/// A list's column headings, on its `ListBox`'s band, in a table header's
+/// text: the leading column's, over the rows' symbols, and the trailing
+/// one's at the row's end, `inset` in from it, over what its rows show
+/// there.
 struct ListHeading: View {
     let leading: String
     let trailing: String
@@ -133,23 +201,23 @@ struct ListHeading: View {
             Spacer()
             Text(trailing).padding(.trailing, inset)
         }
-        .font(.callout)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 6)
+        .font(.subheadline)
+        .foregroundStyle(Color(nsColor: .headerTextColor))
+        .padding(.leading, 9)
+        .padding(.trailing, SelectableRow.inset)
     }
 }
 
-/// A list's foot, the last row of its section, under a hairline, as System
-/// Settings' and Xcode's lists have: small symbol buttons at its start (add
-/// and −), and what it says of the list at its end.
+/// A list's foot, on its `ListBox`'s band, as `NSTableView`'s button bar in
+/// System Settings: small symbols from the box's leading edge (add and −,
+/// a `FooterSeparator` between groups), and what it says of the list at its
+/// end, where the rows' content ends.
 struct ListFooter<Buttons: View, Trailing: View>: View {
     @ViewBuilder let buttons: Buttons
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
-        // Inset as a row is, so its first symbol sits in the rows' symbol
-        // column and what it says ends where their content does.
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             buttons
                 .buttonStyle(.borderless)
                 .labelStyle(.iconOnly)
@@ -158,8 +226,8 @@ struct ListFooter<Buttons: View, Trailing: View>: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .padding(.trailing, SelectableRow.inset)
         }
-        .padding(.horizontal, 6)
     }
 }
 
@@ -169,7 +237,7 @@ extension ListFooter where Trailing == EmptyView {
     }
 }
 
-/// A `ListFooter`'s button: a symbol, as wide as the others, its words
+/// A `ListFooter`'s button: a small symbol in a bar's segment, its words
 /// for VoiceOver and its help saying what it does or why it can't.
 struct FooterButton: View {
     let title: String
@@ -179,11 +247,22 @@ struct FooterButton: View {
 
     var body: some View {
         Button(action: action) {
-            // A row's symbol's width (`rowSymbol`), so the first lines up
-            // with the rows' symbols.
-            Label(title, systemImage: systemImage).frame(width: 24, height: 22)
+            // A glyph drawn to the bar's segment, as `NSTableView`'s
+            // button bar's.
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 11))
+                .frame(width: 24, height: 23)
+                .contentShape(Rectangle())
         }
+        .foregroundStyle(.secondary)
         .help(help)
+    }
+}
+
+/// The line between a `ListFooter`'s groups of buttons.
+struct FooterSeparator: View {
+    var body: some View {
+        Rectangle().fill(Hairline.color).frame(width: 1, height: 16)
     }
 }
 #endif

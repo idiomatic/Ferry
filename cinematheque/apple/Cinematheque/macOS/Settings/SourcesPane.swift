@@ -20,37 +20,33 @@ struct SourcesPane: View {
             // The list, and at its foot Add Folder, Add Server, and −, and
             // when it last updated, as System Settings' Login Items has.
             Section {
-                if shown.isEmpty && newServer == nil {
-                    Text("No Sources").foregroundStyle(.secondary)
-                } else {
-                    // Over the count, clear of the open button beside it.
-                    ListHeading(leading: "Source", trailing: "Videos", inset: Self.openWidth + 8)
-                    SelectableList(selection: $selection, order: shown.map(\.id), delete: remove, open: { id in editing = shown.first { $0.id == id } }) {
-                        ForEach(shown) { source in
-                            row(source)
-                                .selectableRow(source.id) { editing = source }
-                                .contextMenu {
-                                    Button(openLabel(source)) { open(source) }
-                                        .disabled(!canOpen(source))
-                                    Divider()
-                                    Button("Edit…") { editing = source }
-                                    Button("Remove", role: .destructive) { library.remove(source) }
-                                }
+                // Over the count, clear of the info button beside it.
+                ListBox(heading: ListHeading(leading: "Source", trailing: "Videos", inset: Self.infoWidth + 8)) {
+                    if shown.isEmpty && newServer == nil {
+                        ListEmpty(text: "No Sources")
+                    } else {
+                        SelectableList(selection: $selection, order: shown.map(\.id), delete: remove, open: { id in editing = shown.first { $0.id == id } }) {
+                            ForEach(shown) { source in
+                                row(source)
+                                    .selectableRow(source.id) { editing = source }
+                                    .contextMenu { menu(source) }
+                            }
+                            if newServer != nil { newServerRow }
                         }
-                        if newServer != nil { newServerRow }
                     }
-                }
-                ListFooter {
-                    FooterButton(title: "Add Folder…", systemImage: "folder.badge.plus", help: "Add a folder on this Mac") { choosingFolder = true }
-                    // No server rack with a badge: a drive's, as a NAS is one.
-                    FooterButton(title: "Add Server", systemImage: "externaldrive.badge.plus", help: "Add a server, such as a NAS") { newServer = "" }
-                    Divider().frame(height: 14)
-                    FooterButton(title: "Remove", systemImage: "minus", help: selected == nil ? "Select a source to remove it" : "Remove this source and its videos, on every device") {
-                        if let selection { remove(selection) }
+                } footer: {
+                    ListFooter {
+                        FooterButton(title: "Add Folder…", systemImage: "folder.badge.plus", help: "Add a folder on this Mac") { choosingFolder = true }
+                        // No server rack with a badge: a drive's, as a NAS is one.
+                        FooterButton(title: "Add Server", systemImage: "externaldrive.badge.plus", help: "Add a server, such as a NAS") { newServer = "" }
+                        FooterSeparator()
+                        FooterButton(title: "Remove", systemImage: "minus", help: selected == nil ? "Select a source to remove it" : "Remove this source and its videos, on every device") {
+                            if let selection { remove(selection) }
+                        }
+                        .disabled(selected == nil)
+                    } trailing: {
+                        RefreshStatus()
                     }
-                    .disabled(selected == nil)
-                } trailing: {
-                    RefreshStatus()
                 }
             } footer: {
                 Text("The folders and servers holding your videos, such as a NAS. Every device in the library plays from them.")
@@ -84,11 +80,21 @@ struct SourcesPane: View {
         .sheet(item: $editing) { SourceSheet(source: $0) }
     }
 
-    /// The width of each row's open button, its symbol's column.
-    private static let openWidth: CGFloat = 18
+    /// The width of each row's info button, its symbol's column.
+    private static let infoWidth: CGFloat = 18
+
+    /// A source's actions, as its context menu has them.
+    @ViewBuilder private func menu(_ source: Source) -> some View {
+        Button(openLabel(source)) { open(source) }
+            .disabled(!canOpen(source))
+        Divider()
+        Button("Settings…") { editing = source }
+        Button("Remove", role: .destructive) { library.remove(source) }
+    }
 
     /// A source's row: its symbol, name, and status under it; its videos,
-    /// and what opens it, at its end.
+    /// and ⓘ, opening its settings, as System Settings' Bluetooth devices
+    /// have, at its end.
     @ViewBuilder private func row(_ source: Source) -> some View {
         HStack {
             if let folder = library.folder(of: source) {
@@ -123,12 +129,9 @@ struct SourcesPane: View {
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .fixedSize()
-            // A fixed width, so the symbols (a folder's is wider than
-            // Safari's) line up down the list.
-            Button(openLabel(source), systemImage: library.folder(of: source) == nil ? "safari" : "folder") { open(source) }
-                .frame(width: Self.openWidth)
-                .disabled(!canOpen(source))
-                .help(openLabel(source))
+            Button("Settings…", systemImage: "info.circle") { editing = source }
+                .frame(width: Self.infoWidth)
+                .help("Settings")
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
@@ -153,7 +156,7 @@ struct SourcesPane: View {
             Image(systemName: "server.rack").rowSymbol()
         }
         // As a selectable row's.
-        .padding(.horizontal, 6)
+        .padding(.horizontal, SelectableRow.inset)
         .padding(.vertical, 4)
         .onAppear { typingAddress = true }
         .onChange(of: typingAddress) { _, typing in
@@ -286,7 +289,18 @@ private struct SourceSheet: View {
                 }
             } else {
                 Section {
-                    TextField("Address", text: $address, prompt: Text(verbatim: "nas.local/Video/Movies/"))
+                    HStack {
+                        TextField("Address", text: $address, prompt: Text(verbatim: "nas.local/Video/Movies/"))
+                        // As the list's context menu has it; the address
+                        // saved, not as typed.
+                        Button("Open in Browser", systemImage: "safari") {
+                            if let url = URL(web: source.reached) { NSWorkspace.shared.open(url) }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .disabled(URL(web: source.reached) == nil)
+                        .help("Open in Browser")
+                    }
                 }
             }
             Section {
