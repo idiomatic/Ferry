@@ -39,12 +39,6 @@ extension View {
     func confirmsRemoving(member: Binding<Member?>) -> some View {
         modifier(ConfirmsRemovingMember(removing: member))
     }
-
-    /// Asks before removing a source: it can't be undone but by adding it
-    /// again and looking for its videos anew.
-    func confirmsRemoving(source: Binding<Source?>) -> some View {
-        modifier(ConfirmsRemovingSource(removing: source))
-    }
 }
 
 private struct ConfirmsLeaving: ViewModifier {
@@ -84,27 +78,6 @@ private struct ConfirmsRemovingMember: ViewModifier {
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("They and their devices leave the library, and what they change from then on is refused. To come back, they join again as someone new; their lists and progress don't come back with them.")
-        }
-    }
-}
-
-private struct ConfirmsRemovingSource: ViewModifier {
-    @Binding var removing: Source?
-    @Environment(Library.self) private var library
-
-    func body(content: Content) -> some View {
-        content.confirmationDialog(
-            "Remove “\(removing.map { library.folder(of: $0)?.name ?? $0.displayName } ?? "")”?",
-            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible,
-            presenting: removing
-        ) { source in
-            Button("Remove", role: .destructive) { library.remove(source) }
-            Button("Cancel", role: .cancel) {}
-        } message: { source in
-            let videos = source.copies == 1 ? "Its one video goes" : "Its \(source.copies.formatted()) videos go"
-            let sharing = library.folder(of: source) == nil ? "" : " This \(Library.deviceKind) stops sharing the folder."
-            Text("\(videos) from the library, on every device, though its files stay where they are.\(sharing) You can add it again.")
         }
     }
 }

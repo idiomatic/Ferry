@@ -29,6 +29,36 @@ extension Library {
         return true
     }
 
+    /// Moves a server to another address, as typed (see `webAddress`),
+    /// with `quality` and `skip`: the new address is added and looked
+    /// through first, and the old removed only once it's reached, so its
+    /// titles never leave the library meanwhile (a source is known by its
+    /// address, so moving it is adding another); if the new one can't be
+    /// reached, it's removed and the old kept, saying why. False if it
+    /// isn't a web address.
+    @discardableResult
+    func moveServer(_ source: Source, to typed: String, quality: Source.Quality, skip: String) async -> Bool {
+        guard let url = Self.webAddress(typed) else { return false }
+        addSource(url, skip: skip.isEmpty ? nil : skip, quality: quality)
+        // The new address's crawl: nil if it was reached, else why not.
+        let failed: Failure?? = await apart { handle in
+            guard let crawled = cq_crawl_source(handle, url) else { return .some(.last()) }
+            defer { ferry_free(crawled) }
+            guard crawled.pointee.count > 0 else { return .some(Failure(named: "NotFound")) }
+            let item = crawled.pointee.items[0]
+            return item.outcome == CQ_CRAWL_CRAWLED ? .none : .some(Failure(named: item.error.map { String(cString: $0) } ?? "Unreachable"))
+        }
+        // Not run at all (the library closing) is as not reached.
+        if let failure = failed ?? .some(Failure(named: "Unreachable")) {
+            removeSource(url)
+            say("Couldn't move \(source.displayName): \(Self.reason(failure)). It's kept where it was.")
+        } else {
+            removeSource(source.id)
+        }
+        reread()
+        return true
+    }
+
     /// An address as typed, made a web address: `http://` put first if it
     /// names no scheme ("nas.local/Video/Movies/"); nil if it isn't one even so.
     nonisolated static func webAddress(_ typed: String) -> String? {

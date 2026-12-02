@@ -12,9 +12,6 @@ struct SourcesPane: View {
     @State private var newServer: String?
     @FocusState private var typingAddress: Bool
     @State private var choosingFolder = false
-    /// A source to remove, once confirmed: removing one takes its copies
-    /// from the library on every device.
-    @State private var removing: Source?
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -78,12 +75,12 @@ struct SourcesPane: View {
                         .disabled(!canOpen(source))
                     Divider()
                     Button("Edit…") { editing = source }
-                    Button("Remove…", role: .destructive) { removing = source }
+                    Button("Remove", role: .destructive) { library.remove(source) }
                 }
             } primaryAction: { ids in
                 editing = library.sources.first { $0.id == ids.first }
             }
-            .onDeleteCommand { removing = selected }
+            .onDeleteCommand { if let selected { library.remove(selected) } }
             .overlay {
                 if shown.isEmpty && newServer == nil {
                     Text("No Sources").foregroundStyle(.secondary)
@@ -97,11 +94,19 @@ struct SourcesPane: View {
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
             // For every device: a NAS's disks spin up for each look.
             VStack(alignment: .leading) {
-                Picker("Look for videos", selection: Binding(get: { library.crawlEvery }, set: { library.setCrawlEvery($0) })) {
-                    ForEach(Library.crawlChoices, id: \.hours) { Text($0.name).tag($0.hours) }
+                HStack {
+                    Picker("Look for videos", selection: Binding(get: { library.crawlEvery }, set: { library.setCrawlEvery($0) })) {
+                        ForEach(Library.crawlChoices, id: \.hours) { Text($0.name).tag($0.hours) }
+                    }
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    Spacer()
+                    // Now, as File › Refresh Library does, under when it
+                    // last did.
+                    Button("Refresh Library") { Task { await library.refresh() } }
+                        .disabled(!library.hasLibrary || library.activity != nil)
+                        .help(library.activity != nil ? "Already under way" : "Catch up with your devices, then look for new videos")
                 }
-                .pickerStyle(.menu)
-                .fixedSize()
                 Text("More often finds new videos sooner; less often lets a NAS's disks sleep, as each look wakes them. For everyone in the library.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -109,7 +114,6 @@ struct SourcesPane: View {
             .padding(.top, 4)
         }
         .padding()
-        .confirmsRemoving(source: $removing)
         // A folder to serve from this Mac: a local one, or a mounted
         // share's (e.g., /Volumes/Shared).
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
@@ -168,7 +172,7 @@ struct SourcesPane: View {
             .accessibilityLabel("Add Server")
             .help("Add a server, such as a NAS")
             Divider().frame(height: 14)
-            Button { removing = selected } label: {
+            Button { if let selected { library.remove(selected) } } label: {
                 Image(systemName: "minus").frame(width: 24, height: 22)
             }
             .buttonStyle(.borderless)
@@ -234,6 +238,9 @@ private struct SourceSheet: View {
     /// Choose… changes.
     @State private var path: String?
     @State private var choosing = false
+    /// A server's address, as shown and typed: changed, it moves there
+    /// (`moveServer`).
+    @State private var address = ""
 
     var body: some View {
         form
@@ -243,6 +250,12 @@ private struct SourceSheet: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
                     let chosen = Source.Quality(from: from, name: quality)
+                    // Another address is another source, with these settings.
+                    if path == nil, address != shownAddress {
+                        let (source, skip) = (source, skip)
+                        Task { await library.moveServer(source, to: address, quality: chosen, skip: skip) }
+                        return dismiss()
+                    }
                     if chosen != source.qualitySetting { library.setQuality(source.id, chosen) }
                     if skip != source.skip { library.setSkip(source.id, skip) }
                     if let folder = library.folder(of: source), let path, path != folder.path {
@@ -250,7 +263,7 @@ private struct SourceSheet: View {
                     }
                     dismiss()
                 }
-                .disabled(from == .named && quality.isEmpty)
+                .disabled((from == .named && quality.isEmpty) || (path == nil && Library.webAddress(address) == nil))
             }
         }
         .onAppear {
@@ -258,10 +271,14 @@ private struct SourceSheet: View {
             from = source.quality_from
             skip = source.skip
             path = library.folder(of: source)?.path
+            address = shownAddress
         }
     }
 
-    /// An existing server's address, which can't change, or a folder of
+    /// A server's address as shown, decoded.
+    private var shownAddress: String { source.reached.removingPercentEncoding ?? source.reached }
+
+    /// A server's address, which moves it, or a folder of
     /// this Mac, which Choose… changes, as the Downloads pane's; and what
     /// can change, as Settings' forms are.
     private var form: some View {
@@ -289,7 +306,7 @@ private struct SourceSheet: View {
                 }
             } else {
                 Section {
-                    LabeledContent("Address", value: source.reached.removingPercentEncoding ?? source.reached)
+                    TextField("Address", text: $address, prompt: Text(verbatim: "nas.local/Video/Movies/"))
                 }
             }
             Section {

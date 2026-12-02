@@ -354,7 +354,6 @@ private struct NewDevices: View {
 private struct SourcesPage: View {
     @Environment(Library.self) private var library
     @State private var adding = false
-    @State private var removing: Source?
 
     private var sources: [Source] { library.sources.filter { !$0.managed } }
 
@@ -364,7 +363,7 @@ private struct SourcesPage: View {
                 ForEach(sources) { source in
                     NavigationLink { SourcePage(id: source.id) } label: { SourceLabel(source: source) }
                         #if os(iOS)
-                        .swipeActions { Button("Remove", role: .destructive) { removing = source } }
+                        .swipeActions { Button("Remove", role: .destructive) { library.remove(source) } }
                         #endif
                         .explained(hint(source))
                 }
@@ -381,7 +380,6 @@ private struct SourcesPage: View {
         #if os(iOS)
         .sheet(isPresented: $adding) { NavigationStack { AddServerPage() } }
         #endif
-        .confirmsRemoving(source: $removing)
     }
 
     private func hint(_ source: Source) -> String {
@@ -419,7 +417,8 @@ private struct SourceLabel: View {
 
 /// A source's settings: its address (on the iPhone, opened in Safari),
 /// where its files' quality comes from and names to skip, its unavailable
-/// folders, each removable, and removing it, once confirmed.
+/// folders, each removable, and removing it (its files untouched, so it's
+/// added again as easily).
 private struct SourcePage: View {
     let id: String
     @Environment(Library.self) private var library
@@ -427,7 +426,6 @@ private struct SourcePage: View {
     @State private var from = Source.QualityFrom.path
     @State private var quality = ""
     @State private var skip = ""
-    @State private var removing: Source?
 
     private var source: Source? { library.sources.first { $0.id == id } }
 
@@ -478,7 +476,7 @@ private struct SourcePage: View {
                 }
                 UnavailableFolders(source: source)
                 SettingsSection {
-                    Button("Remove Source…", role: .destructive) { removing = source }
+                    Button("Remove Source", role: .destructive) { library.remove(source) }
                         .explained("Its videos go from the library, on every device, though its files stay where they are.")
                 }
             }
@@ -491,7 +489,6 @@ private struct SourcePage: View {
         }
         // Gone (removed here or elsewhere): back to the list.
         .onChange(of: source == nil) { if source == nil { dismiss() } }
-        .confirmsRemoving(source: $removing)
     }
 
     /// Saves where the quality comes from, once it can be: a name, once
