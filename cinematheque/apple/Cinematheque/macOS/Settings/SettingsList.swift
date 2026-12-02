@@ -87,9 +87,9 @@ struct SelectableRow: ViewModifier {
             .padding(.horizontal, 5)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            // White on the accent, as a table's selected row; its secondary
-            // words, lighter, by the style's levels, which `.secondary` in a
-            // row reads.
+            // White on the accent, as a table's selected row, every column's
+            // words alike (as Finder's list draws them), by the style's
+            // levels, which `.secondary` in a row reads.
             .modifier(Emphasized(on: selected && list.emphasized))
             .environment(\.backgroundProminence, selected && list.emphasized ? .increased : .standard)
             .background {
@@ -105,14 +105,15 @@ struct SelectableRow: ViewModifier {
     }
 }
 
-/// White text, by level (primary, secondary, tertiary), on a selected
-/// row's accent; else the system's.
+/// White text at every level (primary, secondary, tertiary) on a
+/// selected row's accent, as `NSTableView` draws a selected row's text;
+/// else the system's.
 private struct Emphasized: ViewModifier {
     let on: Bool
 
     func body(content: Content) -> some View {
         if on {
-            content.foregroundStyle(.white, .white.opacity(0.8), .white.opacity(0.6))
+            content.foregroundStyle(.white, .white, .white)
         } else {
             content
         }
