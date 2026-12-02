@@ -81,6 +81,20 @@ struct SourcesPane: View {
             } primaryAction: { ids in
                 editing = library.sources.first { $0.id == ids.first }
             }
+            // At the table's foot, as a list's own actions are; refreshing
+            // is File › Refresh Library's, when it last did said beside
+            // them, as Mail says at its mailboxes' foot.
+            HStack {
+                Button("Add Folder…") { choosingFolder = true }
+                    .help("Add a folder on this Mac")
+                Button("Add Server…") { adding = true }
+                    .help("Add a server, such as a NAS")
+                Spacer()
+                RefreshStatus()
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
             // For every device: a NAS's disks spin up for each look.
             VStack(alignment: .leading) {
                 Picker("Look for videos", selection: Binding(get: { library.crawlEvery }, set: { library.setCrawlEvery($0) })) {
@@ -93,20 +107,6 @@ struct SourcesPane: View {
                     .foregroundStyle(.secondary)
             }
             .padding(.top, 4)
-            // At the pane's foot, as Settings' actions are; refreshing is
-            // File › Refresh Library's, when it last did said beside them, as
-            // Mail says at its mailboxes' foot.
-            HStack {
-                Button("Add Folder…") { choosingFolder = true }
-                    .help("Add a folder on this Mac")
-                Button("Add Server…") { adding = true }
-                    .help("Add a server, such as a NAS")
-                Spacer()
-                RefreshStatus()
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
         }
         .padding()
         .confirmsRemoving(source: $removing)
