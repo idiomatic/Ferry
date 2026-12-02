@@ -6,6 +6,10 @@ struct DevicesPane: View {
     @Environment(Library.self) private var library
     @State private var nearby: [NearbyDevice] = []
     @State private var selection: Device.ID?
+    /// This Mac's leaving, as − on it or Leave This Library… asks.
+    @State private var leaving = Leaving()
+    /// Closes Settings once this Mac has left: there's nothing to set.
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Form {
@@ -18,8 +22,8 @@ struct DevicesPane: View {
                         DeviceRow(device: device)
                             .selectableRow(device.id)
                             .contextMenu {
-                                Button("Remove", role: .destructive) { remove(device.id) }
-                                    .disabled(device.you)
+                                Button(device.you ? "Leave This Library…" : "Remove", role: .destructive) { remove(device.id) }
+                                    .disabled(device.you && leaving.underWay)
                             }
                     }
                 }
@@ -27,7 +31,7 @@ struct DevicesPane: View {
                     FooterButton(title: "Remove", systemImage: "minus", help: removeHelp) {
                         if let selection { remove(selection) }
                     }
-                    .disabled(selection == nil || selected?.you == true)
+                    .disabled(selection == nil || (selected?.you == true && leaving.underWay))
                 }
             } footer: {
                 Text("Names tell your devices apart wherever they're listed. Remove one you've given away or no longer use: it leaves the library the next time it catches up, and comes back only by joining again.")
@@ -49,9 +53,18 @@ struct DevicesPane: View {
                     ? "Lets your other devices, and the people you share the library with, catch up with this Mac (such as where you stopped watching), and play from its folders and downloads, while Cinematheque is open."
                     : "Share so your other devices get your changes and can play from this Mac; until then, they get your changes only when this Mac catches up with them.")
             }
+            // At the pane's foot, as System Settings' Sign Out is its
+            // account's: this Mac's own leaving.
+            Section {
+                Button("Leave This Library…", action: leaving.ask)
+                    .disabled(leaving.underWay)
+            } footer: {
+                Text(leaving.underWay ? "Leaving…" : leaving.problem ?? "This Mac leaves the library and returns to its welcome window, to join a library again or create another. Your other devices stay in it.")
+            }
         }
         .formStyle(.grouped)
         .modifier(Nearby(devices: $nearby))
+        .confirmsLeaving(leaving) { if !library.hasLibrary { dismiss() } }
     }
 
     private var selected: Device? { library.devices.first { $0.id == selection } }
@@ -59,13 +72,14 @@ struct DevicesPane: View {
     /// What − does, or why it can't.
     private var removeHelp: String {
         guard let selected else { return "Select a device to remove it" }
-        return selected.you ? "This Mac leaves only by Leave This Library" : "Remove from your devices"
+        return selected.you ? "Leave This Library" : "Remove from your devices"
     }
 
-    /// Removes one of your devices, unconfirmed, but this Mac, which leaves
-    /// by Leave This Library.
+    /// Removes one of your devices, unconfirmed; this Mac, by leaving the
+    /// library, confirmed, as Leave This Library… does.
     private func remove(_ id: Device.ID) {
-        guard library.devices.first(where: { $0.id == id })?.you == false else { return }
+        guard let device = library.devices.first(where: { $0.id == id }) else { return }
+        if device.you { return leaving.ask() }
         withAnimation { library.removeDevice(id) }
     }
 }

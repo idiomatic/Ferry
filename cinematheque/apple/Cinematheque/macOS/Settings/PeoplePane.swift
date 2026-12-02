@@ -4,10 +4,7 @@ import SwiftUI
 
 struct PeoplePane: View {
     @Environment(Library.self) private var library
-    @State private var leaving = Leaving()
     @State private var nearby: [NearbyDevice] = []
-    /// Closes Settings once this Mac has left: there's nothing to set.
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Form {
@@ -26,16 +23,9 @@ struct PeoplePane: View {
             } footer: {
                 Text("To add someone, have them choose Join a Library on their device, and enter the code it shows here. They join with their own progress and watchlist.")
             }
-            Section {
-                Button("Leave This Library…", action: leaving.ask)
-                    .disabled(leaving.underWay)
-            } footer: {
-                Text(leaving.underWay ? "Leaving…" : leaving.problem ?? "This Mac leaves the library and returns to its welcome window, to join a library again or create another.")
-            }
         }
         .formStyle(.grouped)
         .modifier(Nearby(devices: $nearby))
-        .confirmsLeaving(leaving) { if !library.hasLibrary { dismiss() } }
     }
 }
 
