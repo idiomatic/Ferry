@@ -459,6 +459,52 @@ pub fn recordServed(c: *api.Collection, arena: std.mem.Allocator, served: []cons
     try c.setField(key, "address", served);
 }
 
+/// This device's own value of its folders' mounts on network volumes (a
+/// NAS's share mounted here), one a line, as its server records them.
+pub const network_key = "folders/network";
+
+/// Records which of this device's folders (`paths`, by `mounts`, their
+/// prefixes) are on network volumes, for `onDisk`; written only as it
+/// changes.
+pub fn recordNetwork(c: *api.Collection, arena: std.mem.Allocator, mounts: []const []const u8, paths: []const []const u8) !void {
+    var text: std.ArrayList(u8) = .empty;
+    for (mounts, paths) |m, p| if (@import("volumes.zig").onNetwork(arena, p)) {
+        try text.appendSlice(arena, std.mem.trim(u8, m, "/"));
+        try text.append(arena, '\n');
+    };
+    const was = c.getLocal(arena, network_key) catch |e| switch (e) {
+        error.NoSuchKey => "",
+        else => return e,
+    };
+    if (!std.mem.eql(u8, was, text.items)) try c.setLocal(network_key, text.items);
+}
+
+/// This device's own folders' sources on its own disks, by ID (as
+/// `Source.id`'s bytes): what's in them is here already, nothing to
+/// download; a NAS's share mounted here isn't, as a download keeps it
+/// for when the share isn't.
+pub fn onDisk(freight: Freight, arena: std.mem.Allocator) !std.StringHashMapUnmanaged(void) {
+    const db = freight.collection;
+    const me = try suiteOf(db).store.device();
+    const network = db.getLocal(arena, network_key) catch |e| switch (e) {
+        error.NoSuchKey => "",
+        else => return e,
+    };
+    const sc = freight.app.device_scheme;
+    var out: std.StringHashMapUnmanaged(void) = .empty;
+    for (try sources(freight, arena)) |s| {
+        const d = source_url.device(sc, s.url) orelse continue;
+        if (s.managed or !std.mem.eql(u8, &d.key, &me)) continue;
+        const mount = try @import("access.zig").mountOf(arena, d.path);
+        var lines = std.mem.splitScalar(u8, network, '\n');
+        const shared = while (lines.next()) |l| {
+            if (std.mem.eql(u8, l, mount)) break true;
+        } else false;
+        if (!shared) try out.put(arena, try arena.dupe(u8, &s.id), {});
+    }
+    return out;
+}
+
 /// The sources, as apps list them: by the path they show
 /// (`sourcePath`), devices' downloads last.
 pub fn sources(freight: Freight, arena: std.mem.Allocator) ![]Source {

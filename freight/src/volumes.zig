@@ -57,6 +57,19 @@ pub fn freeBytes(arena: std.mem.Allocator, dir: []const u8) ?u64 {
     }
 }
 
+/// Whether `dir` is on a network volume (a NAS's share mounted here), as
+/// macOS says (its volume not `MNT_LOCAL`); elsewhere, where only servers'
+/// sources are, or the call failing, false.
+pub fn onNetwork(arena: std.mem.Allocator, dir: []const u8) bool {
+    if (builtin.os.tag != .macos) return false;
+    const path = arena.dupeSentinel(u8, dir, 0) catch return false;
+    var st: Statfs = undefined;
+    if (statfs(path.ptr, &st) != 0) return false;
+    return st.f_flags & mnt_local == 0;
+}
+/// macOS's flag for a volume on a local disk.
+const mnt_local = 0x0000_1000;
+
 /// Linux's `struct statvfs` on 64-bit glibc and musl, padded past its end.
 const Statvfs = extern struct {
     f_bsize: c_ulong,
@@ -96,6 +109,12 @@ const getfsstat = @extern(*const fn (?[*]Statfs, c_int, c_int) callconv(.c) c_in
 });
 /// Without asking each file system afresh, which a hung share would hold.
 const mnt_nowait = 2;
+
+test "a folder on this computer's own disk isn't on the network" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.expect(!onNetwork(arena_state.allocator(), "."));
+}
 
 test "the mount table has a signature, the same while nothing mounts" {
     if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;

@@ -411,6 +411,8 @@ private struct DownloadControls: View {
     private func movieControls(_ target: (key: String, items: [TitleDetail.Item], name: String)) -> some View {
         let key = target.key
         let keys = target.items.map { "\(detail.key)/\($0.key)" }
+        // In this Mac's own folders, on its own disks: nothing to download.
+        let here = target.items.allSatisfy(library.onDisk)
         let held = keys.allSatisfy(library.isDownloaded)
         let coming = !held && keys.contains(where: library.isWanted)
         let size = sizes[.own]
@@ -428,10 +430,10 @@ private struct DownloadControls: View {
             // as help: a button's title doesn't shrink, so a long one set
             // the inspector's least width.
             ViewThatFits(in: .horizontal) {
-                downloadButton(key: key, items: target.items, held: held, coming: coming, size: size, help: fitHelp(size)) {
+                downloadButton(key: key, items: target.items, held: held || here, coming: coming, size: size, help: here ? Self.onDiskHelp : fitHelp(size)) {
                     Text(what) + Text(standIn).foregroundStyle(.secondary) + Text(sized)
                 }
-                downloadButton(key: key, items: target.items, held: held, coming: coming, size: size, help: [what + standIn + sized, fitHelp(size)].filter { !$0.isEmpty }.joined(separator: ": ")) {
+                downloadButton(key: key, items: target.items, held: held || here, coming: coming, size: size, help: here ? Self.onDiskHelp : [what + standIn + sized, fitHelp(size)].filter { !$0.isEmpty }.joined(separator: ": ")) {
                     Text(sized.trimmingCharacters(in: .whitespaces))
                 }
             }
@@ -445,7 +447,7 @@ private struct DownloadControls: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .disabled(!held && !coming)
-            .help(Self.deleteHelp(library, key, coming: coming))
+            .help(held || coming ? Self.deleteHelp(library, key, coming: coming) : Self.nothingHelp)
         }
     }
 
@@ -464,6 +466,11 @@ private struct DownloadControls: View {
         .contextMenu { if !held { DownloadSection(key: key, items: items) } }
     }
 
+    /// Download's help, dimmed, for what's in this Mac's own folders.
+    private static let onDiskHelp = "Already on this Mac, in its folders"
+    /// The trash button's help, dimmed: why it can't act.
+    private static let nothingHelp = "Nothing downloaded or coming"
+
     /// The movie's trash button's help: what it does, warning of an only
     /// copy.
     private static func deleteHelp(_ library: Library, _ key: String, coming: Bool) -> String {
@@ -477,6 +484,7 @@ private struct DownloadControls: View {
         let keys = items.map { "\(detail.key)/\($0.key)" }
         let held = keys.filter(library.isDownloaded).count
         let chosen = library.downloadChoice(detail.key)
+        let allHere = detail.items.allSatisfy(library.onDisk)
         // Whether any of this season's episodes the choice (or a person, one
         // by one) asks for hasn't come yet.
         let pending = keys.contains { library.isRequested($0) && !library.isDownloaded($0) }
@@ -506,7 +514,10 @@ private struct DownloadControls: View {
             // grew with sizes and warnings, beyond the person's say.
             .frame(minWidth: 90)
             .layoutPriority(1)
-            .help("Episodes to download as you watch")
+            // Every episode in this Mac's own folders: nothing to download
+            // (a choice made already can still be put back to Nothing).
+            .disabled(allHere && chosen == .nothing)
+            .help(allHere ? "Every episode is already on this Mac, in its folders" : "Episodes to download as you watch")
             DownloadGauge(value: library.downloadProgress(keys, of: requested))
                 .opacity(pending ? 1 : 0)
             Spacer()
@@ -521,7 +532,7 @@ private struct DownloadControls: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .disabled(held == 0 && !pending)
-                .help(canceling ? "Stop downloading the season's episodes" + (chosen == .nothing ? "" : "; Download becomes Nothing") : (library.onlyCopies(key) > 0 ? "Delete the season's downloads: some are the only copies" : "Delete the season's downloads") + (keys.contains { library.isRequested($0) && library.isDownloaded($0) } && chosen != .nothing ? "; Download becomes Nothing" : ""))
+                .help(held == 0 && !pending ? Self.nothingHelp : canceling ? "Stop downloading the season's episodes" + (chosen == .nothing ? "" : "; Download becomes Nothing") : (library.onlyCopies(key) > 0 ? "Delete the season's downloads: some are the only copies" : "Delete the season's downloads") + (keys.contains { library.isRequested($0) && library.isDownloaded($0) } && chosen != .nothing ? "; Download becomes Nothing" : ""))
         }
     }
 
@@ -647,7 +658,10 @@ struct DownloadSection: View {
                 // Every copy unavailable (a drive unplugged): still chosen,
                 // to come when it's back, as said.
                 let away = qualities.allSatisfy { $0.copies.allSatisfy(\.unavailable) } ? qualities.first?.copies.first.map { library.sourceName($0.source) } : nil
-                if library.wantedQualities(key).contains(label) {
+                if onDisk(label) {
+                    Button("\(short) — on this Mac", systemImage: "checkmark.circle") {}
+                        .disabled(true)
+                } else if library.wantedQualities(key).contains(label) {
                     Button("Cancel \(short) Download" + (away.map { " (waiting for \($0))" } ?? ""), systemImage: "xmark.circle") {
                         library.removeDownload(key)
                     }
@@ -658,12 +672,20 @@ struct DownloadSection: View {
                     }
                 }
             }
-            if let space {
-                // Said, not offered: a menu shows text as a dimmed item.
+            // Said, not offered: a menu shows text as a dimmed item; not
+            // with nothing to download.
+            if let space, !QualityChoice.labels(items).allSatisfy(onDisk) {
                 Text("Available — \(bytes(space))")
             }
         }
         .labelStyle(.titleAndIcon)
+    }
+
+    /// Whether every item of a quality is in this Mac's own folders, on its
+    /// own disks: nothing to download (the core plans none).
+    private func onDisk(_ label: String) -> Bool {
+        let qualities = items.compactMap { $0.qualities.first { $0.label == label } }
+        return qualities.count == items.count && qualities.allSatisfy { $0.copies.contains(where: library.onDisk) }
     }
 }
 

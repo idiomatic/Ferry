@@ -22,6 +22,9 @@ pub const Options = struct {
 
 pub const Server = struct {
     gpa: std.mem.Allocator,
+    /// The collection it was opened on, recording its folders on network
+    /// volumes as they change (`sources.recordNetwork`), on its thread.
+    collection: *api.Collection,
     /// Its checks' reads, one request at a time.
     reader: *api.Collection,
     mutex: Io.Mutex = .init,
@@ -51,7 +54,23 @@ pub const Server = struct {
         const port_text = std.fmt.bufPrint(&buf, "{d}", .{s.port()}) catch unreachable;
         if (last != s.port()) try c.setLocal(port_key, port_text);
         try @import("api.zig").setServedAddress(c, std.fmt.allocPrint(arena, "http://{s}:{s}/", .{ host, port_text }) catch return error.OutOfMemory);
+        try recordNetwork(c, folders);
         return s;
+    }
+
+    /// Records which of `folders` are on network volumes, for downloads to
+    /// skip only those on this device's own disks.
+    fn recordNetwork(c: *api.Collection, folders: []const Folder) api.Error!void {
+        var arena_state: std.heap.ArenaAllocator = .init(c.suite.gpa);
+        defer arena_state.deinit();
+        const arena = arena_state.allocator();
+        const mounts = try arena.alloc([]const u8, folders.len);
+        const paths = try arena.alloc([]const u8, folders.len);
+        for (folders, mounts, paths) |f, *m, *p| {
+            m.* = f.prefix;
+            p.* = f.path;
+        }
+        @import("sources.zig").recordNetwork(c, arena, mounts, paths) catch |e| return @import("api.zig").wrap(e);
     }
 
     /// This device's own value of the port its folders were last served on.
@@ -61,7 +80,7 @@ pub const Server = struct {
         const gpa = c.suite.gpa;
         const s = try gpa.create(Server);
         errdefer gpa.destroy(s);
-        s.* = .{ .gpa = gpa, .reader = undefined, .policy = options.policy, .folders = undefined, .host = undefined };
+        s.* = .{ .gpa = gpa, .collection = c, .reader = undefined, .policy = options.policy, .folders = undefined, .host = undefined };
         s.reader = try c.openReader();
         errdefer s.reader.close();
         // Its folders, copied.
@@ -84,6 +103,7 @@ pub const Server = struct {
     /// gone), on the same port: requests under way, a crawl's say, finish.
     pub fn setFolders(s: *Server, folders: []const Folder) api.Error!void {
         s.folders.set(folders) catch return error.OutOfMemory;
+        try recordNetwork(s.collection, folders);
     }
 
     pub fn close(s: *Server) void {

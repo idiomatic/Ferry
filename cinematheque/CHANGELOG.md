@@ -39,7 +39,7 @@ The first release: local-first video libraries, shared among a person's devices 
 ### Downloads
 
 * The Mac downloads a movie, a season, or a series' next 1, 3, or 10 episodes (or all), as they're watched, into `~/Movies/Cinematheque` or a folder chosen, plays them first, and serves them to the library's other devices; sizes, and whether they'd fit, show before downloading.
-* What one downloads stays until deleted; a series' watched episodes go once another source holds them alike, never the only copy; a download whose copies are away waits for them to come back. On the Mac, a list's context menu downloads all of it, or deletes its downloads, and Downloaded's makes a list of what's downloaded ("Downloads on firefly"), to download again should the app be deleted.
+* What one downloads stays until deleted; a series' watched episodes go once another source holds them alike, never the only copy; a download whose copies are away waits for them to come back. On the Mac, what's already in its folders on its own disks isn't downloaded again, its Download dimmed (a NAS's share mounted there still is). A list's context menu downloads all of it, or deletes its downloads, and Downloaded's makes a list of what's downloaded ("Downloads on firefly"), to download again should the app be deleted.
 * The web client's Download brings a file to the browser's computer, through the server.
 
 ### Settings, pairing, and people

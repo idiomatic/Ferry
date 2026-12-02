@@ -202,6 +202,22 @@ extension Library {
         status.map { "cqdevice://\($0.device)\(path)" }
     }
 
+    /// Whether an item is in one of this device's folders on its own disks,
+    /// so a download would copy it beside itself (the core plans none); a
+    /// NAS's share mounted here isn't, as a download keeps it for when the
+    /// share isn't.
+    func onDisk(_ item: TitleDetail.Item) -> Bool {
+        item.qualities.flatMap(\.copies).contains(where: onDisk)
+    }
+
+    /// Whether a copy is in one of this device's folders on its own disks,
+    /// by its folder's volume, as the core decides it by its source.
+    func onDisk(_ copy: TitleDetail.Copy) -> Bool {
+        guard !copy.unavailable, let source = sources.first(where: { $0.id == copy.source }), let folder = folder(of: source),
+              !unavailableFolders.contains(folder.prefix) else { return false }
+        return (try? URL(fileURLWithPath: folder.path).resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == true
+    }
+
     /// An item's file on this device: downloaded (the one that plays, as a
     /// download plays first), else in one of its folders.
     func fileHere(_ item: TitleDetail.Item) -> URL? {

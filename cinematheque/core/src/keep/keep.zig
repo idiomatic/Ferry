@@ -35,6 +35,9 @@ pub fn plan(db: *Db, arena: std.mem.Allocator, key: []const u8, quality: ?[]cons
 pub const Planner = struct {
     d: titles.Detail,
     bases: std.StringHashMapUnmanaged(sources_.Source),
+    /// This device's own folders' sources on its own disks, by ID: what's
+    /// in them is here already, nothing to fetch (`sources.onDisk`).
+    here: std.StringHashMapUnmanaged(void),
 
     /// The title `title` (its key), or null if there's none.
     pub fn init(db: *Db, arena: std.mem.Allocator, title: []const u8) !?Planner {
@@ -43,12 +46,12 @@ pub const Planner = struct {
         // player knows it has (and another can't be sure is awake).
         var bases: std.StringHashMapUnmanaged(sources_.Source) = .empty;
         for (try sources_.sources(freightOf(db), arena)) |rp| if (!rp.managed and rp.at() != null) try bases.put(arena, try arena.dupe(u8, &rp.id), rp);
-        return .{ .d = d, .bases = bases };
+        return .{ .d = d, .bases = bases, .here = try sources_.onDisk(freightOf(db), arena) };
     }
 
     /// As `plan`, for `below` the title's key (empty for all of it).
     pub fn files(planner: Planner, arena: std.mem.Allocator, below: []const u8, quality: ?[]const u8) ![]download.File {
-        return filesOf(arena, planner.d, planner.bases, below, quality);
+        return filesOf(arena, planner.d, planner.bases, planner.here, below, quality);
     }
 
     /// As `ahead`.
@@ -57,7 +60,9 @@ pub const Planner = struct {
     }
 };
 
-fn filesOf(arena: std.mem.Allocator, d: titles.Detail, bases: std.StringHashMapUnmanaged(sources_.Source), below: []const u8, quality: ?[]const u8) ![]download.File {
+/// An item whose planned quality is in one of this device's own folders
+/// (`here`, not unavailable) is left out: it's here already.
+fn filesOf(arena: std.mem.Allocator, d: titles.Detail, bases: std.StringHashMapUnmanaged(sources_.Source), here: std.StringHashMapUnmanaged(void), below: []const u8, quality: ?[]const u8) ![]download.File {
     var items: std.ArrayList(titles.Item) = .empty;
     const exact = hasItem(d, below);
     for (d.items.items) |item| if (covers(item.key, below, exact)) try items.append(arena, item);
@@ -69,6 +74,9 @@ fn filesOf(arena: std.mem.Allocator, d: titles.Detail, bases: std.StringHashMapU
         const r = for (item.qualities.items) |r| {
             if (std.mem.eql(u8, r.label, label)) break r;
         } else nearest(item.qualities.items, label) orelse if (quality != null) continue else item.qualities.items[0];
+        if (for (r.copies.items) |h| {
+            if (!h.unavailable and here.contains(h.source)) break true;
+        } else false) continue;
         var urls: std.ArrayList([]const u8) = .empty;
         var path: ?[]const u8 = null;
         var size: u64 = 0;
@@ -723,6 +731,32 @@ test "with no quality given, an item lacking the commonest comes in the nearest 
     const files = try plan(fx.c, arena, "t/s/firefly/-/e/s01", null);
     try std.testing.expectEqual(3, files.len);
     try std.testing.expectEqualStrings("Firefly/S01E03 720p.mp4", files[2].path);
+}
+
+test "what's in this device's own folders isn't planned: it's here already" {
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const fx = try Fixture.open(std.testing.io);
+    defer fx.close();
+    const nas = try video.addSource(fx.c, "http://nas/", .{});
+    const own = try video.addSource(fx.c, try @import("freight").url.deviceSource(arena, "cqdevice", try fx.suite.store.device(), "/TV%20Shows/"), .{});
+    const at_nas = try std.fmt.allocPrint(arena, sources_.copy_field ++ "{s}", .{&nas});
+    const at_own = try std.fmt.allocPrint(arena, sources_.copy_field ++ "{s}", .{&own});
+    try fx.c.setField("t/s/firefly/-", "name", "Firefly");
+    // Both episodes on the NAS; the first in this device's own folder too.
+    for ([_][]const u8{ "e/s01e01", "e/s01e02" }) |item|
+        try fx.c.setField(try std.fmt.allocPrint(arena, "t/s/firefly/-/{s}/r/1080p", .{item}), at_nas, try std.fmt.allocPrint(arena, "Firefly/{s}.mp4\t1000\t1", .{item[2..]}));
+    try fx.c.setField("t/s/firefly/-/e/s01e01/r/1080p", at_own, "Firefly/s01e01.mp4\t1000\t1");
+    const files = try plan(fx.c, arena, "t/s/firefly/-/e/s01", null);
+    try std.testing.expectEqual(1, files.len);
+    try std.testing.expectEqualStrings("t/s/firefly/-/e/s01e02/r/1080p", files[0].key);
+    // An item there alone plans nothing.
+    try std.testing.expectEqual(0, (try plan(fx.c, arena, "t/s/firefly/-/e/s01e01", null)).len);
+    // A NAS's share mounted here is no disk of its own: its copies come.
+    try fx.c.setLocal(sources_.network_key, "TV Shows\n");
+    try std.testing.expectEqual(2, (try plan(fx.c, arena, "t/s/firefly/-/e/s01", null)).len);
 }
 
 test "a series' choice of episodes: the next few, or all" {
