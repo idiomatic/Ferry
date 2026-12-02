@@ -23,6 +23,8 @@ struct SourcesPane: View {
                 if shown.isEmpty && newServer == nil {
                     Text("No Sources").foregroundStyle(.secondary)
                 } else {
+                    // Over the count, clear of the open button beside it.
+                    ListHeading(leading: "Source", trailing: "Videos", inset: Self.openWidth + 8)
                     SelectableList(selection: $selection, order: shown.map(\.id), delete: remove) {
                         ForEach(shown) { source in
                             row(source)
@@ -82,6 +84,9 @@ struct SourcesPane: View {
         .sheet(item: $editing) { SourceSheet(source: $0) }
     }
 
+    /// The width of each row's open button, its symbol's column.
+    private static let openWidth: CGFloat = 18
+
     /// A source's row: its symbol, name, and status under it; its videos,
     /// and what opens it, at its end.
     @ViewBuilder private func row(_ source: Source) -> some View {
@@ -114,14 +119,14 @@ struct SourcesPane: View {
                 .help(source.statusText ?? source.reached.removingPercentEncoding ?? source.reached)
             }
             Spacer()
-            Text(source.copies == 1 ? "1 video" : "\(source.copies.formatted()) videos")
+            Text(source.copies.formatted())
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .fixedSize()
             // A fixed width, so the symbols (a folder's is wider than
             // Safari's) line up down the list.
             Button(openLabel(source), systemImage: library.folder(of: source) == nil ? "safari" : "folder") { open(source) }
-                .frame(width: 18)
+                .frame(width: Self.openWidth)
                 .disabled(!canOpen(source))
                 .help(openLabel(source))
                 .labelStyle(.iconOnly)

@@ -12,6 +12,7 @@ struct DevicesPane: View {
             // The list, and at its foot − (adding is New Devices'), as System
             // Settings' Login Items has.
             Section {
+                ListHeading(leading: "Device", trailing: "Last Seen")
                 SelectableList(selection: $selection, order: library.devices.map(\.id), delete: remove) {
                     ForEach(library.devices) { device in
                         DeviceRow(device: device)
@@ -76,10 +77,18 @@ private struct DeviceRow: View {
     @Environment(Library.self) private var library
     @State private var name = ""
 
+    /// When it was last seen, as its column says it ("5 minutes ago",
+    /// "Just now"), else "Not yet".
+    private static func seen(_ device: Device) -> String {
+        guard let ago = device.seenAgo else { return "Not yet" }
+        return ago.prefix(1).uppercased() + ago.dropFirst()
+    }
+
     var body: some View {
         LabeledContent {
             // Its words where the others' are.
-            if device.you { Text("This Mac") } else { Text(device.seenText).foregroundStyle(.secondary) }
+            // Under Last Seen: when, else not yet; this one, This Mac.
+            if device.you { Text("This Mac") } else { Text(Self.seen(device)).foregroundStyle(.secondary) }
         } label: {
             Label {
                 // This Mac's own name, until it names itself.

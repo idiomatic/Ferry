@@ -110,6 +110,27 @@ private struct Emphasized: ViewModifier {
     }
 }
 
+/// A list's column headings, its first row, as System Settings' Login
+/// Items has them: the leading column's, and the trailing one's at the
+/// row's end, `inset` in from it, over what its rows show there. Inset as
+/// a `selectableRow` is, so each lines up with its column.
+struct ListHeading: View {
+    let leading: String
+    let trailing: String
+    var inset: CGFloat = 0
+
+    var body: some View {
+        HStack {
+            Text(leading)
+            Spacer()
+            Text(trailing).padding(.trailing, inset)
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 6)
+    }
+}
+
 /// A list's foot, the last row of its section, under a hairline, as System
 /// Settings' and Xcode's lists have: small symbol buttons at its start (add
 /// and −), and what it says of the list at its end.
