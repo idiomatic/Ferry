@@ -119,8 +119,7 @@ private struct PeoplePage: View {
 }
 
 /// Someone in the library: yours, your name, typed in place, as everyone
-/// sees it, and removing you dimmed; another's, their name and removing
-/// them, once confirmed.
+/// sees it; another's, their name and removing them, once confirmed.
 private struct PersonPage: View {
     let id: String
     @Environment(Library.self) private var library
@@ -133,13 +132,8 @@ private struct PersonPage: View {
         SettingsForm(title: member.map { $0.you ? "You" : $0.name ?? "Someone Unnamed" } ?? "Person") {
             if let member {
                 if member.you {
-                    SettingsSection(footer: "The name everyone in the library sees, so they know whose devices are whose." + tvNote(Self.yourselfNote)) {
+                    SettingsSection(footer: "The name everyone in the library sees, so they know whose devices are whose.") {
                         NameField(title: "Name", name: member.name) { library.setPersonName($0) }
-                            .explained()
-                    }
-                    SettingsSection(footer: Self.yourselfNote) {
-                        Button("Remove Person…", role: .destructive) {}
-                            .disabled(true)
                             .explained()
                     }
                 } else {
@@ -157,19 +151,6 @@ private struct PersonPage: View {
         .onChange(of: member == nil) { if member == nil { dismiss() } }
         .confirmsRemoving(member: $removing)
     }
-
-    /// Why you can't remove yourself.
-    static let yourselfNote = "Only another member can remove you. To leave on this \(Library.deviceKind), use Leave This Library."
-}
-
-/// `note` after a footer on the Apple TV, where a dimmed row can't be
-/// focused to explain itself, so its neighbor's explanation says it.
-private func tvNote(_ note: String) -> String {
-    #if os(tvOS)
-    " " + note
-    #else
-    ""
-    #endif
 }
 
 /// This person's devices, this one first, each opening its own page (its
@@ -230,8 +211,8 @@ private struct DeviceLabel: View {
 }
 
 /// One of this person's devices: its name, typed in place, what kind it is,
-/// but for this one, when it was last seen, and removing it, unconfirmed,
-/// as it can join again as easily (as on the Mac), dimmed for this one.
+/// and, but for this one, when it was last seen and removing it,
+/// unconfirmed, as it can join again as easily (as on the Mac).
 private struct DevicePage: View {
     let id: String
     @Environment(Library.self) private var library
@@ -242,7 +223,7 @@ private struct DevicePage: View {
     var body: some View {
         SettingsForm(title: device.map { $0.you ? "This \(Library.deviceKind)" : $0.name ?? "Device" } ?? "Device") {
             if let device {
-                SettingsSection(footer: device.you ? "This \(Library.deviceKind), by the name everyone in the library sees, so they know whose devices are whose." + tvNote(Self.thisNote) : "The name everyone in the library sees it by.") {
+                SettingsSection(footer: device.you ? "This \(Library.deviceKind), by the name everyone in the library sees, so they know whose devices are whose." : "The name everyone in the library sees it by.") {
                     NameField(title: "Name", name: device.name ?? "") { name in
                         if device.you { library.setDeviceName(name) } else { library.renameDevice(device.id, name) }
                     }
@@ -254,19 +235,17 @@ private struct DevicePage: View {
                         ValueRow(title: "Last Seen", value: device.seenAgo ?? "Not yet").explained()
                     }
                 }
-                SettingsSection(footer: device.you ? Self.thisNote : "Remove it if you've given it away or no longer use it. It leaves the library the next time it catches up, and comes back by joining again.") {
-                    Button("Remove Device", role: .destructive) { library.removeDevice(id) }
-                        .disabled(device.you)
-                        .explained()
+                if !device.you {
+                    SettingsSection(footer: "Remove it if you've given it away or no longer use it. It leaves the library the next time it catches up, and comes back by joining again.") {
+                        Button("Remove Device", role: .destructive) { library.removeDevice(id) }
+                            .explained()
+                    }
                 }
             }
         }
         // Gone (removed here or elsewhere): back to the list.
         .onChange(of: device == nil) { if device == nil { dismiss() } }
     }
-
-    /// Why this device can't remove itself.
-    static let thisNote = "This \(Library.deviceKind) leaves the library only by Leave This Library."
 }
 
 /// Adding a device, as a section at the end of its page, as the Mac's

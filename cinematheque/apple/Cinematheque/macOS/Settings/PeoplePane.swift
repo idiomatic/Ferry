@@ -50,10 +50,7 @@ private struct MemberRow: View {
 
     var body: some View {
         LabeledContent {
-            if member.you {
-                RemoveButton(help: "Only another member can remove you") {}
-                    .disabled(true)
-            } else {
+            if !member.you {
                 RemoveButton(help: "Remove from the library, with their devices") {
                     removing = member
                 }

@@ -232,33 +232,22 @@ struct WatchedItems: View {
 }
 
 /// A list's own actions but renaming: Share… or Stop Sharing, and Delete
-/// List…; another member's dimmed, saying why.
+/// List….
 struct ListActions: View {
     let list: UserList
     @Environment(Library.self) private var library
 
     var body: some View {
-        Group {
-            if list.isShared {
-                Button("Stop Sharing", systemImage: "person.2.slash") { library.stopSharingList(list.id) }
-            } else {
-                Button("Share…", systemImage: "person.2") { library.sharingList = list }
-            }
-            // In a menu, apart from the rest; on the Apple TV, a row of buttons.
-            #if !os(tvOS)
-            Divider()
-            #endif
-            Button("Delete List…", systemImage: "trash", role: .destructive) { library.deletingList = list }
+        if list.isShared {
+            Button("Stop Sharing", systemImage: "person.2.slash") { library.stopSharingList(list.id) }
+        } else {
+            Button("Share…", systemImage: "person.2") { library.sharingList = list }
         }
-        .changes(list)
-    }
-}
-
-extension View {
-    /// A control changing `list`: dimmed if it's another member's, saying
-    /// why.
-    func changes(_ list: UserList) -> some View {
-        disabled(!list.isMine).help(list.unchangeable ?? "")
+        // In a menu, apart from the rest; on the Apple TV, a row of buttons.
+        #if !os(tvOS)
+        Divider()
+        #endif
+        Button("Delete List…", systemImage: "trash", role: .destructive) { library.deletingList = list }
     }
 }
 

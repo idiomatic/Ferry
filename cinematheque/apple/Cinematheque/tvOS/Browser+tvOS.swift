@@ -240,15 +240,11 @@ private struct ListPage: View {
     var body: some View {
         let list = library.lists.first { $0.id == id }
         ShelfGrid(shelf: .list(id)) {
-            // Another member's is theirs to change: dimmed, saying why.
-            if let list {
+            // Another member's is theirs to change.
+            if let list, list.isMine {
                 HStack(spacing: 30) {
                     Button("Rename…") { library.listPrompt = .init(kind: .rename(list)) }
-                        .changes(list)
                     ListActions(list: list)
-                    if let why = list.unchangeable {
-                        Text(why).foregroundStyle(.secondary)
-                    }
                 }
                 .labelStyle(.titleOnly)
             }

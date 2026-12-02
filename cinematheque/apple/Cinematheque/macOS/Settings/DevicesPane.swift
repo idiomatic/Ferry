@@ -48,11 +48,10 @@ private struct DeviceRow: View {
     var body: some View {
         LabeledContent {
             if device.you {
-                // Its words where the others' are; removed only by leaving.
+                // Its words where the others' are, beside a Remove it hasn't.
                 HStack {
                     Text("This Mac")
-                    RemoveButton(help: "To remove this Mac, leave the library, in People") {}
-                        .disabled(true)
+                    RemovePlace()
                 }
             } else {
                 HStack {

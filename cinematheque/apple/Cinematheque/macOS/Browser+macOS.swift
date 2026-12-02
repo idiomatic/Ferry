@@ -145,18 +145,11 @@ struct Browser: View {
                             .contextMenu {
                                 // Anyone's, to this Mac.
                                 ListDownloadActions(list: list)
-                                // Another member's is theirs to change:
-                                // dimmed, its section saying so.
-                                let changes = Group {
-                                    Button("Rename") { renaming = list.id }
-                                        .changes(list)
-                                    ListActions(list: list)
-                                }
-                                if let why = list.unchangeable {
-                                    Section(why) { changes }
-                                } else {
+                                // Another member's is theirs to change.
+                                if list.isMine {
                                     Divider()
-                                    changes
+                                    Button("Rename") { renaming = list.id }
+                                    ListActions(list: list)
                                 }
                             }
                     }

@@ -491,18 +491,6 @@ private struct ListPage: View {
                     RenameButton()
                     ListActions(list: list)
                 }
-        } else if let list {
-            // Another member's: its menu dimmed, its section saying why.
-            grid
-                .navigationTitle(shelf.name(in: library))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbarTitleMenu {
-                    Section(list.unchangeable ?? "") {
-                        Button("Rename", systemImage: "pencil") {}
-                            .changes(list)
-                        ListActions(list: list)
-                    }
-                }
         } else {
             grid.navigationTitle(shelf.name(in: library))
         }
