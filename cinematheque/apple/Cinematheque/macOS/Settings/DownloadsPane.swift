@@ -11,21 +11,24 @@ struct DownloadsPane: View {
     var body: some View {
         Form {
             Section {
+                // A pop-up of the folder, as Safari's download location is:
+                // its icon and name, its path as help; Other… chooses another.
                 LabeledContent("Folder") {
-                    HStack {
-                        Text((library.downloadsDir as NSString).abbreviatingWithTildeInPath)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .help(library.downloadsDir)
-                        // Show in Finder's symbol, as in the inspector.
-                        Button("Show in Finder", systemImage: "folder") {
+                    Menu {
+                        Button("Show in Finder") {
                             NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: library.downloadsDir)
                         }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .help("Show in Finder")
-                        Button("Choose…") { choosing = true }
+                        Divider()
+                        Button("Other…") { choosing = true }
+                    } label: {
+                        Label {
+                            Text(FileManager.default.displayName(atPath: library.downloadsDir))
+                        } icon: {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: library.downloadsDir))
+                        }
                     }
+                    .fixedSize()
+                    .help((library.downloadsDir as NSString).abbreviatingWithTildeInPath)
                 }
                 LabeledContent("Downloaded", value: downloaded)
                 if let d = library.downloads, d.running, d.total_mb > 0 {
@@ -36,7 +39,7 @@ struct DownloadsPane: View {
                     }
                 }
             } footer: {
-                Text("Download to watch when a server's asleep or out of reach. Your other devices can play what this Mac downloads while Cinematheque is open. What you download stays until you delete it; a series' watched episodes go once watched (unless you chose All, or it's the only copy), always leaving \(floor) free. If you choose another folder, downloads come again there; the old folder's files stay until you delete them.")
+                Text("Downloads play when a server's asleep or out of reach, and on your other devices while Cinematheque is open. They stay until you delete them, but a series' watched episodes go (not with All, nor an only copy), leaving \(floor) free. In another folder, they download again; the old one's files stay.")
                     .foregroundStyle(.secondary)
             }
         }
