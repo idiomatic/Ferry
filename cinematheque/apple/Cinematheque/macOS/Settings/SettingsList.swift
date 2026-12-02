@@ -8,7 +8,7 @@ import SwiftUI
 /// highlights (accent while the list has focus in the key window, gray
 /// otherwise); a click selects, arrow keys move, Delete removes. Its rows
 /// are `selectableRow`s; the section's last row is a `ListFooter`.
-struct SelectableList<ID: Hashable, Rows: View>: View {
+struct SelectableList<ID: Hashable & Sendable, Rows: View>: View {
     @Binding var selection: ID?
     /// The rows' IDs in order, for the arrow keys.
     let order: [ID]
@@ -80,8 +80,9 @@ private struct SelectableRow: ViewModifier {
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             // White on the accent, as a table's selected row; its secondary
-            // words, lighter.
-            .foregroundStyle(selected && list.emphasized ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            // words, lighter, by the style's levels, which `.secondary` in a
+            // row reads.
+            .modifier(Emphasized(on: selected && list.emphasized))
             .environment(\.backgroundProminence, selected && list.emphasized ? .increased : .standard)
             .background {
                 if selected {
@@ -92,6 +93,20 @@ private struct SelectableRow: ViewModifier {
             .contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded { list.select(id) })
             .simultaneousGesture(TapGesture(count: 2).onEnded { open?() })
+    }
+}
+
+/// White text, by level (primary, secondary, tertiary), on a selected
+/// row's accent; else the system's.
+private struct Emphasized: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on {
+            content.foregroundStyle(.white, .white.opacity(0.8), .white.opacity(0.6))
+        } else {
+            content
+        }
     }
 }
 

@@ -330,7 +330,8 @@ $cq $d progress set $hoppers/e/s01e02 1500 2700 > /dev/null
 $cq $d progress set t/m/hostile-survey/2021/v/- 3900 6240 > /dev/null
 
 api() {
-    curl -sSf -H 'content-type: application/json' -d $2 http://127.0.0.1:$port/api/$1
+    # A change carries Ferry's request header, as the web client's pages do.
+    curl -sSf -H 'content-type: application/json' -H 'x-ferry-request: 1' -d $2 http://127.0.0.1:$port/api/$1
 }
 listed() { for key in ${@:2}; do api listed "{\"list\":\"$1\",\"key\":\"$key\",\"on\":true}" > /dev/null; done }
 listed watchlist t/m/the-long-haul-contract/2025 t/s/lineages-of-the-sun/-#1 t/m/quiet-orbit/2022
