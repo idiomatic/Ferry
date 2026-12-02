@@ -5,11 +5,29 @@ import SwiftUI
 struct DevicesPane: View {
     @Environment(Library.self) private var library
     @State private var nearby: [NearbyDevice] = []
+    @State private var selection: Device.ID?
 
     var body: some View {
         Form {
+            // The list, and at its foot − (adding is New Devices'), as System
+            // Settings' Login Items has.
             Section {
-                ForEach(library.devices) { device in DeviceRow(device: device) }
+                SelectableList(selection: $selection, order: library.devices.map(\.id), delete: remove) {
+                    ForEach(library.devices) { device in
+                        DeviceRow(device: device)
+                            .selectableRow(device.id)
+                            .contextMenu {
+                                Button("Remove", role: .destructive) { remove(device.id) }
+                                    .disabled(device.you)
+                            }
+                    }
+                }
+                ListFooter {
+                    FooterButton(title: "Remove", systemImage: "minus", help: removeHelp) {
+                        if let selection { remove(selection) }
+                    }
+                    .disabled(selection == nil || selected?.you == true)
+                }
             } header: {
                 Text("Your Devices")
             } footer: {
@@ -36,6 +54,21 @@ struct DevicesPane: View {
         .formStyle(.grouped)
         .modifier(Nearby(devices: $nearby))
     }
+
+    private var selected: Device? { library.devices.first { $0.id == selection } }
+
+    /// What − does, or why it can't.
+    private var removeHelp: String {
+        guard let selected else { return "Select a device to remove it" }
+        return selected.you ? "This Mac leaves only by Leave This Library" : "Remove from your devices"
+    }
+
+    /// Removes one of your devices, unconfirmed, but this Mac, which leaves
+    /// by Leave This Library.
+    private func remove(_ id: Device.ID) {
+        guard library.devices.first(where: { $0.id == id })?.you == false else { return }
+        withAnimation { library.removeDevice(id) }
+    }
 }
 
 /// One of your devices, its name editable here: an Apple TV can't learn
@@ -47,20 +80,8 @@ private struct DeviceRow: View {
 
     var body: some View {
         LabeledContent {
-            if device.you {
-                // Its words where the others' are, beside a Remove it hasn't.
-                HStack {
-                    Text("This Mac")
-                    RemovePlace()
-                }
-            } else {
-                HStack {
-                    Text(device.seenText).foregroundStyle(.secondary)
-                    RemoveButton(help: "Remove from your devices") {
-                        withAnimation { library.removeDevice(device.id) }
-                    }
-                }
-            }
+            // Its words where the others' are.
+            if device.you { Text("This Mac") } else { Text(device.seenText).foregroundStyle(.secondary) }
         } label: {
             Label {
                 // This Mac's own name, until it names itself.
