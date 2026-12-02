@@ -16,13 +16,6 @@ struct DevicesPane: View {
                 Text("Names tell your devices apart wherever they're listed. Remove one you've given away or no longer use: it leaves the library the next time it catches up, and comes back only by joining again.")
             }
             Section {
-                Toggle("Share this library on your network", isOn: Bindable(library).sharing)
-            } footer: {
-                Text(library.servingPort != nil
-                    ? "Lets your other devices, and the people you share the library with, catch up with this Mac (such as where you stopped watching), and play from its folders and downloads, while Cinematheque is open."
-                    : "Share so your other devices get your changes and can play from this Mac; until then, they get your changes only when this Mac catches up with them.")
-            }
-            Section {
                 ForEach(nearby.filter(\.isOffering)) { device in
                     PairRow(device: device, own: true) { done in nearby.removeAll { $0.id == done.id } }
                 }
@@ -31,6 +24,13 @@ struct DevicesPane: View {
                 Text("New Devices")
             } footer: {
                 Text("To add one of your devices, choose Join a Library on it, and enter the code it shows here. Add only your own: it can act as you, sharing your progress and watchlist. To add someone else's, use People.")
+            }
+            Section {
+                Toggle("Share this library on your network", isOn: Bindable(library).sharing)
+            } footer: {
+                Text(library.servingPort != nil
+                    ? "Lets your other devices, and the people you share the library with, catch up with this Mac (such as where you stopped watching), and play from its folders and downloads, while Cinematheque is open."
+                    : "Share so your other devices get your changes and can play from this Mac; until then, they get your changes only when this Mac catches up with them.")
             }
         }
         .formStyle(.grouped)
