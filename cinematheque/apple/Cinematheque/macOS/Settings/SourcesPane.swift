@@ -25,7 +25,7 @@ struct SourcesPane: View {
                 } else {
                     // Over the count, clear of the open button beside it.
                     ListHeading(leading: "Source", trailing: "Videos", inset: Self.openWidth + 8)
-                    SelectableList(selection: $selection, order: shown.map(\.id), delete: remove) {
+                    SelectableList(selection: $selection, order: shown.map(\.id), delete: remove, open: { id in editing = shown.first { $0.id == id } }) {
                         ForEach(shown) { source in
                             row(source)
                                 .selectableRow(source.id) { editing = source }

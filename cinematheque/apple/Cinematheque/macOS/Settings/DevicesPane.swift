@@ -6,6 +6,8 @@ struct DevicesPane: View {
     @Environment(Library.self) private var library
     @State private var nearby: [NearbyDevice] = []
     @State private var selection: Device.ID?
+    /// The device whose name is being edited in its row, if any.
+    @State private var renaming: Device.ID?
     /// This Mac's leaving, as − on it or Leave This Library… asks.
     @State private var leaving = Leaving()
     /// Closes Settings once this Mac has left: there's nothing to set.
@@ -17,11 +19,12 @@ struct DevicesPane: View {
             // Settings' Login Items has.
             Section {
                 ListHeading(leading: "Device", trailing: "Last Seen")
-                SelectableList(selection: $selection, order: library.devices.map(\.id), delete: remove) {
+                SelectableList(selection: $selection, order: library.devices.map(\.id), delete: remove, open: { renaming = $0 }) {
                     ForEach(library.devices) { device in
-                        DeviceRow(device: device)
-                            .selectableRow(device.id)
+                        DeviceRow(device: device, renaming: $renaming)
+                            .selectableRow(device.id) { renaming = device.id }
                             .contextMenu {
+                                Button("Rename") { renaming = device.id }
                                 Button(device.you ? "Leave This Library…" : "Remove", role: .destructive) { remove(device.id) }
                                     .disabled(device.you && leaving.underWay)
                             }
@@ -84,12 +87,16 @@ struct DevicesPane: View {
     }
 }
 
-/// One of your devices, its name editable here: an Apple TV can't learn
-/// the name it's given in its settings, so it names itself "Apple TV".
+/// One of your devices, renamed here as Finder renames (Return, a double
+/// click, or its menu's Rename making its name a field; Return or
+/// clicking away saving it, Escape keeping the old): an Apple TV can't learn the
+/// name it's given in its settings, so it names itself "Apple TV".
 private struct DeviceRow: View {
     let device: Device
+    @Binding var renaming: Device.ID?
     @Environment(Library.self) private var library
     @State private var name = ""
+    @FocusState private var typing: Bool
 
     /// When it was last seen, as its column says it ("5 minutes ago",
     /// "Just now"), else "Not yet".
@@ -105,12 +112,19 @@ private struct DeviceRow: View {
             if device.you { Text("This Mac") } else { Text(Self.seen(device)).foregroundStyle(.secondary) }
         } label: {
             Label {
-                // This Mac's own name, until it names itself.
-                TextField("Name", text: $name, prompt: Text(device.you ? Platform.deviceName : "Name"))
-                    .labelsHidden()
-                    .textFieldStyle(.plain)
-                    .onSubmit(rename)
-                    .help("Rename")
+                if renaming == device.id {
+                    // This Mac's own name, until it names itself.
+                    TextField("Name", text: $name, prompt: Text(device.you ? Platform.deviceName : "Name"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .focused($typing)
+                        .onAppear { typing = true }
+                        .onSubmit(save)
+                        .onExitCommand(perform: keep)
+                        .onChange(of: typing) { _, now in if !now { save() } }
+                } else {
+                    Text(device.name ?? (device.you ? Platform.deviceName : device.shownName))
+                }
             } icon: {
                 // Its kind's symbol, as Apple's own lists of devices show it.
                 Image(systemName: device.symbol).foregroundStyle(.secondary)
@@ -119,12 +133,24 @@ private struct DeviceRow: View {
         }
         .onAppear { name = device.name ?? "" }
         .onChange(of: device.name) { name = device.name ?? "" }
-        // A name typed but not submitted is kept on leaving the pane.
-        .onDisappear { if name != (device.name ?? "") { rename() } }
+    }
+
+    /// Stops editing, saving the name typed.
+    private func save() {
+        guard renaming == device.id else { return }
+        rename()
+        renaming = nil
+    }
+
+    /// Stops editing, keeping the old name.
+    private func keep() {
+        name = device.name ?? ""
+        renaming = nil
     }
 
     /// This Mac's name, as this device's own; another's, under this person.
     private func rename() {
+        guard name != (device.name ?? "") else { return }
         if device.you { library.setDeviceName(name) } else { library.renameDevice(device.id, name) }
     }
 }

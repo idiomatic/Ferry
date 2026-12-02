@@ -13,6 +13,9 @@ struct SelectableList<ID: Hashable & Sendable, Rows: View>: View {
     /// The rows' IDs in order, for the arrow keys.
     let order: [ID]
     let delete: (ID) -> Void
+    /// What Return does to the selected row, as a double click does (a
+    /// device's renaming, a source's sheet).
+    var open: ((ID) -> Void)? = nil
     @ViewBuilder let rows: Rows
     @FocusState private var focused: Bool
     @Environment(\.appearsActive) private var active
@@ -41,6 +44,11 @@ struct SelectableList<ID: Hashable & Sendable, Rows: View>: View {
                 }
             }
             .onDeleteCommand { if let selection { delete(selection) } }
+            .onKeyPress(.return) {
+                guard let selection, let open else { return .ignored }
+                open(selection)
+                return .handled
+            }
             .onExitCommand { selection = nil }
             // A selection whose row left (removed) is none.
             .onChange(of: order) { _, order in
