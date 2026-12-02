@@ -7,7 +7,10 @@ struct SourcesPane: View {
     @Environment(Library.self) private var library
     @State private var selection: Source.ID?
     @State private var editing: Source?
-    @State private var adding = false
+    /// A server being added, its address as typed so far, in a row at the
+    /// table's end; nil while none is.
+    @State private var newServer: String?
+    @FocusState private var typingAddress: Bool
     @State private var choosingFolder = false
     /// A source to remove, once confirmed: removing one takes its copies
     /// from the library on every device.
@@ -18,7 +21,11 @@ struct SourcesPane: View {
             Text("The folders and servers holding your videos, such as a NAS. Every device in the library plays from them.")
                 .foregroundStyle(.secondary)
             // Devices' downloads are theirs to manage (see Downloads).
-            Table(library.sources.filter { !$0.managed }, selection: $selection) {
+            let shown = library.sources.filter { !$0.managed }
+            // The table, and at its foot + and − (and when it last updated),
+            // as Xcode's and System Settings' lists have them.
+            VStack(spacing: 0) {
+            Table(shown, selection: $selection) {
                 TableColumn("Source") { source in
                     if let folder = library.folder(of: source) {
                         let unavailable = library.unavailableFolders.contains(folder.prefix)
@@ -51,24 +58,19 @@ struct SourcesPane: View {
                 TableColumn("Videos") { Text($0.copies.formatted()).monospacedDigit() }
                     .width(70)
                     .alignment(.trailing)
-                // What acts on a source, beside it.
+                // What opens a source, beside it; − at the foot removes.
                 TableColumn("") { source in
-                    // A fixed width each, so the symbols (a folder's is wider
-                    // than Safari's) line up down the column.
-                    HStack(spacing: 10) {
-                        Button(openLabel(source), systemImage: library.folder(of: source) == nil ? "safari" : "folder") { open(source) }
-                            .frame(width: 18)
-                            .disabled(!canOpen(source))
-                            .help(library.folder(of: source) == nil ? "Open in Browser" : "Show in Finder")
-                        Button("Remove", systemImage: "minus.circle") { removing = source }
-                            .frame(width: 18)
-                            .help("Remove this source and its videos, on every device")
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
+                    // A fixed width, so the symbols (a folder's is wider than
+                    // Safari's) line up down the column.
+                    Button(openLabel(source), systemImage: library.folder(of: source) == nil ? "safari" : "folder") { open(source) }
+                        .frame(width: 18)
+                        .disabled(!canOpen(source))
+                        .help(library.folder(of: source) == nil ? "Open in Browser" : "Show in Finder")
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
                 }
-                .width(52)
+                .width(24)
             }
             .contextMenu(forSelectionType: Source.ID.self) { ids in
                 if let source = library.sources.first(where: { $0.id == ids.first }) {
@@ -81,20 +83,18 @@ struct SourcesPane: View {
             } primaryAction: { ids in
                 editing = library.sources.first { $0.id == ids.first }
             }
-            // At the table's foot, as a list's own actions are; refreshing
-            // is File › Refresh Library's, when it last did said beside
-            // them, as Mail says at its mailboxes' foot.
-            HStack {
-                Button("Add Folder…") { choosingFolder = true }
-                    .help("Add a folder on this Mac")
-                Button("Add Server…") { adding = true }
-                    .help("Add a server, such as a NAS")
-                Spacer()
-                RefreshStatus()
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            .onDeleteCommand { removing = selected }
+            .overlay {
+                if shown.isEmpty && newServer == nil {
+                    Text("No Sources").foregroundStyle(.secondary)
+                }
             }
+            if newServer != nil { newServerRow }
+            Divider()
+            sourcesBar
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
             // For every device: a NAS's disks spin up for each look.
             VStack(alignment: .leading) {
                 Picker("Look for videos", selection: Binding(get: { library.crawlEvery }, set: { library.setCrawlEvery($0) })) {
@@ -110,7 +110,6 @@ struct SourcesPane: View {
         }
         .padding()
         .confirmsRemoving(source: $removing)
-        .sheet(isPresented: $adding) { SourceSheet(source: nil) }
         // A folder to serve from this Mac: a local one, or a mounted
         // share's (e.g., /Volumes/Shared).
         .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
@@ -120,6 +119,69 @@ struct SourcesPane: View {
         .fileDialogMessage("Choose a folder of videos to share with your devices.")
         .fileDialogConfirmationLabel("Add")
         .sheet(item: $editing) { SourceSheet(source: $0) }
+    }
+
+    /// A server's row being added, as Xcode's lists add one: its address
+    /// typed in place, Return adding it (a beep if it isn't one), Escape, or
+    /// leaving it empty, giving it up. Its quality and names to skip are its
+    /// sheet's, once it's there.
+    private var newServerRow: some View {
+        Label {
+            TextField("Server Address", text: Binding(get: { newServer ?? "" }, set: { newServer = $0 }), prompt: Text(verbatim: "nas.local/Video/Movies/"))
+                .labelsHidden()
+                .textFieldStyle(.plain)
+                .focused($typingAddress)
+                .onSubmit {
+                    if library.addServer(newServer ?? "") { newServer = nil } else { NSSound.beep() }
+                }
+                .onExitCommand { newServer = nil }
+        } icon: {
+            Image(systemName: "server.rack").rowSymbol()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .onAppear { typingAddress = true }
+        .onChange(of: typingAddress) { _, typing in
+            if !typing, (newServer ?? "").isEmpty { newServer = nil }
+        }
+    }
+
+    /// The source selected, if any.
+    private var selected: Source? { library.sources.first { $0.id == selection } }
+
+    /// The table's foot: + (a folder or a server), − (the selected, as
+    /// Delete does; confirmed), and when it last updated at its end, as Mail
+    /// says at its mailboxes' foot (refreshing is File › Refresh Library's).
+    private var sourcesBar: some View {
+        HStack(spacing: 0) {
+            Menu {
+                Button("Add Folder…") { choosingFolder = true }
+                Button("Add Server") { newServer = "" }
+            } label: {
+                Image(systemName: "plus").frame(width: 24, height: 22)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Add")
+            .help("Add a folder on this Mac, or a server, such as a NAS")
+            Divider().frame(height: 14)
+            Button { removing = selected } label: {
+                Image(systemName: "minus").frame(width: 24, height: 22)
+            }
+            .buttonStyle(.borderless)
+            .disabled(selected == nil)
+            .accessibilityLabel("Remove")
+            .help(selected == nil ? "Select a source to remove it" : "Remove this source and its videos, on every device")
+            Spacer()
+            RefreshStatus()
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .padding(.trailing, 8)
+        }
+        .padding(.leading, 4)
+        .background(.quinary)
     }
 
     /// How its last look here went, under its name, as Mail shows an
@@ -156,13 +218,12 @@ struct SourcesPane: View {
     }
 }
 
-/// Adding a source by its address, or editing one: where its files'
-/// quality comes from, and names to skip.
+/// Editing a source: where its files' quality comes from, and names to
+/// skip (a server's added by its address alone, in the table's row).
 private struct SourceSheet: View {
-    let source: Source?
+    let source: Source
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
-    @State private var url = ""
     @State private var quality = ""
     @State private var from = Source.QualityFrom.path
     /// The prefix of names to skip, none if empty.
@@ -171,56 +232,30 @@ private struct SourceSheet: View {
     /// Choose… changes.
     @State private var path: String?
     @State private var choosing = false
-    @FocusState private var typing: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            // A new one's address, as Finder's Connect to Server takes one: a
-            // field the sheet's width, ready to type in.
-            if source == nil {
-                VStack(alignment: .leading, spacing: 6) {
-                    TextField("Server Address", text: $url, prompt: Text("Server Address"))
-                        .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                        .focused($typing)
-                    // Verbatim, so its example isn't made a link.
-                    Text(verbatim: "The address of a folder of videos on a server, as a browser would open it, such as http://nas.local/Video/Movies/.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding([.horizontal, .top], 20)
-                .onAppear { typing = true }
-            }
-            form
-        }
+        form
         .frame(width: 480)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button(source == nil ? "Add" : "Save") {
+                Button("Save") {
                     let chosen = Source.Quality(from: from, name: quality)
-                    if let source {
-                        if chosen != source.qualitySetting { library.setQuality(source.id, chosen) }
-                        if skip != source.skip { library.setSkip(source.id, skip) }
-                        if let folder = library.folder(of: source), let path, path != folder.path {
-                            Task { await library.changeFolder(folder, to: path) }
-                        }
-                    } else {
-                        library.addServer(url, quality: chosen, skip: skip)
+                    if chosen != source.qualitySetting { library.setQuality(source.id, chosen) }
+                    if skip != source.skip { library.setSkip(source.id, skip) }
+                    if let folder = library.folder(of: source), let path, path != folder.path {
+                        Task { await library.changeFolder(folder, to: path) }
                     }
                     dismiss()
                 }
-                .disabled((source == nil && Library.webAddress(url) == nil) || (from == .named && quality.isEmpty))
+                .disabled(from == .named && quality.isEmpty)
             }
         }
         .onAppear {
-            if let source {
-                quality = source.quality
-                from = source.quality_from
-                skip = source.skip
-                path = library.folder(of: source)?.path
-            }
+            quality = source.quality
+            from = source.quality_from
+            skip = source.skip
+            path = library.folder(of: source)?.path
         }
     }
 
@@ -250,7 +285,7 @@ private struct SourceSheet: View {
                     Text("Moved its videos (to a new drive, say)? Choose where they are now; they stay in the library.")
                         .foregroundStyle(.secondary)
                 }
-            } else if let source {
+            } else {
                 Section {
                     LabeledContent("Address", value: source.reached.removingPercentEncoding ?? source.reached)
                 }
@@ -263,7 +298,7 @@ private struct SourceSheet: View {
                     .foregroundStyle(.secondary)
             }
             // As it is now, so one removed leaves the list.
-            if let current = library.sources.first(where: { $0.id == source?.id }) {
+            if let current = library.sources.first(where: { $0.id == source.id }) {
                 UnavailableFolders(source: current)
             }
         }

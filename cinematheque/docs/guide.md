@@ -77,7 +77,7 @@ A source is a folder of videos your devices can reach over your network. The eas
 
 ### A web server
 
-If your videos are on a server that already serves files, such as a NAS's web server, Caddy, nginx, or Apache, add its address instead: Add Server… on the Mac, or `cinematheque source add URL`.
+If your videos are on a server that already serves files, such as a NAS's web server, Caddy, nginx, or Apache, add its address instead: + › Add Server on the Mac, under its Sources table, or `cinematheque source add URL`.
 
 * **Seeking:** any server that lists its folders will do if players can seek within a file, as nearly all can. Python's built-in `http.server` can't: its videos are listed, but won't play.
 * **No listings?** Put a file named `INDEX` in the served folder, listing its files, and remake it whenever they change:
