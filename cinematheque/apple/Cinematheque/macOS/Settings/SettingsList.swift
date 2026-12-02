@@ -147,7 +147,9 @@ struct ListFooter<Buttons: View, Trailing: View>: View {
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
-        HStack(spacing: 0) {
+        // Inset as a row is, so its first symbol sits in the rows' symbol
+        // column and what it says ends where their content does.
+        HStack(spacing: 4) {
             buttons
                 .buttonStyle(.borderless)
                 .labelStyle(.iconOnly)
@@ -156,9 +158,8 @@ struct ListFooter<Buttons: View, Trailing: View>: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .padding(.trailing, 6)
         }
-        .padding(.horizontal, -6)
+        .padding(.horizontal, 6)
     }
 }
 
@@ -178,7 +179,9 @@ struct FooterButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: systemImage).frame(width: 28, height: 22)
+            // A row's symbol's width (`rowSymbol`), so the first lines up
+            // with the rows' symbols.
+            Label(title, systemImage: systemImage).frame(width: 24, height: 22)
         }
         .help(help)
     }

@@ -116,7 +116,21 @@ private struct DeviceRow: View {
                     // This Mac's own name, until it names itself.
                     TextField("Name", text: $name, prompt: Text(device.you ? Platform.deviceName : "Name"))
                         .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
+                        // As Finder's rename field: plain, its box drawn
+                        // around the text without growing the row.
+                        .textFieldStyle(.plain)
+                        .background {
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(Color(nsColor: .textBackgroundColor))
+                                .padding(.horizontal, -3)
+                                .padding(.vertical, -1)
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 4)
+                                .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2)
+                                .padding(.horizontal, -3)
+                                .padding(.vertical, -1)
+                        }
                         .focused($typing)
                         .onAppear { typing = true }
                         .onSubmit(save)
