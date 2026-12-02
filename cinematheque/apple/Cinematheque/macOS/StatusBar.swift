@@ -73,7 +73,7 @@ struct StatusBar: View {
                 }
                 Spacer(minLength: 12)
                 // What runs, else the sweep of episodes beside it.
-                if let activity = library.activity ?? (library.episodeSteps != nil ? "Describing episodes" : nil) {
+                if let activity = library.activity ?? (library.episodeSteps != nil ? "Getting episode details" : nil) {
                     let steps = library.activity != nil ? library.steps : library.episodeSteps
                     Text(Self.describe(activity, steps))
                         .lineLimit(1)
@@ -132,7 +132,7 @@ struct StatusBar: View {
         return switch phase {
         case .crawling: "Looking in \(done) of \(total) \(p.total == 1 ? "source" : "sources")…"
         case .describing: p.total == 0 ? "Finding covers…" : "Finding covers for \(p.done.formatted()) of \(total)…"
-        case .episodes: "Describing \(p.done.formatted()) of \(total) episodes…"
+        case .episodes: "Getting details of \(p.done.formatted()) of \(total) episodes…"
         // Catching up, as a refresh does first, says only what it's for.
         case .syncing: activity + "…"
         }

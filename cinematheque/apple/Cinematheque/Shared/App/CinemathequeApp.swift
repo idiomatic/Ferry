@@ -73,11 +73,15 @@ struct CinemathequeApp: App {
                             .keyboardShortcut("r", modifiers: [.command, .option])
                     }
                     .disabled(!library.hasLibrary || library.activity != nil)
-                // Reading every episode's details, until done or unchecked.
-                Toggle("Describe All Episodes", isOn: Binding(get: { library.describingEpisodes }, set: { on in
-                    if on { library.describeEpisodes() } else { library.stopDescribing() }
-                }))
-                .disabled(!library.hasLibrary)
+                // Reading every episode's details, until done or stopped: an
+                // action, its title saying what choosing it does, as Safari's
+                // Reload Page becomes Stop Loading (a checkmark is a setting's).
+                if library.describingEpisodes {
+                    Button("Stop Getting Episode Details") { library.stopDescribing() }
+                } else {
+                    Button("Get Episode Details") { library.describeEpisodes() }
+                        .disabled(!library.hasLibrary)
+                }
             }
         }
         #endif
