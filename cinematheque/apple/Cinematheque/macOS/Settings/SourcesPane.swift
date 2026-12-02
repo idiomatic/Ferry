@@ -15,7 +15,7 @@ struct SourcesPane: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            Text("Add the folders and servers that hold your videos, such as a NAS, and every device in the library can browse and play them.")
+            Text("The folders and servers holding your videos, such as a NAS. Every device in the library plays from them.")
                 .foregroundStyle(.secondary)
             // Devices' downloads are theirs to manage (see Downloads).
             Table(library.sources.filter { !$0.managed }, selection: $selection) {
@@ -88,7 +88,7 @@ struct SourcesPane: View {
                 }
                 .pickerStyle(.menu)
                 .fixedSize()
-                Text("Look more often to see new videos sooner, or less often to let a NAS's disks rest; each look wakes them. This applies to everyone in the library.")
+                Text("More often finds new videos sooner; less often lets a NAS's disks sleep, as each look wakes them. For everyone in the library.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -247,7 +247,7 @@ private struct SourceSheet: View {
                         }
                     }
                 } footer: {
-                    Text("If its videos move (to a new drive, say), choose where they are now: they stay in the library, nothing to look for again but what changed.")
+                    Text("Moved its videos (to a new drive, say)? Choose where they are now; they stay in the library.")
                         .foregroundStyle(.secondary)
                 }
             } else if let source {
@@ -259,7 +259,7 @@ private struct SourceSheet: View {
                 SourceQualityPicker(from: $from, name: $quality)
                 TextField("Skip Names Starting With", text: $skip, prompt: Text("None"))
             } footer: {
-                Text("Each video's quality, so you can choose which plays, comes from its name, else the nearest folder above it that says one (as TV Shows/1080p/30 Rock/), taken whole (HQ 1080p30 Surround). If neither says it, name one for all of them. To leave files out of the library, put them in folders whose names start with what Skip says; titles starting with it are left out too.")
+                Text("Quality, for choosing which copy plays, comes from each video's name, else the nearest folder naming one (TV Shows/1080p/…). If neither does, name one here. Skip leaves out folders and titles whose names start with it.")
                     .foregroundStyle(.secondary)
             }
             // As it is now, so one removed leaves the list.

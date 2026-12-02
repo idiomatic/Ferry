@@ -41,7 +41,7 @@ struct SettingsView: View {
                 SettingsLink(title: "Your Devices", value: library.devices.count.formatted()) { DevicesPage() }
                     .explained()
             }
-            SettingsSection(header: "Library", footer: "Looking less often lets a NAS's disks rest, as each look wakes them; this applies to everyone in the library.") {
+            SettingsSection(header: "Library", footer: "Less often lets a NAS's disks sleep, as each look wakes them. For everyone in the library.") {
                 SettingsLink(title: "Sources", value: library.sources.filter { !$0.managed }.count.formatted()) { SourcesPage() }
                     .explained("The servers that hold your videos, such as a NAS. Add one by its address, or change or remove one. One that couldn't be reached says so.")
                 ChoiceRow(title: "Look for New Videos", choices: Library.crawlChoices.map { ($0.name, $0.hours) }, selection: Binding(get: { library.crawlEvery }, set: { library.setCrawlEvery($0) }))
@@ -466,11 +466,11 @@ private struct SourcePage: View {
                     #endif
                     ValueRow(title: "Videos", value: source.copies.formatted()).explained()
                 }
-                SettingsSection(footer: "Each video's quality, so you can choose which plays, comes from its name, else the nearest folder above it that says one (as TV Shows/1080p/30 Rock/), taken whole (HQ 1080p30 Surround). If neither says it, name one for all of them.") {
+                SettingsSection(footer: "Quality, for choosing which copy plays, comes from each video's name, else the nearest folder naming one (TV Shows/1080p/…). If neither does, name one here.") {
                     SourceQualityPicker(from: $from, name: $quality, submit: saveQuality)
                         .onChange(of: from) { saveQuality() }
                 }
-                SettingsSection(header: "Skip Names Starting With", footer: "Folders and files whose names start with this are left out of the library, and titles that do too.") {
+                SettingsSection(header: "Skip Names Starting With", footer: "Folders, files, and titles whose names start with this are left out.") {
                     TextRow(title: "Prefix", text: $skip, input: .verbatim) {
                         if skip != source.skip { library.setSkip(source.id, skip) }
                     }
@@ -537,7 +537,7 @@ private struct AddServerPage: View {
             SettingsSection(footer: "Where each video's quality comes from: its name or folders, else one you name for all of them.") {
                 SourceQualityPicker(from: $from, name: $quality)
             }
-            SettingsSection(header: "Skip Names Starting With", footer: "Folders and files whose names start with this are left out of the library.") {
+            SettingsSection(header: "Skip Names Starting With", footer: "Folders and files whose names start with this are left out.") {
                 TextRow(title: "Prefix", text: $skip, input: .verbatim)
                     .explained()
             }
