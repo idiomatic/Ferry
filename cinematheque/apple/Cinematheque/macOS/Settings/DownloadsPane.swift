@@ -24,7 +24,7 @@ struct DownloadsPane: View {
                         Label {
                             Text(FileManager.default.displayName(atPath: library.downloadsDir))
                         } icon: {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: library.downloadsDir))
+                            Image(nsImage: Self.icon(library.downloadsDir))
                         }
                     }
                     .fixedSize()
@@ -58,6 +58,14 @@ struct DownloadsPane: View {
         // in the Download menus, and what's kept free in the footer.
         let free = library.downloads?.free.map { "; \($0.formatted(.byteCount(style: .file))) free" } ?? ""
         return "\(held == 1 ? "1 video" : "\(held.formatted()) videos"), \(size)\(free)"
+    }
+
+    /// A folder's icon at a menu's size, 16 points, as Safari's download
+    /// location shows it (Workspace gives 32, which a menu's label keeps).
+    private static func icon(_ path: String) -> NSImage {
+        let icon = NSWorkspace.shared.icon(forFile: path)
+        icon.size = NSSize(width: 16, height: 16)
+        return icon
     }
 
     private var floor: String { (library.downloads?.floor ?? 0).formatted(.byteCount(style: .file)) }
