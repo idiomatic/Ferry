@@ -51,7 +51,7 @@ Every device keeps its own copy of the catalog, and of what you've watched, but 
 ## Getting started
 
 1. **Open the app** and create a library, or join one by the code it shows, from a device already in it.
-2. **Add a source,** a folder or server of your videos: in the Mac's Settings › Sources, + › Add Folder… or Add Server; the library fills in as it looks through it.
+2. **Add a source,** a folder or server of your videos: in the Mac's Settings › Sources, Add Folder or Add Server, under the table; the library fills in as it looks through it.
 
 Or, on a computer that stays on (a Linux server, a NAS that runs Linux, or a Mac), share a folder with a web client to set it all up, then open `http://localhost:8008/` in a browser there:
 

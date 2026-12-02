@@ -65,7 +65,7 @@ macOS:
   * [PeoplePane.swift](Cinematheque/macOS/Settings/PeoplePane.swift): members (`MemberRow`) and leaving.
   * [DevicesPane.swift](Cinematheque/macOS/Settings/DevicesPane.swift): your devices (`DeviceRow`; renaming this Mac names this device), sharing, and New Devices.
   * [PairRow.swift](Cinematheque/macOS/Settings/PairRow.swift): a device offering, its `CodeField` (`CodeBoxes` over an invisible field taking focus, typing, and pasting, digits alone; `Shake` on a wrong code, refocusing), then Add, as yours in Devices or someone new's in People, after which it moves, animated, into Your Devices or People.
-  * [SourcesPane.swift](Cinematheque/macOS/Settings/SourcesPane.swift): folders, chosen with SwiftUI's file importer (as the downloads folder is), and servers, an address typed in a row of the table's own, as Xcode's lists add one (Return adds it, Escape gives it up), under a bar of + and − at the table's foot, as Xcode's and System Settings' lists have; `SourceSheet` edits one; `Library.overlap` refuses overlapping folders.
+  * [SourcesPane.swift](Cinematheque/macOS/Settings/SourcesPane.swift): folders, chosen with SwiftUI's file importer (as the downloads folder is), and servers, an address typed in a row of the table's own, as Xcode's lists add one (Return adds it, Escape gives it up), under a bar at the table's foot, as Xcode's and System Settings' lists have: Add Folder and Add Server by symbol, then −; `SourceSheet` edits one; `Library.overlap` refuses overlapping folders.
   * [DownloadsPane.swift](Cinematheque/macOS/Settings/DownloadsPane.swift): the folder, what it holds, and the rule.
 
 iPhone:

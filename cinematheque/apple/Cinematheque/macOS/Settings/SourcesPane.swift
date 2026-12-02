@@ -149,22 +149,24 @@ struct SourcesPane: View {
     /// The source selected, if any.
     private var selected: Source? { library.sources.first { $0.id == selection } }
 
-    /// The table's foot: + (a folder or a server), − (the selected, as
+    /// The table's foot: Add Folder and Add Server, − (the selected, as
     /// Delete does; confirmed), and when it last updated at its end, as Mail
     /// says at its mailboxes' foot (refreshing is File › Refresh Library's).
     private var sourcesBar: some View {
         HStack(spacing: 0) {
-            Menu {
-                Button("Add Folder…") { choosingFolder = true }
-                Button("Add Server") { newServer = "" }
-            } label: {
-                Image(systemName: "plus").frame(width: 24, height: 22)
+            Button { choosingFolder = true } label: {
+                Image(systemName: "folder.badge.plus").frame(width: 28, height: 22)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel("Add")
-            .help("Add a folder on this Mac, or a server, such as a NAS")
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Add Folder…")
+            .help("Add a folder on this Mac")
+            // No server rack with a badge: a drive's, as a NAS is one.
+            Button { newServer = "" } label: {
+                Image(systemName: "externaldrive.badge.plus").frame(width: 28, height: 22)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Add Server")
+            .help("Add a server, such as a NAS")
             Divider().frame(height: 14)
             Button { removing = selected } label: {
                 Image(systemName: "minus").frame(width: 24, height: 22)
