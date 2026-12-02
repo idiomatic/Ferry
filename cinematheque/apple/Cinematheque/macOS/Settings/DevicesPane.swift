@@ -28,8 +28,6 @@ struct DevicesPane: View {
                     }
                     .disabled(selection == nil || selected?.you == true)
                 }
-            } header: {
-                Text("Your Devices")
             } footer: {
                 Text("Names tell your devices apart wherever they're listed. Remove one you've given away or no longer use: it leaves the library the next time it catches up, and comes back only by joining again.")
             }

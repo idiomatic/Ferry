@@ -13,8 +13,6 @@ struct PeoplePane: View {
         Form {
             Section {
                 ForEach(library.members) { member in MemberRow(member: member) }
-            } header: {
-                Text("People")
             } footer: {
                 Text("Share the library with the people you watch with: each keeps their own progress and watchlist.")
             }
