@@ -472,7 +472,19 @@ test "a .local name resolves and answers well within the deadline" {
     // "perihelion.local").
     const label = name[0 .. std.mem.indexOfScalar(u8, name, '.') orelse name.len];
     const local = try std.fmt.allocPrint(arena, "{s}.local", .{label});
-    var server: @import("ferry").net.host.Host = .{ .io = io, .gpa = gpa, .options = .{ .host = "0.0.0.0", .port = 0 } };
+    // Skipped, not failed, while mDNS doesn't answer for this Mac's own name
+    // at all (as after VMs come and go): a host's trouble, not the race's.
+    var found: [8]Io.net.IpAddress = undefined;
+    _ = @import("ferry").net.lookup(io, try arena.dupeSentinel(u8, local, 0), 80, 5000, &found) catch |e| switch (e) {
+        error.UnknownHostName => {
+            std.log.warn("skipped: this Mac's own name, {s}, doesn't resolve through mDNS", .{local});
+            return error.SkipZigTest;
+        },
+        else => return e,
+    };
+    // Listening as folders are (`::`, IPv4 and IPv6 alike): its name's first
+    // addresses, all a race takes, may be IPv6 alone, as with VMs' bridges.
+    var server: @import("ferry").net.host.Host = .{ .io = io, .gpa = gpa, .options = .{ .host = "::", .port = 0 } };
     try server.start();
     defer server.stop();
     const mine = try std.fmt.allocPrint(arena, "http://{s}:{d}/a.smp", .{ local, server.port });

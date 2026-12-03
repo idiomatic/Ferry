@@ -39,7 +39,7 @@ In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 * **Releases:** the Mac app notarized under a Developer ID; the others through TestFlight.
 * **Next major release:** remove `CINEMATHEQUE_DNSSD` and `_cinemock._tcp` from `NSBonjourServices`, a stopgap for testing beside a live library.
 * **Known issues:**
-  * Tests reaching this Mac by its `.local` name (copy racing's, [cli/test.sh](cli/test.sh)'s discovery) fail while mDNS doesn't answer for it, as after VMs come and go.
+  * Tests reaching this Mac by its `.local` name ([cli/test.sh](cli/test.sh)'s discovery) fail while mDNS doesn't answer for it, as after VMs come and go; Freight's copy-racing test skips then, saying why.
   * On the Mac, search collapses to a button for a moment as the inspector opens: SwiftUI moves it into the inspector's narrow, animating toolbar section, and `DefaultToolbarItem(kind: .search)` doesn't keep it.
   * Local Network privacy blocks the command-line app as a launch agent or when started by another app (`HostUnreachable`); Terminal, SSH, and system daemons are exempt (TN3179). The fix is a signed app bundle whose `Info.plist` says why; until then, test devices run in Terminal.
   * An import up the core's layers ([tools/layers.zig](../tools/layers.zig)'s known exception): a test of [art.zig](core/src/art/art.zig) reads what it described through [tiles.zig](core/src/views/tiles.zig) (views), so it wants a home in views' tests.

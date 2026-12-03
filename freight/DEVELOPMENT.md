@@ -19,3 +19,4 @@ Unbuilt work and open questions for Freight (accepted limits are [AGENTS.md](AGE
 
 * **Bounds the fuzzing pass found** ([SECURITY.md](SECURITY.md)), inferred from the code, not measured: a listing is held whole, up to 64 MiB, with what parsing makes of it (`std.json`'s items, for JSON), in each of a crawl's 4 workers at once, so a source's server can make a crawl hold 256 MiB and more; a smaller bound, or parsing as it streams, would close it.
 * **Folders' refusals** answer a 403 or 404 keeping the connection open, where Ferry's server closes its own.
+* **A race's addresses:** copy racing takes a name's first 8 addresses ([race.zig](src/race.zig)'s `addressesOf`), which on a host with VMs' bridges may all be IPv6, so a server there listening on IPv4 alone isn't reached; Freight's folders listen on both (`::`), so only another server is affected. Found as the `.local` copy-racing test failed with its server on IPv4 alone.
