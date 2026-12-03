@@ -32,7 +32,7 @@ Video, Cinematheque's content type, and its apps' C interface, on [Ferry](../../
 | carry | [carry](src/carry/carry.zig) | What a person keeps, exported as JSON and imported into another library (`export`, `import`) |
 | C interface | [capi](src/capi.zig) | The C interface: the library's handle, errors (Ferry's `ferry_set_error`), and struct results (Ferry's `cresult`), its parts in [capi/](src/capi) (membership: the collection closed and opened, and leaving; sources: copy racing; downloads; long operations on their own connections; browsing; and private data), each imported so its exports are kept |
 
-Tests share [fixture.zig](src/fixture.zig), a collection of a new library opened as Cinematheque opens one.
+Tests share [fixture.zig](src/fixture.zig), a collection of a new library opened as Cinematheque opens one, and fuzz targets [fuzz.zig](src/fuzz.zig), their seeds and inputs ([SECURITY.md](../SECURITY.md)).
 
 ## Keys and fields
 

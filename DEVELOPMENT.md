@@ -8,15 +8,32 @@ When each routine task was last done, for which part, and the commit it looked a
 
 | Task | Scope | Last done | Commit |
 | --- | --- | --- | --- |
-| Security audit | Ferry and Freight: the whole codebase, to genesis; then protocol 7, sessions' limits on strangers, and Freight's sources at this device's own network | 2026-11-28 | `e287964` |
-| Security audit | Cinematheque: the whole codebase, to genesis | 2026-11-28 | legacy `084f9f2` |
+| Security audit | Ferry and Freight: the whole codebase, to genesis; then what came after `e287964` (collaborative lists, sync's bounds, Freight's crawl budget and volumes), with the builds and workflows | 2026-12-03 | `9358062` |
+| Security audit | Cinematheque: the whole codebase, to genesis; then the monorepo's, from `32ae7c0` | 2026-12-03 | `9358062` |
 | Fuzzing | Ferry and Freight: every parser of untrusted input ([ferry/SECURITY.md](ferry/SECURITY.md), [freight/SECURITY.md](freight/SECURITY.md)), each target about 100 seconds | 2026-12-01 | `31f0488` |
 | Fuzzing | Cinematheque: every target in [its SECURITY.md](cinematheque/SECURITY.md), 300K runs each (`--fuzz=300K`) | 2026-12-01 | `a245353` |
-| Documentation audit | Ferry and Freight: the whole of it, to genesis | 2026-11-28 | legacy `e4be282` |
-| Documentation audit | Cinematheque: the whole of it, to genesis | 2026-11-28 | legacy `084f9f2` |
-| Code review | Ferry and Freight: the whole codebase, to genesis; then the monorepo's reshaping and Freight's decoupling, the builds, and the workflows | 2026-11-28 | `e287964` |
-| Code review | Cinematheque: the whole codebase, to genesis; then Freight's handle in Swift, the iPad, the builds, the storefront, and the workflows | 2026-11-28 | `e287964` |
+| Documentation audit | Ferry, Freight, and the monorepo's own: the whole of it, to genesis; then from `32ae7c0` | 2026-12-03 | `9358062` |
+| Documentation audit | Cinematheque: the whole of it, to genesis; then from `32ae7c0` | 2026-12-03 | `9358062` |
+| Code review | Ferry and Freight: the whole codebase, to genesis; then what came after `e287964`, with the builds, tools/layers.zig, and the workflows | 2026-12-03 | `9358062` |
+| Code review | Cinematheque: the whole codebase, to genesis; then what came after `e287964` | 2026-12-03 | `9358062` |
+| Code review, security audit, documentation audit | Phonotheque: the whole of it, kept outside Git, so its findings in its own DEVELOPMENT.md | 2026-12-03 | none |
 | Screenshots | Cinematheque: every player and the hero, on the mock library ([tools/screenshots.sh](cinematheque/tools/screenshots.sh)) | 2026-11-24 | legacy `bc0fcd4` |
+
+## Findings
+
+The monorepo's own, from the code review and security audit of its builds and CI of 2026-12-03 (since `e287964`), by severity.
+
+* **High: the root `zig build check` fails on a checkout holding Phonotheque:** [build.zig:52](build.zig:52) takes every directory with a build.zig for a part, and Phonotheque's has no `check` step, so the run fails (as run here); CI passes only as it's ignored by Git. Give Phonotheque a `check`, or skip parts Git doesn't track.
+* **Medium: the release version reaches shell scripts unchecked:** [cinematheque-release.yml:63](.github/workflows/cinematheque-release.yml:63) (and 109, 137, 144, 176, 204) pastes `steps.version.outputs.version` and `.tag`, from a dispatch input or a tag name, into `run:` scripts, in the release job with `contents: write`. Refuse anything but `^[0-9]+\.[0-9]+(\.[0-9]+)?$`, and pass outputs through `env:`.
+* **Medium: tag pushes likely get no CI run:** [ferry.yml:9](.github/workflows/ferry.yml:9), [freight.yml:8](.github/workflows/freight.yml:8), [cinematheque.yml:10](.github/workflows/cinematheque.yml:10), [check.yml:10](.github/workflows/check.yml:10) filter pushes by `paths` alone, and a release commit is Markdown alone (inferred from GitHub's behavior). Add `branches` and `tags`, or test in the release's build jobs.
+* **Low: the storefront job's write token is readable by what it runs:** [cinematheque-storefront.yml:25](.github/workflows/cinematheque-storefront.yml:25) checks out with `persist-credentials` before running the monorepo's code; set it false.
+* **Low: the layers check skips Cinematheque's command-line app:** [tools/layers.zig:36](tools/layers.zig:36) walks only the parts it lists, so `cinematheque/cli/src` passes unchecked; fail on a `src/` with no entry.
+* **Low: the layers scanner reads strings for imports:** [tools/layers.zig:207](tools/layers.zig:207); tokenize instead.
+* **Low: the layers tool's doc misstates its exit codes:** [tools/layers.zig:5](tools/layers.zig:5) says 0 or 1; a usage error is 2.
+* **Low: the root build's header comment is stale:** [build.zig:7](build.zig:7) misses the layers tool's tests.
+* **Low: macOS end-to-end failures never fail CI:** [cinematheque.yml:103](.github/workflows/cinematheque.yml:103)'s `continue-on-error` covers all of test.sh, which now skips discovery itself.
+* **Docs: Phonotheque named as a part though it's outside Git:** [AGENTS.md](AGENTS.md), [README.md](README.md), and Cinematheque's AGENTS.md and DEVELOPMENT.md link it, broken in a clone. Decide whether it stays a named part, kept outside Git for now.
+* **Docs: the newest commit's subject says the opposite of its fixup:** `283f551` says search keeps the keys as the inspector toggles; `9358062` reverses it. Reword it as they're folded.
 
 ## Releases
 

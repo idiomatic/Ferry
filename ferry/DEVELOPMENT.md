@@ -6,6 +6,21 @@ Unbuilt work and open questions, bound by [CONTRACT.md](CONTRACT.md); each moves
 
 In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
+## Findings
+
+From the code review and security audit of 2026-12-03 (since `e287964`), by severity; each to fix, or to accept as a `Limit:` where it applies.
+
+* **Medium: removed people see their library as an invitation:** [libraries.zig:138](src/net/libraries.zig:138) now lists libraries where the asker's person was removed, with no mark saying so, and [suite.zig:294](src/api/suite.zig:294)'s `keepInvited` offers each as an invitation; accepting it syncs and is refused as `Removed`, and the answer tells a removed person the library's name and count. Mark removed libraries in the answer or filter them out, with a test of `answerFor` for a removed person.
+* **Medium: no `Limit:` for a replica too large to sync:** [sync.zig:366](src/net/sync.zig:366) gzips a whole replica into one message, which `seal` refuses past 256 MiB and a puller past 1 GiB unzipped, so a collection that large never completes a first sync. Add the Limit, or send frames in parts.
+* **Medium: holding back 32 MiB can fail a whole pull:** [frames.zig:302](src/replica/frames.zig:302): past 32 MiB of batches awaiting certificates, `readSync` refuses the pull (`Malformed`), including a member device's whose certificate hasn't arrived yet (inferred). Skip batches past the bound, or add a Limit.
+* **Medium: collaborative lists keep removed members' entries:** [lists.zig:311](src/library/lists.zig:311)'s `merged` takes every member's contribution without checking they're still a member. Skip non-members, or record a Limit.
+* **Medium: new key parsers have no fuzz target or SECURITY.md row:** [keys.zig:72](src/library/keys.zig:72)'s `parseContribution`, `validContributionField`, and `parsePublic` parse other devices' keys during admission.
+* **Low: a push over 1 GiB is refused as `Malformed`:** [sync.zig:386](src/net/sync.zig:386); AGENTS.md says `TooLarge`.
+* **Low: `setEntry` rebuilds every list per entry:** [lists.zig:282](src/library/lists.zig:282) calls `lists()`, merging every collaborative list; merge only the one.
+* **Low: the common directory takes 16 MiB from anyone:** [common_dir.zig:38](src/replica/common_dir.zig:38), though AGENTS.md treats its files "as from the network", where an unknown sender gets 8 MiB.
+* **Low: workaround comments without their bugs' links:** [links.zig:57](src/net/links.zig:57) and [connecting.zig:337](src/net/connecting.zig:337) cite Zig 0.17.1 `Threaded` bugs without links.
+* **Low: dead code:** [connecting.zig:342](src/net/connecting.zig:342)'s Windows branch; [keys.zig:92](src/library/keys.zig:92)'s unused `value`; [keys.zig:103](src/library/keys.zig:103) repeating `isHex`.
+
 ## The API
 
 * **A schema number:** a replica's schema as one number, a build migrating an older forward and refusing a newer, saying to update; and a device of another protocol told which is newer, as [CONTRACT.md](CONTRACT.md) has it.

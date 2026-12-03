@@ -6,6 +6,34 @@ Unbuilt work, open questions, and known issues (accepted limits are [AGENTS.md](
 
 In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
+## Findings
+
+From the code review (since `e287964`) and the security audit (since `32ae7c0`) of 2026-12-03, by severity; each to fix, or to accept as a `Limit:` where it applies.
+
+* **High: saving a server's sheet unchanged but typed differently removes it:** [SourcesPane.swift:227](apple/Cinematheque/macOS/Settings/SourcesPane.swift:227) compares the typed text to the decoded address, so "nas.local/Video/" or a trailing space is a move; [Library+Sources.swift:40](apple/Cinematheque/Shared/Library/Library+Sources.swift:40) re-adds the same URL and removes the source, its titles leaving every device (the source keeping its ID inferred). Compare normalized addresses, and refuse one another source has.
+* **Medium: a failed move can remove another source:** [Library+Sources.swift:51](apple/Cinematheque/Shared/Library/Library+Sources.swift:51) removes the new URL's source even if it existed before the move.
+* **Medium: a move's crawl can run before its add is written:** [Library+Sources.swift:42](apple/Cinematheque/Shared/Library/Library+Sources.swift:42): `write` queues while the writer's busy, so the crawl finds no source and the move fails during a refresh (inferred).
+* **Medium: a long stall reloads every 5 seconds without end:** [PlaybackSession.swift:285](apple/Cinematheque/Shared/Playback/PlaybackSession.swift:285): `stallChecks` resets only on a status change (inferred); and the first reload comes at about 10 seconds, not the 5 AGENTS.md says ([:322](apple/Cinematheque/Shared/Playback/PlaybackSession.swift:322)).
+* **Medium: a pause during failover is ignored:** [PlaybackSession.swift:237](apple/Cinematheque/Shared/Playback/PlaybackSession.swift:237): nothing's saved, and playback resumes against it.
+* **Medium: the inspector stats folders on the main thread:** [Library+Sources.swift:245](apple/Cinematheque/Shared/Library/Library+Sources.swift:245)'s `onDisk`, from [InspectorView.swift:644](apple/Cinematheque/macOS/InspectorView.swift:644), per copy per quality each redraw; a hung share blocks it. Cache volume locality off the main thread (or use Freight's, its findings).
+* **Medium: copies' URLs aren't held to http(s):** [Playback.swift:62](apple/Cinematheque/Shared/Playback/Playback.swift:62), now probed by [PlaybackSession.swift:369](apple/Cinematheque/Shared/Playback/PlaybackSession.swift:369); a member's `file://` copy would be read and probed, against Trust (whether the core filters schemes inferred).
+* **Medium: episode details stop at the text budget, looking done:** [long.zig:199](core/src/capi/long.zig:199): `cq_describe_all` runs under 16 MiB a source and reports no `waiting`, and nothing resumes it (the effect on the Mac inferred). Report what's waiting, and resume at the next sweep.
+* **Medium: no test that a change without Ferry's request header is refused:** [web.zig:414](cli/src/web/web.zig:414).
+* **Medium: no tests of the changed Swift:** `moveServer`, failover, `ByteColumn`, `downloadKeys`, `DownloadRow.all`; the pure parts at least could be.
+* **Low: the text budget can be passed:** [art.zig:606](core/src/art/art.zig:606) checks at pick and charges at finish, so 16 jobs may add some 1.5 MiB past "at most" (inferred); [art.zig:389](core/src/art/art.zig:389) charges another file's texts to the job's source.
+* **Low: an import can fail after it has written:** [carry.zig:94](core/src/carry/carry.zig:94): Ferry's batch and Freight's URL checks run as it writes, though SECURITY.md says a bad export's refused before anything's written (inferred); and sources' settings aren't in base64 as AGENTS.md says ([carry.zig:62](core/src/carry/carry.zig:62)).
+* **Low: `cq_quality_short_names` untested in C and unspecified:** [browsing.zig:60](core/src/capi/browsing.zig:60).
+* **Low: past 256 unreachable devices none is logged:** [web.zig:320](cli/src/web/web.zig:320), with no Limit.
+* **Low: `stopServing`'s background task has no expiration handler:** [Library+Sources.swift:426](apple/Cinematheque/Shared/Library/Library+Sources.swift:426).
+* **Low: revealing a download can land on a tile a search hides:** [Browser+macOS.swift:252](apple/Cinematheque/macOS/Browser+macOS.swift:252).
+* **Low: disabled without saying why:** New List from Downloads ([Browser+macOS.swift:311](apple/Cinematheque/macOS/Browser+macOS.swift:311)) and the source sheet's Save ([SourcesPane.swift:239](apple/Cinematheque/macOS/Settings/SourcesPane.swift:239)).
+* **Low: the season key's format written twice:** [Library+Downloads.swift:210](apple/Cinematheque/Shared/Library/Library+Downloads.swift:210) and [DownloadsPane.swift:152](apple/Cinematheque/macOS/Settings/DownloadsPane.swift:152).
+* **Low: `DownloadRow.all` recomputed each redraw:** [DownloadsPane.swift:15](apple/Cinematheque/macOS/Settings/DownloadsPane.swift:15), C calls on the main thread.
+* **Low: a misleading comment:** [SettingsList.swift:282](apple/Cinematheque/macOS/Settings/SettingsList.swift:282).
+* **Docs: the collaborative-playlists plan predates Ferry's design:** [its plan](#next) admits `lists/<owner>/<id>` writes by a `mode:` log; Ferry shipped `lists/<member>/c/<owner>/<id>`. Rewrite it as the apps' UI for Ferry's collaborative lists.
+* **Docs: the design sketches are unreadable in dark mode:** [docs/design](docs/design/home.svg)'s `home.svg`, `tiles.svg`, and `flow-*.svg` draw dark text with no background or `prefers-color-scheme` rules.
+* **Docs: Mac Settings' changes lack changelog lines:** some 30 commits since `32ae7c0` (Login Items' lists, Finder-style renaming, Leave moved to Devices, a server's address in its sheet, downloads in Settings).
+
 ## Next
 
 * **C prefix `cq_` to `ciq_`,** with Phonotheque's `pq_` to `phq_` in the same commit, once a search of C libraries an app may link (system SDKs, Homebrew, Debian's and Alpine's packages) finds neither taken; `cq_` and `pq_` (libpq's, PostgreSQL) are. Only the C interface's names (functions, types, the header's), never stored data or the device scheme `cqdevice`.
@@ -53,7 +81,7 @@ Plans for syncing and devices' protocol are [Ferry's](../ferry/DEVELOPMENT.md), 
 
 * **Platforms:** Linux, Windows; later Wayland. The iPad, a layout of its own (a sidebar, as the Mac's), as it runs the iPhone's.
 * **Web client** (built for a browser on the server's computer), to come:
-  * **Browsers elsewhere as devices:** one shows a code, a member's device adds it as Yours or Someone New, and it's a device with keys, a stream, and progress, known by an `HttpOnly`, `SameSite=Strict` cookie. Its keys stay on the server (simple, but a sniffed cookie acts as it until removed) or in the browser (requests signed, but 1,000 to 2,000 lines of JavaScript Ed25519 and CPace, and the person's seed in browser storage). Either way, one replica must host several people's private streams.
+  * **Browsers elsewhere as devices:** one shows a code, a member's device adds it as its person's or someone new's, and it's a device with keys, a stream, and progress, known by an `HttpOnly`, `SameSite=Strict` cookie. Its keys stay on the server (simple, but a sniffed cookie acts as it until removed) or in the browser (requests signed, but 1,000 to 2,000 lines of JavaScript Ed25519 and CPace, and the person's seed in browser storage). Either way, one replica must host several people's private streams.
   * **Passkeys** in place of the cookie, where the server has HTTPS (WebAuthn needs a secure context).
   * **Its own player controls** in one row over the video, shown as the pointer moves, as the Mac's.
 * **Browsing by facets** (new releases, thrillers, English audio) intersected, as remotes make typing slow: SQLite queries on full devices, bitmaps per value on thin players.
@@ -78,7 +106,7 @@ To come:
 
 * **Lists as a grid,** if a row per list proves unwieldy: square tiles as Music's playlists, each a 2×2 mosaic of its first four covers, held to rename or delete, New List last; the focused tile may cycle its covers, stopping under Reduce Motion.
 * **Movies:** an alphabetical jump, filters by decade and genre, and Home's recently added.
-* **People:** tvOS profiles as people (`runs-as-current-user`), each a device of its own person, joining as Someone New by another member's device entering its code, as one profile's app is terminated while another's runs; they catch up through other devices. To check: whether the app group container is per profile, and whether the simulator switches profiles. Without profiles, see Who's watching under [Players](#players).
+* **People:** tvOS profiles as people (`runs-as-current-user`), each a device of its own person, joining as someone new's by another member's device entering its code in People, as one profile's app is terminated while another's runs; they catch up through other devices. To check: whether the app group container is per profile, and whether the simulator switches profiles. Without profiles, see Who's watching under [Players](#players).
 * **Icon:** real artwork for the placeholders (the Mac's too, and tvOS's layered assets and Top Shelf), from [draw-icons.swift](apple/draw-icons.swift).
 
 ## Storefront

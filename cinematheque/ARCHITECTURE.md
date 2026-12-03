@@ -45,7 +45,7 @@ How the pieces are built and joined, a pattern for any app on Ferry with a Zig c
 
 * **One package for the app** (`cinematheque/`): its artifacts' sources in a directory each (`core/src`, `core/include`, `cli/src`), one [build.zig.zon](build.zig.zon) depending on Ferry's and Freight's by path (`../ferry`, `../freight`). Freight depends on Ferry too; Zig gives a package one instance per set of options, so the app, given both with the same target and mode, compiles one Ferry, and Freight's types and the core's agree.
 * **Modules, not libraries, between Zig packages:** the core imports `ferry` and `freight` as modules, and links SQLite (and, on Linux, Avahi's `dns_sd`) itself, as the packages' modules link nothing; a static library for iOS can't find the system's.
-* **Steps** ([build.zig](build.zig)): `core` (the library alone), `cli` (the command-line app alone), the default both, `test` (the core's, its C interface's, and the app's), `run`, `gen` (a test tool), and `xcode` (below). A platform that can't build an artifact (the command-line app on tvOS) never asks for it, as each has its own step.
+* **Steps** ([build.zig](build.zig)): `core` (the library alone), `cli` (the command-line app alone), the default both, `test` (the core's, its C interface's, and the app's), `run`, `gen` (a test tool), `check` (below), and `xcode` (below). A platform that can't build an artifact (the command-line app on tvOS) never asks for it, as each has its own step.
 
 ### Version and revision, a stamp apart
 

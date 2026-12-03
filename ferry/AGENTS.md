@@ -43,7 +43,7 @@ Ferry's words, every app's, in code, docs, and interfaces alike; a content type 
 
 ## Components
 
-* **Ferry** ([root.zig](src/root.zig)): module `ferry`, a package of its own ([build.zig](build.zig)), and `libferry.a` with a C interface ([ferry.h](include/ferry.h)), the Clang module `Ferry` by its [module map](include/module.modulemap). The module exports, the rest being Ferry's own:
+* **Ferry** ([root.zig](src/root.zig)): module `ferry`, a package of its own ([build.zig](build.zig)), and `libferry.a` with a C interface ([ferry.h](include/ferry.h); as a module too, `ferry_c`, for an app's library to export), the Clang module `Ferry` by its [module map](include/module.modulemap). The module exports, the rest being Ferry's own:
   * `api`, the API;
   * `net`, what an app's front-end needs beside it: the server, requests to other hosts (a range asked and taken apart, `askRange` and `takeRange`, so a caller checks its connection between) and their deadlines, errors let go without losing cancelation (`cancel`), threads lowered (`priority`), connecting, URLs, names looked up, and the web's checks;
   * `model`, `version`, and `strings`, for an app to check its own against what it released;

@@ -20,6 +20,7 @@ Ferry, module `ferry` ([root.zig](src/root.zig)), its files by layer; Freight's,
 | [strings](src/app/strings.zig) | The strings naming an app and its suite, as values |
 | [content_type](src/app/content_type.zig), [owned](src/app/owned.zig) | A content type, its key prefixes and Ferry's reserved keys; keys only their owner writes |
 | [suite_name](src/app/suite_name.zig), [service](src/app/service.zig), [id](src/app/id.zig) | A suite's name, a service type, and libraries' and collections' IDs |
+| [build](src/app/build.zig) | An app's build (its version, revision, optimization, and Zig), as a session's version answers it |
 | [sample](src/app/sample.zig) | A sample app and content type, for tests |
 | **[replica](src/replica/replica.zig)** | Operations in SQLite, signed in Merkle batches; membership and removal; private streams; the device's own state (`local`); its tests in [replica_tests.zig](src/replica/replica_tests.zig) |
 | [op](src/replica/op.zig), [hlc](src/replica/hlc.zig), [merkle](src/replica/merkle.zig) | An operation and its encoding; the hybrid logical clock in 64 bits; Merkle trees over a batch of up to 1,024 operations, so one signature covers it and each operation is provable alone |
@@ -40,8 +41,10 @@ Ferry, module `ferry` ([root.zig](src/root.zig)), its files by layer; Freight's,
 | [host](src/net/host.zig), [serve](src/net/serve.zig) | A server on a task of its own, advertised by DNS-SD once it listens; connections limited, each answered by HTTP (heads within a deadline, `/version`, the rest a handler's or a chain's) or given whole to a stream's handler, and shut down as it stops |
 | [routes](src/net/routes.zig), [libraries](src/net/libraries.zig), [links](src/net/links.zig), [pair](src/net/pair.zig) | Ferry's port: sessions' syncs, libraries in common (for syncing, nearby, and invitations), sessions kept open between devices serving (links), and the app's version; pairing a new device by a 6-digit code it shows (CPace over the code), and the new devices nearby offering |
 | [client](src/net/client.zig), [deadline](src/net/deadline.zig), [url](src/net/url.zig) | Requests to other hosts, following no redirect; deadlines for what waits on another host, as `Io`'s reads have none; percent-encoding, origins, and what lies within a URL |
+| [connecting](src/net/connecting.zig) | An `Io` whose connecting, reads, and writes are Ferry's own, around Zig 0.17.1's panics |
+| [cancel](src/net/cancel.zig), [priority](src/net/priority.zig) | Errors let go without losing cancelation; Ferry's own threads lowered to utility on Apple platforms |
 | [web](src/net/web.zig) | The web's checks, for an app's front-end |
-| **[api](src/api/api.zig)** | The API in Zig: a [suite](src/api/suite.zig), and a [collection](src/api/collection.zig), a reader a collection that only reads |
+| **[api](src/api/api.zig)** | The API in Zig: a [suite](src/api/suite.zig), and a [collection](src/api/collection.zig), a reader a collection that only reads; what they share in [common.zig](src/api/common.zig), their tests in [tests.zig](src/api/tests.zig) |
 | [capi](src/api/capi.zig), [cresult](src/api/cresult.zig) | The API in C ([ferry.h](include/ferry.h)); its results, freed whole by `ferry_free` |
 | [progress](src/api/progress.zig) | How far a long run has come, read from any thread |
 | [testkit](src/testkit.zig) | What Ferry's tests share: a replica in memory |
