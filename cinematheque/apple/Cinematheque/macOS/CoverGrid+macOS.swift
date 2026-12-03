@@ -3,6 +3,14 @@ import SwiftUI
 
 // The grid of covers, and its tiles (see Browser+macOS.swift).
 
+/// Tiles of fixed size: movies' covers 2:3, and each series' seasons
+/// together, square; on the Series shelf, a tile per series, the one
+/// selected open below its row, its seasons in a band pointing up at it
+/// (an inline expansion). As a cell's size is fixed, every row's place and
+/// height is worked out before any is drawn (`Rows`), and only those near
+/// the screen are: so the scroll bar knows the whole height at once and
+/// holds still, as a lazy grid's guesses at rows not yet drawn (a series'
+/// seasons above all) don't.
 struct CoverGrid: View {
     let tiles: [Tile]
     @Binding var selection: Tile.ID?

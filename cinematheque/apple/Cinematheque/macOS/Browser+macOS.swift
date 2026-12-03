@@ -399,14 +399,10 @@ private struct ListRow: View {
     }
 }
 
-/// Tiles of fixed size: movies' covers 2:3, and each series' seasons
-/// together, square; on the Series shelf, a tile per series, the one
-/// selected open below its row, its seasons in a band pointing up at it
-/// (an inline expansion). As a cell's size is fixed, every row's place and
-/// height is worked out before any is drawn (`Rows`), and only those near
-/// the screen are: so the scroll bar knows the whole height at once and
-/// holds still, as a lazy grid's guesses at rows not yet drawn (a series'
-/// seasons above all) don't.
+/// The inspector, attached only while shown: attached but hidden, its
+/// collapsed divider covered the grid's scroll bar, and dragging the bar
+/// opened it. So the grid, its search field too, is made anew as it comes
+/// and goes, and the covers take the keys (see AGENTS.md's Limit).
 private struct Inspecting<Inspector: View>: ViewModifier {
     @Binding var shown: Bool
     /// Its width, as the person last left it, given back as its ideal
