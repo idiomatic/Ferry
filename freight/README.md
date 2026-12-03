@@ -14,7 +14,7 @@ zig build test
 |---|---|
 | [app](src/app.zig) | What an app gives Freight (its device scheme, which sources' IDs hash), and `Freight`, a collection with it, which what resolves or adds sources takes (in C, `freight_attach`) |
 | **[sources](src/sources.zig)** | Sources and their copies, filed from a crawl's listing; unavailable directories; a device's own sources and downloads source; which sources are due; each one's last crawl on this device, as Mail keeps an account's last check, so an app shows a failure by its source rather than broadcasting it |
-| [crawl](src/crawl.zig) | Listings, detected per source (`INDEX`, Caddy's or nginx's JSON, HTML), and re-crawls that reuse unchanged directories |
+| [crawl](src/crawl.zig) | Listings, detected per source (`INDEX`, Caddy's or nginx's JSON, HTML), and re-crawls that reuse unchanged directories; each source's crawl noting its last crawl as it ends, so every app's crawls note it alike |
 | [race](src/race.zig) | Copy racing: an item's copies in the order to try them, each one's server asked at once, briefly, and those lately unanswered last |
 | [reach](src/reach.zig) | Where fetches may connect: another device's source at this device's own network (loopback, link-local) refused, by the address connected to |
 | [download](src/download.zig) | Downloads' mechanics: files fetched resumably into a directory under their sources' paths, recorded as a device's downloads source, with 20 GB kept free |

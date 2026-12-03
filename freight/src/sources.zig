@@ -277,21 +277,27 @@ pub fn removeSource(freight: Freight, arena: std.mem.Allocator, which: []const u
 
 /// How a source's last crawl on this device went: crawled; away, its
 /// device not saying where it serves or not answering, which is no
-/// failure; or failed.
+/// failure; failed; or declined, its app choosing not to crawl it, for a
+/// reason it gives (crawl.zig's `declineSource`).
 pub const Outcome = union(enum) {
     crawled,
     away,
     failed: Failure,
+    declined: Declined,
 };
 
 /// Why a crawl failed: as Ferry's API names it (`crawlFailure`), and its
 /// cause's own name, for display alone ("NotFound").
 pub const Failure = struct { err: api.Error, cause: []const u8 };
 
+/// Why an app didn't crawl a source: its error's name, for its app alone to
+/// say in words ("UnknownQualitySetting"); Freight reads none.
+pub const Declined = struct { cause: []const u8 };
+
 /// A source's last crawl on this device (`crawl:<source>`, local, so it
 /// survives relaunch and syncs nowhere): when, in wall-clock milliseconds,
-/// and how it went. A crawl skipping a source (crawled lately, Manually, a
-/// device's downloads) leaves it as it was.
+/// and how it went. A crawl skipping a source as due (crawled lately,
+/// Manually, a device's downloads) leaves it as it was.
 pub const LastCrawl = struct { ms: u64, outcome: Outcome };
 
 /// An error as Ferry's API names it, as Ferry's own are: its own;
@@ -358,18 +364,20 @@ pub fn outcomeOf(source: Source, err: anyerror) Outcome {
     return .{ .failed = .{ .err = crawlFailure(err), .cause = @errorName(err) } };
 }
 
-fn lastCrawlKey(arena: std.mem.Allocator, id: [16]u8) ![]u8 {
+/// Where this device keeps its last crawl of source `id`, which only a
+/// crawl writes (crawl.zig's `listSource`, or `declineSource` for one its app
+/// won't run), so no app's driver can forget it.
+pub fn lastCrawlKey(arena: std.mem.Allocator, id: [16]u8) ![]u8 {
     return std.fmt.allocPrint(arena, "crawl:{s}", .{id});
 }
 
-/// Notes how this device's crawl of source `id` went, now.
-pub fn noteCrawl(c: *api.Collection, arena: std.mem.Allocator, id: [16]u8, outcome: Outcome) !void {
-    const at = c.now();
-    const value = switch (outcome) {
-        .crawled, .away => try std.fmt.allocPrint(arena, "{d}\t{t}", .{ at, outcome }),
-        .failed => |f| try std.fmt.allocPrint(arena, "{d}\tfailed\t{t}\t{s}", .{ at, f.err, f.cause }),
+/// A last crawl as it's kept, which `lastCrawl` reads back.
+pub fn formatLastCrawl(arena: std.mem.Allocator, last: LastCrawl) ![]const u8 {
+    return switch (last.outcome) {
+        .crawled, .away => std.fmt.allocPrint(arena, "{d}\t{t}", .{ last.ms, last.outcome }),
+        .failed => |f| std.fmt.allocPrint(arena, "{d}\tfailed\t{t}\t{s}", .{ last.ms, f.err, f.cause }),
+        .declined => |d| std.fmt.allocPrint(arena, "{d}\tdeclined\t{s}", .{ last.ms, d.cause }),
     };
-    try c.setLocal(try lastCrawlKey(arena, id), value);
 }
 
 /// This device's last crawl of source `id`; null if none, or one this
@@ -389,6 +397,7 @@ fn parseLastCrawl(value: []const u8) ?LastCrawl {
             .err = errorNamed(parts.next() orelse return null) orelse return null,
             .cause = parts.next() orelse return null,
         } },
+        .declined => .{ .declined = .{ .cause = parts.next() orelse return null } },
     };
     if (parts.next() != null) return null;
     return .{ .ms = ms, .outcome = outcome };
@@ -1067,6 +1076,11 @@ test "a source's settings are its app's, kept unread, beside Freight's fields" {
     try std.testing.expectEqual(@as(u64, 0), again.crawled_ms);
 }
 
+/// Notes a crawl of source `id` as a crawl does (crawl.zig's `noteCrawl`).
+fn noted(c: *api.Collection, arena: std.mem.Allocator, id: [16]u8, outcome: Outcome) !void {
+    try c.setLocal(try lastCrawlKey(arena, id), try formatLastCrawl(arena, .{ .ms = c.now(), .outcome = outcome }));
+}
+
 test "a source's last crawl here, kept on this device, read back, and gone with it" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
@@ -1077,12 +1091,12 @@ test "a source's last crawl here, kept on this device, read back, and gone with 
     const id = try addSource(f, arena, "http://nas.local/Notes/", &.{});
     try std.testing.expect(try lastCrawl(t.c, arena, id) == null);
     const before = t.c.now();
-    try noteCrawl(t.c, arena, id, .crawled);
+    try noted(t.c, arena, id, .crawled);
     const crawled = (try lastCrawl(t.c, arena, id)).?;
     try std.testing.expect(crawled.outcome == .crawled and crawled.ms >= before);
     // A failure, as the API names it, with its cause's name.
     const source = try findSource(f, arena, &id);
-    try noteCrawl(t.c, arena, id, outcomeOf(source, error.NotFound));
+    try noted(t.c, arena, id, outcomeOf(source, error.NotFound));
     const failed = (try lastCrawl(t.c, arena, id)).?.outcome.failed;
     try std.testing.expectEqual(error.Refused, failed.err);
     try std.testing.expectEqualStrings("NotFound", failed.cause);
@@ -1090,12 +1104,19 @@ test "a source's last crawl here, kept on this device, read back, and gone with 
     try std.testing.expect(outcomeOf(source, error.ConnectionRefused) == .failed);
     try std.testing.expect(outcomeOf(.{ .id = id, .url = "", .device = true }, error.ConnectionRefused) == .away);
     try std.testing.expect(outcomeOf(source, error.DeviceAway) == .away);
+    // Declined by its app, with its reason's name, read back as written.
+    try noted(t.c, arena, id, .{ .declined = .{ .cause = "UnknownQualitySetting" } });
+    const declined = (try lastCrawl(t.c, arena, id)).?;
+    try std.testing.expectEqualStrings("UnknownQualitySetting", declined.outcome.declined.cause);
+    try std.testing.expectEqualStrings((try local(t.c, arena, try lastCrawlKey(arena, id))).?, try formatLastCrawl(arena, declined));
+    try t.c.setLocal(try lastCrawlKey(arena, id), "5\tdeclined");
+    try std.testing.expect(try lastCrawl(t.c, arena, id) == null);
     // What another build wrote, unknown, is refused.
     try t.c.setLocal(try lastCrawlKey(arena, id), "5\tvanished");
     try std.testing.expect(try lastCrawl(t.c, arena, id) == null);
     try t.c.setLocal(try lastCrawlKey(arena, id), "5\tfailed\tNoSuchError\tx");
     try std.testing.expect(try lastCrawl(t.c, arena, id) == null);
-    try noteCrawl(t.c, arena, id, .away);
+    try noted(t.c, arena, id, .away);
     // Kept as the app opens again.
     const library = try arena.dupe(u8, t.c.library);
     t.c.close();
@@ -1200,6 +1221,7 @@ test "fuzz: sources' values" {
         &.{"Hal 01.smp\t1024\t1795689543"},
         &.{"8760"},
         &.{"1795689543000\tfailed\tRefused\tOwnNetwork"},
+        &.{"1795689543000\tdeclined\tUnknownQualitySetting"},
         &.{"http://hal.local/a%20b"},
     }) });
 }

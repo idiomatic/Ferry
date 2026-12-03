@@ -786,9 +786,11 @@ pub const Listed = struct {
 };
 
 /// Lists a source, reusing this device's last crawl of it where its
-/// directories haven't changed, and keeps the listing for next time. Filing
-/// what it found is its app's (`fileCopies`, which notes it crawled), as
-/// describing it is.
+/// directories haven't changed, and keeps the listing for next time, noting
+/// how its crawl went on this device as it ends (`LastCrawl`): crawled once
+/// listed, else away or failed (`outcomeOf`); canceled, nothing. Filing
+/// what it found is its app's (`fileCopies`, which notes it crawled for
+/// every device), as describing it is.
 pub fn listSource(db: *api.Collection, io: Io, arena: std.mem.Allocator, client: *std.http.Client, source: library.Source, workers: usize) !Listed {
     var prev: ?Snapshot = null;
     if (try library.loadSnapshot(db, arena, source.id)) |saved| {
@@ -804,22 +806,47 @@ pub fn listSourceAfresh(db: *api.Collection, io: Io, arena: std.mem.Allocator, c
     return listFrom(db, io, arena, client, source, workers, null);
 }
 
-/// Lists a source, reusing `prev`'s listings where they're unchanged.
+/// Lists a source, reusing `prev`'s listings where they're unchanged, and
+/// notes how it went (`listSource`).
 fn listFrom(db: *api.Collection, io: Io, arena: std.mem.Allocator, client: *std.http.Client, source: library.Source, workers: usize, prev: ?*const Snapshot) !Listed {
     var entries: std.ArrayList(Entry) = .empty;
     const start = Io.Timestamp.now(io, .awake);
-    const result = try crawl(io, arena, client, source.at() orelse return error.DeviceAway, .{
-        .scope = reach.scopeOf(source, try db.suite.store.device()),
-        .token = source.token,
-        .workers = workers,
-        .prev = prev,
-        .entries = &entries,
-    });
+    const result = reached(db, io, arena, client, source, workers, prev, &entries) catch |err| {
+        if (err != error.Canceled) try noteCrawl(db, arena, source.id, library.outcomeOf(source, err));
+        return err;
+    };
     const crawled = Io.Timestamp.now(io, .awake);
+    try noteCrawl(db, arena, source.id, .crawled);
     var saved: Io.Writer.Allocating = .init(arena);
     try Snapshot.save(entries.items, &saved.writer);
     try library.saveSnapshot(db, arena, source.id, saved.written());
     return .{ .crawl = result, .entries = entries.items, .crawl_ms = start.durationTo(crawled).toMilliseconds() };
+}
+
+/// Notes that this device's app chose not to crawl source `id` now, as
+/// `why` (`LastCrawl`'s `declined`, its cause `why`'s name): in a crawl's
+/// place, for a reason the app's own (a setting this build can't read),
+/// which its app says in words and Freight never reads.
+pub fn declineSource(db: *api.Collection, arena: std.mem.Allocator, id: [16]u8, why: anyerror) !void {
+    try noteCrawl(db, arena, id, .{ .declined = .{ .cause = @errorName(why) } });
+}
+
+/// Notes how this device's crawl of source `id` went, now (`LastCrawl`):
+/// a crawl's alone, so every app's crawls note it.
+fn noteCrawl(db: *api.Collection, arena: std.mem.Allocator, id: [16]u8, outcome: library.Outcome) !void {
+    try db.setLocal(try library.lastCrawlKey(arena, id), try library.formatLastCrawl(arena, .{ .ms = db.now(), .outcome = outcome }));
+}
+
+/// Crawls a source where it's served, `DeviceAway` if its device hasn't
+/// said where.
+fn reached(db: *api.Collection, io: Io, arena: std.mem.Allocator, client: *std.http.Client, source: library.Source, workers: usize, prev: ?*const Snapshot, entries: *std.ArrayList(Entry)) !Result {
+    return crawl(io, arena, client, source.at() orelse return error.DeviceAway, .{
+        .scope = reach.scopeOf(source, try db.suite.store.device()),
+        .token = source.token,
+        .workers = workers,
+        .prev = prev,
+        .entries = entries,
+    });
 }
 
 /// What `entries`, crawled from `base`, list, by paths relative to it.
@@ -831,6 +858,51 @@ pub fn listing(arena: std.mem.Allocator, base: []const u8, entries: []const Entr
         if (entry.is_dir) try dirs.append(arena, std.mem.trimEnd(u8, rel, "/")) else try files.append(arena, .{ .path = rel, .size = entry.size, .mtime = entry.mtime });
     }
     return .{ .files = files.items, .dirs = dirs.items };
+}
+
+test "a source's crawl notes how it went: crawled, a server not answering failed, a device's folder away, its app's declining it declined" {
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var t = try library.Testing.open(arena, io);
+    defer t.close();
+    const f = t.freight();
+    var client: std.http.Client = .{ .allocator = std.testing.allocator, .io = io };
+    defer client.deinit();
+    const served = try @import("testkit.zig").Served.start(arena, "");
+    defer served.stop();
+    try served.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "Daisy.smp", .data = "daisy" });
+    // Served where nothing listens now: a port taken, then let go.
+    const port = port: {
+        var server = try (std.Io.net.IpAddress{ .ip4 = .loopback(0) }).listen(io, .{});
+        defer server.deinit(io);
+        break :port server.socket.address.getPort();
+    };
+    const gone = try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/", .{port});
+    const hal = try library.addSource(f, arena, served.url, &.{});
+    const perihelion = try library.addSource(f, arena, gone, &.{});
+    const art = try library.addSource(f, arena, try @import("url.zig").deviceSource(arena, f.app.device_scheme, try t.suite.store.device(), "/Art/"), &.{});
+
+    _ = try listSource(t.c, io, arena, &client, try library.findSource(f, arena, &hal), 1);
+    try std.testing.expect((try library.lastCrawl(t.c, arena, hal)).?.outcome == .crawled);
+    try std.testing.expectError(error.ConnectionRefused, listSourceAfresh(t.c, io, arena, &client, try library.findSource(f, arena, &perihelion), 1));
+    const failed = (try library.lastCrawl(t.c, arena, perihelion)).?.outcome.failed;
+    try std.testing.expectEqual(error.Unreachable, failed.err);
+    try std.testing.expectEqualStrings("ConnectionRefused", failed.cause);
+    // A device's own folder: its device not saying where it serves, then
+    // not answering where it said, away, no failure.
+    try std.testing.expectError(error.DeviceAway, listSource(t.c, io, arena, &client, try library.findSource(f, arena, &art), 1));
+    try std.testing.expect((try library.lastCrawl(t.c, arena, art)).?.outcome == .away);
+    try library.recordServed(t.c, arena, gone);
+    try std.testing.expectError(error.ConnectionRefused, listSource(t.c, io, arena, &client, try library.findSource(f, arena, &art), 1));
+    try std.testing.expect((try library.lastCrawl(t.c, arena, art)).?.outcome == .away);
+    // Its app choosing not to crawl it, for its own reason, in a crawl's
+    // place.
+    try declineSource(t.c, arena, hal, error.UnknownQualitySetting);
+    try std.testing.expectEqualStrings("UnknownQualitySetting", (try library.lastCrawl(t.c, arena, hal)).?.outcome.declined.cause);
 }
 
 test "a listing shared is refused past its crawl's budget, and alone isn't" {

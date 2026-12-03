@@ -951,9 +951,9 @@ pub fn crawlAndDescribe(io: Io, gpa: std.mem.Allocator, db: *Db, arena: std.mem.
     return .{ .sources = out, .plan = planned, .described = described, .describe_ms = start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds() };
 }
 
-/// Crawls and files a source, noting how it went on this device (Freight's
-/// `LastCrawl`): away, its device not saying where it serves or not
-/// answering, is no failure.
+/// Crawls and files a source (Freight's crawl noting how it went on this
+/// device, its `LastCrawl`): away, its device not saying where it serves or
+/// not answering, is no failure.
 fn crawlOne(io: Io, db: *Db, arena: std.mem.Allocator, client: *std.http.Client, source: sources_.Source, options: Options) !@FieldType(Result, "outcome") {
     if (source.managed) return .{ .skipped = .downloads };
     if (options.writer) |w| try w.lock(io);
@@ -962,16 +962,13 @@ fn crawlOne(io: Io, db: *Db, arena: std.mem.Allocator, client: *std.http.Client,
         .reuse => &video.crawlSource,
         .afresh => &video.crawlSourceAfresh,
     };
-    const stats = (if (source.at() == null) error.DeviceAway else crawler(db, io, arena, client, source, options.workers)) catch |err| {
+    const stats = crawler(db, io, arena, client, source, options.workers) catch |err| {
         if (err == error.Canceled) return err;
-        const outcome = sources_.outcomeOf(source, err);
-        try sources_.noteCrawl(db, arena, source.id, outcome);
-        return switch (outcome) {
+        return switch (sources_.outcomeOf(source, err)) {
             .away => .{ .skipped = .away },
-            .crawled, .failed => .{ .failed = err },
+            .crawled, .failed, .declined => .{ .failed = err },
         };
     };
-    try sources_.noteCrawl(db, arena, source.id, .crawled);
     return .{ .crawled = stats };
 }
 
@@ -1008,6 +1005,19 @@ test "a refresh notes each source's last crawl here: a server not answering fail
     try std.testing.expectEqual(error.Unreachable, failed.err);
     try std.testing.expectEqualStrings("ConnectionRefused", failed.cause);
     try std.testing.expect((try sources_.lastCrawl(fx.c, arena, device)).?.outcome == .away);
+}
+
+test "a source whose quality a newer device set isn't crawled, its last crawl here declined, saying why" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const fx = try Fixture.open(std.testing.io);
+    defer fx.close();
+    const id = try video.addSource(fx.c, "http://nas.local/Movies/", .{});
+    try fx.replica().write(4000, try std.fmt.allocPrint(arena, "sources/{s}", .{&id}), "quality-by", "file");
+    const done = try crawlAndDescribe(std.testing.io, std.testing.allocator, fx.c, arena, try sources_.sources(freightOf(fx.c), arena), .{});
+    try std.testing.expectEqual(error.UnknownQualitySetting, done.sources[0].outcome.failed);
+    try std.testing.expectEqualStrings("UnknownQualitySetting", (try sources_.lastCrawl(fx.c, arena, id)).?.outcome.declined.cause);
 }
 
 test "a title in several sources is described once, from its best file, and kept while unchanged" {

@@ -114,8 +114,9 @@ pub const Title = struct {
 pub const UnavailableJson = struct { dir: []const u8, since: u64 };
 pub const SourceJson = struct { id: []const u8, url: []const u8, address: ?[]const u8, path: []const []const u8, owner: ?[]const u8, quality_from: std.meta.Tag(video.QualityFrom), quality: []const u8, skip: []const u8, copies: i64, unavailable: []const UnavailableJson, managed: bool, last: ?LastJson };
 /// A source's last crawl on this device (Freight's `LastCrawl`): when, how
-/// it went by name (`crawled`, `away`, `failed`), and a failure's reason in
-/// words, made here as it leaves the process.
+/// it went by name (`crawled`, `away`, `failed`, `declined`), and a
+/// failure's or a decline's reason in words, made here as it leaves the
+/// process.
 pub const LastJson = struct { ms: u64, outcome: std.meta.Tag(sources_.Outcome), reason: ?[]const u8 };
 
 /// The sources, in the order to list them, each with how many copies it
@@ -149,6 +150,7 @@ pub fn sources(db: *Db, arena: std.mem.Allocator) ![]const SourceJson {
                 .outcome = l.outcome,
                 .reason = switch (l.outcome) {
                     .failed => |f| reason(f),
+                    .declined => |d| causeReason(d.cause) orelse d.cause,
                     .crawled, .away => null,
                 },
             } else null,
@@ -161,8 +163,23 @@ pub fn sources(db: *Db, arena: std.mem.Allocator) ![]const SourceJson {
 /// says more (a server's status, a name not found), else as Ferry's API
 /// names it.
 pub fn reason(f: sources_.Failure) []const u8 {
+    if (causeReason(f.cause)) |words| return words;
+    return switch (f.err) {
+        error.Unreachable => "it couldn't be reached",
+        error.TooMany => "the server lists far more than any library holds",
+        error.TooDeep => "the server's folders nest too deeply",
+        error.Refused => "the server answered with something that isn't a listing",
+        error.Storage => "this device couldn't keep what it found",
+        else => @errorName(f.err),
+    };
+}
+
+/// A failed or declined crawl's cause, by its name, in words, if it's one
+/// that says more than Ferry's API's error.
+fn causeReason(name: []const u8) ?[]const u8 {
     const Cause = enum { NotFound, AccessDenied, ServerError, BadStatus, ConnectionRefused, ConnectionTimedOut, Timeout, UnknownHostName, NameServerFailure, TemporaryNameServerFailure, NetworkUnreachable, HostUnreachable, SyntaxError, UnexpectedToken, UnexpectedEndOfInput, RedirectedElsewhere, TooManyHttpRedirects, UnknownQualitySetting };
-    if (std.meta.stringToEnum(Cause, f.cause)) |cause| return switch (cause) {
+    const cause = std.meta.stringToEnum(Cause, name) orelse return null;
+    return switch (cause) {
         .NotFound => "the server has nothing at that address",
         .AccessDenied => "the server refused access",
         .ServerError => "the server had a problem",
@@ -174,14 +191,6 @@ pub fn reason(f: sources_.Failure) []const u8 {
         .SyntaxError, .UnexpectedToken, .UnexpectedEndOfInput => "its listing couldn't be read",
         .RedirectedElsewhere, .TooManyHttpRedirects => "it sent this device to another server",
         .UnknownQualitySetting => "a newer device set its quality: update this one",
-    };
-    return switch (f.err) {
-        error.Unreachable => "it couldn't be reached",
-        error.TooMany => "the server lists far more than any library holds",
-        error.TooDeep => "the server's folders nest too deeply",
-        error.Refused => "the server answered with something that isn't a listing",
-        error.Storage => "this device couldn't keep what it found",
-        else => @errorName(f.err),
     };
 }
 
@@ -638,4 +647,17 @@ fn fuzzLabels(_: void, smith: *std.testing.Smith) !void {
     };
     var items = [_]ItemJson{.{ .key = key, .season = null, .number = null, .aired = null, .label = "", .name = "", .fields = .{}, .qualities = &qualities, .position = 0, .duration = 0, .watched = false, .next = false }};
     try shortNames(arena, &items);
+}
+
+test "a source's last crawl here, declined, says why in words, as a failure does" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const fx = try @import("../fixture.zig").Fixture.open(std.testing.io);
+    defer fx.close();
+    const id = try video.addSource(fx.c, "http://nas.local/Movies/", .{});
+    try @import("freight").crawl.declineSource(fx.c, arena, id, error.UnknownQualitySetting);
+    const last = (try sources(fx.c, arena))[0].last.?;
+    try std.testing.expect(last.outcome == .declined);
+    try std.testing.expectEqualStrings("a newer device set its quality: update this one", last.reason.?);
 }

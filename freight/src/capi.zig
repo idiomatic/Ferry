@@ -119,10 +119,11 @@ fn sourceFrom(arena: std.mem.Allocator, src: freight.api.Source) !c.FreightSourc
         .last_ms = if (src.last) |l| l.ms else 0,
         .last_failure = if (src.last) |l| switch (l.outcome) {
             .failed => |f| codeOf(f.err),
-            .crawled, .away => c.FERRY_ERROR_NONE,
+            .crawled, .away, .declined => c.FERRY_ERROR_NONE,
         } else c.FERRY_ERROR_NONE,
         .last_cause = try cresult.z(arena, if (src.last) |l| switch (l.outcome) {
             .failed => |f| f.cause,
+            .declined => |d| d.cause,
             .crawled, .away => "",
         } else ""),
     };

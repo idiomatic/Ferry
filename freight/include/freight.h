@@ -53,13 +53,15 @@ typedef struct {
 } FreightSetting;
 // How this device's last crawl of a source went, kept on this device alone
 // (never synced) across launches: none yet; crawled; away (its device not
-// saying where it serves, or not answering: no failure); or failed. A crawl
-// skipping it (crawled lately, Manually) leaves it as it was.
+// saying where it serves, or not answering: no failure); failed; or declined,
+// its app choosing not to crawl it, for a reason the app gives (last_cause).
+// A crawl skipping it as due (crawled lately, Manually) leaves it as it was.
 typedef enum {
     FREIGHT_LAST_NONE = 0,
     FREIGHT_LAST_CRAWLED,
     FREIGHT_LAST_AWAY,
     FREIGHT_LAST_FAILED,
+    FREIGHT_LAST_DECLINED,
 } FreightLastCrawl;
 typedef struct {
     const char *id;
@@ -78,7 +80,7 @@ typedef struct {
     FreightLastCrawl last;
     uint64_t last_ms; // when, wall-clock; 0 with FREIGHT_LAST_NONE
     FerryError last_failure; // FREIGHT_LAST_FAILED's, else FERRY_ERROR_NONE
-    const char *last_cause; // FREIGHT_LAST_FAILED's cause by name, for display alone ("NotFound"), else empty
+    const char *last_cause; // FREIGHT_LAST_FAILED's cause by name, for display alone ("NotFound"), or FREIGHT_LAST_DECLINED's reason, its app's error by name ("UnknownQualitySetting"), else empty
 } FreightSource;
 typedef struct {
     const FreightSource *items;

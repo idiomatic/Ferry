@@ -177,6 +177,12 @@ pub fn source(app: *App, c: Command) !void {
         try app.out.print("source     {s}\nurl        {s}\nquality    {s}\nskip       \"{s}\"\ncopies     {d}\n", .{
             rp.id, rp.url, try qualitySetting(app.arena, video.layoutOf(rp)), video.layoutOf(rp).skip, try lib.countCopies(db, app.arena, rp),
         });
+        // How this device's last crawl of it went, as Phonotheque's says.
+        if (try lib.lastCrawl(db, app.arena, rp.id)) |last| switch (last.outcome) {
+            .crawled, .away => try app.out.print("last       {t}\n", .{last.outcome}),
+            .failed => |f| try app.out.print("last       failed ({t}: {s})\n", .{ f.err, f.cause }),
+            .declined => |d| try app.out.print("last       declined ({s})\n", .{d.cause}),
+        };
         for (try lib.unavailableDirs(db, app.arena, &rp.id)) |a|
             try app.out.print("unavailable     /{s}, since {d} days ago\n", .{ a.dir, (app.now() -| a.since_ms) / (24 * 60 * 60 * 1000) });
     } else if (c.is("add", 1, settings)) {
@@ -381,11 +387,12 @@ pub fn refresh(app: *App, c: Command) !void {
     return crawled;
 }
 
-/// Crawls `sources`, then describes what's new, saying how each went; fails
-/// as the first source that failed did.
+/// Crawls `sources`, then describes what's new, saying how each went, each
+/// that failed on stderr as it's told, as Phonotheque's does; fails
+/// (`SourceFailed`) if any did.
 fn crawlAndDescribe(app: *App, db: *core.ferry_api.Collection, sources: []const lib.Source, options: core.art.Options) !void {
     const done = try core.art.crawlAndDescribe(app.io, app.gpa, db, app.arena, sources, options);
-    var failed: ?anyerror = null;
+    var failed = false;
     for (done.sources) |result| {
         const url = result.source.url;
         switch (result.outcome) {
@@ -395,7 +402,14 @@ fn crawlAndDescribe(app: *App, db: *core.ferry_api.Collection, sources: []const 
                 .manual => "crawled only when asked (crawl), not now",
                 .lately => try std.fmt.allocPrint(app.arena, "crawled within the last {d} hours, not again", .{options.due.?.every.?}),
             } }),
-            .failed => |err| failed = failed orelse err,
+            .failed => |err| {
+                failed = true;
+                try app.out.flush();
+                var buffer: [512]u8 = undefined;
+                var stderr = Io.File.stderr().writer(app.io, &buffer);
+                stderr.interface.print("error: {s}: {s}\n", .{ url, main.explain(err) }) catch {};
+                stderr.interface.flush() catch {};
+            },
             .crawled => |s| {
                 const i = s.ingest;
                 try app.out.print("{s}: {d} requests ({d} directories reused) in {d} ms; {d} files ({d} skipped, {d} extras, {d} unparsed); {d} titles added; copies {d} added, {d} changed, {d} removed; {d} duplicates; {d} directories unavailable; {d} ms in all\n", .{
@@ -410,7 +424,7 @@ fn crawlAndDescribe(app: *App, db: *core.ferry_api.Collection, sources: []const 
     try app.out.print("described {d} movies and seasons ({d} unchanged) in {d} ms: {d} covers found, {d} files read, {d} failed, {d} waiting for the next crawl\n", .{
         done.plan.jobs.len, done.plan.unchanged, done.describe_ms, a.covers, a.described, a.failed, a.waiting,
     });
-    if (failed) |err| return err;
+    if (failed) return error.SourceFailed;
 }
 
 /// `export FILE`: this person's progress, marks, and lists, and the

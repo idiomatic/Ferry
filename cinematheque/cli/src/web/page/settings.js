@@ -181,11 +181,12 @@ async function settingsPage() {
       const name = src.path.join(" › ");
       const removing = `Remove ${name}? Its ${files(src.copies)} leave the library on every device; they stay where they are.`;
       // How its last look here went, as Mail shows an account's: a ⚠︎ by
-      // its name, the reason its tooltip; away (its device off) dimmed, no
-      // failure.
+      // its name, the reason its tooltip, declined (this device can't crawl
+      // it) alike; away (its device off) dimmed, no failure.
       const outcome = src.last?.outcome;
-      const shown = outcome === "failed"
-        ? el("span", {}, name, " ", el("span", { class: "warn", title: `Couldn’t be reached: ${src.last.reason}`, "aria-label": `Couldn’t be reached: ${src.last.reason}` }, "⚠︎"))
+      const warning = { failed: "Couldn’t be reached", declined: "Not looked through" }[outcome];
+      const shown = warning
+        ? el("span", {}, name, " ", el("span", { class: "warn", title: `${warning}: ${src.last.reason}`, "aria-label": `${warning}: ${src.last.reason}` }, "⚠︎"))
         : name;
       return el("div", { class: "source" },
         row(shown, outcome === "away" ? `Away · ${files(src.copies)}` : files(src.copies),

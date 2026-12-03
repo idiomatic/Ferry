@@ -88,8 +88,8 @@ fn crawlAll(f: Freight, arena: std.mem.Allocator, listing: Listed) api.Error![]c
     return out;
 }
 
-/// Crawls a source, noting how it went on this device (`LastCrawl`) but a
-/// device's downloads, never crawled.
+/// Crawls a source, but a device's downloads, never crawled; its crawl
+/// notes how it went on this device (`LastCrawl`).
 fn crawlOne(collection: *api.Collection, arena: std.mem.Allocator, src: sources_.Source, listing: Listed) api.Error!Crawled {
     var out: Crawled = .{ .source = try arena.dupe(u8, &src.id), .url = src.url, .outcome = .crawled };
     if (src.managed) {
@@ -98,15 +98,12 @@ fn crawlOne(collection: *api.Collection, arena: std.mem.Allocator, src: sources_
     }
     const listed = listOne(collection, arena, src, listing) catch |e| {
         if (e == error.Canceled) return error.Canceled;
-        const outcome = sources_.outcomeOf(src, e);
-        sources_.noteCrawl(collection, arena, src.id, outcome) catch |n| return wrap(n);
-        out.outcome = switch (outcome) {
+        out.outcome = switch (sources_.outcomeOf(src, e)) {
             .away => .{ .skipped = .away },
-            .crawled, .failed => .{ .failed = e },
+            .crawled, .failed, .declined => .{ .failed = e },
         };
         return out;
     };
-    sources_.noteCrawl(collection, arena, src.id, .crawled) catch |e| return wrap(e);
     out.listing = crawl_.listing(arena, src.at().?, listed.entries) catch |e| return wrap(e);
     out.crawl_ms = @intCast(@max(0, listed.crawl_ms));
     out.requests = listed.crawl.requests;
@@ -116,7 +113,6 @@ fn crawlOne(collection: *api.Collection, arena: std.mem.Allocator, src: sources_
 
 /// Lists a source, `DeviceAway` if its device hasn't said where it serves.
 fn listOne(collection: *api.Collection, arena: std.mem.Allocator, src: sources_.Source, listing: Listed) !crawl_.Listed {
-    if (src.at() == null) return error.DeviceAway;
     const io = collection.suite.io;
     var client: std.http.Client = .{ .allocator = collection.suite.gpa, .io = io };
     defer client.deinit();

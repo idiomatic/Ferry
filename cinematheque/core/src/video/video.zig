@@ -329,16 +329,25 @@ pub const CrawlStats = struct {
 /// it is separate (see `art.plan` and `art.run`), so its titles show before
 /// their covers.
 pub fn crawlSource(db: *Db, io: Io, arena: std.mem.Allocator, client: *std.http.Client, source: Source, workers: usize) !CrawlStats {
-    if (layoutOf(source).quality == .unknown) return error.UnknownQualitySetting;
+    try crawlable(db, arena, source);
     const start = Io.Timestamp.now(io, .awake);
     return withFiled(db, io, arena, source, start, try crawl.listSource(db, io, arena, client, source, workers));
 }
 
 /// As `crawlSource`, every directory listed afresh (`crawl.listSourceAfresh`).
 pub fn crawlSourceAfresh(db: *Db, io: Io, arena: std.mem.Allocator, client: *std.http.Client, source: Source, workers: usize) !CrawlStats {
-    if (layoutOf(source).quality == .unknown) return error.UnknownQualitySetting;
+    try crawlable(db, arena, source);
     const start = Io.Timestamp.now(io, .awake);
     return withFiled(db, io, arena, source, start, try crawl.listSourceAfresh(db, io, arena, client, source, workers));
+}
+
+/// `UnknownQualitySetting` for a source whose quality a newer device set,
+/// which this one can't apply, so it isn't crawled: noted as its last crawl
+/// here, declined (Freight's `declineSource`), for Sources to say why.
+fn crawlable(db: *Db, arena: std.mem.Allocator, source: Source) !void {
+    if (layoutOf(source).quality != .unknown) return;
+    try crawl.declineSource(db, arena, source.id, error.UnknownQualitySetting);
+    return error.UnknownQualitySetting;
 }
 
 /// When this device last finished a refresh (syncing, then crawling), in

@@ -253,6 +253,8 @@ pub fn explain(err: anyerror) []const u8 {
         error.TooMany => "the server lists far more than any library holds",
         error.TooDeep => "the server's folders nest too deeply",
         error.OwnNetwork => "it points at this device's own network, and another device added it",
+        error.SourceFailed => "a source couldn't be crawled, as said above",
+        error.UnknownQualitySetting => "a newer device set its quality: update this one",
         else => @errorName(err),
     };
 }

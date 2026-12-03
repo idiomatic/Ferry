@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* A source's crawl notes its last crawl here itself, as it ends (`crawl.listSource`, `listSourceAfresh`): crawled once listed, away, or failed; `noteCrawl` is gone, so no app's own driver notes it, or can forget to, but an app declining to crawl a source for its own reason notes that in the crawl's place (`crawl.declineSource`; `LastCrawl`'s `declined`, `FREIGHT_LAST_DECLINED`, its reason in `last_cause`). What an app does with a listing after (filing, describing) no longer notes the source failed (a failure of this device's own storage was shown as the source's `Refused`).
 * A crawl's listings in flight hold 64 MiB at once across its 4 workers, not 64 MiB each (256 MiB): a listing refused more as it grows waits to be listed alone; each listing's own limit is still 64 MiB.
 * Folders served close a connection after refusing it (403, 404), as Ferry's server does after its own 404, so one probing for paths gets one answer a connection.
 * `onDisk`: this device's own sources on its own disks, its folders on network volumes (a NAS's share mounted) noted as they're served (`folders/network`), so an app needn't download what's here already.
