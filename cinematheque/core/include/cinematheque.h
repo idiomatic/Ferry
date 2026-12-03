@@ -412,6 +412,9 @@ cq_steps_state cq_steps(cq_library *library);
 // while a long operation commits.
 const cq_tile_list *cq_tiles(cq_library *library);
 const cq_title_detail *cq_title(cq_library *library, const char *key);
+// Each quality's short name by its label alone ("4K HDR", "1080p", "Other"),
+// in order, as a list of what's downloaded shows them. Any thread.
+const cq_strings *cq_quality_short_names(cq_library *library, const char *const *labels, size_t count);
 
 // This person's progress in items (e.g., "t/m/alien/1979/v/-"). Lists are
 // Ferry's (ferry_lists), video's entries on them a movie's title key or a

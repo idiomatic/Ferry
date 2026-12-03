@@ -343,6 +343,25 @@ fn shortNames(arena: std.mem.Allocator, items: []ItemJson) !void {
     };
 }
 
+/// A quality's short name by its label alone, as a list of what's
+/// downloaded shows it ("4K HDR", "1080p", "1080p 2", "Other"), where no
+/// title's other qualities are at hand to tell it from: its full name
+/// taken as its label.
+pub fn shortName(arena: std.mem.Allocator, label: []const u8) ![]const u8 {
+    return short(arena, label, label);
+}
+
+test "a quality's short name by its label alone" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try std.testing.expectEqualStrings("4K", try shortName(arena, "hq-2160p60-4k-hevc-surround"));
+    try std.testing.expectEqualStrings("1080p", try shortName(arena, "hq-1080p30-surround-encoder-x265"));
+    try std.testing.expectEqualStrings("4K HDR", try shortName(arena, "2160p-remux-hevc-hdr"));
+    try std.testing.expectEqualStrings("1080p 2", try shortName(arena, "1080p~2"));
+    try std.testing.expectEqualStrings("Other", try shortName(arena, "-"));
+}
+
 fn short(arena: std.mem.Allocator, label: []const u8, full: []const u8) ![]const u8 {
     // A duplicate (`1080p~2`), as its quality, numbered: "1080p 2".
     // Once: a label of many (`a~1~1~...`), written by another device,

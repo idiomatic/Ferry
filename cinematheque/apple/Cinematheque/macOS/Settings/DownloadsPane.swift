@@ -145,6 +145,8 @@ struct DownloadRow: Identifiable {
             if let tile = ItemKey(item)?.tile { coming[tile, default: []].insert(item) }
         }
         let tiles = Dictionary(library.tiles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // As the core names qualities ("4K", "1080p"), not as they're keyed.
+        let short = library.shortNames(Array(Set(qualities.values.joined())))
         let ids = Set(sizes.keys).union(coming.keys)
         return ids.map { id in
             let title = String(id.split(separator: "#", maxSplits: 1)[0])
@@ -162,7 +164,7 @@ struct DownloadRow: Identifiable {
             // Its episodes: each item's first two parts (`e/s01e02`),
             // whatever its versions and parts.
             let episodes = Set(((sizes[id] ?? [:]).keys + keys).compactMap { ItemKey($0)?.item.split(separator: "/").prefix(2).joined(separator: "/") }.filter { $0.hasPrefix("e/s") && $0.count > 6 }).count
-            return DownloadRow(id: id, key: key, name: name, season: season != nil, qualities: qualities[id] ?? [], episodes: episodes,
+            return DownloadRow(id: id, key: key, name: name, season: season != nil, qualities: (qualities[id] ?? []).map { short[$0] ?? $0 }, episodes: episodes,
                                here: here, total: total, progress: progress, only: library.onlyCopies(key), files: files[id] ?? [])
         }
         .sorted { a, b in

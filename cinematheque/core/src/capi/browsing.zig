@@ -54,6 +54,20 @@ export fn cq_title(lib: *Library, key: [*:0]const u8) ?*const c.cq_title_detail 
     return capi.made(c.cq_title_detail, lib, title, .{std.mem.span(key)});
 }
 
+/// Each of `labels`' (`count` of them) quality's short name by its label
+/// alone, in order (`views.shortName`), as a list of what's downloaded
+/// shows them, where no title's other qualities tell them apart. Any thread.
+export fn cq_quality_short_names(lib: *Library, labels: ?[*]const ?[*:0]const u8, count: usize) ?*const c.cq_strings {
+    return capi.made(c.cq_strings, lib, shortNames, .{ labels, count });
+}
+
+fn shortNames(_: *Library, arena: std.mem.Allocator, out: *c.cq_strings, labels: ?[*]const ?[*:0]const u8, count: usize) !void {
+    const in = try capi.cresult.spans(arena, labels, count);
+    const names = try arena.alloc([]const u8, in.len);
+    for (in, names) |label, *name| name.* = try views.shortName(arena, label);
+    out.* = try capi.cresult.strings(c.cq_strings, arena, names);
+}
+
 fn title(lib: *Library, arena: std.mem.Allocator, out: *c.cq_title_detail, key: []const u8) !void {
     const r = try long.connection(lib, arena);
     defer long.release(lib, r);

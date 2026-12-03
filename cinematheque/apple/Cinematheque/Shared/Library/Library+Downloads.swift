@@ -122,6 +122,16 @@ extension Library {
         } ?? [:]
     }
 
+    /// Each quality's short name by its label alone ("4K", "1080p"), as
+    /// the core names them (`cq_quality_short_names`), for a list of what's
+    /// downloaded, where no title's other qualities tell them apart.
+    func shortNames(_ labels: [String]) -> [String: String] {
+        guard let handle, !labels.isEmpty,
+              let result = withCStrings(labels, { cq_quality_short_names(handle.pointer, $0, $1) }) else { return [:] }
+        defer { ferry_free(result) }
+        return Dictionary(zip(labels, stringsOf(result.pointee)), uniquingKeysWith: { a, _ in a })
+    }
+
     /// Whether this Mac holds an item (its full key).
     func isDownloaded(_ item: String) -> Bool {
         (downloads?.held.contains { $0.item == item } ?? false) || (downloads?.files.contains { $0.item == item } ?? false)

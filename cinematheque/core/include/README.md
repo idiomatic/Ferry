@@ -75,6 +75,7 @@ Cinematheque's own come as `FERRY_ERROR_OTHER`, `ferry_error_name` naming them:
 |---|---|
 | `cq_tiles(library)` | *Own* (reads the whole catalog). A `cq_tile_list` of `cq_tile`s |
 | `cq_title(library, key)` | *Own* (a long series' every episode and copy). One title, a `cq_title_detail`; NULL, `NoSuchTitle`, if there's none |
+| `cq_quality_short_names(library, labels, count)` | Any. Each quality's short name by its label alone ("4K HDR", "1080p", "Other"), in order, a `cq_strings`, for a list of what's downloaded, where no title's other qualities tell them apart |
 
 A **tile** (`cq_tile`), a movie or season with this person's progress ([views.zig](../src/views/views.zig)):
 
