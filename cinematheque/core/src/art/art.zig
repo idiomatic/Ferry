@@ -1010,41 +1010,6 @@ test "a refresh notes each source's last crawl here: a server not answering fail
     try std.testing.expect((try sources_.lastCrawl(fx.c, arena, device)).?.outcome == .away);
 }
 
-test "a title comes when a later crawl finds it; one there all along, by its files' times" {
-    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    const fx = try Fixture.open(std.testing.io);
-    defer fx.close();
-    const r = fx.replica();
-    var source: sources_.Source = .{ .id = "aaaaaaaaaaaaaaaa".*, .url = "http://nas/" };
-    const alien: crawl.Entry = .{ .url = "http://nas/Alien%20(1979).m4v", .parent = "http://nas/", .is_dir = false, .size = 1, .mtime = "2001-01-01T00:00:00Z" };
-    const zulu: crawl.Entry = .{ .url = "http://nas/Zulu%20(1964).m4v", .parent = "http://nas/", .is_dir = false, .size = 1, .mtime = "Mon, 01 Jan 2024 00:00:00 GMT" };
-    // A source's first crawl: no `added`, the file's time instead.
-    _ = try video.ingest(fx.c, arena, source, &.{alien});
-    try std.testing.expectEqual(@as(?[]const u8, null), try @import("ferry").testkit.internals.reads.fieldValue(fx.replica(), arena, "t/m/alien/1979", "added"));
-    // A later one: the time it found the new title.
-    source.crawled_ms = 5_000_000_000_000;
-    const before = fx.c.now();
-    _ = try video.ingest(fx.c, arena, source, &.{ alien, zulu });
-    const after = fx.c.now();
-    // Downloaded since, here: when it was fetched isn't when it changed.
-    const downloads = try video.addSource(fx.c, "http://firefly.local:8008/downloads/", .{});
-    try r.write(7, "sources/" ++ downloads, "managed", "1");
-    try r.write(7, "t/m/alien/1979/r/-", "held:" ++ downloads, "Alien (1979).m4v\t1\t7000000000");
-    const all = try @import("../views/tiles.zig").tiles(fx.c, arena);
-    for (all) |t| {
-        if (std.mem.eql(u8, t.key, "t/m/alien/1979")) {
-            try std.testing.expectEqual(@as(?u64, 978_307_200_000), t.added_ms);
-            try std.testing.expectEqual(@as(?u64, 978_307_200_000), t.modified_ms);
-        } else {
-            try std.testing.expect(t.added_ms.? >= before and t.added_ms.? <= after);
-            try std.testing.expectEqual(@as(?u64, 1_704_067_200_000), t.modified_ms);
-        }
-    }
-    try std.testing.expectEqual(@as(usize, 2), all.len);
-}
-
 test "a title in several sources is described once, from its best file, and kept while unchanged" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();

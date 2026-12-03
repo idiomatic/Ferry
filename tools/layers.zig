@@ -83,9 +83,6 @@ const parts = [_]Part{
             .{ "carry", 4 },
             .{ "capi", 5 },
         }),
-        .known = &.{
-            .{ "art/art.zig", "views/tiles.zig" },
-        },
     },
 };
 
