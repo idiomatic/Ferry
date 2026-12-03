@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Search sits by what it filters: the Mac's field floats at the grid's top, not in the window's toolbar; the iPhone's Search tab shows its field atop the covers, always.
 The first release: local-first video libraries, shared among a person's devices and the people they admit, with no central server.
 
 ### Library and sync

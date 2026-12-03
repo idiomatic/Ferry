@@ -107,11 +107,10 @@ struct SortCommand: View {
     }
 }
 
-/// The grid's search: AppKit's search field, in a toolbar item of the
-/// grid's own, so it stays over the content it searches whether the
-/// inspector's open or not (SwiftUI's `searchable` puts it at the window's
-/// trailing end, over the inspector while it's shown). Escape clears it, as
-/// AppKit's does.
+/// The grid's search: AppKit's search field, floating at the grid's top,
+/// over the content it searches (SwiftUI's `searchable` puts it at the
+/// window's trailing end, over the inspector while it's shown). Escape
+/// clears it, as AppKit's does.
 struct SearchField: NSViewRepresentable {
     @Binding var text: String
     /// Where Find reaches the field, to give it the keys.

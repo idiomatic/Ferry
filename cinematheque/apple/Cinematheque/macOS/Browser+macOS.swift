@@ -51,6 +51,14 @@ struct Browser: View {
             // and keeping its place by its topmost title.
             .id("\(shelf?.rawValue ?? "") \(groupsSeries)")
             .navigationTitle(shelf?.name(in: library) ?? "Cinematheque")
+            // Search over the grid it filters, the covers scrolling
+            // beneath it, as controls go by what they affect.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                SearchField(text: $search, focus: searchFocus)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(.bar)
+            }
             // What the window's least width leaves it beside the
             // sidebar and the inspector, its toolbar's room.
             .navigationSplitViewColumnWidth(min: 480, ideal: 640)
@@ -79,7 +87,7 @@ struct Browser: View {
             .focusedSceneValue(\.showsSeries, shelf == .series)
     }
 
-    /// A shelf's own action, then search, over the grid; and the
+    /// A shelf's own action over the grid; and the
     /// inspector's toggle at the window's far right while it's hidden,
     /// where its own is while it's shown, as Xcode's.
     @ToolbarContentBuilder
@@ -98,10 +106,6 @@ struct Browser: View {
                     .help(shown.isEmpty ? "Nothing watched to forget" : "Forget watched titles")
                     .disabled(shown.isEmpty)
             }
-        }
-        ToolbarItem(placement: .primaryAction) {
-            SearchField(text: $search, focus: searchFocus)
-                .frame(width: 160)
         }
         if !inspecting {
             ToolbarItem(placement: .primaryAction) { inspectorToggle }

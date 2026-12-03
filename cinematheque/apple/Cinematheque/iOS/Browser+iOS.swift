@@ -511,7 +511,8 @@ private struct SearchView: View {
     var body: some View {
         CoverGrid(tiles: library.search(text), series: true, empty: text.isEmpty ? "Search by a title's name." : "Nothing has that name.")
             .navigationTitle("Search")
-            .searchable(text: $text)
+            // Atop the covers it finds, always shown.
+            .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
     }
 }
 
