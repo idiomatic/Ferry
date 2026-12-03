@@ -173,17 +173,28 @@ const lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks
 /// `zig build` with `args` in `part`, every time, as its own build knows
 /// what's changed.
 fn build_in(b: *std.Build, part: []const u8, args: []const []const u8, optimize: ?std.builtin.OptimizeMode) *std.Build.Step.Run {
-    const run = b.addSystemCommand(&.{ b.graph.zig_exe, "build" });
+    const name = b.fmt("zig build {s} in {s}", .{ if (args.len > 0) args[0] else "install", part });
+    const run = b.addSystemCommand(&.{ "sh", "-c", report, name, b.graph.zig_exe, "build" });
     run.addArgs(args);
     if (optimize) |o| run.addArg(b.fmt("-Doptimize={t}", .{o}));
     run.setCwd(b.path(part));
-    run.setName(b.fmt("zig build {s} in {s}", .{ if (args.len > 0) args[0] else "install", part }));
+    run.setName(name);
     run.has_side_effects = true;
     // Its output captured, shown if it fails, so the parts' builds run at
     // once (a step inheriting the terminal runs alone).
     run.expectExitCode(0);
     return run;
 }
+
+/// Runs its arguments, their standard output shown as their errors are
+/// (the build runner shows only a step's errors), then, if they fail, says
+/// how, as their last line: the status they exited with (past 128, a
+/// signal's). So a part whose build fails other than by a test, which names
+/// itself (killed, or its cache failing), still says why. Its `$0` names
+/// the step.
+const report =
+    \\"$@" >&2; s=$?; [ "$s" -eq 0 ] || echo "$0: exited with status $s" >&2; exit "$s"
+;
 
 /// The directories holding a build.zig, at the top (not hidden) or one
 /// below, in order.
