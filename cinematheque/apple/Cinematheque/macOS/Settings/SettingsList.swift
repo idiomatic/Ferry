@@ -88,8 +88,8 @@ struct SelectableRow: ViewModifier {
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             // White on the accent, as a table's selected row, every column's
-            // words alike (as Finder's list draws them), by the style's
-            // levels, which `.secondary` in a row reads.
+            // words alike (as Finder's list draws them): its own, and, by
+            // the prominence, those in `.listSecondary` and `.listTertiary`.
             .modifier(Emphasized(on: selected && list.emphasized))
             .environment(\.backgroundProminence, selected && list.emphasized ? .increased : .standard)
             .background {
@@ -105,19 +105,36 @@ struct SelectableRow: ViewModifier {
     }
 }
 
-/// White text at every level (primary, secondary, tertiary) on a
-/// selected row's accent, as `NSTableView` draws a selected row's text;
-/// else the system's.
+/// White text on a selected row's accent, as `NSTableView` draws a
+/// selected row's text; else the system's.
 private struct Emphasized: ViewModifier {
     let on: Bool
 
     func body(content: Content) -> some View {
         if on {
-            content.foregroundStyle(.white, .white, .white)
+            content.foregroundStyle(.white)
         } else {
             content
         }
     }
+}
+
+/// A row's quieter words and symbols (`.listSecondary`, `.listTertiary`):
+/// the system's level, but white on a selected row's accent (an increased
+/// background prominence), as `NSTableView` draws them. The system's own
+/// `.secondary` there is the row's white at a lower opacity, which the
+/// accent shows through as light blue, whatever levels the row sets.
+struct ListText: ShapeStyle {
+    let level: HierarchicalShapeStyle
+
+    func resolve(in environment: EnvironmentValues) -> some ShapeStyle {
+        environment.backgroundProminence == .increased ? AnyShapeStyle(Color.white) : AnyShapeStyle(level)
+    }
+}
+
+extension ShapeStyle where Self == ListText {
+    static var listSecondary: ListText { ListText(level: .secondary) }
+    static var listTertiary: ListText { ListText(level: .tertiary) }
 }
 
 /// A list in its own grouped form section, drawn as System Settings'

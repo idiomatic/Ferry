@@ -104,9 +104,9 @@ struct SourcesPane: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         // Where it is, as Downloads' folder says it (`FolderRow`).
-                        Text(folder.name) + Text("  in \(FolderRow.parent(folder.path))").foregroundStyle(.secondary)
+                        Text(folder.name) + Text("  in \(FolderRow.parent(folder.path))").foregroundStyle(.listSecondary)
                         if unavailable && source.status == nil {
-                            Text("Unavailable").font(.callout).foregroundStyle(.secondary)
+                            Text("Unavailable").font(.callout).foregroundStyle(.listSecondary)
                         } else {
                             status(source)
                         }
@@ -120,7 +120,7 @@ struct SourcesPane: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         // Folders of it on drives that aren't there.
-                        Text(source.displayName) + Text(source.unavailable.isEmpty ? "" : "  \(source.unavailable.count == 1 ? "a folder" : "\(source.unavailable.count) folders") unavailable").foregroundStyle(.secondary)
+                        Text(source.displayName) + Text(source.unavailable.isEmpty ? "" : "  \(source.unavailable.count == 1 ? "a folder" : "\(source.unavailable.count) folders") unavailable").foregroundStyle(.listSecondary)
                         status(source)
                     }
                 } icon: {
@@ -134,7 +134,7 @@ struct SourcesPane: View {
             Spacer()
             Text(source.copies.formatted())
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.listSecondary)
                 .fixedSize()
             Button("Settings…", systemImage: "info.circle") { editing = source }
                 // Its glyph at the row's end, on the edge the heading and the
@@ -143,7 +143,7 @@ struct SourcesPane: View {
                 .help("Settings")
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.listSecondary)
         }
     }
 
@@ -166,7 +166,7 @@ struct SourcesPane: View {
                 Text(status)
             }
             .font(.callout)
-            .foregroundStyle(source.failure != nil ? .secondary : .tertiary)
+            .foregroundStyle(source.failure != nil ? .listSecondary : .listTertiary)
         }
     }
 

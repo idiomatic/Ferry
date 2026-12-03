@@ -111,7 +111,7 @@ private struct DeviceRow: View {
         LabeledContent {
             // Its words where the others' are.
             // Under Last Seen: when, else not yet; this one, This Mac.
-            if device.you { Text("This Mac") } else { Text(Self.seen(device)).foregroundStyle(.secondary) }
+            if device.you { Text("This Mac") } else { Text(Self.seen(device)).foregroundStyle(.listSecondary) }
         } label: {
             Label {
                 if renaming == device.id {
@@ -143,7 +143,7 @@ private struct DeviceRow: View {
                 }
             } icon: {
                 // Its kind's symbol, as Apple's own lists of devices show it.
-                Image(systemName: device.symbol).foregroundStyle(.secondary)
+                Image(systemName: device.symbol).foregroundStyle(.listSecondary)
                     .listSymbol()
             }
         }

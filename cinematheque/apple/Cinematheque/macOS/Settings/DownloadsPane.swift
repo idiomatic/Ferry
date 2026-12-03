@@ -185,7 +185,7 @@ struct DownloadRowView: View {
                     let episodes = row.season ? [row.episodes == 1 ? "1 episode" : "\(row.episodes) episodes"] : []
                     let detail = (row.qualities + episodes).joined(separator: " · ")
                     if !detail.isEmpty {
-                        Text(detail).font(.callout).foregroundStyle(.secondary)
+                        Text(detail).font(.callout).foregroundStyle(.listSecondary)
                     }
                 }
             } icon: {
@@ -199,7 +199,7 @@ struct DownloadRowView: View {
             }
             Text(row.progress == nil ? Self.size(row.here) : "\(Self.size(row.here)) of \(Self.size(row.total))")
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.listSecondary)
                 .fixedSize()
         }
     }
