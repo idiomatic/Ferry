@@ -29,6 +29,11 @@ pub const max_seq: u64 = std.math.maxInt(i63);
 pub const max_value_len = 4 << 20;
 pub const max_batch_bytes = 64 << 20;
 pub const max_pending_bytes = 256 << 20;
+/// The most a sync's frames hold unzipped, from a member's device: 4 times
+/// a session's message (`session.max_body`, gzipped), as a library's frames
+/// (keys, values, leaves, and signatures) gzip a few to one; past it, a
+/// gzip bomb's ratio (about 1,000 to 1) is cut off.
+pub const max_sync_bytes = 1 << 30;
 
 /// The most devices a version vector may name (two streams each).
 pub const max_vector_entries = 1 << 16;

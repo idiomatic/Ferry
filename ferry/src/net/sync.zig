@@ -223,10 +223,14 @@ fn removedMessage(strings: *const Strings, library: [16]u8, device: [32]u8, time
     return .of(&.{ strings.app.removed, &library, &device, &time });
 }
 
-/// The most of a sync's body (gzipped) read before it's applied. It's read
-/// whole first, since applying holds the replica's write lock, which a
-/// sender slow to send (or never finishing) would otherwise hold too.
-const max_body_bytes = replica_.max_pending_bytes;
+/// The most a sync's frames hold unzipped from a device not known to be a
+/// member's: 8 times what they hold gzipped (`session.unverified_frames`).
+/// A membership's frames are mostly keys, certificates, and signatures,
+/// which gzip about 2 to 1 (a thousand devices' unzip to 1.9 times their
+/// gzipped bytes, below), while a gzip bomb's 1,000 to 1 would have a
+/// stranger's mebibyte replay a gibibyte of members' batches, each one's
+/// signature checked: cut off at 8 MiB, some seconds of checking at most.
+pub const unverified_unzipped = 8 * session.unverified_frames;
 
 /// How far a request's time may be from the server's.
 const freshness_ms = 10 * 60 * 1000;
@@ -373,11 +377,9 @@ pub fn answerPull(sharing: *const Sharing, opened: *Opened, io: Io, arena: std.m
 pub fn answerPush(sharing: *const Sharing, opened: *Opened, io: Io, arena: std.mem.Allocator, s: *session.Session, request: []const u8, frames: []const u8) !void {
     const checked = try openFor(opened, sharing, io, arena, s, request) orelse return;
     const src = &checked.held.src;
-    const window = try arena.alloc(u8, flate.max_window_len);
-    var whole: Io.Reader = .fixed(frames);
-    var gunzip: flate.Decompress = .init(&whole, .gzip, window);
     src.now_ms = checked.now;
-    const stats = replica_.readSync(src, &gunzip.reader, null, .{ .request = request[request.len - 64 ..][0..64].*, .sender = checked.request.device }) catch |err| {
+    // A member's device's, as `openFor` checked.
+    const stats = readGzipped(arena, src, frames, replica_.max_sync_bytes, null, .{ .request = request[request.len - 64 ..][0..64].*, .sender = checked.request.device }) catch |err| {
         // This device's own failures are its own, not the frames'.
         switch (@as(anyerror, err)) {
             error.Canceled, error.OutOfMemory, error.Sqlite => return err,
@@ -387,6 +389,20 @@ pub fn answerPush(sharing: *const Sharing, opened: *Opened, io: Io, arena: std.m
     // A membership's changes, for the suite's other apps.
     if (stats.won > 0) @import("../library/common_dir.zig").share(io, src, checked.now);
     try s.send(arena, .pushed, &.{});
+}
+
+/// Applies `gzipped` frames to `dst`, as `replica.readSync`, unzipping at
+/// most `limit` bytes of them: past it, `TooLarge`, nothing kept.
+fn readGzipped(arena: std.mem.Allocator, dst: *Replica, gzipped: []const u8, limit: usize, theirs: ?replica_.Theirs, binding: replica_.Binding) !replica_.Stats {
+    const window = try arena.alloc(u8, flate.max_window_len);
+    var whole: Io.Reader = .fixed(gzipped);
+    var gunzip: flate.Decompress = .init(&whole, .gzip, window);
+    var buffer: [4096]u8 = undefined;
+    var limited = gunzip.reader.limited(.limited(limit), &buffer);
+    return replica_.readSync(dst, &limited.interface, theirs, binding) catch |err| switch (err) {
+        error.EndOfStream => if (limited.remaining == .nothing) error.TooLarge else err,
+        else => err,
+    };
 }
 
 /// The replicas a session's requests have opened, each once (a
@@ -584,7 +600,8 @@ fn exchangeOne(io: Io, arena: std.mem.Allocator, s: *session.Session, dst: *Repl
     s.allow(if (trusted) session.max_body else session.unverified_frames);
     defer s.allow(session.answer_body);
     var theirs: std.ArrayList(replica_.Entry) = .empty;
-    const stats = try pull(io, arena, s, dst, now_ms, recipient, &theirs);
+    const unzipped: usize = if (trusted) replica_.max_sync_bytes else unverified_unzipped;
+    const stats = try pull(io, arena, s, dst, now_ms, recipient, unzipped, &theirs);
     var out: Exchanged = .{ .stats = stats };
     // Pushed to as the pull may have shown it a member's.
     if (!try isMembersDevice(dst, recipient, person)) return out;
@@ -691,9 +708,9 @@ fn removed(dst: *Replica, device: [32]u8, certificate: [96]u8, signature: [64]u8
     return true;
 }
 
-/// Pulls `dst` from the other device in `s`, collecting its vector into
-/// `theirs`.
-fn pull(io: Io, arena: std.mem.Allocator, s: *session.Session, dst: *Replica, now_ms: u64, recipient: [32]u8, theirs: *std.ArrayList(replica_.Entry)) !replica_.Stats {
+/// Pulls `dst` from the other device in `s`, its frames unzipped up to
+/// `unzipped` bytes, collecting its vector into `theirs`.
+fn pull(io: Io, arena: std.mem.Allocator, s: *session.Session, dst: *Replica, now_ms: u64, recipient: [32]u8, unzipped: usize, theirs: *std.ArrayList(replica_.Entry)) !replica_.Stats {
     // A removal this pull brings may start a refill: the next pull's.
     const refilling = dst.refilling;
     const request = try writeRequest(arena, dst, now_ms, recipient);
@@ -705,11 +722,8 @@ fn pull(io: Io, arena: std.mem.Allocator, s: *session.Session, dst: *Replica, no
     // The frames must be signed by the device the session is with, for this
     // request.
     const binding: replica_.Binding = .{ .request = request[request.len - 64 ..][0..64].*, .sender = recipient };
-    const window = try arena.alloc(u8, flate.max_window_len);
-    var whole: Io.Reader = .fixed(frames);
-    var gunzip: flate.Decompress = .init(&whole, .gzip, window);
     dst.now_ms = now_ms;
-    var stats = try replica_.readSync(dst, &gunzip.reader, .{ .arena = arena, .vector = theirs }, binding);
+    var stats = try readGzipped(arena, dst, frames, unzipped, .{ .arena = arena, .vector = theirs }, binding);
     if (refilling) try dst.refilled();
     stats.wire_bytes += request.len + frames.len;
     return stats;
@@ -924,12 +938,54 @@ test "a membership of a thousand devices, each certified and named, fits what a 
         }
         try r.commit();
     }
+    var unzipped: Io.Writer.Allocating = try .initCapacity(arena, 64 * 1024);
+    _ = try replica_.writeSync(&r, arena, &.{}, r.personId(), @splat(0), &unzipped.writer);
+    const gzipped = try gzip(arena, unzipped.written());
+    try std.testing.expect(gzipped.len < session.unverified_frames);
+    // Little gzipped, so far within what's taken unzipped.
+    try std.testing.expect(unzipped.written().len < 3 * gzipped.len);
+    try std.testing.expect(unzipped.written().len < unverified_unzipped);
+}
+
+fn gzip(arena: std.mem.Allocator, bytes: []const u8) ![]const u8 {
     const window = try arena.alloc(u8, flate.max_window_len);
     var out: Io.Writer.Allocating = try .initCapacity(arena, 64 * 1024);
-    var gz = try flate.Compress.init(&out.writer, window, .gzip, .fastest);
-    _ = try replica_.writeSync(&r, arena, &.{}, r.personId(), @splat(0), &gz.writer);
+    var gz = try flate.Compress.init(&out.writer, window, .gzip, .default);
+    try gz.writer.writeAll(bytes);
     try gz.finish();
-    try std.testing.expect(out.written().len < session.unverified_frames);
+    return out.written();
+}
+
+test "frames unzipping past their bound, a gzip bomb, are refused whole" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var src = try testkit.replica(1);
+    defer src.close();
+    // Three values of 4 MiB of zeros: 12 MiB of frames, some kilobytes
+    // gzipped.
+    const zeros = try arena.alloc(u8, replica_.max_value_len);
+    @memset(zeros, 0);
+    try src.begin();
+    for ([_][]const u8{ "s/1", "s/2", "s/3" }) |key| try src.write(1000, key, "cover", zeros);
+    try src.commit();
+    var unzipped: Io.Writer.Allocating = .init(arena);
+    _ = try replica_.writeSync(&src, arena, &.{}, @splat(0), @splat(0), &unzipped.writer);
+    const frames = unzipped.written();
+    const bomb = try gzip(arena, frames);
+    try std.testing.expect(bomb.len < session.unverified_frames / 16 and frames.len > unverified_unzipped);
+    const binding: replica_.Binding = .{ .request = @splat(0), .sender = src.device() };
+
+    // From a stranger, refused past 8 MiB unzipped, nothing kept.
+    var dst = try testkit.replica(2);
+    defer dst.close();
+    try std.testing.expectError(error.TooLarge, readGzipped(arena, &dst, bomb, unverified_unzipped, null, binding));
+    try std.testing.expectEqual(@as(i64, 0), try dst.db.scalar("SELECT count(*) FROM winners WHERE key LIKE 's/%'"));
+    // Within a byte of its bound, refused; at it, taken, as a member's are.
+    try std.testing.expectError(error.TooLarge, readGzipped(arena, &dst, bomb, frames.len - 1, null, binding));
+    _ = try readGzipped(arena, &dst, bomb, frames.len, null, binding);
+    try std.testing.expect(frames.len < replica_.max_sync_bytes);
+    try std.testing.expectEqual(@as(i64, 3), try dst.db.scalar("SELECT count(*) FROM winners WHERE key LIKE 's/%'"));
 }
 
 test "a device refills what a removal dropped, over a session" {

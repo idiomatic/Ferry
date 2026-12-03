@@ -3,6 +3,7 @@
 ## Unreleased
 
 * Progress says when its place was written (`Progress.written_ms`, `FerryProgress.written_ms`), so an app orders items by when they were last played.
+* Security: sync frames are bounded as they unzip, not only as they arrive gzipped: a device not known to be a member's sends at most 8 MiB unzipped (`net.sync.unverified_unzipped`), a member's 1 GiB (`replica.max_sync_bytes`), past which the pull or push fails (`TooLarge`), so a stranger's gzip bomb has a device check no more than seconds of members' batches.
 * Fixed: a device finding others nearby crashed (an integer overflow, in release builds too) on a DNS-SD TXT record holding an entry of 255 bytes, which anyone on the network could advertise; such an entry is now read past.
 * Fixed: `net.url.decode` took a sign for a hex digit (`%+1`, `%-0`) as `parseInt` does; an escape is now two hex digits alone, else `BadEscape`.
 * `ferry_field_author` (`Collection.author`): the person whose device wrote a field as it's won, by that device's certificate, so an app can say who made a change ("Edited by Avery") without trusting what the value says.

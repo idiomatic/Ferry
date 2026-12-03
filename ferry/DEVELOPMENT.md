@@ -69,7 +69,6 @@ The C interface in Swift types (structs copied out and freed, errors thrown); se
 * **CloudKit** instead of the CRDT, if non-Apple players can use it without a Developer subscription and it honors private data's direct syncing.
 * Checking each exported function's parameters against the header's declaration, as types and enums already are.
 * **Bounds the fuzzing pass found** ([SECURITY.md](SECURITY.md)), inferred from the code, not measured:
-  * Sync frames are bounded as they arrive gzipped (a stranger's to 1 MiB), not as they unzip: a stranger's mebibyte can unzip to about a gibibyte (gzip's ratio is about 1,000 to 1) of members' batches replayed, each one's signature checked before it's found known; memory stays within the batch and held-back bounds, but the work only within a sync's 10 minutes. A bound on the unzipped bytes (a multiple of the gzipped) would close it.
   * A batch's text is taken up to 64 MiB (`max_batch_bytes`) and batches held back to 256 MiB (`max_pending_bytes`), though a batch written is at most 16 MiB ([CONTRACT.md](CONTRACT.md#data)): a device pulling from a stranger may hold over 300 MiB before refusing it, much for an Apple TV; held to the contract's 16 MiB, unless an older build wrote more.
 
 Freight's open items are in [its DEVELOPMENT.md](../freight/DEVELOPMENT.md#open); accepted limits are `Limit:` lines in each part's spec, beside what they qualify.
