@@ -409,6 +409,9 @@ final class Library {
     var episodeSteps: Steps?
     /// Downloads to delete once confirmed, since they hold only copies.
     var deleting: String?
+    /// A tile to select in the library's window, as Settings › Downloads
+    /// asks (Return, or a double click, on a download's row).
+    var revealing: String?
     /// A list whose downloads to delete once confirmed, as some are only
     /// copies.
     var deletingListDownloads: UserList?

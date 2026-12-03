@@ -41,24 +41,7 @@ struct InspectorView: View {
         }
         .task(id: tile.id) { await library.describeItems(of: tile.key, season: tile.season) }
         // Asked for by deleting an only copy, here or in an episode's menu.
-        .confirmationDialog(
-            deletionTitle,
-            isPresented: Binding(get: { library.deleting != nil }, set: { if !$0 { library.deleting = nil } }),
-            presenting: library.deleting
-        ) { key in
-            Button("Delete", role: .destructive) { library.removeDownload(key) }
-            Button("Cancel", role: .cancel) {}
-        } message: { key in
-            Text(library.onlyCopies(key) == 1
-                ? "This Mac holds the only copy: no source has another, so once it's deleted, it's gone from the library, on every device."
-                : "This Mac holds the only copies of \(library.onlyCopies(key)) of them: no source has others, so once they're deleted, they're gone from the library, on every device.")
-        }
-    }
-
-    private var deletionTitle: String {
-        guard let key = library.deleting else { return "" }
-        let n = library.onlyCopies(key)
-        return n == 1 ? "Delete the only copy?" : "Delete \(n) only copies?"
+        .confirmsDeletingDownloads()
     }
 
     /// Its name, and its marks (lists, watched) at the line's end, as a
@@ -600,7 +583,7 @@ private struct DownloadMark: View {
 
 /// How far a download has come, as a round gauge, as Finder and Safari
 /// show one; empty while it waits its turn.
-private struct DownloadGauge: View {
+struct DownloadGauge: View {
     let value: Double
 
     var body: some View {
@@ -779,6 +762,47 @@ struct PlaceItems: View {
             Button(place.title, systemImage: place.symbol, action: place.open)
                 .labelStyle(.titleAndIcon)
         }
+    }
+}
+extension View {
+    /// Confirms deleting downloads that hold only copies (`deleting`), in
+    /// this window if it was the one in front when they were asked for, so
+    /// the inspector and Settings › Downloads, each of which may ask, ask
+    /// once between them.
+    func confirmsDeletingDownloads() -> some View {
+        modifier(ConfirmsDeletingDownloads())
+    }
+}
+
+private struct ConfirmsDeletingDownloads: ViewModifier {
+    @Environment(Library.self) private var library
+    @Environment(\.appearsActive) private var active
+    /// What this window asks about, of `deleting`.
+    @State private var asking: String?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: library.deleting) { _, key in
+                if key == nil || active { asking = key }
+            }
+            .confirmationDialog(
+                title,
+                isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil; library.deleting = nil } }),
+                presenting: asking
+            ) { key in
+                Button("Delete", role: .destructive) { library.removeDownload(key) }
+                Button("Cancel", role: .cancel) {}
+            } message: { key in
+                Text(library.onlyCopies(key) == 1
+                    ? "This Mac holds the only copy: no source has another, so once it's deleted, it's gone from the library, on every device."
+                    : "This Mac holds the only copies of \(library.onlyCopies(key)) of them: no source has others, so once they're deleted, they're gone from the library, on every device.")
+            }
+    }
+
+    private var title: String {
+        guard let key = asking else { return "" }
+        let n = library.onlyCopies(key)
+        return n == 1 ? "Delete the only copy?" : "Delete \(n) only copies?"
     }
 }
 #endif

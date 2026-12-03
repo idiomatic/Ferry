@@ -38,6 +38,8 @@ struct Browser: View {
 
     /// What plays in the library's window, filling it.
     @State private var playing: PlayRequest?
+    /// The window it's in, to bring to the front.
+    @State private var libraryWindow: NSWindow?
 
     /// The grid of the shelf shown, sized and laid out in its column, with
     /// the status bar over its foot.
@@ -241,6 +243,17 @@ struct Browser: View {
                 }
             }
         })
+        // A download's row in Settings › Downloads opened: its tile, on
+        // Downloaded, in front.
+        .onChange(of: library.revealing) { _, id in
+            guard let id else { return }
+            library.revealing = nil
+            shelf = .downloaded
+            selection = id
+            inspecting = true
+            libraryWindow?.makeKeyAndOrderFront(nil)
+        }
+        .background(WindowReader(window: $libraryWindow))
         #if DEBUG
         .onAppear {
             if let id = Launch.selection {
@@ -430,6 +443,18 @@ struct ListDownloadActions: View {
             .disabled(keys.allSatisfy(library.isWanted))
         Button("Delete Downloads", systemImage: "trash") { library.deleteDownloads(of: list) }
             .disabled(library.downloading(keys).isEmpty)
+    }
+}
+/// The window a view is in, once it's in one.
+private struct WindowReader: NSViewRepresentable {
+    @Binding var window: NSWindow?
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async {
+            if window !== view.window { window = view.window }
+        }
     }
 }
 #endif
