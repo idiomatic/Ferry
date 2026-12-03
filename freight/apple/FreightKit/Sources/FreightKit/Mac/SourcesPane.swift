@@ -150,15 +150,17 @@ public struct SourcesPane<Model: SourcesModel, More: View>: View {
 
     /// How its last look here went, under its name, as Mail shows an
     /// account's: the warning and "Couldn't be reached" (the reason its
-    /// help), or "Away", dimmed; nothing once it's crawled.
+    /// help), or the app's words for declining it; or "Away", dimmed;
+    /// nothing once it's crawled.
     @ViewBuilder private func status(_ source: Model.Source) -> some View {
         if let status = source.status {
+            let warns = source.lastCrawl?.warns == true
             HStack(spacing: 4) {
-                if source.failed { WarningSymbol() }
+                if warns { WarningSymbol() }
                 Text(status)
             }
             .font(.callout)
-            .foregroundStyle(source.failed ? .listSecondary : .listTertiary)
+            .foregroundStyle(warns ? .listSecondary : .listTertiary)
         }
     }
 

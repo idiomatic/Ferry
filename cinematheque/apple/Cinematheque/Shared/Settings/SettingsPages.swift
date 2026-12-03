@@ -408,7 +408,7 @@ private struct SourceLabel: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(source.displayName).lineLimit(1).truncationMode(.middle)
             HStack(spacing: 4) {
-                if source.failure != nil { WarningSymbol() }
+                if source.lastCrawl?.warns == true { WarningSymbol() }
                 Text(([source.status, source.videosText] + (gone == 0 ? [] : ["\(gone == 1 ? "a folder" : "\(gone) folders") unavailable"])).compactMap { $0 }.joined(separator: " · "))
             }
             .font(.footnote).foregroundStyle(.secondary)
@@ -443,7 +443,7 @@ private struct SourcePage: View {
                         #else
                         LabeledContent("Status") {
                             HStack(spacing: 4) {
-                                if source.failure != nil { WarningSymbol() }
+                                if source.lastCrawl?.warns == true { WarningSymbol() }
                                 Text(status)
                             }
                         }

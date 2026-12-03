@@ -392,9 +392,10 @@ nonisolated struct Source: Identifiable, Hashable {
 
     /// A source's last crawl here: when, and how it went: crawled; away,
     /// its device not saying where it serves or not answering, no failure;
-    /// or failed, with why.
+    /// failed, with why; or declined, this app choosing not to crawl it,
+    /// with why (a newer device's quality setting).
     struct LastCrawl: Hashable {
-        enum Outcome: Hashable { case crawled, away, failed(Failure) }
+        enum Outcome: Hashable { case crawled, away, failed(Failure), declined(String) }
         let at: Date
         let outcome: Outcome
 
@@ -404,6 +405,7 @@ nonisolated struct Source: Identifiable, Hashable {
             case FREIGHT_LAST_CRAWLED: outcome = .crawled
             case FREIGHT_LAST_AWAY: outcome = .away
             case FREIGHT_LAST_FAILED: outcome = .failed(Failure(s.last_failure, cause: string(s.last_cause) ?? ""))
+            case FREIGHT_LAST_DECLINED: outcome = .declined(string(s.last_cause) ?? "")
             default: return nil
             }
             at = Date(timeIntervalSince1970: Double(s.last_ms) / 1000)
@@ -413,6 +415,11 @@ nonisolated struct Source: Identifiable, Hashable {
     /// Why its last crawl here failed, if it did.
     var failure: Failure? {
         if case .failed(let failure) = last?.outcome { failure } else { nil }
+    }
+    /// Why this device declined to crawl it, by the core's error's name
+    /// (`UnknownQualitySetting`), if it did.
+    var declined: String? {
+        if case .declined(let cause) = last?.outcome { cause } else { nil }
     }
     /// Whether its device was away when last crawled here.
     var away: Bool { last?.outcome == .away }

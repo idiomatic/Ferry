@@ -19,10 +19,29 @@ public protocol ListedSource: Identifiable where ID == String {
     var status: String? { get }
     /// What its status means, said whole, as its help.
     var statusText: String? { get }
-    /// Whether its last crawl here failed, as its row's warning shows.
-    var failed: Bool { get }
+    /// How its last crawl here went, nil if it hasn't been crawled here.
+    var lastCrawl: LastCrawlKind? { get }
     /// How many of its folders are on drives that aren't there.
     var unavailableCount: Int { get }
+}
+
+/// How a source's last crawl here went (`FreightLastCrawl`), as its row
+/// shows it: crawled; away (its device not saying where it serves, or not
+/// answering), dimmed, no failure; failed; or declined, its app choosing
+/// not to crawl it, for a reason the app words.
+public enum LastCrawlKind: Sendable {
+    case crawled
+    case away
+    case failed
+    case declined
+
+    /// Whether its row warns of it (`WarningSymbol`): failed or declined.
+    public var warns: Bool {
+        switch self {
+        case .failed, .declined: true
+        case .crawled, .away: false
+        }
+    }
 }
 
 /// A folder of this Mac's, served as a source.

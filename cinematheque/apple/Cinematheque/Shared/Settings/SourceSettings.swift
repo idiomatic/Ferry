@@ -1,3 +1,4 @@
+import FreightKit
 import SwiftUI
 
 // A source's settings, as the Mac's sheet and the iPhone's and Apple TV's
@@ -93,16 +94,38 @@ struct UnavailableFolders: View {
 // row's explanation); away, dimmed, no failure. Nothing global to dismiss.
 
 extension Source {
-    /// Its row's status: "Couldn't be reached", "Away", else none.
-    var status: String? { failure != nil ? "Couldn't be reached" : away ? "Away" : nil }
+    /// Its row's status: "Couldn't be reached", "Not looked through"
+    /// (declined), "Away", else none.
+    var status: String? { failure != nil ? "Couldn't be reached" : declined != nil ? "Not looked through" : away ? "Away" : nil }
 
     /// Why its last crawl here failed, whole: "Couldn't be reached: the
     /// server has nothing at that address."
     var failureText: String? { failure.map { "Couldn't be reached: \(Library.reason($0))." } }
 
-    /// What its status means, said whole: the failure, or away's.
+    /// What its status means, said whole: the failure, why it was
+    /// declined ("Not looked through: a newer device set its quality:
+    /// update this one."), or away's.
     var statusText: String? {
-        failureText ?? (away ? "Its device hasn't said where it serves it, or didn't answer: it's looked through again once it's back." : nil)
+        if let failureText { return failureText }
+        if let declined { return "Not looked through: \(Library.reason(Failure(named: declined)))." }
+        return away ? "Its device hasn't said where it serves it, or didn't answer: it's looked through again once it's back." : nil
+    }
+}
+
+/// A source as FreightKit's views list it.
+extension Source: ListedSource {
+    var isDownloads: Bool { managed }
+    var shownName: String { displayName }
+    var unavailableCount: Int { unavailable.count }
+
+    var lastCrawl: LastCrawlKind? {
+        switch last?.outcome {
+        case .crawled: .crawled
+        case .away: .away
+        case .failed: .failed
+        case .declined: .declined
+        case nil: nil
+        }
     }
 }
 

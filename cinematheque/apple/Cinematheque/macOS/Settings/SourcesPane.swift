@@ -7,13 +7,6 @@ import SwiftUI
 // source's files' quality comes from and names to skip, in its sheet; and
 // when the library looks for new videos, and Refresh Library.
 
-extension Source: ListedSource {
-    var isDownloads: Bool { managed }
-    var shownName: String { displayName }
-    var failed: Bool { failure != nil }
-    var unavailableCount: Int { unavailable.count }
-}
-
 /// A source's settings as its sheet edits them: where its files' quality
 /// comes from, the name if named, and the prefix of names to skip, none if
 /// empty.

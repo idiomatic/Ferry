@@ -50,3 +50,10 @@ import Testing
     let url = URL(string: "http://perihelion.local:8008/f/a/b.m4a?ferry=abc#x")!
     #expect(FileCache.key(url) == "http://perihelion.local:8008/f/a/b.m4a")
 }
+
+@Test func aFailedOrDeclinedCrawlWarns() {
+    #expect(LastCrawlKind.failed.warns)
+    #expect(LastCrawlKind.declined.warns)
+    #expect(!LastCrawlKind.away.warns)
+    #expect(!LastCrawlKind.crawled.warns)
+}
