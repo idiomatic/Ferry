@@ -1,5 +1,6 @@
 #if os(macOS)
 import FerryKit
+import FreightKit
 import SwiftUI
 
 /// A tile's details: a larger cover, its metadata, playing it, and its
@@ -579,19 +580,6 @@ private struct DownloadMark: View {
         } else if library.isWanted(key) {
             DownloadGauge(value: library.downloadProgress(key))
         }
-    }
-}
-
-/// How far a download has come, as a round gauge, as Finder and Safari
-/// show one; empty while it waits its turn.
-struct DownloadGauge: View {
-    let value: Double
-
-    var body: some View {
-        ProgressView(value: value)
-            .progressViewStyle(.circular)
-            .controlSize(.mini)
-            .help("Downloading: \(value.formatted(.percent.precision(.fractionLength(0))))")
     }
 }
 

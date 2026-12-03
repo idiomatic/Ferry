@@ -1,5 +1,6 @@
 #if os(iOS) || os(tvOS)
 import FerryKit
+import FreightKit
 import SwiftUI
 
 /// The iPhone's and Apple TV's Settings, each kind of thing a page of its

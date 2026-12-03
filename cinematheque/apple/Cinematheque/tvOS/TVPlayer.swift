@@ -1,5 +1,6 @@
 #if os(tvOS)
 import AVKit
+import FreightKit
 import os
 import SwiftUI
 import UIKit

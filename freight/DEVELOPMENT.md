@@ -21,6 +21,7 @@ From the code review and security audit of 2026-12-03 (since `e287964`), by seve
 * **Listings in JSON only,** from [folders.zig](src/folders.zig), dropping HTML, once no app's browser reads them.
 * **Downloads** reconciling on their own as an app's wanted list changes, not only as the app plans them.
 * **Reading by range,** for describing and playing, through `Io`, held to deadlines and cancelable.
+* **An app's fetches through Freight:** a range read and a whole file in the C interface (`freight_get_range`, `freight_fetch`, on `reach`), so FreightKit's covers and files are checked at the address connected to, closing `Reach`'s limit ([AGENTS.md](AGENTS.md#freightkit)).
 * **Listings:** WebDAV `PROPFIND`, and Apache's and nginx's HTML dates, so re-crawls skip unchanged directories.
 * **Moved files:** matched by size and modification time, else by hashes of the first and last 64 KiB, so progress and lists follow them.
 * **Crawl intervals:** per source, and at a time of day (overnight).

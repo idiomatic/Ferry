@@ -24,6 +24,7 @@ zig build release                      # every part ReleaseSafe
 zig build test -Dapple                 # and Swift's tests and the Xcode builds
 (cd ferry && zig build test)
 (cd ferry/apple/FerryKit && swift test)        # FerryKit
+(cd freight/apple/FreightKit && swift test)    # FreightKit
 (cd freight && zig build test)
 (cd cinematheque && zig build test)
 ```

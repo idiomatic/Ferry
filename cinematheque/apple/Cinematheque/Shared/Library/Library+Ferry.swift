@@ -168,6 +168,7 @@ nonisolated func ferrySources(_ collection: OpaquePointer) -> [Source]? {
                 Source.Unavailable(dir: String(cString: $0.dir), since: Double($0.since_ms))
             },
             managed: s.origin == FREIGHT_SOURCE_DOWNLOADS,
+            owner: s.owner.map { String(cString: $0) },
             last: Source.LastCrawl(s)
         )
     }

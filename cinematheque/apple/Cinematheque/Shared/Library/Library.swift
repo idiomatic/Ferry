@@ -2,6 +2,7 @@ import CCinematheque
 import CFerry
 import FerryKit
 import Foundation
+import FreightKit
 import Observation
 import os
 #if os(macOS)
@@ -318,7 +319,11 @@ final class Library {
             tiles = sorted
         }
         readLists()
-        if repos != sources { sources = repos }
+        if repos != sources {
+            sources = repos
+            // Its own sources, the only ones its own network serves covers from.
+            Reach.shared.update(own: repos.filter { $0.owner != nil && $0.owner == status?.device }.map(\.reached))
+        }
         #if os(macOS)
         reloadDownloads()
         #endif

@@ -1,0 +1,126 @@
+import CryptoKit
+import Foundation
+
+/// Copies fetched whole from their sources (where `Reach` allows), for
+/// what reads files rather than streams (a speech analyzer), kept in the
+/// app's caches folder, the least lately used going past its limit; a
+/// download's read where it is. Each app keeps its own, where and as large
+/// as it says.
+public actor FileCache {
+    private let directory: URL
+    /// The most kept, and the most one file may be, half of it, so a file
+    /// fetched is never the one trimmed.
+    private let limit: Int64
+    private let reach: Reach
+    private var fetching: [String: Task<URL, Error>] = [:]
+
+    public enum Failure: Error {
+        /// Refused by `Reach`: another device's source at this device's
+        /// own network.
+        case ownNetwork
+        /// Its server's answer wasn't the file (a status other than 200).
+        case refused
+        /// Larger than half the cache.
+        case tooLarge
+    }
+
+    /// Caches files in `directory` (in the caches folder, as
+    /// `com.example.hal/tracks`), at most `limit` bytes.
+    public init(directory name: String, limit: Int64, reach: Reach = .shared) {
+        directory = URL.cachesDirectory.appending(path: name, directoryHint: .isDirectory)
+        self.limit = limit
+        self.reach = reach
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    /// A copy's file here, fetched if it isn't; a download's, where it is.
+    /// Kept by its URL without its query, as a device's folder's copy's
+    /// token (`?ferry=`) changes each time it's read.
+    public func file(for url: URL) async throws -> URL {
+        if url.isFileURL { return url }
+        let key = Self.key(url)
+        let local = directory.appending(path: Self.name(key)).appendingPathExtension(url.pathExtension)
+        if FileManager.default.fileExists(atPath: local.path) {
+            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: local.path)
+            return local
+        }
+        if let task = fetching[key] { return try await task.value }
+        let (reach, cap) = (reach, limit / 2)
+        let task = Task { () throws -> URL in
+            guard await reach.allows(url) else { throw Failure.ownNetwork }
+            try await Self.fetch(url, to: local, cap: cap)
+            return local
+        }
+        fetching[key] = task
+        defer { fetching[key] = nil }
+        let got = try await task.value
+        Self.trim(directory, to: limit, sparing: got)
+        return got
+    }
+
+    /// `url` without its query or fragment.
+    static func key(_ url: URL) -> String {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
+        parts.query = nil
+        parts.fragment = nil
+        return parts.string ?? url.absoluteString
+    }
+
+    /// 12 bytes of the key's SHA-256 in hex, as keys hold `/` and any
+    /// character.
+    static func name(_ key: String) -> String {
+        SHA256.hash(data: Data(key.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Fetches `url` to `local` by way of a partial file beside it, deleted
+    /// if the fetch fails, refusing more than `cap` bytes.
+    private static func fetch(_ url: URL, to local: URL, cap: Int64) async throws {
+        let (bytes, response) = try await URLSession.shared.bytes(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.refused }
+        if response.expectedContentLength > cap { throw Failure.tooLarge }
+        let part = local.appendingPathExtension("part")
+        FileManager.default.createFile(atPath: part.path, contents: nil)
+        let out = try FileHandle(forWritingTo: part)
+        var done = false
+        defer {
+            try? out.close()
+            if !done { try? FileManager.default.removeItem(at: part) }
+        }
+        var buffer = Data(capacity: 1 << 20)
+        var total: Int64 = 0
+        for try await byte in bytes {
+            buffer.append(byte)
+            if buffer.count == 1 << 20 {
+                total += Int64(buffer.count)
+                if total > cap { throw Failure.tooLarge }
+                try out.write(contentsOf: buffer)
+                buffer.removeAll(keepingCapacity: true)
+            }
+        }
+        total += Int64(buffer.count)
+        if total > cap { throw Failure.tooLarge }
+        try out.write(contentsOf: buffer)
+        try? FileManager.default.removeItem(at: local)
+        try FileManager.default.moveItem(at: part, to: local)
+        done = true
+    }
+
+    /// The files in `dir`, the least lately used deleted until they hold
+    /// `limit` bytes or fewer, `sparing` kept, and those coming.
+    static func trim(_ dir: URL, to limit: Int64, sparing: URL) {
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys) else { return }
+        var entries: [(url: URL, size: Int64, date: Date)] = []
+        // Not one still coming.
+        for f in files where f.pathExtension != "part" {
+            guard let v = try? f.resourceValues(forKeys: Set(keys)), v.isRegularFile == true,
+                  let size = v.fileSize, let date = v.contentModificationDate else { continue }
+            entries.append((f, Int64(size), date))
+        }
+        var total = entries.reduce(0) { $0 + $1.size }
+        for entry in entries.sorted(by: { $0.date < $1.date }) where total > limit && entry.url.standardizedFileURL != sparing.standardizedFileURL {
+            try? FileManager.default.removeItem(at: entry.url)
+            total -= entry.size
+        }
+    }
+}

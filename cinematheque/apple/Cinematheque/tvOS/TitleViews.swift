@@ -1,6 +1,7 @@
 #if os(tvOS)
-import SwiftUI
 import CoreImage
+import FreightKit
+import SwiftUI
 
 /// A season's neighbors in its page's top corner, by name with a chevron;
 /// at the series' end, the chevron alone, dimmed, focus moving to the

@@ -4,8 +4,11 @@ Freight carries what Ferry's libraries point at: sources (servers and devices' f
 
 * [AGENTS.md](AGENTS.md) specifies what's built, in [Ferry's words](../ferry/AGENTS.md#lexicon) and [its own](AGENTS.md#lexicon) and on [Ferry's terms](../ferry/CONTRACT.md) with apps; [DEVELOPMENT.md](DEVELOPMENT.md) holds the plans; [CHANGELOG.md](CHANGELOG.md) records its changes; [SECURITY.md](SECURITY.md) lists what it parses from others, within what bounds, each parser's fuzz target, and how to report a vulnerability; [docs/specifications](docs/specifications/README.md) indexes what it relies on.
 
+* [apple/FreightKit](apple/FreightKit/README.md) holds what Apple apps on Freight share (Settings' Sources and Downloads, and fetching covers and files), on [FerryKit](../ferry/apple/FerryKit/README.md).
+
 ```sh
 zig build test
+(cd apple/FreightKit && swift test)
 ```
 
 ## Modules

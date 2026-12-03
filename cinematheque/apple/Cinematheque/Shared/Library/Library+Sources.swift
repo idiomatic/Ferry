@@ -2,6 +2,7 @@ import CCinematheque
 import CFerry
 import FerryKit
 import Foundation
+import FreightKit
 import os
 #if os(macOS)
 import AppKit

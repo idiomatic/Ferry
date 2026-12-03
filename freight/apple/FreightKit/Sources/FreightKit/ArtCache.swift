@@ -1,0 +1,172 @@
+import CryptoKit
+import Foundation
+import ImageIO
+
+/// A cover (art): a byte range of a copy, as an app's content type names
+/// it, fetched by one range request.
+public struct Cover: Hashable, Sendable {
+    public let url: String
+    public let offset: Int
+    public let length: Int
+    /// Changes when the file does.
+    public let stamp: String
+
+    public init(url: String, offset: Int, length: Int, stamp: String) {
+        self.url = url
+        self.offset = offset
+        self.length = length
+        self.stamp = stamp
+    }
+}
+
+/// Covers, fetched from sources by range request (where `Reach` allows,
+/// and no more than `largest`), scaled down off the main thread to the
+/// pixels asked for, and kept: in memory for what's on screen and near it,
+/// and on disk, in the app's caches, for the rest. Each app keeps its own,
+/// where and as large as it says.
+public actor ArtCache {
+    /// NSCache is safe to use from any thread.
+    nonisolated(unsafe) private let memory = NSCache<NSString, CGImageBox>()
+    private var loading: [String: Task<CGImage?, Never>] = [:]
+    /// When each cover that failed to load did, so scrolling back doesn't
+    /// ask again at once.
+    private var failed: [String: ContinuousClock.Instant] = [:]
+    private let directory: URL
+    private let session: URLSession
+    private let reach: Reach
+
+    /// The largest cover read: an MP4's are a few hundred kilobytes, and
+    /// its range is another device's word.
+    public static let largest = 32 << 20
+
+    /// Caches covers in `directory` (in the caches folder, as
+    /// `com.example.hal/covers`), `memoryBytes` of decoded images in
+    /// memory; on disk, files unused for `diskAge` go, then the oldest
+    /// while they're over `diskBytes`.
+    public init(directory name: String, memoryBytes: Int, diskBytes: Int, diskAge: TimeInterval = 60 * 24 * 3600, reach: Reach = .shared) {
+        memory.totalCostLimit = memoryBytes
+        directory = URL.cachesDirectory.appending(path: name, directoryHint: .isDirectory)
+        self.reach = reach
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        Task.detached(priority: .background) { [directory] in Self.prune(directory, age: diskAge, bytes: diskBytes) }
+        let configuration = URLSessionConfiguration.default
+        configuration.httpMaximumConnectionsPerHost = 6
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        session = URLSession(configuration: configuration)
+    }
+
+    /// The cover, no larger than `pixels` on its longer side, from memory
+    /// if it's there.
+    public nonisolated func cached(_ cover: Cover, pixels: Int) -> CGImage? {
+        memory.object(forKey: Self.name(cover, pixels) as NSString)?.image
+    }
+
+    /// The cover, no larger than `pixels` on its longer side: from memory,
+    /// else disk, else its source; nil if it can't be had.
+    public func image(_ cover: Cover, pixels: Int) async -> CGImage? {
+        let name = Self.name(cover, pixels)
+        if let box = memory.object(forKey: name as NSString) { return box.image }
+        if let task = loading[name] { return await task.value }
+        if let when = failed[name], ContinuousClock.now - when < .seconds(30) { return nil }
+        let task = Task.detached(priority: pixels <= 480 ? .utility : .userInitiated) { [directory, session, reach] () -> CGImage? in
+            let file = directory.appending(path: name + ".jpg")
+            if let image = Self.decode(try? Data(contentsOf: file), pixels) {
+                // Used now, for pruning by age.
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+                return image
+            }
+            guard let data = await Self.fetch(cover, session: session, reach: reach), let image = Self.decode(data, pixels) else { return nil }
+            Self.save(image, to: file)
+            return image
+        }
+        loading[name] = task
+        let image = await task.value
+        loading[name] = nil
+        if let image {
+            failed[name] = nil
+            memory.setObject(CGImageBox(image), forKey: name as NSString, cost: image.bytesPerRow * image.height)
+        } else if !Task.isCancelled {
+            failed[name] = ContinuousClock.now
+        }
+        return image
+    }
+
+    /// The cover's bytes, from where `reach` allows alone, and no more than
+    /// the cover, whatever a server sends: its address and range are other
+    /// devices' word.
+    static func fetch(_ cover: Cover, session: URLSession, reach: Reach) async -> Data? {
+        guard let range = range(cover), let url = URL(string: cover.url), await reach.allows(url) else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range")
+        guard let (bytes, response) = try? await session.bytes(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 206 || cover.offset == 0 else { return nil }
+        var data = Data(capacity: cover.length)
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count == cover.length { break }
+            }
+        } catch { return nil }
+        return data.count == cover.length ? data : nil
+    }
+
+    /// The bytes a cover names, first to last; none if its range is empty,
+    /// negative, past `largest`, or past the end of any file.
+    static func range(_ cover: Cover) -> ClosedRange<Int>? {
+        guard cover.offset >= 0, cover.length > 0, cover.length <= largest else { return nil }
+        let (last, overflow) = cover.offset.addingReportingOverflow(cover.length - 1)
+        return overflow ? nil : cover.offset...last
+    }
+
+    /// Deletes cached covers unused for `age` (those of old stamps among
+    /// them), then the least recently used while over `bytes`.
+    private static func prune(_ directory: URL, age: TimeInterval, bytes: Int) {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }
+        var kept: [(url: URL, date: Date, size: Int)] = []
+        let cutoff = Date(timeIntervalSinceNow: -age)
+        for url in files {
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            let date = values?.contentModificationDate ?? .distantPast
+            if date < cutoff {
+                try? FileManager.default.removeItem(at: url)
+            } else {
+                kept.append((url, date, values?.fileSize ?? 0))
+            }
+        }
+        var total = kept.reduce(0) { $0 + $1.size }
+        for file in kept.sorted(by: { $0.date < $1.date }) where total > bytes {
+            try? FileManager.default.removeItem(at: file.url)
+            total -= file.size
+        }
+    }
+
+    private static func name(_ cover: Cover, _ pixels: Int) -> String {
+        let digest = SHA256.hash(data: Data("\(cover.url)|\(cover.offset)|\(cover.length)|\(cover.stamp)".utf8))
+        return digest.prefix(16).map { String(format: "%02x", $0) }.joined() + "-\(pixels)"
+    }
+
+    /// Decodes and scales an image, no larger than `pixels` on its longer
+    /// side.
+    private static func decode(_ data: Data?, _ pixels: Int) -> CGImage? {
+        guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    private static func save(_ image: CGImage, to file: URL) {
+        guard let destination = CGImageDestinationCreateWithURL(file as CFURL, "public.jpeg" as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        CGImageDestinationFinalize(destination)
+    }
+}
+
+final class CGImageBox: Sendable {
+    let image: CGImage
+    init(_ image: CGImage) { self.image = image }
+}

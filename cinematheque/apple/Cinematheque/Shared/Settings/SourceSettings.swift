@@ -106,16 +106,6 @@ extension Source {
     }
 }
 
-/// The warning a source that couldn't be reached shows, yellow as macOS's
-/// and iOS's own.
-struct WarningSymbol: View {
-    var body: some View {
-        Image(systemName: "exclamationmark.triangle.fill")
-            .symbolRenderingMode(.multicolor)
-            .accessibilityHidden(true)
-    }
-}
-
 extension Library {
     /// When this device last refreshed, as of `now`, and how many sources
     /// couldn't be reached (away aside): "Updated 5 minutes ago · 1 source

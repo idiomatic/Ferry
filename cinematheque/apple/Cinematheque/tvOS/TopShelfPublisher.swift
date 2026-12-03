@@ -1,5 +1,6 @@
 #if os(tvOS)
 import CryptoKit
+import FreightKit
 import ImageIO
 import OSLog
 import SwiftUI
@@ -236,8 +237,7 @@ enum TopShelfPublisher {
             .frame(width: width, height: tile.season != nil ? width : width * 3 / 2))
         renderer.scale = 2
         guard let image = renderer.cgImage else { return nil }
-        let box = CGImageBox(image)
-        return await Task.detached { write(box.image, to: file) ? name : nil }.value
+        return await Task.detached { write(image, to: file) ? name : nil }.value
     }
 
     private nonisolated static func name(_ key: String) -> String {

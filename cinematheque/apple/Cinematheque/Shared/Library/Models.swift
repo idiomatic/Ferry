@@ -2,20 +2,12 @@ import CCinematheque
 import CFerry
 import FerryKit
 import Foundation
+import FreightKit
 
-/// A cover: a byte range of a file in a source.
-nonisolated struct Cover: Hashable {
-    let url: String
-    let offset: Int
-    let length: Int
-    /// Changes when the file does.
-    let stamp: String
-
-    init(_ c: cq_cover) {
-        url = String(cString: c.url)
-        offset = Int(c.offset)
-        length = Int(c.length)
-        stamp = String(cString: c.stamp)
+extension Cover {
+    /// The core's (`cq_cover`): a byte range of a file in a source.
+    nonisolated init(_ c: cq_cover) {
+        self.init(url: String(cString: c.url), offset: Int(c.offset), length: Int(c.length), stamp: String(cString: c.stamp))
     }
 }
 
@@ -390,6 +382,9 @@ nonisolated struct Source: Identifiable, Hashable {
     /// A device's downloads, which no one crawls (see the core's
     /// download.zig).
     var managed = false
+    /// The device that wrote it, whose own network it may be fetched from
+    /// (`Reach`).
+    var owner: String?
     /// How this device's last crawl of it went, nil if it hasn't crawled
     /// it: kept on this device alone (Freight's), as each device reaches
     /// sources its own way.
@@ -462,15 +457,6 @@ nonisolated struct Handle: @unchecked Sendable {
 }
 
 nonisolated extension URL {
-    /// A web address (http or https), from text other devices may have
-    /// written, else nil: such text could name a file, a share, or another
-    /// app's scheme, which opening or loading it would act on.
-    init?(web string: String) {
-        guard let url = URL(string: string), let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https", url.host() != nil else { return nil }
-        self = url
-    }
-
     /// `path` within this folder, or nil if it would climb out of it, as a
     /// path another device recorded might (`../`).
     func within(_ path: String) -> URL? {
