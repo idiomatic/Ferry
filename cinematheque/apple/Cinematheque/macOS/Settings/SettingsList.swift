@@ -270,9 +270,9 @@ struct FooterSeparator: View {
     }
 }
 /// A folder setting's row, as a folder source's row in Sources shows one
-/// (the folder symbol, its name, where it is after it), Show in Finder
-/// (the name too) and Change… at its end, which `change` answers (a
-/// folder chooser). No pop-up: each is one click, in sight.
+/// (the folder symbol, its name, where it is after it), shown in Finder by
+/// a click on it (or its context menu), and Change… at its end, which
+/// `change` answers (a folder chooser). No pop-up: each is one click.
 struct FolderRow: View {
     let path: String
     let change: () -> Void
@@ -290,13 +290,9 @@ struct FolderRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(path)
+            .help("Show \((path as NSString).abbreviatingWithTildeInPath) in Finder")
+            .contextMenu { Button("Show in Finder", action: show) }
             Spacer(minLength: 8)
-            Button("Show in Finder", systemImage: "folder", action: show)
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help("Show in Finder")
             Button("Change…", action: change)
         }
     }
