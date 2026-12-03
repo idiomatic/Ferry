@@ -117,7 +117,7 @@ final class Library {
             var description = FerryDescription(name: strings![0], model: strings![1], form: Platform.form, person: count > 2 ? strings![2] : nil)
             return ferry_describe_device(suite, &description) != 0
         }
-        if failed { report(.read, "Couldn't describe this \(Self.deviceKind): \(Self.reason(.last())).") }
+        if failed { report(.read, "Couldn't save this \(Self.deviceKind)'s name and model for the library's other devices to show: \(Self.reason(.last())).") }
     }
 
     /// The tiles read at once as the library opens, on the main thread, so

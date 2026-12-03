@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* A device that can't save its name and model says so in those words, not "Couldn't describe this Mac".
 * Describing a source's files writes at most 16 KiB a text and 16 MiB in one crawl, its other titles described on its next, as `crawl`'s summary counts; and it holds each file's tags only until they're read, not until the title's done.
 * Search sits by what it filters: the Mac's field floats at the grid's top, not in the window's toolbar; the iPhone's Search tab shows its field atop the covers, always.
 The first release: local-first video libraries, shared among a person's devices and the people they admit, with no central server.
