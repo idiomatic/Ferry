@@ -7,10 +7,8 @@ struct SourcesPane: View {
     @Environment(Library.self) private var library
     @State private var selection: Source.ID?
     @State private var editing: Source?
-    /// A server being added, its address as typed so far, in a row at the
-    /// list's end; nil while none is.
-    @State private var newServer: String?
-    @FocusState private var typingAddress: Bool
+    /// Whether a server's being added, in the sheet its row's ⓘ opens.
+    @State private var addingServer = false
     @State private var choosingFolder = false
 
     var body: some View {
@@ -22,7 +20,7 @@ struct SourcesPane: View {
             Section {
                 // Over the count, clear of the info button beside it.
                 ListBox(heading: ListHeading(leading: "Source", trailing: "Videos", inset: Self.infoWidth + 8)) {
-                    if shown.isEmpty && newServer == nil {
+                    if shown.isEmpty {
                         ListEmpty(text: "No Sources", detail: "Add a folder on this Mac or a server, such as a NAS, with the buttons below.")
                     } else {
                         SelectableList(selection: $selection, order: shown.map(\.id), delete: remove, open: { id in editing = shown.first { $0.id == id } }) {
@@ -31,14 +29,13 @@ struct SourcesPane: View {
                                     .selectableRow(source.id) { editing = source }
                                     .contextMenu { menu(source) }
                             }
-                            if newServer != nil { newServerRow }
                         }
                     }
                 } footer: {
                     ListFooter {
                         FooterButton(title: "Add Folder…", systemImage: "folder.badge.plus", help: "Add a folder on this Mac") { choosingFolder = true }
                         // No server rack with a badge: a drive's, as a NAS is one.
-                        FooterButton(title: "Add Server", systemImage: "externaldrive.badge.plus", help: "Add a server, such as a NAS") { newServer = "" }
+                        FooterButton(title: "Add Server", systemImage: "externaldrive.badge.plus", help: "Add a server, such as a NAS") { addingServer = true }
                         FooterSeparator()
                         FooterButton(title: "Remove", systemImage: "minus", help: selected == nil ? "Select a source to remove it" : "Remove this source and its videos, on every device") {
                             if let selection { remove(selection) }
@@ -81,6 +78,8 @@ struct SourcesPane: View {
         .fileDialogMessage("Choose a folder of videos to share with your devices.")
         .fileDialogConfirmationLabel("Add")
         .sheet(item: $editing) { SourceSheet(source: $0) }
+        // Its address, quality, and names to skip, before its first look.
+        .sheet(isPresented: $addingServer) { SourceSheet(source: nil) }
     }
 
     /// The width of each row's info button, its symbol's column.
@@ -148,32 +147,6 @@ struct SourcesPane: View {
         }
     }
 
-    /// A server's row being added, as Xcode's lists add one: its address
-    /// typed in place, Return adding it (a beep if it isn't one), Escape, or
-    /// leaving it empty, giving it up. Its quality and names to skip are its
-    /// sheet's, once it's there.
-    private var newServerRow: some View {
-        Label {
-            TextField("Server Address", text: Binding(get: { newServer ?? "" }, set: { newServer = $0 }), prompt: Text(verbatim: "nas.local/Video/Movies/"))
-                .labelsHidden()
-                .textFieldStyle(.plain)
-                .focused($typingAddress)
-                .onSubmit {
-                    if library.addServer(newServer ?? "") { newServer = nil } else { NSSound.beep() }
-                }
-                .onExitCommand { newServer = nil }
-        } icon: {
-            Image(systemName: "server.rack").listSymbol()
-        }
-        // As a selectable row's.
-        .padding(.horizontal, SelectableRow.inset)
-        .padding(.vertical, 4)
-        .onAppear { typingAddress = true }
-        .onChange(of: typingAddress) { _, typing in
-            if !typing, (newServer ?? "").isEmpty { newServer = nil }
-        }
-    }
-
     /// The source selected, if any.
     private var selected: Source? { library.sources.first { $0.id == selection } }
 
@@ -217,10 +190,12 @@ struct SourcesPane: View {
     }
 }
 
-/// Editing a source: where its files' quality comes from, and names to
-/// skip (a server's added by its address alone, in the list's row).
+/// A source's settings, as its row's ⓘ opens them, or a server's being
+/// added (`source` nil), alike, so they're set before its first look:
+/// its address (or a folder of this Mac), where its files' quality comes
+/// from, and names to skip.
 private struct SourceSheet: View {
-    let source: Source
+    let source: Source?
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var quality = ""
@@ -234,6 +209,7 @@ private struct SourceSheet: View {
     /// A server's address, as shown and typed: changed, it moves there
     /// (`moveServer`).
     @State private var address = ""
+    @FocusState private var typingAddress: Bool
 
     var body: some View {
         form
@@ -241,8 +217,12 @@ private struct SourceSheet: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
+                Button(source == nil ? "Add" : "Save") {
                     let chosen = Source.Quality(from: from, name: quality)
+                    guard let source else {
+                        library.addServer(address, quality: chosen, skip: skip)
+                        return dismiss()
+                    }
                     // Another address is another source, with these settings.
                     if path == nil, address != shownAddress {
                         let (source, skip) = (source, skip)
@@ -260,6 +240,7 @@ private struct SourceSheet: View {
             }
         }
         .onAppear {
+            guard let source else { return typingAddress = true }
             quality = source.quality
             from = source.quality_from
             skip = source.skip
@@ -268,8 +249,8 @@ private struct SourceSheet: View {
         }
     }
 
-    /// A server's address as shown, decoded.
-    private var shownAddress: String { source.reached.removingPercentEncoding ?? source.reached }
+    /// A server's address as shown, decoded; none while adding.
+    private var shownAddress: String { source.map { $0.reached.removingPercentEncoding ?? $0.reached } ?? "" }
 
     /// A server's address, which moves it, or a folder of
     /// this Mac, which Change… changes, as the Downloads pane's; and what
@@ -287,15 +268,24 @@ private struct SourceSheet: View {
                 Section {
                     HStack {
                         TextField("Address", text: $address, prompt: Text(verbatim: "nas.local/Video/Movies/"))
+                            .focused($typingAddress)
                         // As the list's context menu has it; the address
-                        // saved, not as typed.
-                        Button("Open in Browser", systemImage: "safari") {
-                            if let url = URL(web: source.reached) { NSWorkspace.shared.open(url) }
+                        // saved, not as typed (none while adding).
+                        if let source {
+                            Button("Open in Browser", systemImage: "safari") {
+                                if let url = URL(web: source.reached) { NSWorkspace.shared.open(url) }
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .disabled(URL(web: source.reached) == nil)
+                            .help("Open in Browser")
                         }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .disabled(URL(web: source.reached) == nil)
-                        .help("Open in Browser")
+                    }
+                } footer: {
+                    if source == nil {
+                        // Verbatim, so its example isn't made a link.
+                        Text(verbatim: "A folder of videos on a server, as a browser opens it, such as http://nas.local/Video/Movies/.")
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -307,7 +297,7 @@ private struct SourceSheet: View {
                     .foregroundStyle(.secondary)
             }
             // As it is now, so one removed leaves the list.
-            if let current = library.sources.first(where: { $0.id == source.id }) {
+            if let current = library.sources.first(where: { $0.id == source?.id }) {
                 UnavailableFolders(source: current)
             }
         }
