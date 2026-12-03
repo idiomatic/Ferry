@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* Folders served close a connection after refusing it (403, 404), as Ferry's server does after its own 404, so one probing for paths gets one answer a connection.
 * `onDisk`: this device's own sources on its own disks, its folders on network volumes (a NAS's share mounted) noted as they're served (`folders/network`), so an app needn't download what's here already.
 * Fixed: a device's own folder named with a character its URL encodes (a space: "YouTube 2", "TV Shows") was refused its own token, so it was never crawled, raced, or downloaded from ("the server refused access"): the token signed the mount as encoded, the server checking it decoded.
 * Another device's source at this device's own network (loopback, link-local, unspecified, multicast) is no longer crawled, raced, downloaded from, or relayed: refused (`OwnNetwork`, which the API names `Refused`), checked at the address connected to, before anything's sent; this device's own sources there, and any at a LAN's private addresses, as before. `race.order`, `download.fetch`, and `Relay.open` take the scope (`freight.reach`), `reach.getRange` reads a copy's range so checked (for an app's describing and covers), and `freight_race` reads the sources for it.

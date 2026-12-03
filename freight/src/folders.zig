@@ -135,13 +135,13 @@ fn mountPath(path: []const u8, prefix: []const u8) ?[]const u8 {
 fn respond(ctx: *Folders, request: *http.Server.Request, from: Io.net.IpAddress, raw_path: []const u8, path: []const u8, mount: *Mount, found_within: []const u8) !void {
     var segments = std.mem.splitScalar(u8, path, '/');
     while (segments.next()) |s| {
-        if (std.mem.eql(u8, s, "..")) return request.respond("", .{ .status = .forbidden });
+        if (std.mem.eql(u8, s, "..")) return refuse(request, .forbidden);
         // Nor anything hidden, which listings leave out too (a folder's
         // `.ssh`, say, if someone shares their home).
-        if (s.len > 0 and s[0] == '.') return request.respond("not found\n", .{ .status = .not_found });
+        if (s.len > 0 and s[0] == '.') return refuse(request, .not_found);
     }
     const within = if (found_within.len == 0) "/" else found_within;
-    if (ctx.authorize) |a| if (!a.function(a.context, ctx.io, ctx.gpa, request, from, mount.prefix)) return request.respond("forbidden\n", .{ .status = .forbidden });
+    if (ctx.authorize) |a| if (!a.function(a.context, ctx.io, ctx.gpa, request, from, mount.prefix)) return refuse(request, .forbidden);
 
     const json = if (header(request, "accept")) |a| std.mem.indexOf(u8, a, "application/json") != null else false;
     // An INDEX of a directory, `/<dir>/INDEX`: its tree, made now (a file
@@ -154,13 +154,13 @@ fn respond(ctx: *Folders, request: *http.Server.Request, from: Io.net.IpAddress,
         if (std.mem.eql(u8, within, "/") and path[path.len - 1] == '/') return request.respond(if (json) "[]" else "<!DOCTYPE html>\n<html><body><pre>\n</pre></body></html>\n", .{ .extra_headers = &.{
             .{ .name = "content-type", .value = if (json) "application/json" else "text/html; charset=utf-8" },
         } });
-        return request.respond("not found\n", .{ .status = .not_found });
+        return refuse(request, .not_found);
     };
     defer root.close(ctx.io);
     if (asks_index) {
         const dir_rel = std.mem.trim(u8, within[0 .. within.len - index_name.len], "/");
         var dir = root.openDir(ctx.io, if (dir_rel.len == 0) "." else dir_rel, .{ .iterate = true }) catch
-            return request.respond("not found\n", .{ .status = .not_found });
+            return refuse(request, .not_found);
         defer dir.close(ctx.io);
         const body = try buildIndex(ctx.io, ctx.gpa, dir);
         defer ctx.gpa.free(body);
@@ -169,7 +169,7 @@ fn respond(ctx: *Folders, request: *http.Server.Request, from: Io.net.IpAddress,
 
     const rel = std.mem.trim(u8, within, "/");
     const stat = root.statFile(ctx.io, if (rel.len == 0) "." else rel, .{}) catch
-        return request.respond("not found\n", .{ .status = .not_found });
+        return refuse(request, .not_found);
     if (stat.kind == .directory) {
         if (path[path.len - 1] != '/') {
             var location: [4100]u8 = undefined;
@@ -180,8 +180,17 @@ fn respond(ctx: *Folders, request: *http.Server.Request, from: Io.net.IpAddress,
         return listing(ctx, request, root, rel, json);
     }
     // Only a file: a FIFO's or a device's reading would hold the connection.
-    if (stat.kind != .file) return request.respond("not found\n", .{ .status = .not_found });
+    if (stat.kind != .file) return refuse(request, .not_found);
     return sendFile(ctx, request, root, rel, stat);
+}
+
+/// A refusal (403, 404), closing the connection after, as Ferry's server
+/// does its own: one probing for paths gets one answer a connection.
+fn refuse(request: *http.Server.Request, status: http.Status) !void {
+    return request.respond(switch (status) {
+        .forbidden => "forbidden\n",
+        else => "not found\n",
+    }, .{ .status = status, .keep_alive = false });
 }
 
 /// An `INDEX`, with an ETag of its bytes, `If-None-Match` answered 304.
@@ -426,6 +435,46 @@ test "an index leaves out hidden directories unopened and lists one it can't rea
     try std.testing.expect(!listable("\xff.smp"));
     try std.testing.expect(std.mem.indexOf(u8, index, "Locked/\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, index, "Trashes") == null);
+}
+
+test "a refusal closes its connection, as Ferry's server's does" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const served = try @import("testkit.zig").Served.start(arena_state.allocator(), "");
+    defer served.stop();
+    try served.tmp.dir.writeFile(io, .{ .sub_path = "a.smp", .data = "hal" });
+    // Each refused (not found, hidden, up and out), a second request after
+    // it on the same connection: answered only if the connection's kept.
+    for ([_][]const u8{ "/gone.smp", "/.ssh/id", "/%2e%2e/a.smp" }) |refused| {
+        const address = try Io.net.IpAddress.parse("127.0.0.1", served.server.port);
+        const stream = try address.connect(io, .{ .mode = .stream });
+        defer stream.close(io);
+        var out_buf: [512]u8 = undefined;
+        var out = stream.writer(io, &out_buf);
+        try out.interface.print("GET {s} HTTP/1.1\r\nhost: hal\r\n\r\nGET /a.smp HTTP/1.1\r\nhost: hal\r\n\r\n", .{refused});
+        try out.interface.flush();
+        var in_buf: [512]u8 = undefined;
+        var in = stream.reader(io, &in_buf);
+        const heard = try in.interface.allocRemaining(gpa, .limited(64 * 1024));
+        defer gpa.free(heard);
+        try std.testing.expectEqual(1, std.mem.count(u8, heard, "HTTP/1.1 "));
+        try std.testing.expect(std.mem.indexOf(u8, heard, "connection: close") != null);
+    }
+    // Served, it's kept: both answered.
+    const address = try Io.net.IpAddress.parse("127.0.0.1", served.server.port);
+    const stream = try address.connect(io, .{ .mode = .stream });
+    defer stream.close(io);
+    var out_buf: [512]u8 = undefined;
+    var out = stream.writer(io, &out_buf);
+    try out.interface.writeAll("GET /a.smp HTTP/1.1\r\nhost: hal\r\n\r\nGET /a.smp HTTP/1.1\r\nhost: hal\r\nconnection: close\r\n\r\n");
+    try out.interface.flush();
+    var in_buf: [512]u8 = undefined;
+    var in = stream.reader(io, &in_buf);
+    const heard = try in.interface.allocRemaining(gpa, .limited(64 * 1024));
+    defer gpa.free(heard);
+    try std.testing.expectEqual(2, std.mem.count(u8, heard, "HTTP/1.1 200"));
 }
 
 test "parseRange" {
