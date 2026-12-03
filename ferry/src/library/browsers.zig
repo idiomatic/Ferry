@@ -10,12 +10,15 @@
 //!
 //! Kept in `<identity>/browsers`, a line each: the cookie's SHA-256 in hex,
 //! the person's ID in hex, and when it was paired, in milliseconds,
-//! separated by tabs.
+//! separated by tabs; changed holding the directory's lock (as the common
+//! directory's membership is, common_dir.zig), so a suite's apps pairing or
+//! forgetting browsers at once lose none.
 
 const std = @import("std");
 const Io = std.Io;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const pair_ = @import("../net/pair.zig");
+const common_dir = @import("common_dir.zig");
 
 /// The most browsers waiting for their codes to be taken at once.
 const max_pending = 16;
@@ -146,6 +149,8 @@ pub fn list(io: Io, arena: std.mem.Allocator, dir: []const u8) ![]const Kept {
 }
 
 fn add(io: Io, arena: std.mem.Allocator, dir: []const u8, hash: [64]u8, person: [32]u8, now_ms: u64) !void {
+    const held = try common_dir.lock(io, arena, dir);
+    defer held.close(io);
     var kept: std.ArrayList(Kept) = .empty;
     try kept.appendSlice(arena, try list(io, arena, dir));
     try kept.append(arena, .{ .id = "", .hash = hash, .person = try arena.dupe(u8, &std.fmt.bytesToHex(person, .lower)), .paired_ms = @intCast(now_ms) });
@@ -154,6 +159,8 @@ fn add(io: Io, arena: std.mem.Allocator, dir: []const u8, hash: [64]u8, person: 
 
 /// Forgets the paired browser `id`; `NoSuchKey` if there's none.
 pub fn forget(io: Io, arena: std.mem.Allocator, dir: []const u8, id: []const u8) !void {
+    const held = try common_dir.lock(io, arena, dir);
+    defer held.close(io);
     var kept: std.ArrayList(Kept) = .empty;
     var found = false;
     for (try list(io, arena, dir)) |k| {
@@ -163,7 +170,8 @@ pub fn forget(io: Io, arena: std.mem.Allocator, dir: []const u8, id: []const u8)
     try write(io, arena, dir, kept.items);
 }
 
-/// Written aside and renamed into place, its owner's alone.
+/// Written aside and renamed into place, its owner's alone, holding the
+/// directory's lock.
 fn write(io: Io, arena: std.mem.Allocator, dir: []const u8, kept: []const Kept) !void {
     var out: Io.Writer.Allocating = .init(arena);
     for (kept) |k| try out.writer.print("{s}\t{s}\t{d}\n", .{ &k.hash, k.person, k.paired_ms });
@@ -190,6 +198,28 @@ test "paired browsers kept, listed, and forgotten" {
     try forget(io, arena, dir, kept[0].id);
     try std.testing.expectEqual(@as(usize, 1), (try list(io, arena, dir)).len);
     try std.testing.expectError(error.NoSuchKey, forget(io, arena, dir, "skynet"));
+}
+
+test "two apps pairing browsers at once lose none" {
+    const io = std.testing.io;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const Writer = struct {
+        fn run(dir_: []const u8, first: u8) !void {
+            var state = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            defer state.deinit();
+            for (first..first + 25) |i| try add(std.testing.io, state.allocator(), dir_, hashOf(@splat(@intCast(i))), @splat(7), 1000);
+        }
+    };
+    var one = try io.concurrent(Writer.run, .{ dir, 0 });
+    var other = try io.concurrent(Writer.run, .{ dir, 100 });
+    try one.await(io);
+    try other.await(io);
+    try std.testing.expectEqual(@as(usize, 50), (try list(io, arena, dir)).len);
 }
 
 // Fuzz target: a browser's `Cookie` header, as `std.testing.fuzz` varies it.
