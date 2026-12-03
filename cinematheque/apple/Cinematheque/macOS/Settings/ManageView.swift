@@ -34,11 +34,12 @@ struct RemoveButton: View {
 }
 
 extension View {
-    /// A row's symbol in one width, whatever its own (a laptop's is wider
-    /// than a phone's), so the rows' names line up, as an iOS list lines
-    /// them up and a Mac form doesn't.
-    func rowSymbol() -> some View {
-        frame(width: 24)
+    /// A `ListBox` row's symbol in one width, whatever its own (a laptop's
+    /// is wider than a phone's), so the rows' names line up, as an iOS list
+    /// lines them up and a Mac form doesn't; at the column's start, where
+    /// the heading's words and the foot's first symbol begin.
+    func listSymbol() -> some View {
+        frame(width: 24, alignment: .leading)
     }
 }
 #endif

@@ -204,15 +204,16 @@ struct ListHeading: View {
         }
         .font(.subheadline)
         .foregroundStyle(Color(nsColor: .headerTextColor))
-        .padding(.leading, 9)
-        .padding(.trailing, SelectableRow.inset)
+        // On the rows' edges, left and right, as the foot is.
+        .padding(.horizontal, SelectableRow.inset)
     }
 }
 
 /// A list's foot, on its `ListBox`'s band, as `NSTableView`'s button bar in
-/// System Settings: small symbols from the box's leading edge (add and −,
-/// a `FooterSeparator` between groups), and what it says of the list at its
-/// end, where the rows' content ends.
+/// System Settings, but on the rows' edges (as Login Items' isn't): small
+/// symbols from where the rows' symbols begin (add and −, a
+/// `FooterSeparator` between groups), and what it says of the list ending
+/// where their content does.
 struct ListFooter<Buttons: View, Trailing: View>: View {
     @ViewBuilder let buttons: Buttons
     @ViewBuilder let trailing: Trailing
@@ -227,8 +228,8 @@ struct ListFooter<Buttons: View, Trailing: View>: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .padding(.trailing, SelectableRow.inset)
         }
+        .padding(.horizontal, SelectableRow.inset)
     }
 }
 
@@ -252,7 +253,9 @@ struct FooterButton: View {
             // button bar's.
             Label(title, systemImage: systemImage)
                 .font(.system(size: 11))
-                .frame(width: 24, height: 23)
+                // Its glyph at its segment's start, so the first begins
+                // where the rows' symbols do.
+                .frame(width: 24, height: 23, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .foregroundStyle(.secondary)

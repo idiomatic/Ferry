@@ -106,7 +106,7 @@ struct SourcesPane: View {
                     }
                 } icon: {
                     Image(systemName: unavailable ? "folder.badge.questionmark" : "folder")
-                        .rowSymbol()
+                        .listSymbol()
                 }
                 .help(source.statusText ?? (unavailable ? "\(folder.path) isn't there; its titles are dimmed until it's back" : folder.path))
             } else {
@@ -118,7 +118,7 @@ struct SourcesPane: View {
                     }
                 } icon: {
                     Image(systemName: "server.rack")
-                        .rowSymbol()
+                        .listSymbol()
                 }
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -130,7 +130,9 @@ struct SourcesPane: View {
                 .foregroundStyle(.secondary)
                 .fixedSize()
             Button("Settings…", systemImage: "info.circle") { editing = source }
-                .frame(width: Self.infoWidth)
+                // Its glyph at the row's end, on the edge the heading and the
+                // foot's words end on.
+                .frame(width: Self.infoWidth, alignment: .trailing)
                 .help("Settings")
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -153,7 +155,7 @@ struct SourcesPane: View {
                 }
                 .onExitCommand { newServer = nil }
         } icon: {
-            Image(systemName: "server.rack").rowSymbol()
+            Image(systemName: "server.rack").listSymbol()
         }
         // As a selectable row's.
         .padding(.horizontal, SelectableRow.inset)
