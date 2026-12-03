@@ -69,7 +69,25 @@ $cq $b sync http://127.0.0.1:$a_sync
 [[ $(digest $a) == $(digest $b) ]] || { echo "FAIL: B differs from A after sync"; exit 1; }
 
 $cq $a library set --crawl 168
-$cq $b sync
+# Discovery reaches A by this Mac's own .local name, which mDNS sometimes
+# stops answering for (as after VMs come and go); then it's skipped, saying
+# so, and B syncs by A's address instead.
+own_name_resolves() {
+    [[ $(uname) == Darwin ]] || return 0
+    local name=$(scutil --get LocalHostName).local
+    dns-sd -G v4 $name > $work/mdns.log 2>&1 &
+    local pid=$!
+    sleep 2
+    kill $pid 2> /dev/null || true
+    wait $pid 2> /dev/null || true
+    grep -q " Add " $work/mdns.log
+}
+if own_name_resolves; then
+    $cq $b sync
+else
+    echo "SKIP: discovery: this Mac's own name, $(scutil --get LocalHostName).local, doesn't resolve by mDNS"
+    $cq $b sync http://127.0.0.1:$a_sync
+fi
 [[ $(digest $a) == $(digest $b) ]] || { echo "FAIL: B differs from A after a change"; exit 1; }
 $cq $b ls "Movie 0001"
 # Help: a shortcut's alone; a bad command line exits with status 2.
