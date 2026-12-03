@@ -44,8 +44,6 @@ struct SourcesPane: View {
                             if let selection { remove(selection) }
                         }
                         .disabled(selected == nil)
-                    } trailing: {
-                        RefreshStatus()
                     }
                 }
             } footer: {
@@ -57,8 +55,13 @@ struct SourcesPane: View {
                     ForEach(Library.crawlChoices, id: \.hours) { Text($0.name).tag($0.hours) }
                 }
                 // Now, as File › Refresh Library does, at the row's end, as
-                // System Settings' buttons of a section are.
+                // System Settings' buttons of a section are; when it last did
+                // (or how far it's come) at its start, as Mail says it.
                 HStack {
+                    RefreshStatus()
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                     Spacer()
                     Button("Refresh Library") { Task { await library.refresh() } }
                         .disabled(!library.hasLibrary || library.activity != nil)
