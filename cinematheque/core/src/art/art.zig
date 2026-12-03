@@ -63,6 +63,8 @@ pub const Stats = struct {
     described: usize = 0,
     unchanged: usize = 0,
     failed: usize = 0,
+    /// Passed by, their source's texts at its budget, for its next crawl.
+    waiting: usize = 0,
 };
 
 /// What describes one movie or season: the file to read, and where its
@@ -340,23 +342,23 @@ fn describeJob(arena: std.mem.Allocator, client: *std.http.Client, device: [32]u
     // A device's own source whose device hasn't said where: next crawl.
     if (source.at() == null) return;
     if (job.shape_for) |c| {
-        const bytes = fetch(arena, client, scope, try urlOf(arena, source, c.path), c.offset, c.length) catch |err| {
+        const shape = fetchShape(client, scope, try urlOf(arena, source, c.path), c.offset, c.length) catch |err| {
             try passCanceled(err);
             if (unreachable_(err)) return; // to try again next crawl
             return writeShape(arena, writes, t, null);
         };
-        return writeShape(arena, writes, t, bytes);
+        return writeShape(arena, writes, t, shape);
     }
     const stamp = try job.readStamp(arena);
     if (job.sidecar) |s| {
         const size = std.fmt.parseInt(u64, s.stamp[0 .. std.mem.indexOfScalar(u8, s.stamp, '\t') orelse 0], 10) catch 0;
-        const bytes = fetch(arena, client, scope, try urlOf(arena, source, s.path), 0, size) catch |err| blk: {
+        const shape = fetchShape(client, scope, try urlOf(arena, source, s.path), 0, size) catch |err| blk: {
             try passCanceled(err);
             if (unreachable_(err)) return; // to try again next crawl
             break :blk null;
         };
         try writes.append(arena, .{ .key = t.title_key, .field = t.field, .value = try (Cover{ .source = &source.id, .path = s.path, .offset = 0, .length = size, .stamp = stamp }).format(arena) });
-        try writeShape(arena, writes, t, bytes);
+        try writeShape(arena, writes, t, shape);
         stats.covers += 1;
     }
     if (!isMp4(t.path)) {
@@ -407,7 +409,7 @@ fn record(arena: std.mem.Allocator, writes: *std.ArrayList(Write), job: Job, inf
         try writes.append(arena, .{ .key = t.title_key, .field = t.field, .value = try (Cover{ .source = &source.id, .path = t.path, .offset = c.offset, .length = c.length, .stamp = stamp }).format(arena) });
         if (info.cover) |found| {
             stats.covers += 1;
-            try writeShape(arena, writes, t, found.bytes);
+            try writeShape(arena, writes, t, found.shape);
         }
     }
     try appendInfo(arena, writes, t, info);
@@ -420,10 +422,19 @@ pub fn shapeField(arena: std.mem.Allocator, art_field: []const u8) ![]const u8 {
 
 /// Records a cover's shape, `<width>x<height>`, or `-` if it can't be read
 /// (so it isn't tried again until the cover changes).
-fn writeShape(arena: std.mem.Allocator, writes: *std.ArrayList(Write), t: Target, image: ?[]const u8) !void {
-    const size = if (image) |bytes| jpeg.size(bytes) catch null else null;
+fn writeShape(arena: std.mem.Allocator, writes: *std.ArrayList(Write), t: Target, size: ?jpeg.Size) !void {
     const value = if (size) |z| try std.fmt.allocPrint(arena, "{d}x{d}", .{ z.width, z.height }) else "-";
     try writes.append(arena, .{ .key = t.title_key, .field = try shapeField(arena, t.field), .value = value });
+}
+
+/// A cover's shape, from its bytes (`fetch`'s), held only until it's read
+/// (in the client's allocator), not until the job ends.
+fn fetchShape(client: *std.http.Client, scope: reach.Scope, target: []const u8, offset: u64, length: u64) !?jpeg.Size {
+    var scratch: std.heap.ArenaAllocator = .init(client.allocator);
+    defer scratch.deinit();
+    return jpeg.size(try fetch(scratch.allocator(), client, scope, target, offset, length)) catch |err| switch (err) {
+        error.NotJpeg, error.Corrupt => null,
+    };
 }
 
 /// A file's bytes, or the range of them given; at most 16 MB.
@@ -491,7 +502,26 @@ pub const RunOptions = struct {
     /// and how long, so what's found shows as it's found.
     batch: usize = 24,
     batch_ms: i64 = 750,
+    /// The most text a run writes from one source (`max_source_text`).
+    text_budget: usize = max_source_text,
 };
+
+/// The most text (titles, descriptions, genres, and the like: `text_fields`)
+/// one run of describing writes from a source, charged to each job's
+/// source; once it's spent, that source's remaining jobs wait for its next
+/// crawl. A real title's texts come to about a kilobyte, so it's some
+/// 16,000 titles' worth, a large library's first describing finishing over
+/// a few crawls; a hostile server, its texts written into the replicated
+/// library for every device, adds at most this a crawl.
+pub const max_source_text = 16 << 20;
+
+/// The fields describing writes texts read from files to (`appendInfo`).
+const text_fields = [_][]const u8{ "genre", "network", "sort", "title", "description", "released" };
+
+fn isText(field: []const u8) bool {
+    for (text_fields) |f| if (std.mem.eql(u8, f, field)) return true;
+    return false;
+}
 
 /// Describes the planned jobs with concurrent workers, committing as it
 /// goes, and taking prioritized titles first.
@@ -543,8 +573,12 @@ const Runner = struct {
     err: ?anyerror = null,
     /// Jobs whose findings are pending since the last commit.
     batched: usize = 0,
+    /// Text written from each source this run (`RunOptions.text_budget`).
+    texts: std.AutoHashMapUnmanaged([16]u8, usize) = .empty,
 
-    /// The next job: a prioritized title's, else the next in order.
+    /// The next job: a prioritized title's, else the next in order; one
+    /// whose source has spent its text budget is passed by, done, for its
+    /// next crawl.
     fn pick(r: *Runner) Io.Cancelable!?usize {
         try r.mutex.lock(r.io);
         defer r.mutex.unlock(r.io);
@@ -555,21 +589,34 @@ const Runner = struct {
             defer p.mutex.unlock(r.io);
             for (p.keys) |k| if (r.by_title.get(k)) |list| for (list.items) |i| if (!r.done[i]) {
                 r.done[i] = true;
+                if (r.spent(i)) continue;
                 return i;
             };
         }
         while (r.next < r.jobs.len) : (r.next += 1) if (!r.done[r.next]) {
             r.done[r.next] = true;
+            if (r.spent(r.next)) continue;
             return r.next;
         };
         return null;
+    }
+
+    /// Whether job `i`'s source has spent its text budget, counting the
+    /// job done if so.
+    fn spent(r: *Runner, i: usize) bool {
+        if ((r.texts.get(r.jobs[i].source.id) orelse 0) < r.options.text_budget) return false;
+        r.stats.waiting += 1;
+        if (r.options.done) |d| _ = d.fetchAdd(1, .monotonic);
+        return true;
     }
 
     fn work(r: *Runner) Io.Cancelable!void {
         while (true) {
             if (r.options.hold) |h| while (h.load(.acquire) and !(if (r.options.stop) |s| s.load(.acquire) else false)) try r.io.sleep(.fromSeconds(1), .awake);
             const i = try r.pick() orelse return;
-            // Each job reads up to a few hundred kilobytes; keep none of it.
+            // What a job reads (an MP4's `udta`, a sidecar cover) is freed
+            // as it's parsed; this holds what it found, its texts
+            // `mp4.max_text` each.
             var job_arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
             defer job_arena.deinit();
             var writes: std.ArrayList(Write) = .empty;
@@ -581,14 +628,20 @@ const Runner = struct {
             };
             try r.mutex.lock(r.io);
             defer r.mutex.unlock(r.io);
-            r.add(writes.items, stats) catch |err| {
+            r.add(r.jobs[i].source, writes.items, stats) catch |err| {
                 r.err = err;
             };
         }
     }
 
-    /// Takes a job's findings; commits once enough have gathered.
-    fn add(r: *Runner, writes: []const Write, stats: Stats) !void {
+    /// Takes a job's findings, charging their texts to its source; commits
+    /// once enough have gathered.
+    fn add(r: *Runner, source: sources_.Source, writes: []const Write, stats: Stats) !void {
+        const texts = try r.texts.getOrPut(r.arena, source.id);
+        if (!texts.found_existing) texts.value_ptr.* = 0;
+        for (writes) |w| if (isText(w.field)) {
+            texts.value_ptr.* += w.value.len;
+        };
         for (writes) |w| try r.pending.append(r.arena, .{
             .key = try r.arena.dupe(u8, w.key),
             .field = try r.arena.dupe(u8, w.field),
@@ -1096,6 +1149,11 @@ test "a movie with a poster is described again when its video changes, as a tool
 /// A minimal MP4: `ftyp`, then `moov` holding `udta` with a cover, if
 /// given, as tagged files have.
 fn testMp4(arena: std.mem.Allocator, cover: ?[]const u8) ![]u8 {
+    return testMp4Described(arena, cover, null);
+}
+
+/// `testMp4`, with a description (`ldes`), if given.
+fn testMp4Described(arena: std.mem.Allocator, cover: ?[]const u8, description: ?[]const u8) ![]u8 {
     const W = struct {
         fn atom(gpa: std.mem.Allocator, kind: []const u8, body: []const u8) ![]u8 {
             var size: [4]u8 = undefined;
@@ -1104,7 +1162,9 @@ fn testMp4(arena: std.mem.Allocator, cover: ?[]const u8) ![]u8 {
         }
     };
     const ftyp = try W.atom(arena, "ftyp", "M4V \x00\x00\x00\x00");
-    const items = if (cover) |c| try W.atom(arena, "covr", try W.atom(arena, "data", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, 13, 0, 0, 0, 0 }, c }))) else "";
+    const covr = if (cover) |c| try W.atom(arena, "covr", try W.atom(arena, "data", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, 13, 0, 0, 0, 0 }, c }))) else "";
+    const ldes = if (description) |d| try W.atom(arena, "ldes", try W.atom(arena, "data", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, 1, 0, 0, 0, 0 }, d }))) else "";
+    const items = try std.mem.concat(arena, u8, &.{ covr, ldes });
     const meta = try W.atom(arena, "meta", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, 0 }, try W.atom(arena, "hdlr", &@as([25]u8, @splat(0))), try W.atom(arena, "ilst", items) }));
     return std.mem.concat(arena, u8, &.{ ftyp, try W.atom(arena, "moov", try W.atom(arena, "udta", meta)) });
 }
@@ -1143,6 +1203,60 @@ test "a season whose first MP4 has no cover takes another's, and one with none a
     const again = try plan(fx.c, arena, &c);
     try std.testing.expectEqual(@as(usize, 0), again.jobs.len);
     try std.testing.expectEqual(@as(usize, 2), again.unchanged);
+}
+
+test "a source's texts stop at its budget, its remaining titles described in a later run" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const served = try testkit.Served.start(arena, "");
+    defer served.stop();
+    const description: [1000]u8 = @splat('a');
+    for ([_][]const u8{ "Alien (1979).m4v", "Brazil (1985).m4v", "Contact (1997).m4v" }) |name|
+        try served.tmp.dir.writeFile(io, .{ .sub_path = name, .data = try testMp4Described(arena, null, &description) });
+    const fx = try Fixture.open(io);
+    defer fx.close();
+    _ = try video.addSource(fx.c, served.url, .{});
+    const source = (try sources_.sources(freightOf(fx.c), arena))[0];
+    const crawled = try video.crawlSourceAfresh(fx.c, io, arena, &served.client, source, 1);
+    const c = [_]Crawled{.{ .source = source, .entries = crawled.entries }};
+    // Two descriptions reach it exactly: the third waits, nothing written.
+    const first = try run(io, fx.c, arena, &served.client, (try plan(fx.c, arena, &c)).jobs, .{ .workers = 1, .text_budget = 2 * description.len });
+    try std.testing.expectEqual(@as(usize, 2), first.described);
+    try std.testing.expectEqual(@as(usize, 1), first.waiting);
+    const reads_ = @import("ferry").testkit.internals.reads;
+    try std.testing.expectEqual(description.len, (try reads_.fieldValue(fx.replica(), arena, "t/m/brazil/1985", "description")).?.len);
+    try std.testing.expectEqual(@as(?[]const u8, null), try reads_.fieldValue(fx.replica(), arena, "t/m/contact/1997", "description"));
+    try std.testing.expectEqual(@as(?[]const u8, null), try reads_.fieldValue(fx.replica(), arena, "t/m/contact/1997", "art"));
+    // The next run, its budget anew, describes it.
+    const next = try plan(fx.c, arena, &c);
+    try std.testing.expectEqual(@as(usize, 1), next.jobs.len);
+    _ = try run(io, fx.c, arena, &served.client, next.jobs, .{ .workers = 1, .text_budget = 2 * description.len });
+    try std.testing.expectEqual(description.len, (try reads_.fieldValue(fx.replica(), arena, "t/m/contact/1997", "description")).?.len);
+}
+
+test "an MP4's udta is freed once parsed: what's kept is its texts and its cover's place and shape" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const served = try testkit.Served.start(arena_state.allocator(), "");
+    defer served.stop();
+    // A real JPEG's header, then 4 MiB besides.
+    const pattern = @embedFile("testdata/pattern.jpg");
+    const cover = try arena_state.allocator().alloc(u8, pattern.len + (4 << 20));
+    @memcpy(cover[0..pattern.len], pattern);
+    @memset(cover[pattern.len..], 0);
+    try served.tmp.dir.writeFile(io, .{ .sub_path = "Alien (1979).m4v", .data = try testMp4Described(arena_state.allocator(), cover, "A crew") });
+    var kept: std.heap.ArenaAllocator = .init(gpa);
+    defer kept.deinit();
+    const info = try mp4.read(kept.allocator(), &served.client, .any, try std.fmt.allocPrint(arena_state.allocator(), "{s}Alien%20(1979).m4v", .{served.url}));
+    try std.testing.expectEqual(@as(u64, cover.len), info.cover.?.length);
+    try std.testing.expectEqual(jpeg.Size{ .width = 80, .height = 120 }, info.cover.?.shape.?);
+    try std.testing.expectEqualStrings("A crew", info.description.?);
+    try std.testing.expect(kept.queryCapacity() < 4 << 10);
 }
 
 test "of files alike, a server's describes a title, not a device's own folder's" {

@@ -83,13 +83,6 @@ To come:
 * **People:** tvOS profiles as people (`runs-as-current-user`), each a device of its own person, joining as Someone New by another member's device entering its code, as one profile's app is terminated while another's runs; they catch up through other devices. To check: whether the app group container is per profile, and whether the simulator switches profiles. Without profiles, see Who's watching under [Players](#players).
 * **Icon:** real artwork for the placeholders (the Mac's too, and tvOS's layered assets and Top Shelf), from [draw-icons.swift](apple/draw-icons.swift).
 
-## Security
-
-Findings of [SECURITY.md](SECURITY.md)'s review of what others can grow, until fixed or accepted as limits:
-
-* **What describing writes isn't bounded in all:** an item's texts are 64 KiB apiece (title, description, genre, release date, network, sort names), written into the replicated library for every device, and a source may list Freight's 4 Mi files, so a hostile server could fill every device's replica. To decide: a budget for an item's metadata in all (16 KiB, say), and for the titles one crawl may add.
-* **Describing's memory:** a job keeps what it read until it ends: its MP4's `udta` (up to 16 MiB) and up to 4 others' when it has no cover, or a sidecar cover (16 MiB), so 16 workers on a hostile source may hold about 1.3 GiB at once. To fix: each other MP4 read in an arena of its own, kept only if it has the cover, and `max_udta` brought nearer a real cover's size (a few hundred kilobytes; 4 MiB, say).
-
 ## Storefront
 
 For [the storefront](storefront/README.md):

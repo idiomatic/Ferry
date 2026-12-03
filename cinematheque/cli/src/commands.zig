@@ -407,8 +407,8 @@ fn crawlAndDescribe(app: *App, db: *core.ferry_api.Collection, sources: []const 
         }
     }
     const a = done.described;
-    try app.out.print("described {d} movies and seasons ({d} unchanged) in {d} ms: {d} covers found, {d} files read, {d} failed\n", .{
-        done.plan.jobs.len, done.plan.unchanged, done.describe_ms, a.covers, a.described, a.failed,
+    try app.out.print("described {d} movies and seasons ({d} unchanged) in {d} ms: {d} covers found, {d} files read, {d} failed, {d} waiting for the next crawl\n", .{
+        done.plan.jobs.len, done.plan.unchanged, done.describe_ms, a.covers, a.described, a.failed, a.waiting,
     });
     if (failed) |err| return err;
 }

@@ -10,6 +10,7 @@ const deadline = @import("ferry").net.deadline;
 const reach = @import("freight").reach;
 const http = std.http;
 const fuzz = @import("../fuzz.zig");
+const jpeg = @import("jpeg.zig");
 
 pub const Image = enum { jpeg, png };
 
@@ -19,8 +20,10 @@ pub const Cover = struct {
     offset: u64,
     length: u64,
     image: Image,
-    /// The image itself, read with `udta`.
-    bytes: []const u8 = &.{},
+    /// Its width and height, read from the image as `udta` is parsed (a
+    /// JPEG's; none for a PNG or one that can't be read), so the image
+    /// itself isn't kept.
+    shape: ?jpeg.Size = null,
 };
 
 pub const Info = struct {
@@ -50,15 +53,36 @@ pub const Info = struct {
 /// hundred kilobytes, and a file of many such atoms is no real one.
 const max_udta = 16 << 20;
 
+/// The most of one text kept (a title, description, or the like); a
+/// longer one is left unread. Descriptions run to a couple of kilobytes; a
+/// text longer than several pages is no one's, and would be written into
+/// the library, for every device.
+pub const max_text = 16 << 10;
+
 /// The most atoms walked at a level: a movie has a few at the top, and in
 /// `moov` a track each besides a few others.
 const max_atoms = 256;
 
 /// Reads `url`'s cover and metadata. Fails with `error.NoRanges` if the
-/// server ignores range requests, rather than downloading the file.
+/// server ignores range requests, rather than downloading the file. What
+/// it reads (`udta`, up to `max_udta`) is held, in the client's allocator,
+/// only until it's parsed: `arena` gets what was found, the texts
+/// (`max_text` each) and the cover's place and shape.
 pub fn read(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, target: []const u8) !Info {
-    var f: File = .{ .arena = arena, .client = client, .scope = scope, .uri = try std.Uri.parse(target) };
-    return walk(&f);
+    var scratch: std.heap.ArenaAllocator = .init(client.allocator);
+    defer scratch.deinit();
+    var f: File = .{ .arena = scratch.allocator(), .client = client, .scope = scope, .uri = try std.Uri.parse(target) };
+    return keep(arena, try walk(&f));
+}
+
+/// `info`, its texts copied into `arena`, so what they were read from can
+/// go.
+fn keep(arena: std.mem.Allocator, info: Info) !Info {
+    var out = info;
+    inline for (.{ "title", "genre", "released", "sort_name", "sort_show", "description", "show", "network" }) |name| {
+        if (@field(info, name)) |text| @field(out, name) = try arena.dupe(u8, text);
+    }
+    return out;
 }
 
 /// Walks `f`'s atoms (a `File`, or a test's bytes in memory: `get`, and
@@ -232,9 +256,9 @@ fn setItem(info: *Info, name: [4]u8, kind: u32, value: []const u8, offset: u64) 
     const eql = std.mem.eql;
     // Text in reason: a description longer would be no one's, and would
     // be written into the library, for every device.
-    const text: ?[]const u8 = if (kind == 1 and value.len <= 64 << 10 and std.unicode.utf8ValidateSlice(value)) value else null;
+    const text: ?[]const u8 = if (kind == 1 and value.len <= max_text and std.unicode.utf8ValidateSlice(value)) value else null;
     if (eql(u8, &name, "covr") and info.cover == null and (kind == 13 or kind == 14)) {
-        info.cover = .{ .offset = offset, .length = value.len, .image = if (kind == 14) .png else .jpeg, .bytes = value };
+        info.cover = .{ .offset = offset, .length = value.len, .image = if (kind == 14) .png else .jpeg, .shape = jpeg.size(value) catch null };
     } else if (eql(u8, &name, "\xa9nam")) {
         info.title = text;
     } else if (eql(u8, &name, "\xa9gen")) {
@@ -417,15 +441,26 @@ fn fuzzUdta(_: void, smith: *std.testing.Smith) !void {
 }
 
 /// That `info`'s cover lies within `bytes` (at `base` in its file), and its
-/// texts are UTF-8 of 64 KiB at most.
+/// texts are UTF-8 of `max_text` at most.
 fn expectWithin(info: Info, bytes: []const u8, base: u64) !void {
     if (info.cover) |c| {
         try std.testing.expect(c.offset >= base and c.offset - base <= bytes.len and c.length <= bytes.len - (c.offset - base));
-        try std.testing.expectEqualSlices(u8, bytes[@intCast(c.offset - base)..][0..@intCast(c.length)], c.bytes);
     }
     for ([_]?[]const u8{ info.title, info.genre, info.released, info.sort_name, info.sort_show, info.description, info.show, info.network }) |text| if (text) |t| {
-        try std.testing.expect(t.len <= 64 << 10 and std.unicode.utf8ValidateSlice(t));
+        try std.testing.expect(t.len <= max_text and std.unicode.utf8ValidateSlice(t));
     };
+}
+
+test "a text of max_text is kept, one byte longer left unread" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const longer = try arena_state.allocator().alloc(u8, max_text + 1);
+    @memset(longer, 'a');
+    var info: Info = .{};
+    setItem(&info, "ldes".*, 1, longer[0..max_text], 0);
+    try std.testing.expectEqual(@as(usize, max_text), info.description.?.len);
+    setItem(&info, "\xa9nam".*, 1, longer, 0);
+    try std.testing.expectEqual(@as(?[]const u8, null), info.title);
 }
 
 test "a busy server isn't a verdict on the file" {
