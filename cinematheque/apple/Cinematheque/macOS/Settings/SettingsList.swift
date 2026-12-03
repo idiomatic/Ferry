@@ -333,4 +333,36 @@ struct FolderRow: View {
         NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
     }
 }
+
+/// A column of byte counts, as Settings' lists show sizes: one unit (its
+/// SI scale chosen by the largest) and one precision throughout (none for
+/// KB, one for MB, two for GB and up), so right-aligned values line up on
+/// the decimal point and compare at a glance; the heading names the unit.
+struct ByteColumn {
+    let unit: String
+    let scale: Double
+    let digits: Int
+
+    init(largest: Int64) {
+        let units: [(String, Double, Int)] = [
+            ("KB", 1e3, 0),
+            ("MB", 1e6, 1),
+            ("GB", 1e9, 2),
+            ("TB", 1e12, 2),
+        ]
+        let pick = units.last { Double(largest) >= $0.1 } ?? units[0]
+        (unit, scale, digits) = pick
+    }
+
+    /// The column's heading, naming the unit: "Size (GB)".
+    var heading: String { "Size (\(unit))" }
+
+    /// A count in the column's unit, without it: "2.12".
+    func shown(_ bytes: Int64) -> String {
+        (Double(bytes) / scale).formatted(.number.precision(.fractionLength(digits)))
+    }
+
+    /// What's here of a whole: "0.99 of 2.20".
+    func shown(_ here: Int64, of total: Int64) -> String { "\(shown(here)) of \(shown(total))" }
+}
 #endif

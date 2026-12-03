@@ -21,13 +21,15 @@ struct DownloadsPane: View {
                     .foregroundStyle(.secondary)
             }
             Section {
-                ListBox(heading: ListHeading(leading: "Title", trailing: "Size")) {
+                // One unit and precision down the column, named in its heading.
+                let column = ByteColumn(largest: Int64(rows.map { max($0.here, $0.total) }.max() ?? 0))
+                ListBox(heading: ListHeading(leading: "Title", trailing: column.heading)) {
                     if rows.isEmpty {
                         ListEmpty(text: "Nothing Downloaded")
                     } else {
                         SelectableList(selection: $selection, order: rows.map(\.id), delete: { id in rows.first { $0.id == id }.map(delete) }, open: reveal) {
                             ForEach(rows) { row in
-                                DownloadRowView(row: row)
+                                DownloadRowView(row: row, column: column)
                                     .selectableRow(row.id) { reveal(row.id) }
                                     .contextMenu {
                                         Button("Show in Finder") { show(row) }
@@ -174,6 +176,8 @@ struct DownloadRow: Identifiable {
 /// season's episodes); at its end, a gauge while it comes, and its size.
 struct DownloadRowView: View {
     let row: DownloadRow
+    /// Its size's unit and precision, the list's.
+    let column: ByteColumn
     /// Increased on a selected row's accent, where the gauge is white.
     @Environment(\.backgroundProminence) private var prominence
 
@@ -197,10 +201,11 @@ struct DownloadRowView: View {
                 DownloadGauge(value: progress)
                     .tint(prominence == .increased ? .white : nil)
             }
-            Text(row.progress == nil ? Self.size(row.here) : "\(Self.size(row.here)) of \(Self.size(row.total))")
+            // A column of its own, so the gauges beside it line up.
+            Text(row.progress == nil ? column.shown(Int64(row.here)) : column.shown(Int64(row.here), of: Int64(row.total)))
                 .monospacedDigit()
                 .foregroundStyle(.listSecondary)
-                .fixedSize()
+                .frame(minWidth: 110, alignment: .trailing)
         }
     }
 
