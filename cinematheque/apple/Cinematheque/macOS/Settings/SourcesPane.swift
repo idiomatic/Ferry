@@ -23,7 +23,7 @@ struct SourcesPane: View {
                 // Over the count, clear of the info button beside it.
                 ListBox(heading: ListHeading(leading: "Source", trailing: "Videos", inset: Self.infoWidth + 8)) {
                     if shown.isEmpty && newServer == nil {
-                        ListEmpty(text: "No Sources")
+                        ListEmpty(text: "No Sources", detail: "Add a folder on this Mac or a server, such as a NAS, with the buttons below.")
                     } else {
                         SelectableList(selection: $selection, order: shown.map(\.id), delete: remove, open: { id in editing = shown.first { $0.id == id } }) {
                             ForEach(shown) { source in

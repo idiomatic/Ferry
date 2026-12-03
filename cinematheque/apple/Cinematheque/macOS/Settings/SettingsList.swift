@@ -179,11 +179,18 @@ private struct Hairline: View {
 /// middle of its blank space.
 struct ListEmpty: View {
     let text: String
+    /// How to add one, under it, if there's a way the list itself offers.
+    var detail: String? = nil
 
     var body: some View {
-        Text(text)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: ListBox<EmptyView, EmptyView>.minRowsHeight)
+        VStack(spacing: 2) {
+            Text(text)
+            if let detail { Text(detail).font(.callout) }
+        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, SelectableRow.inset)
+        .frame(maxWidth: .infinity, minHeight: ListBox<EmptyView, EmptyView>.minRowsHeight)
     }
 }
 
