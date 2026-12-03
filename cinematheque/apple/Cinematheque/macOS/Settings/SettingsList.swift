@@ -219,7 +219,9 @@ struct ListFooter<Buttons: View, Trailing: View>: View {
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
-        HStack(spacing: 0) {
+        // Its symbols an even gap apart, whatever their widths (a folder's
+        // is wider than −), the first where the rows' symbols begin.
+        HStack(spacing: 10) {
             buttons
                 .buttonStyle(.borderless)
                 .labelStyle(.iconOnly)
@@ -253,9 +255,8 @@ struct FooterButton: View {
             // button bar's.
             Label(title, systemImage: systemImage)
                 .font(.system(size: 11))
-                // Its glyph at its segment's start, so the first begins
-                // where the rows' symbols do.
-                .frame(width: 24, height: 23, alignment: .leading)
+                // As wide as its glyph, so the bar spaces them evenly.
+                .frame(height: 23)
                 .contentShape(Rectangle())
         }
         .foregroundStyle(.secondary)
@@ -269,6 +270,7 @@ struct FooterSeparator: View {
         Rectangle().fill(Hairline.color).frame(width: 1, height: 16)
     }
 }
+
 /// A folder setting's row, as a folder source's row in Sources shows one
 /// (the folder symbol, its name, where it is after it), shown in Finder by
 /// a click on it (or its context menu), and Change… at its end, which
