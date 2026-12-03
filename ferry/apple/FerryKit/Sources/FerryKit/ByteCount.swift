@@ -1,5 +1,21 @@
 import Foundation
 
+/// Byte counts as every app's views say them, as Finder does (decimal, KB
+/// and up), but zero as a numeral with its unit ("0 KB", never "Zero KB"
+/// or "0 bytes"), so it lines up and compares with the others.
+public enum ByteCount {
+    /// A count alone, in the unit that suits it: "2.1 GB", "0 KB".
+    public static func string(_ bytes: Int64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.allowedUnits = [.useKB, .useMB, .useGB, .useTB, .usePB]
+        formatter.allowsNonnumericFormatting = false
+        return formatter.string(fromByteCount: bytes)
+    }
+
+    public static func string(_ bytes: Int) -> String { string(Int64(bytes)) }
+}
+
 /// A column of byte counts, as Settings' lists show sizes: one unit (its
 /// SI scale chosen by the largest) and one precision throughout (none for
 /// KB, one for MB, two for GB and up), so right-aligned values line up on

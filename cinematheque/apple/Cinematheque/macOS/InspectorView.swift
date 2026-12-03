@@ -662,7 +662,7 @@ struct DownloadSection: View {
 }
 
 /// A size, as Finder gives it ("4.2 GB").
-private func bytes(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
+private func bytes(_ n: Int) -> String { ByteCount.string(n) }
 
 /// Where a title's files are: its download, then each quality's sources,
 /// a folder on this Mac (shown in Finder) or a server (its folder's

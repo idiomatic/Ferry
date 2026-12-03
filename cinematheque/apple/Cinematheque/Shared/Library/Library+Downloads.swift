@@ -443,7 +443,7 @@ extension Library {
 
     /// Says how many files are left for want of room.
     private func reportNoRoom(_ files: Int) {
-        let floor = (downloads?.floor ?? 0).formatted(.byteCount(style: .file))
+        let floor = ByteCount.string(downloads?.floor ?? 0)
         report(.download, "Not enough space to download \(files == 1 ? "one more file" : "\(files) more files"): Cinematheque keeps \(floor) free.")
     }
 }

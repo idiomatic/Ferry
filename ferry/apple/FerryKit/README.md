@@ -9,7 +9,7 @@ It's a directory of its own under `apple/`, as SwiftPM names a local package by 
 * [LibraryModel.swift](Sources/FerryKit/LibraryModel.swift): what the views act on, and `LibraryWords`.
 * [Confirmations.swift](Sources/FerryKit/Confirmations.swift): leaving and removing someone, confirmed.
 * [Pairing.swift](Sources/FerryKit/Pairing.swift): the code's boxes, looking nearby, and the iPhone's and Apple TV's `AddingDevices`.
-* [ByteCount.swift](Sources/FerryKit/ByteCount.swift): columns of byte counts, one unit and precision down each.
+* [ByteCount.swift](Sources/FerryKit/ByteCount.swift): byte counts and columns of them, zero as "0 KB".
 * [Identity.swift](Sources/FerryKit/Identity.swift): an app's app group.
 * [Mac](Sources/FerryKit/Mac): the Mac's Settings' lists ([SettingsList.swift](Sources/FerryKit/Mac/SettingsList.swift)), [PeoplePane.swift](Sources/FerryKit/Mac/PeoplePane.swift), [DevicesPane.swift](Sources/FerryKit/Mac/DevicesPane.swift), and New Devices ([NewDevices.swift](Sources/FerryKit/Mac/NewDevices.swift)).
 

@@ -143,10 +143,10 @@ public struct DownloadsPane<Row: DownloadListing, Note: View>: View {
     }
 
     /// What the downloads hold, and the disk's free space, short: "3
-    /// videos, 2.1 GB · 310 GB free", none as "0 KB", not "Zero KB".
+    /// videos, 2.1 GB · 310 GB free".
     private var summary: String {
-        let free = free.map { " · \($0.formatted(.byteCount(style: .file, spellsOutZero: false))) free" } ?? ""
-        return "\(held == 1 ? "1 \(words.one)" : "\(held.formatted()) \(words.many)"), \(used.formatted(.byteCount(style: .file, spellsOutZero: false)))\(free)"
+        let free = free.map { " · \(ByteCount.string($0)) free" } ?? ""
+        return "\(held == 1 ? "1 \(words.one)" : "\(held.formatted()) \(words.many)"), \(ByteCount.string(used))\(free)"
     }
 }
 
