@@ -28,6 +28,8 @@ const Aead = std.crypto.aead.chacha_poly.ChaCha20Poly1305;
 const serve_ = @import("serve.zig");
 const discover = @import("discover.zig");
 const model_ = @import("../library/model.zig");
+const pairing_ = @import("../library/pairing.zig");
+const Store = @import("../library/store.zig").Store;
 
 pub const path = "/pair";
 
@@ -50,23 +52,13 @@ pub fn offerRecord(arena: std.mem.Allocator, name: []const u8, model: []const u8
 pub const max_failures = 3;
 pub const max_total_failures = 30;
 
-pub const Code = [6]u8;
+pub const Code = pairing_.Code;
+pub const newCode = pairing_.newCode;
+pub const Secrets = pairing_.Secrets;
 
 /// What the member's device makes of a new device: another of its person's
 /// devices (it gets the person's secret), or a new member's (it doesn't).
 pub const Kind = enum { pair, join };
-
-/// What's sent: the person's seed (its secret; zeros when joining) and the
-/// library's creator's ID.
-pub const Secrets = struct {
-    person: [32]u8,
-    creator: [32]u8,
-
-    /// Whether they make the new device a new member's (no secret sent).
-    pub fn joining(s: Secrets) bool {
-        return std.mem.allEqual(u8, &s.person, 0);
-    }
-};
 
 const sid_length = 16;
 const challenge_length = sid_length + 32;
@@ -76,15 +68,6 @@ const reply_length = 64 + Aead.tag_length;
 
 /// Who the new device is, as its reply says.
 pub const Joined = struct { person: [32]u8, device: [32]u8 };
-
-/// A random code of 6 digits.
-pub fn newCode(io: Io) Code {
-    var n: u64 = undefined;
-    io.random(std.mem.asBytes(&n));
-    var code: Code = undefined;
-    _ = std.fmt.bufPrint(&code, "{d:0>6}", .{n % 1_000_000}) catch unreachable;
-    return code;
-}
 
 fn isCode(code: []const u8) bool {
     if (code.len != 6) return false;
@@ -209,6 +192,12 @@ pub const Offer = struct {
     by_address: [max_total_failures]struct { peer: Peer, failures: u8 } = undefined,
     addresses: usize = 0,
     received: ?Secrets = null,
+
+    /// An offer to be added to a library, with a new code, as `store`'s
+    /// device.
+    pub fn of(store: *const Store, io: Io) !Offer {
+        return .{ .strings = store.strings, .code = newCode(io), .person = try store.person(), .device = try store.device() };
+    }
 
     fn failuresFrom(o: *Offer, peer: Peer) u8 {
         for (o.by_address[0..o.addresses]) |a| if (std.mem.eql(u8, &a.peer, &peer)) return a.failures;

@@ -10,7 +10,7 @@ const Io = std.Io;
 const cancel = @import("../net/cancel.zig");
 const replica_ = @import("../replica/replica.zig");
 const Replica = replica_.Replica;
-const pair_ = @import("../net/pair.zig");
+const pairing = @import("pairing.zig");
 const migrate_ = @import("migrate.zig");
 const strings_ = @import("../app/strings.zig");
 const Strings = strings_.Strings;
@@ -202,14 +202,9 @@ pub const Store = struct {
         return std.fmt.allocPrintSentinel(arena, "{s}{s}", .{ s.strings.app.instance_prefix, std.fmt.bytesToHex(try s.device(), .lower)[0..8] }, 0);
     }
 
-    /// An offer to be added to a library, with a new code, as this device.
-    pub fn offer(s: *const Store, io: Io) !pair_.Offer {
-        return .{ .strings = s.strings, .code = pair_.newCode(io), .person = try s.person(), .device = try s.device() };
-    }
-
     /// Takes what a member's device sent in adding this one: the library,
     /// and its person's secret, if added as another of the person's devices.
-    pub fn join(s: *Store, arena: std.mem.Allocator, secrets: pair_.Secrets) !void {
+    pub fn join(s: *Store, arena: std.mem.Allocator, secrets: pairing.Secrets) !void {
         if (!secrets.joining()) try s.pair(arena, &std.fmt.bytesToHex(secrets.person, .lower));
         const place = try s.newPlace(arena, secrets.creator);
         try s.setCreatorIn(arena, place, secrets.creator);

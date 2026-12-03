@@ -104,3 +104,24 @@ test "fuzz: signed requests" {
     try seed.writer.writeAll("a folder");
     try std.testing.fuzz({}, fuzzCheck, .{ .corpus = &.{seed.written()} });
 }
+
+test "a signed request holds for its bytes, its recipient, and lately, from a member's device" {
+    var p = try testkit.Devices.init();
+    defer p.deinit();
+    const arena = p.arena_state.allocator();
+    const a = &p.replicas[0];
+    const b = &p.replicas[1];
+    const c = &p.replicas[2];
+    const word = try sign(arena, b, a.device(), 1_000_000, "GET /hal/03 Daisy.smp");
+    const by = try check(arena, a, word, "GET /hal/03 Daisy.smp", 1_000_000 + 1000);
+    try std.testing.expectEqual(b.device(), by.device);
+    try std.testing.expectEqual(b.personId(), by.person);
+    try std.testing.expectError(error.BadSignature, check(arena, a, word, "GET /hal/04 Bicycle.smp", 1_000_000));
+    try std.testing.expectError(error.BadSignature, check(arena, c, word, "GET /hal/03 Daisy.smp", 1_000_000));
+    try std.testing.expectError(error.Stale, check(arena, a, word, "GET /hal/03 Daisy.smp", 1_000_000 + freshness_ms + 1));
+    var forged = word;
+    forged[140] ^= 1;
+    try std.testing.expectError(error.BadSignature, check(arena, a, forged, "GET /hal/03 Daisy.smp", 1_000_000));
+    try a.removeMember(2000, b.personId());
+    try std.testing.expectError(error.NotAMember, check(arena, a, word, "GET /hal/03 Daisy.smp", 1_000_000));
+}

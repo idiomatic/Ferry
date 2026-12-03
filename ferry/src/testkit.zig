@@ -13,6 +13,55 @@ pub fn replica(device: u8) !Replica {
     return Replica.open(std.testing.allocator, std.testing.io, &strings, ":memory:", creator, .from(&strings, @splat(device)));
 }
 
+/// Person `seed`'s ID, as its seed's bytes make it (person 1 founding
+/// `replica`'s library).
+pub fn person(seed: u8) ![32]u8 {
+    return (try replica_.personKeyPair(&strings, @splat(seed))).public_key.toBytes();
+}
+
+/// Three devices of one library in memory, each its own person's, syncing
+/// as devices would.
+pub const Devices = struct {
+    arena_state: std.heap.ArenaAllocator,
+    replicas: [3]Replica,
+
+    /// Replica 0's person founds the library; `added` of the others' people
+    /// are members, and every replica has caught up with replica 0.
+    pub fn initAdding(added: usize) !Devices {
+        var others: Devices = .{ .arena_state = .init(std.testing.allocator), .replicas = undefined };
+        const creator = try person(1);
+        for (&others.replicas, 1..) |*r, seed| {
+            r.* = try Replica.open(std.testing.allocator, std.testing.io, &strings, ":memory:", creator, .from(&strings, @splat(@intCast(seed))));
+        }
+        for (1..added + 1) |i| try others.replicas[0].addMember(1, try person(@intCast(i + 1)));
+        for (1..others.replicas.len) |i| _ = try others.sync(i, 0);
+        return others;
+    }
+
+    pub fn init() !Devices {
+        return initAdding(2);
+    }
+
+    pub fn deinit(others: *Devices) void {
+        for (&others.replicas) |*r| r.close();
+        others.arena_state.deinit();
+    }
+
+    /// Replica `dst` pulls from `src`.
+    pub fn sync(others: *Devices, dst: usize, src: usize) !replica_.Stats {
+        return replica_.sync(others.arena_state.allocator(), &others.replicas[dst], &others.replicas[src]);
+    }
+
+    /// Replica `r`'s winning value of `key`'s `field`, else `Missing`.
+    pub fn value(others: *Devices, r: usize, key: []const u8, field: []const u8) ![]const u8 {
+        const s = try others.replicas[r].db.prepare("SELECT value FROM winners WHERE key = ?1 AND field = ?2");
+        defer s.finalize();
+        try s.bind(.{ key, field });
+        if (!try s.step()) return error.Missing;
+        return others.arena_state.allocator().dupe(u8, s.blob(0));
+    }
+};
+
 /// A fuzz test's corpus (`std.testing.fuzz`'s), each input its parts, one
 /// for each `Smith.slice` the test takes, length-prefixed as `Smith` reads
 /// them; plain `zig build test` runs each once.

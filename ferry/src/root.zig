@@ -59,7 +59,7 @@ test {
     _ = @import("api/cresult.zig");
     _ = @import("library/keys.zig");
     _ = @import("library/migrate.zig");
-    _ = @import("library/common_dir.zig");
+    _ = @import("replica/common_dir.zig");
     _ = @import("net/libraries.zig");
     _ = @import("net/links.zig");
     _ = @import("net/cancel.zig");

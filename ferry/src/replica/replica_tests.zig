@@ -29,50 +29,8 @@ const max_vector_entries = replica.max_vector_entries;
 const personKeyPair = replica.personKeyPair;
 const verifyBatch = replica.verifyBatch;
 
-fn testPerson(seed: u8) !Device {
-    return (try personKeyPair(&testkit.strings, @splat(seed))).public_key.toBytes();
-}
-
-const Devices = struct {
-    arena_state: std.heap.ArenaAllocator,
-    replicas: [3]Replica,
-
-    /// Replica 0's person founds the library; `added` of the others' people
-    /// are members, and every replica has caught up with replica 0.
-    fn initAdding(added: usize) !Devices {
-        var others: Devices = .{ .arena_state = .init(testing.allocator), .replicas = undefined };
-        const creator = try testPerson(1);
-        for (&others.replicas, 1..) |*r, seed| {
-            r.* = try Replica.open(testing.allocator, testing.io, &testkit.strings, ":memory:", creator, .from(&testkit.strings, @splat(@intCast(seed))));
-        }
-        for (1..added + 1) |i| try others.replicas[0].addMember(1, try testPerson(@intCast(i + 1)));
-        for (1..others.replicas.len) |i| _ = try others.sync(i, 0);
-        return others;
-    }
-
-    fn init() !Devices {
-        return initAdding(2);
-    }
-
-    fn deinit(others: *Devices) void {
-        for (&others.replicas) |*r| r.close();
-        others.arena_state.deinit();
-    }
-
-    fn sync(others: *Devices, dst: usize, src: usize) !Stats {
-        return replica_sync(others.arena_state.allocator(), &others.replicas[dst], &others.replicas[src]);
-    }
-
-    fn value(others: *Devices, r: usize, key: []const u8, field: []const u8) ![]const u8 {
-        const s = try others.replicas[r].db.prepare("SELECT value FROM winners WHERE key = ?1 AND field = ?2");
-        defer s.finalize();
-        try s.bind(.{ key, field });
-        if (!try s.step()) return error.Missing;
-        return others.arena_state.allocator().dupe(u8, s.blob(0));
-    }
-};
-
-const replica_sync = sync;
+const testPerson = testkit.person;
+const Devices = testkit.Devices;
 
 test "concurrent writes to one field converge on the later one" {
     var p = try Devices.init();
@@ -456,125 +414,6 @@ test "an app's rules: a device's keys its own, a person's their devices', a clai
     try testing.expectEqualStrings("red", try p.value(2, bay, "color"));
 }
 
-test "a signed request holds for its bytes, its recipient, and lately, from a member's device" {
-    const signed = @import("../library/signed.zig");
-    var p = try Devices.init();
-    defer p.deinit();
-    const arena = p.arena_state.allocator();
-    const a = &p.replicas[0];
-    const b = &p.replicas[1];
-    const c = &p.replicas[2];
-    const word = try signed.sign(arena, b, a.device(), 1_000_000, "GET /hal/03 Daisy.smp");
-    const by = try signed.check(arena, a, word, "GET /hal/03 Daisy.smp", 1_000_000 + 1000);
-    try testing.expectEqual(b.device(), by.device);
-    try testing.expectEqual(b.personId(), by.person);
-    try testing.expectError(error.BadSignature, signed.check(arena, a, word, "GET /hal/04 Bicycle.smp", 1_000_000));
-    try testing.expectError(error.BadSignature, signed.check(arena, c, word, "GET /hal/03 Daisy.smp", 1_000_000));
-    try testing.expectError(error.Stale, signed.check(arena, a, word, "GET /hal/03 Daisy.smp", 1_000_000 + signed.freshness_ms + 1));
-    var forged = word;
-    forged[140] ^= 1;
-    try testing.expectError(error.BadSignature, signed.check(arena, a, forged, "GET /hal/03 Daisy.smp", 1_000_000));
-    try a.removeMember(2000, b.personId());
-    try testing.expectError(error.NotAMember, signed.check(arena, a, word, "GET /hal/03 Daisy.smp", 1_000_000));
-}
-
-test "a shared list is every member's to see, and its owner's alone to change" {
-    const lists = @import("../library/lists.zig");
-    var p = try Devices.init();
-    defer p.deinit();
-    const arena = p.arena_state.allocator();
-    const a = &p.replicas[0];
-    const b = &p.replicas[1];
-    const id = try lists.create(testing.io, a, arena, 1000, "Date Night");
-    try lists.setEntry(a, arena, 1001, id, "s/hal/03-daisy", "1");
-    try lists.setEntry(a, arena, 1002, id, "s/hal/04-bicycle", "1");
-    try lists.setMode(testing.io, a, arena, 1003, id, .shared);
-    _ = try p.sync(1, 0);
-
-    // b sees a's list, as a's, with its entries.
-    var seen = try lists.lists(b, arena, "Favorites");
-    try testing.expectEqual(@as(usize, 2), seen.len);
-    try testing.expectEqualStrings("Date Night", seen[1].name);
-    try testing.expect(!seen[1].mine and seen[1].mode == .shared);
-    try testing.expectEqualStrings(&std.fmt.bytesToHex(a.personId(), .lower), seen[1].owner);
-    try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{s}/{s}", .{ seen[1].owner, id }), seen[1].id);
-    try testing.expectEqual(@as(usize, 2), seen[1].entries.len);
-    try testing.expectError(error.NotFound, lists.setEntry(b, arena, 2000, id, "s/hal/05-pod-bay", "1"));
-
-    // b writing to it anyway, as if it were its own: c takes none of it.
-    const key = try std.fmt.allocPrint(arena, "lists/{s}/{s}", .{ std.fmt.bytesToHex(a.personId(), .lower), id });
-    try b.write(2001, key, "s/hal/05-pod-bay", "1");
-    try b.write(2002, key, "name", "Mine Now");
-    _ = try p.sync(2, 0);
-    const stats = try p.sync(2, 1);
-    try testing.expectEqual(@as(usize, 2), stats.refused);
-    seen = try lists.lists(&p.replicas[2], arena, "Favorites");
-    try testing.expectEqualStrings("Date Night", seen[1].name);
-    try testing.expectEqual(@as(usize, 2), seen[1].entries.len);
-
-    // Made private again, it's gone from b's lists, and a keeps its entries.
-    try lists.setMode(testing.io, a, arena, 3000, id, .private);
-    _ = try p.sync(1, 0);
-    try testing.expectEqual(@as(usize, 1), (try lists.lists(b, arena, "Favorites")).len);
-    seen = try lists.lists(a, arena, "Favorites");
-    try testing.expect(seen[0].mine and seen[0].mode == .private);
-    try testing.expectEqual(@as(usize, 2), seen[0].entries.len);
-}
-
-test "a collaborative list is every member's to change, alike on every device, and its owner keeps it as merged" {
-    const lists = @import("../library/lists.zig");
-    var p = try Devices.init();
-    defer p.deinit();
-    const arena = p.arena_state.allocator();
-    const a = &p.replicas[0];
-    const b = &p.replicas[1];
-    const c = &p.replicas[2];
-    const id = try lists.create(testing.io, a, arena, 1000, "Road Trip");
-    try lists.setEntry(a, arena, 1001, id, "a/hal/daisy", "1");
-    try lists.setMode(testing.io, a, arena, 1002, id, .collaborative);
-    _ = try p.sync(1, 0);
-
-    // b changes it, by its ID as b sees it: one on, one off.
-    var seen = try lists.lists(b, arena, "Favorites");
-    try testing.expect(!seen[1].mine and seen[1].mode == .collaborative);
-    const theirs = seen[1].id;
-    try lists.setEntry(b, arena, 2000, theirs, "a/hal/pod-bay", "1");
-    try lists.setEntry(b, arena, 2001, theirs, "a/hal/daisy", "");
-    seen = try lists.lists(b, arena, "Favorites");
-    try testing.expectEqual(@as(usize, 1), seen[1].entries.len);
-    try testing.expectEqualStrings("a/hal/pod-bay", seen[1].entries[0].key);
-
-    // a, and c (from b alone), read it alike.
-    _ = try p.sync(0, 1);
-    _ = try p.sync(2, 1);
-    for ([_]*Replica{ a, c }) |r| {
-        const l = for (try lists.lists(r, arena, "Favorites")) |l| {
-            if (std.mem.endsWith(u8, l.id, id)) break l;
-        } else return error.TestUnexpectedResult;
-        try testing.expectEqual(@as(usize, 1), l.entries.len);
-        try testing.expectEqualStrings("a/hal/pod-bay", l.entries[0].key);
-    }
-
-    // The newest write of an entry wins, whoever's: a puts back what b took off.
-    try lists.setEntry(a, arena, 3000, id, "a/hal/daisy", "1");
-    _ = try p.sync(1, 0);
-    try testing.expectEqual(@as(usize, 2), (try lists.lists(b, arena, "Favorites"))[1].entries.len);
-
-    // Made shared, it keeps the entries as merged, and b can't change it.
-    try lists.setMode(testing.io, a, arena, 4000, id, .shared);
-    _ = try p.sync(1, 0);
-    seen = try lists.lists(b, arena, "Favorites");
-    try testing.expect(seen[1].mode == .shared);
-    try testing.expectEqual(@as(usize, 2), seen[1].entries.len);
-    try testing.expectError(error.ReadOnly, lists.setEntry(b, arena, 4001, theirs, "a/hal/hal", "1"));
-
-    // A member's key for another's list holds entries alone: no name, no mode.
-    const mine = try std.fmt.allocPrint(arena, "lists/{s}/c/{s}/{s}", .{ std.fmt.bytesToHex(b.personId(), .lower), std.fmt.bytesToHex(a.personId(), .lower), id });
-    try b.write(5000, mine, "name", "Hijacked");
-    const stats = try p.sync(0, 1);
-    try testing.expectEqual(@as(usize, 1), stats.refused);
-}
-
 test "batches from devices of people who aren't members are rejected, then accepted once added" {
     var p = try Devices.initAdding(1); // replica 2's person isn't a member
     defer p.deinit();
@@ -798,9 +637,9 @@ test "private data reaches its person's other devices, directly, and no one else
     try testing.expectError(error.Missing, p.value(0, key, "position"));
     // Nor can a relay them: b2 learns nothing private through a, and isn't
     // misled into thinking it has.
-    _ = try replica_sync(p.arena_state.allocator(), &b2, a);
+    _ = try sync(p.arena_state.allocator(), &b2, a);
     try testing.expectEqual(@as(i64, 0), try b2.db.scalar("SELECT count(*) FROM winners WHERE key LIKE 'private/%'"));
-    _ = try replica_sync(p.arena_state.allocator(), &b2, b);
+    _ = try sync(p.arena_state.allocator(), &b2, b);
     const s = try b2.db.prepare("SELECT value FROM winners WHERE key = ?1 AND field = 'position'");
     defer s.finalize();
     try s.bind(.{key});
@@ -834,7 +673,7 @@ test "a device that lost its replica gets its own private data back" {
     var b2 = try Replica.open(testing.allocator, testing.io, &testkit.strings, ":memory:", try testPerson(1), .{ .device = @splat(2), .person = Identity.from(&testkit.strings, @splat(2)).person });
     defer b2.close();
     try testing.expectEqualSlices(u8, &b.device(), &b2.device());
-    const stats = try replica_sync(p.arena_state.allocator(), &b2, b);
+    const stats = try sync(p.arena_state.allocator(), &b2, b);
     try testing.expectEqual(@as(usize, 0), stats.refused);
     const s = try b2.db.prepare("SELECT value FROM winners WHERE key = ?1 AND field = 'position'");
     defer s.finalize();

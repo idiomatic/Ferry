@@ -708,7 +708,7 @@ pub const Suite = struct {
         self.pairStop();
         const p = try self.gpa.create(Pairing);
         errdefer self.gpa.destroy(p);
-        p.* = .{ .offer = self.store.offer(self.io) catch |e| return wrap(e), .arena = .init(self.gpa), .host = undefined };
+        p.* = .{ .offer = @import("../net/pair.zig").Offer.of(&self.store, self.io) catch |e| return wrap(e), .arena = .init(self.gpa), .host = undefined };
         errdefer p.arena.deinit();
         const a = p.arena.allocator();
         p.host = .{

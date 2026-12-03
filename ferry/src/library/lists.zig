@@ -34,14 +34,14 @@ const Replica = replica_.Replica;
 const names_ = @import("names.zig");
 const keys = @import("keys.zig");
 const testkit = @import("../testkit.zig");
+const validEntry = keys.validEntry;
+const parseContribution = keys.parseContribution;
+const parsePublic = keys.parsePublic;
+const validId = keys.validListId;
 
 /// The first list's ID, as its entries were first stored.
-pub const first_list_id = "watchlist";
-
-/// A name's most bytes: a list's name is a word or two.
-const max_name = 200;
-/// An entry's key's most bytes.
-const max_entry = 1024;
+pub const first_list_id = keys.first_list_id;
+pub const Mode = keys.Mode;
 
 pub const List = struct {
     /// Its ID; another member's, `<owner>/<id>`, as each person has a
@@ -65,11 +65,6 @@ pub const Entry = struct {
     key: []const u8,
     value: []const u8,
 };
-
-/// Who sees a list, and who changes it: its owner alone, every member
-/// seeing it, or every member changing its entries too, as its mode's log
-/// names it (`private`, `shared`, `collaborative`).
-pub const Mode = enum { private, shared, collaborative };
 
 /// This person's lists, then other members' shared ones, each by name.
 pub fn lists(replica: *Replica, arena: std.mem.Allocator, first_name: []const u8) ![]const List {
@@ -189,7 +184,7 @@ fn modeOf(replica: *Replica, public_key: []const u8) !Mode {
     defer s.finalize();
     try s.bind(.{public_key});
     if (!try s.step()) return .private;
-    // Admission takes no other (see `validPublicField`).
+    // Admission takes no other (see `keys.validPublicField`).
     return std.meta.stringToEnum(Mode, s.blob(0)) orelse error.Malformed;
 }
 
@@ -290,12 +285,6 @@ pub fn setEntry(replica: *Replica, arena: std.mem.Allocator, wall_ms: u64, id: [
     try writeEntries(replica, arena, wall_ms, list, &.{.{ entry, value }});
 }
 
-/// Whether a field names an entry: neither a list's `name` nor its mode's
-/// log, and of a key's length.
-fn validEntry(field: []const u8) bool {
-    return field.len > 0 and field.len <= max_entry and !std.mem.eql(u8, field, "name") and !std.mem.startsWith(u8, field, "mode:");
-}
-
 /// One of this person's own lists, which only they change.
 pub fn own(replica: *Replica, arena: std.mem.Allocator, id: []const u8) !List {
     // Found by ID, its name unread.
@@ -367,66 +356,9 @@ fn contribution(arena: std.mem.Allocator, member: []const u8, owner: []const u8,
     return std.fmt.allocPrint(arena, keys.lists ++ "{s}/c/{s}/{s}", .{ member, owner, id });
 }
 
-/// A member's collaborative key's member, owner (64 hex digits each), and
-/// list ID, if it's well formed.
-pub fn parseContribution(k: []const u8) ?struct { member: []const u8, owner: []const u8, id: []const u8 } {
-    const n = keys.lists.len;
-    if (k.len < n + 64 + 3 + 64 + 2 or !std.mem.startsWith(u8, k, keys.lists)) return null;
-    const member = k[n..][0..64];
-    if (!isHex(member) or !std.mem.eql(u8, k[n + 64 ..][0..3], "/c/")) return null;
-    const owner = k[n + 67 ..][0..64];
-    if (!isHex(owner) or k[n + 67 + 64] != '/') return null;
-    const id = k[n + 67 + 65 ..];
-    return if (validId(id)) .{ .member = member, .owner = owner, .id = id } else null;
-}
-
-fn isHex(s: []const u8) bool {
-    for (s) |c| if (!std.ascii.isDigit(c) and !(c >= 'a' and c <= 'f')) return false;
-    return true;
-}
-
-/// Whether a field of a member's collaborative key is one it has: an
-/// entry, as only the owner names a list or changes its mode.
-pub fn validContributionField(field: []const u8, value: []const u8) bool {
-    _ = value;
-    return validEntry(field);
-}
-
-/// A public list key's owner (64 hex digits) and ID, if it's well formed.
-pub fn parsePublic(k: []const u8) ?struct { owner: []const u8, id: []const u8 } {
-    const n = keys.lists.len;
-    if (k.len < n + 64 + 2 or !std.mem.startsWith(u8, k, keys.lists) or k[n + 64] != '/') return null;
-    const owner = k[n..][0..64];
-    for (owner) |c| if (!std.ascii.isDigit(c) and !(c >= 'a' and c <= 'f')) return null;
-    const id = k[n + 65 ..];
-    return if (validId(id)) .{ .owner = owner, .id = id } else null;
-}
-
-/// Whether a field of a public list key is one a list has: its `name`, a
-/// change of its mode (`mode:` and 16 hex digits, a `Mode`'s name), or an
-/// entry.
-pub fn validPublicField(field: []const u8, value: []const u8) bool {
-    if (std.mem.eql(u8, field, "name")) return value.len <= max_name;
-    if (std.mem.startsWith(u8, field, "mode:")) {
-        if (field.len != 5 + 16) return false;
-        for (field[5..]) |c| if (!std.ascii.isHex(c)) return false;
-        return std.meta.stringToEnum(Mode, value) != null;
-    }
-    return validEntry(field);
-}
-
-/// An ID this code makes (16 hex digits), or the Watchlist's: none from
-/// another device can name a key of another kind.
-fn validId(id: []const u8) bool {
-    if (std.mem.eql(u8, id, first_list_id)) return true;
-    if (id.len != 16) return false;
-    for (id) |c| if (!std.ascii.isHex(c)) return false;
-    return true;
-}
-
 pub fn checkName(name: []const u8) ![]const u8 {
     const n = std.mem.trim(u8, name, " \t\r\n");
-    if (n.len == 0 or n.len > max_name or !std.unicode.utf8ValidateSlice(n)) return error.InvalidArgument;
+    if (n.len == 0 or n.len > keys.max_list_name or !std.unicode.utf8ValidateSlice(n)) return error.InvalidArgument;
     for (n) |c| if (c < 0x20 or c == 0x7f) return error.InvalidArgument;
     return n;
 }
@@ -493,4 +425,99 @@ test "a list shared keeps its entries, renamed and changed where they are" {
     try setMode(std.testing.io, &r, arena, 7, first_list_id, .shared);
     try remove(&r, arena, 8, first_list_id);
     try std.testing.expectEqual(@as(usize, 0), (try lists(&r, arena, "Favorites")).len);
+}
+
+test "a shared list is every member's to see, and its owner's alone to change" {
+    var p = try testkit.Devices.init();
+    defer p.deinit();
+    const arena = p.arena_state.allocator();
+    const a = &p.replicas[0];
+    const b = &p.replicas[1];
+    const id = try create(std.testing.io, a, arena, 1000, "Date Night");
+    try setEntry(a, arena, 1001, id, "s/hal/03-daisy", "1");
+    try setEntry(a, arena, 1002, id, "s/hal/04-bicycle", "1");
+    try setMode(std.testing.io, a, arena, 1003, id, .shared);
+    _ = try p.sync(1, 0);
+
+    // b sees a's list, as a's, with its entries.
+    var seen = try lists(b, arena, "Favorites");
+    try std.testing.expectEqual(@as(usize, 2), seen.len);
+    try std.testing.expectEqualStrings("Date Night", seen[1].name);
+    try std.testing.expect(!seen[1].mine and seen[1].mode == .shared);
+    try std.testing.expectEqualStrings(&std.fmt.bytesToHex(a.personId(), .lower), seen[1].owner);
+    try std.testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{s}/{s}", .{ seen[1].owner, id }), seen[1].id);
+    try std.testing.expectEqual(@as(usize, 2), seen[1].entries.len);
+    try std.testing.expectError(error.NotFound, setEntry(b, arena, 2000, id, "s/hal/05-pod-bay", "1"));
+
+    // b writing to it anyway, as if it were its own: c takes none of it.
+    const theirs = try public(arena, &std.fmt.bytesToHex(a.personId(), .lower), id);
+    try b.write(2001, theirs, "s/hal/05-pod-bay", "1");
+    try b.write(2002, theirs, "name", "Mine Now");
+    _ = try p.sync(2, 0);
+    const stats = try p.sync(2, 1);
+    try std.testing.expectEqual(@as(usize, 2), stats.refused);
+    seen = try lists(&p.replicas[2], arena, "Favorites");
+    try std.testing.expectEqualStrings("Date Night", seen[1].name);
+    try std.testing.expectEqual(@as(usize, 2), seen[1].entries.len);
+
+    // Made private again, it's gone from b's lists, and a keeps its entries.
+    try setMode(std.testing.io, a, arena, 3000, id, .private);
+    _ = try p.sync(1, 0);
+    try std.testing.expectEqual(@as(usize, 1), (try lists(b, arena, "Favorites")).len);
+    seen = try lists(a, arena, "Favorites");
+    try std.testing.expect(seen[0].mine and seen[0].mode == .private);
+    try std.testing.expectEqual(@as(usize, 2), seen[0].entries.len);
+}
+
+test "a collaborative list is every member's to change, alike on every device, and its owner keeps it as merged" {
+    var p = try testkit.Devices.init();
+    defer p.deinit();
+    const arena = p.arena_state.allocator();
+    const a = &p.replicas[0];
+    const b = &p.replicas[1];
+    const c = &p.replicas[2];
+    const id = try create(std.testing.io, a, arena, 1000, "Road Trip");
+    try setEntry(a, arena, 1001, id, "a/hal/daisy", "1");
+    try setMode(std.testing.io, a, arena, 1002, id, .collaborative);
+    _ = try p.sync(1, 0);
+
+    // b changes it, by its ID as b sees it: one on, one off.
+    var seen = try lists(b, arena, "Favorites");
+    try std.testing.expect(!seen[1].mine and seen[1].mode == .collaborative);
+    const theirs = seen[1].id;
+    try setEntry(b, arena, 2000, theirs, "a/hal/pod-bay", "1");
+    try setEntry(b, arena, 2001, theirs, "a/hal/daisy", "");
+    seen = try lists(b, arena, "Favorites");
+    try std.testing.expectEqual(@as(usize, 1), seen[1].entries.len);
+    try std.testing.expectEqualStrings("a/hal/pod-bay", seen[1].entries[0].key);
+
+    // a, and c (from b alone), read it alike.
+    _ = try p.sync(0, 1);
+    _ = try p.sync(2, 1);
+    for ([_]*Replica{ a, c }) |r| {
+        const l = for (try lists(r, arena, "Favorites")) |l| {
+            if (std.mem.endsWith(u8, l.id, id)) break l;
+        } else return error.TestUnexpectedResult;
+        try std.testing.expectEqual(@as(usize, 1), l.entries.len);
+        try std.testing.expectEqualStrings("a/hal/pod-bay", l.entries[0].key);
+    }
+
+    // The newest write of an entry wins, whoever's: a puts back what b took off.
+    try setEntry(a, arena, 3000, id, "a/hal/daisy", "1");
+    _ = try p.sync(1, 0);
+    try std.testing.expectEqual(@as(usize, 2), (try lists(b, arena, "Favorites"))[1].entries.len);
+
+    // Made shared, it keeps the entries as merged, and b can't change it.
+    try setMode(std.testing.io, a, arena, 4000, id, .shared);
+    _ = try p.sync(1, 0);
+    seen = try lists(b, arena, "Favorites");
+    try std.testing.expect(seen[1].mode == .shared);
+    try std.testing.expectEqual(@as(usize, 2), seen[1].entries.len);
+    try std.testing.expectError(error.ReadOnly, setEntry(b, arena, 4001, theirs, "a/hal/hal", "1"));
+
+    // A member's key for another's list holds entries alone: no name, no mode.
+    const mine = try std.fmt.allocPrint(arena, "lists/{s}/c/{s}/{s}", .{ std.fmt.bytesToHex(b.personId(), .lower), std.fmt.bytesToHex(a.personId(), .lower), id });
+    try b.write(5000, mine, "name", "Hijacked");
+    const stats = try p.sync(0, 1);
+    try std.testing.expectEqual(@as(usize, 1), stats.refused);
 }

@@ -26,9 +26,9 @@
 const std = @import("std");
 const Io = std.Io;
 const cancel = @import("../net/cancel.zig");
-const replica_ = @import("../replica/replica.zig");
+const replica_ = @import("replica.zig");
 const Replica = replica_.Replica;
-const frames = @import("../replica/frames.zig");
+const frames = @import("frames.zig");
 
 const magic = "ferry membership 1\n";
 const suffix = ".frames";

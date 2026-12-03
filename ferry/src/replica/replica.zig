@@ -7,7 +7,6 @@ const Io = std.Io;
 const Ed25519 = std.crypto.sign.Ed25519;
 const Blake3 = std.crypto.hash.Blake3;
 const sqlite = @import("sqlite.zig");
-const lists = @import("../library/lists.zig");
 const keys = @import("../library/keys.zig");
 const merkle = @import("merkle.zig");
 const Hlc = @import("hlc.zig").Hlc;
@@ -704,8 +703,8 @@ pub const Replica = struct {
     /// member's for a collaborative one (`lists/<member>/c/<owner>/<id>`) an
     /// entry; the first person's devices alone write each (`owned.core`).
     fn listFieldValid(op: Op) bool {
-        if (lists.parsePublic(op.key) != null) return lists.validPublicField(op.field, op.value);
-        if (lists.parseContribution(op.key) != null) return lists.validContributionField(op.field, op.value);
+        if (keys.parsePublic(op.key) != null) return keys.validPublicField(op.field, op.value);
+        if (keys.parseContribution(op.key) != null) return keys.validContributionField(op.field, op.value);
         return false;
     }
 
@@ -1164,7 +1163,7 @@ pub const Replica = struct {
     /// common directory's lock, the others' membership taken in first, this
     /// one's dropped after (see common_dir.zig).
     fn inCommon(replica: *Replica, root: []const u8, wall_ms: u64, comptime f: anytype, args: anytype) anyerror!void {
-        const common_dir_ = @import("../library/common_dir.zig");
+        const common_dir_ = @import("common_dir.zig");
         var arena_state = std.heap.ArenaAllocator.init(replica.gpa);
         defer arena_state.deinit();
         const arena = arena_state.allocator();

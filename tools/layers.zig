@@ -48,14 +48,6 @@ const parts = [_]Part{
             .{ "net", 3 },
             .{ "api", 4 },
         }),
-        .known = &.{
-            .{ "library/browsers.zig", "net/pair.zig" },
-            .{ "library/store.zig", "net/pair.zig" },
-            .{ "replica/replica.zig", "library/lists.zig" },
-            .{ "replica/replica.zig", "library/common_dir.zig" },
-            .{ "replica/replica_tests.zig", "library/lists.zig" },
-            .{ "replica/replica_tests.zig", "library/signed.zig" },
-        },
     },
     .{
         .src = "freight/src",

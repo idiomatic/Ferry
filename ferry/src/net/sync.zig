@@ -387,7 +387,7 @@ pub fn answerPush(sharing: *const Sharing, opened: *Opened, io: Io, arena: std.m
         }
     };
     // A membership's changes, for the suite's other apps.
-    if (stats.won > 0) @import("../library/common_dir.zig").share(io, src, checked.now);
+    if (stats.won > 0) @import("../replica/common_dir.zig").share(io, src, checked.now);
     try s.send(arena, .pushed, &.{});
 }
 

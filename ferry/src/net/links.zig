@@ -151,7 +151,7 @@ const Store = @import("../library/store.zig").Store;
 const sync_ = @import("sync.zig");
 const deadline = @import("deadline.zig");
 const discover_ = @import("discover.zig");
-const common_dir_ = @import("../library/common_dir.zig");
+const common_dir_ = @import("../replica/common_dir.zig");
 
 /// How often devices are looked for, to link with any newly found.
 pub const discover_ms = 60 * 1000;

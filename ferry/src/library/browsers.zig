@@ -11,14 +11,14 @@
 //! Kept in `<identity>/browsers`, a line each: the cookie's SHA-256 in hex,
 //! the person's ID in hex, and when it was paired, in milliseconds,
 //! separated by tabs; changed holding the directory's lock (as the common
-//! directory's membership is, common_dir.zig), so a suite's apps pairing or
+//! directory's membership is, replica/common_dir.zig), so a suite's apps pairing or
 //! forgetting browsers at once lose none.
 
 const std = @import("std");
 const Io = std.Io;
 const Sha256 = std.crypto.hash.sha2.Sha256;
-const pair_ = @import("../net/pair.zig");
-const common_dir = @import("common_dir.zig");
+const pairing = @import("pairing.zig");
+const common_dir = @import("../replica/common_dir.zig");
 
 /// The most browsers waiting for their codes to be taken at once.
 const max_pending = 16;
@@ -38,7 +38,7 @@ pub const Kept = struct {
 /// Where a browser stands, by its cookie.
 pub const State = enum { none, waiting, paired };
 
-const Pending = struct { token: [32]u8, code: pair_.Code, until_ms: u64 };
+const Pending = struct { token: [32]u8, code: pairing.Code, until_ms: u64 };
 
 pub const Browsers = struct {
     gpa: std.mem.Allocator,
@@ -88,12 +88,12 @@ pub const Browsers = struct {
 
     /// A new browser waiting, replacing the oldest if they're many: the code
     /// to show it, and its `Set-Cookie` header's value.
-    pub fn begin(b: *Browsers, io: Io, arena: std.mem.Allocator, now_ms: u64) !struct { code: pair_.Code, set_cookie: []const u8 } {
+    pub fn begin(b: *Browsers, io: Io, arena: std.mem.Allocator, now_ms: u64) !struct { code: pairing.Code, set_cookie: []const u8 } {
         var token: [32]u8 = undefined;
         io.random(&token);
         b.mutex.lockUncancelable(io);
         defer b.mutex.unlock(io);
-        const code = pair_.newCode(io);
+        const code = pairing.newCode(io);
         const p: Pending = .{ .token = token, .code = code, .until_ms = now_ms + pending_ms };
         if (b.count < max_pending) {
             b.pending[b.count] = p;

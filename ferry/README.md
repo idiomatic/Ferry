@@ -26,14 +26,14 @@ Ferry, module `ferry` ([root.zig](src/root.zig)), its files by layer; Freight's,
 | [frames](src/replica/frames.zig) | The sync frame protocol: version vectors, and a sync's operations by batch, written and checked |
 | [reads](src/replica/reads.zig) | A replica's reads as the API offers them: a key's fields with their write times, scans of chosen fields, private keys relative to this person's, and values this device keeps alone |
 | [sqlite](src/replica/sqlite.zig) | Minimal SQLite bindings |
+| [common_dir](src/replica/common_dir.zig) | A library's membership kept in common by a suite's apps on one device, in the suite's common directory |
 | **[store](src/library/store.zig)** | A device's data directory: its identity, its libraries, each library's membership and the app's collection of it; offering to be added, and taking what adding it sent |
 | [migrate](src/library/migrate.zig) | A replica from before the split made into its library's membership and its collection, once |
-| [common_dir](src/library/common_dir.zig) | A library's membership kept in common by a suite's apps on one device, in the suite's common directory |
-| [keys](src/library/keys.zig) | The keys Ferry writes, by name |
+| [keys](src/library/keys.zig) | The keys Ferry writes, by name, and lists' keys and fields as admission takes them |
 | [names](src/library/names.zig) | People's and devices' names, models, and forms |
 | [lists](src/library/lists.zig) | A person's lists (the first named by its app), private, and lists shared with every member |
 | [model](src/library/model.zig) | What kind of device one is, shown under its name |
-| [browsers](src/library/browsers.zig), [signed](src/library/signed.zig) | Browsers paired as this device's person's; requests signed as a device for another |
+| [browsers](src/library/browsers.zig), [signed](src/library/signed.zig), [pairing](src/library/pairing.zig) | Browsers paired as this device's person's; requests signed as a device for another; pairing's code and the secrets it sends |
 | **[sync](src/net/sync.zig)** | Sync in sessions, gzipped: requests signed by the device and certified by its person, served only to members, without other people's private streams; syncing with each device in turn, and leaving |
 | [session](src/net/session.zig) | Ferry's port's sessions over TCP: a hello of one round trip, signed by the device answering, agreeing a key each way; messages sealed with ChaCha20-Poly1305, numbered |
 | [discover](src/net/discover.zig) | DNS-SD: advertising and browsing devices |

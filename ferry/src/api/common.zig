@@ -86,7 +86,7 @@ pub fn keyArg(text: []const u8) Error![32]u8 {
 }
 
 pub const keys_ = @import("../library/keys.zig");
-pub const common_dir_ = @import("../library/common_dir.zig");
+pub const common_dir_ = @import("../replica/common_dir.zig");
 pub const browsers_ = @import("../library/browsers.zig");
 pub const web_ = @import("../net/web.zig");
 
