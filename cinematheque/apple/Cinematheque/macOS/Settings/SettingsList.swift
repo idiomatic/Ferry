@@ -269,4 +269,52 @@ struct FooterSeparator: View {
         Rectangle().fill(Hairline.color).frame(width: 1, height: 16)
     }
 }
+/// A folder setting's row, as Xcode's Locations shows one: the folder's
+/// own icon and name, its path under it; at the row's end Show in Finder
+/// (as the lists and inspector show it; the icon and name too) and
+/// Change…, which `change` answers (a folder chooser). No pop-up: each is
+/// one click, in sight.
+struct FolderRow: View {
+    let path: String
+    let change: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: show) {
+                HStack(spacing: 8) {
+                    Image(nsImage: Self.icon(path))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(FileManager.default.displayName(atPath: path))
+                        Text((path as NSString).abbreviatingWithTildeInPath)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .truncationMode(.middle)
+                    }
+                    .lineLimit(1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(path)
+            Spacer(minLength: 8)
+            Button("Show in Finder", systemImage: "folder", action: show)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Show in Finder")
+            Button("Change…", action: change)
+        }
+    }
+
+    private func show() {
+        NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
+    }
+
+    /// A folder's icon at the text's size, 16 points (Workspace gives 32).
+    private static func icon(_ path: String) -> NSImage {
+        let icon = NSWorkspace.shared.icon(forFile: path)
+        icon.size = NSSize(width: 16, height: 16)
+        return icon
+    }
+}
 #endif

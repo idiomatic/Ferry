@@ -11,25 +11,7 @@ struct DownloadsPane: View {
     var body: some View {
         Form {
             Section {
-                // A pop-up of the folder, as Safari's download location is:
-                // its icon and name, its path as help; Other… chooses another.
-                LabeledContent("Folder") {
-                    Menu {
-                        Button("Show in Finder") {
-                            NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: library.downloadsDir)
-                        }
-                        Divider()
-                        Button("Other…") { choosing = true }
-                    } label: {
-                        Label {
-                            Text(FileManager.default.displayName(atPath: library.downloadsDir))
-                        } icon: {
-                            Image(nsImage: Self.icon(library.downloadsDir))
-                        }
-                    }
-                    .fixedSize()
-                    .help((library.downloadsDir as NSString).abbreviatingWithTildeInPath)
-                }
+                FolderRow(path: library.downloadsDir) { choosing = true }
                 LabeledContent("Downloaded", value: downloaded)
                 if let d = library.downloads, d.running, d.total_mb > 0 {
                     LabeledContent("Downloading") {
@@ -58,14 +40,6 @@ struct DownloadsPane: View {
         // in the Download menus, and what's kept free in the footer.
         let free = library.downloads?.free.map { "; \($0.formatted(.byteCount(style: .file))) free" } ?? ""
         return "\(held == 1 ? "1 video" : "\(held.formatted()) videos"), \(size)\(free)"
-    }
-
-    /// A folder's icon at a menu's size, 16 points, as Safari's download
-    /// location shows it (Workspace gives 32, which a menu's label keeps).
-    private static func icon(_ path: String) -> NSImage {
-        let icon = NSWorkspace.shared.icon(forFile: path)
-        icon.size = NSSize(width: 16, height: 16)
-        return icon
     }
 
     private var floor: String { (library.downloads?.floor ?? 0).formatted(.byteCount(style: .file)) }

@@ -220,7 +220,7 @@ private struct SourceSheet: View {
     /// The prefix of names to skip, none if empty.
     @State private var skip = ""
     /// For a folder of this Mac, the folder it's served from, which
-    /// Choose… changes.
+    /// Change… changes.
     @State private var path: String?
     @State private var choosing = false
     /// A server's address, as shown and typed: changed, it moves there
@@ -264,29 +264,15 @@ private struct SourceSheet: View {
     private var shownAddress: String { source.reached.removingPercentEncoding ?? source.reached }
 
     /// A server's address, which moves it, or a folder of
-    /// this Mac, which Choose… changes, as the Downloads pane's; and what
+    /// this Mac, which Change… changes, as the Downloads pane's; and what
     /// can change, as Settings' forms are.
     private var form: some View {
         Form {
             if let path {
                 Section {
-                    LabeledContent("Folder") {
-                        HStack {
-                            Text((path as NSString).abbreviatingWithTildeInPath)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .help(path)
-                            Button("Show in Finder", systemImage: "folder") {
-                                NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
-                            }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .help("Show in Finder")
-                            Button("Choose…") { choosing = true }
-                        }
-                    }
+                    FolderRow(path: path) { choosing = true }
                 } footer: {
-                    Text("Moved its videos (to a new drive, say)? Choose where they are now; they stay in the library.")
+                    Text("Moved its videos (to a new drive, say)? Change it to where they are now; they stay in the library.")
                         .foregroundStyle(.secondary)
                 }
             } else {
