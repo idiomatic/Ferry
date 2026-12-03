@@ -13,7 +13,8 @@
 //!   zig build release            every part's build, ReleaseSafe, as releases are
 //!
 //! `-Doptimize` passes on to each. With `-Dapple` (on a Mac), `test` also
-//! runs each part's Swift package's tests (`<part>/apple/Package.swift`)
+//! runs each part's Swift packages' tests (`<part>/apple/Package.swift`, or
+//! one directory down, `<part>/apple/FerryKit/Package.swift`)
 //! and builds each Xcode project (`<part>/apple/*.xcodeproj`, its scheme
 //! its name) in Debug for every platform its `SUPPORTED_PLATFORMS` names
 //! (from `project.xcproj`, else `project.pbxproj`), each with
@@ -82,16 +83,17 @@ fn appleSteps(b: *std.Build, tops: []const []const u8, test_step: *std.Build.Ste
         const dir_path = b.fmt("{s}/apple", .{top});
         var dir = root.openDir(io, dir_path, .{ .iterate = true }) catch continue;
         defer dir.close(io);
-        if (has(io, dir, "Package.swift")) {
-            const swift = b.addSystemCommand(&.{ "swift", "test" });
-            swift.setCwd(b.path(dir_path));
-            swift.setName(b.fmt("swift test in {s}", .{dir_path}));
-            swift.has_side_effects = true;
-            swift.expectExitCode(0);
-            test_step.dependOn(&swift.step);
-        }
+        if (has(io, dir, "Package.swift")) swiftTest(b, dir_path, test_step);
         var entries = dir.iterate();
         while (try entries.next(io)) |entry| {
+            // A package a directory of its own (`apple/FerryKit`), as SwiftPM
+            // names a package by its directory.
+            if (entry.kind == .directory and !std.mem.endsWith(u8, entry.name, ".xcodeproj")) {
+                var sub = dir.openDir(io, entry.name, .{}) catch continue;
+                defer sub.close(io);
+                if (has(io, sub, "Package.swift")) swiftTest(b, b.fmt("{s}/{s}", .{ dir_path, entry.name }), test_step);
+                continue;
+            }
             if (!std.mem.endsWith(u8, entry.name, ".xcodeproj")) continue;
             const scheme = entry.name[0 .. entry.name.len - ".xcodeproj".len];
             const project = b.fmt("{s}/{s}", .{ dir_path, entry.name });
@@ -125,6 +127,16 @@ fn appleSteps(b: *std.Build, tops: []const []const u8, test_step: *std.Build.Ste
             }
         }
     }
+}
+
+/// `swift test` in the package at `dir_path`, for `test`.
+fn swiftTest(b: *std.Build, dir_path: []const u8, test_step: *std.Build.Step) void {
+    const swift = b.addSystemCommand(&.{ "swift", "test" });
+    swift.setCwd(b.path(dir_path));
+    swift.setName(b.fmt("swift test in {s}", .{dir_path}));
+    swift.has_side_effects = true;
+    swift.expectExitCode(0);
+    test_step.dependOn(&swift.step);
 }
 
 /// The platforms an Xcode project's `SUPPORTED_PLATFORMS` may name, by

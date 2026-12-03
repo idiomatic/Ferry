@@ -2,15 +2,48 @@
 import AppKit
 import SwiftUI
 
+/// The Mac's New Devices (in Devices, as yours) or New People (in People,
+/// as someone new's): those nearby offering to be added, each a `PairRow`,
+/// else `Looking`.
+public struct NewDevicesSection<Library: LibraryModel>: View {
+    let library: Library
+    let whose: Whose
+    @State private var nearby: [NearbyDevice] = []
+
+    public init(_ library: Library, whose: Whose) {
+        self.library = library
+        self.whose = whose
+    }
+
+    public var body: some View {
+        Section {
+            ForEach(nearby) { device in
+                PairRow(library: library, device: device, whose: whose) { done in nearby.removeAll { $0.id == done.id } }
+            }
+            if nearby.isEmpty { Looking() }
+        } header: {
+            switch whose {
+            case .yours: Text("New Devices")
+            case .someoneNew: Text("New People")
+            }
+        } footer: {
+            switch whose {
+            case .yours: Text("To add one of your devices, choose Join a Library on it, and enter the code it shows here. Add only your own: it can act as you, sharing your \(library.words.own). To add someone else's, use People.")
+            case .someoneNew: Text("To add someone, have them choose Join a Library on their device, and enter the code it shows here. They join with their own \(library.words.own).")
+            }
+        }
+        .modifier(LookingNearby(library, devices: $nearby))
+    }
+}
+
 /// A new device nearby offering to be added: the code it shows, entered
 /// here, then Add (Return in the code pressing it, once it's in) pairs it,
-/// as this person's (`own`, in Devices) or someone new's, adding its person
-/// (in People), and `paired` moves it on.
-struct PairRow: View {
+/// as `whose`, and `paired` moves it on.
+private struct PairRow<Library: LibraryModel>: View {
+    let library: Library
     let device: NearbyDevice
-    let own: Bool
+    let whose: Whose
     let paired: (NearbyDevice) -> Void
-    @Environment(Library.self) private var library
     @State private var code = ""
     @State private var pairing = false
     @State private var failure: String?
@@ -56,13 +89,11 @@ struct PairRow: View {
     }
 
     /// Adds it as another of this person's devices, or a new member's.
-    private func add() { pair(own ? library.pairPerson : library.pairMember) }
-
-    private func pair(_ adding: @escaping (NearbyDevice, String) async -> String?) {
+    private func add() {
         guard code.count == CodeBoxes.length, !pairing else { return }
         pairing = true
         Task {
-            failure = await adding(device, code)
+            failure = await library.pair(device, code: code, as: whose)
             // A wrong code: shaken off, to type again. Paired, it stays
             // pairing (its buttons dimmed) until it leaves New Devices, as
             // the device stops offering.
@@ -71,7 +102,7 @@ struct PairRow: View {
                 withAnimation(.linear(duration: 0.4)) { shakes += 1 }
                 code = ""
             } else {
-                // Out of New Devices, and into Your Devices (or People).
+                // Out of New Devices, and into Devices (or People).
                 withAnimation { paired(device) }
             }
         }
@@ -108,7 +139,7 @@ private struct CodeField: View {
             // Disabled while pairing, it lost focus: back, to type again.
             .onChange(of: shakes) { focused = true }
             .onChange(of: code) { _, typed in
-                let digits = String(typed.filter(\.isNumber).prefix(CodeBoxes.length))
+                let digits = CodeBoxes.digits(typed)
                 if digits != typed { code = digits }
             }
     }

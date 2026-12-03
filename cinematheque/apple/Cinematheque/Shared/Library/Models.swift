@@ -1,5 +1,6 @@
 import CCinematheque
 import CFerry
+import FerryKit
 import Foundation
 
 /// A cover: a byte range of a file in a source.
@@ -424,93 +425,6 @@ nonisolated struct Source: Identifiable, Hashable {
     /// Its server and folders, as a person reads them: "art › Movies ›
     /// 2160p".
     var displayName: String { path.joined(separator: " › ") }
-}
-
-struct Member: Identifiable, Hashable {
-    let id: String
-    let name: String?
-    let you: Bool
-}
-
-/// One of this person's devices, as Ferry lists them.
-struct Device: Identifiable, Hashable {
-    let id: String
-    /// As it named itself, or the device that paired it did; nil until one
-    /// has.
-    let name: String?
-    let you: Bool
-    /// Its model, as it recorded it ("iPhone 13 mini"), if it has.
-    var model: String?
-    /// Its class, as it says of itself; `FERRY_FORM_OTHER` for one that
-    /// hasn't said.
-    var form: FerryForm
-    /// When it last synced with this device, either way, if it has.
-    var seen: Date?
-
-    /// What to call it: its name, else its model, else what it is.
-    var shownName: String { name ?? model ?? "Unnamed Device" }
-
-    /// When it was last seen, as Settings says it: "Seen 5 minutes ago",
-    /// or "Not seen yet".
-    var seenText: String { seenAgo.map { "Seen \($0)" } ?? "Not seen yet" }
-
-    /// How long ago it was seen ("5 minutes ago", "just now"), if it has
-    /// been.
-    var seenAgo: String? {
-        guard let seen else { return nil }
-        guard Date.now.timeIntervalSince(seen) >= 60 else { return "just now" }
-        let when = RelativeDateTimeFormatter()
-        when.dateTimeStyle = .named
-        return when.localizedString(for: seen, relativeTo: .now)
-    }
-
-    /// Its SF Symbol, as Apple's own lists of devices show them: by its
-    /// class, a Mac's by its model too; one that hasn't said its class, by
-    /// its model alone (as builds before recorded it); else a display's.
-    var symbol: String {
-        let model = model ?? ""
-        func has(_ part: String) -> Bool { model.localizedCaseInsensitiveContains(part) }
-        let desktop = has("mini") ? "macmini" : has("Studio") ? "macstudio" : has("Mac Pro") ? "macpro.gen3" : "desktopcomputer"
-        switch form {
-        case FERRY_FORM_PHONE: return has("iPod") ? "ipodtouch" : "iphone"
-        case FERRY_FORM_TABLET: return "ipad"
-        case FERRY_FORM_TV: return "appletv"
-        case FERRY_FORM_LAPTOP: return "laptopcomputer"
-        case FERRY_FORM_DESKTOP: return desktop
-        default: break
-        }
-        if has("iPhone") { return "iphone" }
-        if has("iPad") { return "ipad" }
-        if has("iPod") { return "ipodtouch" }
-        if has("Apple TV") { return "appletv" }
-        if has("Vision") { return "visionpro" }
-        if has("MacBook") { return "laptopcomputer" }
-        if has("Mac") { return desktop }
-        return "display"
-    }
-
-    static func == (a: Device, b: Device) -> Bool {
-        a.id == b.id && a.name == b.name && a.you == b.you && a.model == b.model && a.form == b.form && a.seen == b.seen
-    }
-
-    func hash(into hasher: inout Hasher) { hasher.combine(id) }
-}
-
-/// A device found nearby, or added by address.
-struct NearbyDevice: Identifiable, Hashable {
-    let url: String
-    let device: String?
-    /// What kind of device, as one offering to be added says ("iPhone 13
-    /// mini").
-    let model: String?
-    /// How it stands to this device: offering to be added (`url` is where
-    /// to pair it), a member's device decides what it is.
-    let relation: FerryRelation
-    var isOffering: Bool { relation == FERRY_RELATION_OFFERING }
-    var id: String { url }
-    /// Its device's name, if any, as the core shows it (by its host's,
-    /// where it advertised only a generic one, as tvOS and iOS give apps).
-    var deviceName: String? { device.flatMap { $0.isEmpty ? nil : $0 } }
 }
 
 /// A device just paired: its person's ID and its own.

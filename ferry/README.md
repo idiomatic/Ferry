@@ -3,7 +3,7 @@
 Ferry carries libraries between devices: who's in them, what's in them, and where each person stopped. Apps embed it, each bringing its content types: small values carried inline, large ones by reference, such as a URL to a video. There's no central server: every device holds what it's in, syncs with the others it can reach, and fetches from any source that holds a file.
 
 * [AGENTS.md](AGENTS.md) specifies what's built, its [Lexicon](AGENTS.md#lexicon) every part's words (Freight's in [its own](../freight/AGENTS.md#lexicon)); [CONTRACT.md](CONTRACT.md) sets the terms with apps; [DEVELOPMENT.md](DEVELOPMENT.md) holds the plans; [CHANGELOG.md](CHANGELOG.md) records its changes; [SECURITY.md](SECURITY.md) lists what it parses from others, within what bounds, each parser's fuzz target, and how to report a vulnerability.
-* [apple](apple/README.md) holds what Apple apps share; [Freight](../freight/README.md), beside Ferry, what libraries point at. Browsers reach a library only through an app's own front-end, which asks Ferry's checks of each request; Ferry's port is for devices.
+* [apple/FerryKit](apple/FerryKit/README.md) holds what Apple apps share; [Freight](../freight/README.md), beside Ferry, what libraries point at. Browsers reach a library only through an app's own front-end, which asks Ferry's checks of each request; Ferry's port is for devices.
 
 ```sh
 zig build test

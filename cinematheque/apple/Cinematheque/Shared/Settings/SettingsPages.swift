@@ -1,4 +1,5 @@
 #if os(iOS) || os(tvOS)
+import FerryKit
 import SwiftUI
 
 /// The iPhone's and Apple TV's Settings, each kind of thing a page of its
@@ -71,7 +72,7 @@ struct SettingsView: View {
                 RefreshStatus()
             }
             #endif
-            SettingsSection(footer: "Takes this \(Library.deviceKind) out of the library, to join another or give it to someone. Its videos stay where they are.", problem: leavingNote) {
+            SettingsSection(footer: "Takes this \(ThisDevice.kind) out of the library, to join another or give it to someone. Its videos stay where they are.", problem: leavingNote) {
                 Button(leaving.underWay ? "Leaving…" : "Leave This Library…", role: .destructive, action: leaving.ask)
                     .disabled(leaving.underWay)
                     .explained()
@@ -80,7 +81,7 @@ struct SettingsView: View {
         // Left, the iPhone's sheet goes with the library, for setup beneath
         // it, as the Mac's Settings window does; failing, it stays to say
         // why. An Apple TV's Settings are a tab of their own.
-        .confirmsLeaving(leaving) {
+        .confirmsLeaving(leaving, library) {
             #if os(iOS)
             if !library.hasLibrary { dismiss() }
             #endif
@@ -114,7 +115,7 @@ private struct PeoplePage: View {
             }
             NewDevices.someone
         }
-        .confirmsRemoving(member: $removing)
+        .confirmsRemoving(member: $removing, library)
     }
 }
 
@@ -149,7 +150,7 @@ private struct PersonPage: View {
         }
         // Gone (removed here or elsewhere): back to the list.
         .onChange(of: member == nil) { if member == nil { dismiss() } }
-        .confirmsRemoving(member: $removing)
+        .confirmsRemoving(member: $removing, library)
     }
 }
 
@@ -172,7 +173,7 @@ private struct DevicesPage: View {
                 }
             }
             NewDevices.device
-            SettingsSection(footer: "While Cinematheque is open, your other devices catch up with this \(Library.deviceKind) directly, so what you watch here reaches them at once.") {
+            SettingsSection(footer: "While Cinematheque is open, your other devices catch up with this \(ThisDevice.kind) directly, so what you watch here reaches them at once.") {
                 Toggle("Share While Open", isOn: Bindable(library).sharing)
                     .explained()
             }
@@ -183,13 +184,13 @@ private struct DevicesPage: View {
 /// A device, by its kind's symbol on the iPhone and iPad, with its model
 /// and when it was last seen under its name, as Apple's own lists of
 /// devices have them; this one labeled as this device ("This iPhone",
-/// `Library.deviceKind`), its name under it. On the Apple TV, its name
+/// `ThisDevice.kind`), its name under it. On the Apple TV, its name
 /// alone, this one's "This Apple TV" with its name as its value, as a
 /// row's room is a button's, and its page says the rest.
 private struct DeviceLabel: View {
     let device: Device
 
-    private var title: String { device.you ? "This \(Library.deviceKind)" : device.shownName }
+    private var title: String { device.you ? "This \(ThisDevice.kind)" : device.shownName }
     private var detail: String {
         device.you ? device.shownName : [device.model, device.seenText].compactMap { $0 }.joined(separator: " · ")
     }
@@ -221,9 +222,9 @@ private struct DevicePage: View {
     private var device: Device? { library.devices.first { $0.id == id } }
 
     var body: some View {
-        SettingsForm(title: device.map { $0.you ? "This \(Library.deviceKind)" : $0.name ?? "Device" } ?? "Device") {
+        SettingsForm(title: device.map { $0.you ? "This \(ThisDevice.kind)" : $0.name ?? "Device" } ?? "Device") {
             if let device {
-                SettingsSection(footer: device.you ? "This \(Library.deviceKind), by the name everyone in the library sees, so they know whose devices are whose." : "The name everyone in the library sees it by.") {
+                SettingsSection(footer: device.you ? "This \(ThisDevice.kind), by the name everyone in the library sees, so they know whose devices are whose." : "The name everyone in the library sees it by.") {
                     NameField(title: "Name", name: device.name ?? "") { name in
                         if device.you { library.setDeviceName(name) } else { library.renameDevice(device.id, name) }
                     }
@@ -260,15 +261,15 @@ private struct NewDevices: View {
     let title: String
     /// What to do, before anything's chosen.
     let about: String
-    /// Adds the device by its code, as whose it is.
-    let add: (Library, NearbyDevice, String) async -> String?
+    /// Whose it is, once added.
+    let whose: Whose
 
     /// Another of this person's devices.
     static var device: NewDevices {
         NewDevices(
             title: "Add a Device",
             about: "On your device, choose Join a Library; it shows here, then enter the code it shows. Add only your own: it can act as you, sharing your progress and lists.",
-            add: { await $0.pairPerson($1, code: $2) })
+            whose: .yours)
     }
 
     /// Someone new's device, who joins as a member.
@@ -276,7 +277,7 @@ private struct NewDevices: View {
         NewDevices(
             title: "Add Someone",
             about: "On their device, have them choose Join a Library; it shows here, then enter the code it shows. They keep their own progress and lists.",
-            add: { await $0.pairMember($1, code: $2) })
+            whose: .someoneNew)
     }
 
     @Environment(Library.self) private var library
@@ -287,14 +288,14 @@ private struct NewDevices: View {
 
     var body: some View {
         SettingsSection(header: title, footer: adding.note ?? about, problem: adding.problem) {
-            ForEach(adding.offering) { device in
+            ForEach(adding.nearby) { device in
                 // Again, it closes.
                 Button { adding.choose(device) } label: { label(device) }
                     .disabled(adding.pairing != nil)
                     #if os(tvOS)
                     .background {
                         KeyboardField(title: "The code \(device.deviceName ?? "it") shows", text: "", input: .code, typing: Binding(get: { adding.entering == device.url }, set: { if !$0 { adding.entering = nil } })) {
-                            adding.pair(device, $0) { await add(library, $0, $1) }
+                            adding.pair(device, $0, to: library, as: whose)
                         }
                         .unseen()
                     }
@@ -306,9 +307,9 @@ private struct NewDevices: View {
                 if adding.entering == device.url { codeField(device) }
                 #endif
             }
-            if adding.offering.isEmpty { Looking() }
+            if adding.nearby.isEmpty { Looking() }
         }
-        .modifier(Nearby(devices: $adding.nearby))
+        .modifier(LookingNearby(library, devices: $adding.nearby))
     }
 
     private func label(_ device: NearbyDevice) -> some View {
@@ -340,9 +341,9 @@ private struct NewDevices: View {
             .disabled(adding.pairing != nil)
             .onAppear { typingCode = true }
             .onChange(of: adding.code) {
-                let digits = String(adding.code.filter(\.isNumber).prefix(CodeBoxes.length))
+                let digits = CodeBoxes.digits(adding.code)
                 if digits != adding.code { adding.code = digits }
-                if digits.count == CodeBoxes.length { adding.pair(device, digits) { await add(library, $0, $1) } }
+                if digits.count == CodeBoxes.length { adding.pair(device, digits, to: library, as: whose) }
             }
     }
     #endif

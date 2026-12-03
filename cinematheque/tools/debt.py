@@ -33,6 +33,10 @@ files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-st
 code = [f for f in files if f.endswith((".zig", ".swift", ".js"))]
 texts = {f: (root / f).read_text() for f in code}
 everything = "\n".join(texts.values()) + (root / "core/include/cinematheque.h").read_text()
+# Ferry's and Freight's Swift packages, whose protocols the app's
+# declarations answer (`LibraryModel`'s `nameYourself`).
+kits = [p for d in ("ferry/apple", "freight/apple") for p in (root.parent / d).rglob("*.swift") if ".build" not in p.parts]
+everything += "\n".join(p.read_text() for p in kits)
 words = collections.Counter(re.findall(r"[A-Za-z_]\w*", everything))
 
 unused = []

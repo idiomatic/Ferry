@@ -1,4 +1,5 @@
 #if os(macOS)
+import FerryKit
 import SwiftUI
 
 /// A tile's details: a larger cover, its metadata, playing it, and its

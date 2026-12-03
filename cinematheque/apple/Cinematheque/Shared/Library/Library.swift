@@ -1,5 +1,6 @@
 import CCinematheque
 import CFerry
+import FerryKit
 import Foundation
 import Observation
 import os
@@ -113,11 +114,11 @@ final class Library {
     /// name, where the platform knows it.
     private func describeDevice() {
         guard let suite = handle.flatMap({ cq_ferry_suite($0.pointer) }) else { return }
-        let failed = withCStrings([Platform.deviceName, Platform.model] + (Platform.personName.map { [$0] } ?? [])) { strings, count in
-            var description = FerryDescription(name: strings![0], model: strings![1], form: Platform.form, person: count > 2 ? strings![2] : nil)
+        let failed = withCStrings([ThisDevice.name, ThisDevice.model] + (Platform.personName.map { [$0] } ?? [])) { strings, count in
+            var description = FerryDescription(name: strings![0], model: strings![1], form: FerryForm(rawValue: ThisDevice.form.rawValue), person: count > 2 ? strings![2] : nil)
             return ferry_describe_device(suite, &description) != 0
         }
-        if failed { report(.read, "Couldn't save this \(Self.deviceKind)'s name and model for the library's other devices to show: \(Self.reason(.last())).") }
+        if failed { report(.read, "Couldn't save this \(ThisDevice.kind)'s name and model for the library's other devices to show: \(Self.reason(.last())).") }
     }
 
     /// The tiles read at once as the library opens, on the main thread, so

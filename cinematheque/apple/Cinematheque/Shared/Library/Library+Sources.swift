@@ -1,5 +1,6 @@
 import CCinematheque
 import CFerry
+import FerryKit
 import Foundation
 import os
 #if os(macOS)

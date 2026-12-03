@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Settings' People and Devices panes, pairing, and confirmations are FerryKit's, shared with Phonotheque; with them, a code pasted on the iPhone or Apple TV adds its device once.
 * Each source's last crawl is noted by Freight's crawl itself, as its listing ends, no longer by Cinematheque's: a failure filing what it found (this device's storage) no longer shows the source as failed; a source whose quality a newer device set isn't crawled, its last crawl noted as declined (Freight's `declineSource`), so Sources still says to update this device. `crawl` says each source that failed on stderr, by its address and why, the rest crawled still, then fails; `source show` says how this device's last crawl of it went (`last       failed (Unreachable: ConnectionRefused)`, `last       declined (UnknownQualitySetting)`).
 * On the Mac, search stays over the grid as the inspector opens and closes, no longer flashing into the inspector's toolbar; toggling the inspector gives the keys to the covers, and ⌘F returns them to search.
 * A device that can't save its name and model says so in those words, not "Couldn't describe this Mac".

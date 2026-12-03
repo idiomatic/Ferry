@@ -1,5 +1,6 @@
 import CCinematheque
 import CFerry
+import FerryKit
 import Foundation
 
 /// Ferry's interface (ferry.h), on the library's own suite (`cq_ferry_suite`),
@@ -80,7 +81,7 @@ extension Library {
                     name: d.name.map { String(cString: $0) },
                     you: d.you,
                     model: d.model.map { String(cString: $0) },
-                    form: d.form,
+                    form: Device.Form(rawValue: d.form.rawValue) ?? .other,
                     seen: d.seen_ms == 0 ? nil : Date(timeIntervalSince1970: Double(d.seen_ms) / 1000)
                 )
             }
@@ -121,7 +122,7 @@ nonisolated func nearbyDevices(_ suite: OpaquePointer) -> [NearbyDevice] {
             url: String(cString: n.url),
             device: n.device.map { String(cString: $0) },
             model: n.model.map { String(cString: $0) },
-            relation: n.relation
+            relation: NearbyDevice.Relation(rawValue: n.relation.rawValue) ?? .stranger
         )
     }
 }

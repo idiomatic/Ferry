@@ -59,7 +59,7 @@ Every app opens its suite with its `App` (`FerryApp`), so one library serves all
 
 ## FerryKit
 
-The C interface in Swift types (structs copied out and freed, errors thrown); setup and pairing (Create a Library; Join a Library by code, offered only to a device without a person; this device's name suggested from its platform's and host's, unless they're generic); and settings for people, devices, sources, and downloads, the library's pages' native twin.
+Built: Ferry's records in Swift, the Mac's People and Devices panes and their lists, pairing, and confirmations ([AGENTS.md](AGENTS.md#ferrykit)); sources and downloads are FreightKit's. To come: the C interface in Swift types (structs copied out and freed, errors thrown), so apps stop reading Ferry's C themselves; setup (Create a Library; Join a Library by code, offered only to a device without a person; this device's name suggested from its platform's and host's, unless they're generic); and the iPhone's and Apple TV's Settings pages, the library's pages' native twin.
 
 ## The web
 

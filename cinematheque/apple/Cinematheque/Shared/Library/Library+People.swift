@@ -1,5 +1,6 @@
 import CCinematheque
 import CFerry
+import FerryKit
 import Foundation
 
 extension Library {
@@ -25,7 +26,7 @@ extension Library {
     func offerPairing() -> Pairing? {
         // As setup leaves, once paired, its screen may ask once more.
         guard !hasLibrary else { return nil }
-        return read({ cq_ferry_suite($0).flatMap { ferry_pair_offer($0, Platform.deviceName, Platform.model) } }, Pairing.init)
+        return read({ cq_ferry_suite($0).flatMap { ferry_pair_offer($0, ThisDevice.name, ThisDevice.model) } }, Pairing.init)
     }
 
     /// The offer's state; once paired, this device has its person and library.
@@ -75,22 +76,10 @@ extension Library {
         case .failure(let failure)?:
             switch failure.error {
             case FERRY_ERROR_WRONG_CODE: return "That isn't the code \(name) shows. Check it, and try again."
-            case FERRY_ERROR_CLOSED: return "\(name) stopped taking codes from this \(Self.deviceKind) after too many wrong ones. On it, show a new code."
+            case FERRY_ERROR_CLOSED: return "\(name) stopped taking codes from this \(ThisDevice.kind) after too many wrong ones. On it, show a new code."
             default: return "Couldn't pair with \(name): \(Self.reason(failure))."
             }
         }
-    }
-
-    /// What this device is, as a person calls it ("this Mac"): on iOS, by
-    /// its form, an iPod touch by its model.
-    static var deviceKind: String {
-        #if os(tvOS)
-        "Apple TV"
-        #elseif os(iOS)
-        if Platform.form == FERRY_FORM_TABLET { "iPad" } else if Platform.model.hasPrefix("iPod") { "iPod touch" } else { "iPhone" }
-        #else
-        "Mac"
-        #endif
     }
 
     /// Renames another of this person's devices (or this one), for every
@@ -169,4 +158,29 @@ extension Library {
     func nearby() async -> [NearbyDevice] {
         await apart { handle in cq_ferry_suite(handle).map(nearbyDevices) ?? [] } ?? []
     }
+}
+
+/// The library as FerryKit's views act on it.
+extension Library: LibraryModel {
+    var otherDevices: Int { status?.others ?? 0 }
+
+    var words: LibraryWords {
+        LibraryWords(items: "videos", together: "watch", own: "progress and watchlist", leaving: "returns to its welcome window, to join a library again or create another")
+    }
+
+    func nameYourself(_ name: String) { setPersonName(name) }
+
+    /// This device's name, as its own; another's, under this person.
+    func nameDevice(_ id: Device.ID, _ name: String) {
+        if id == status?.device { setDeviceName(name) } else { renameDevice(id, name) }
+    }
+
+    func pair(_ device: NearbyDevice, code: String, as whose: Whose) async -> String? {
+        switch whose {
+        case .yours: await pairPerson(device, code: code)
+        case .someoneNew: await pairMember(device, code: code)
+        }
+    }
+
+    func leave() async -> String? { await leaveLibrary() }
 }

@@ -10,6 +10,12 @@
       "Base",
     ],
   },
+  "packages": [
+    {
+      "kind": "local",
+      "path": "../../ferry/apple/FerryKit",
+    },
+  ],
   "files": [
     {
       "kind": "folder",
@@ -89,6 +95,13 @@
           "kind": "copy",
           "name": "Embed Foundation Extensions",
           "bundle-base-path": "plugins-directory",
+        },
+      ],
+      "package-product-members": [
+        {
+          "package": "FerryKit",
+          "product-name": "FerryKit",
+          "build-phase": { "build-phase": "frameworks" },
         },
       ],
       "build-settings": {

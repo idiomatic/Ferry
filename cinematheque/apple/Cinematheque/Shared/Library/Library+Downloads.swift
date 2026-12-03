@@ -1,5 +1,6 @@
 import CCinematheque
 import CFerry
+import FerryKit
 import Foundation
 #if os(macOS)
 import SystemConfiguration
@@ -232,7 +233,7 @@ extension Library {
     /// What New List from Downloads names its list: "Downloads on firefly",
     /// by this device's name.
     var downloadsListName: String {
-        "Downloads on \(devices.first(where: \.you)?.name ?? Platform.deviceName)"
+        "Downloads on \(devices.first(where: \.you)?.name ?? ThisDevice.name)"
     }
 
     /// Puts every movie and season with something downloaded on this

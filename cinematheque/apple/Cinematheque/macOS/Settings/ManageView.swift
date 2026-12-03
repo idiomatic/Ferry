@@ -1,16 +1,21 @@
 #if os(macOS)
 import AppKit
+import FerryKit
 import SwiftUI
-import SystemConfiguration
 
 /// Settings: the people who share the library, your devices (this Mac's
-/// sharing among them, and devices by address), named in place, where
-/// videos come from, and where downloads go; nothing behind a toggle.
+/// sharing among them), named in place, where videos come from, and where
+/// downloads go; nothing behind a toggle. People and Devices are FerryKit's,
+/// given the library and video's own section.
 struct ManageView: View {
+    @Environment(Library.self) private var library
+
     var body: some View {
         TabView {
-            Tab("People", systemImage: "person.2") { PeoplePane() }
-            Tab("Devices", systemImage: "laptopcomputer.and.iphone") { DevicesPane() }
+            Tab("People", systemImage: "person.2") { PeoplePane(library) }
+            Tab("Devices", systemImage: "laptopcomputer.and.iphone") {
+                DevicesPane(library) { SharingSection() }
+            }
             Tab("Sources", systemImage: "externaldrive.connected.to.line.below") { SourcesPane() }
             Tab("Downloads", systemImage: "arrow.down.circle") { DownloadsPane() }
         }
@@ -19,27 +24,19 @@ struct ManageView: View {
     }
 }
 
-/// Removing a row's member, device, or address: a symbol, explained by its
-/// help.
-struct RemoveButton: View {
-    let help: String
-    let action: () -> Void
+/// Devices' sharing on the network, this Mac serving its folders and
+/// downloads while the app's open.
+private struct SharingSection: View {
+    @Environment(Library.self) private var library
 
     var body: some View {
-        Button("Remove", systemImage: "minus.circle", role: .destructive, action: action)
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .help(help)
-    }
-}
-
-extension View {
-    /// A `ListBox` row's symbol in one width, whatever its own (a laptop's
-    /// is wider than a phone's), so the rows' names line up, as an iOS list
-    /// lines them up and a Mac form doesn't; at the column's start, where
-    /// the heading's words and the foot's first symbol begin.
-    func listSymbol() -> some View {
-        frame(width: 24, alignment: .leading)
+        Section {
+            Toggle("Share this library on your network", isOn: Bindable(library).sharing)
+        } footer: {
+            Text(library.servingPort != nil
+                ? "Lets your other devices, and the people you share the library with, catch up with this Mac (such as where you stopped watching), and play from its folders and downloads, while Cinematheque is open."
+                : "Share so your other devices get your changes and can play from this Mac; until then, they get your changes only when this Mac catches up with them.")
+        }
     }
 }
 #endif

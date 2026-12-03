@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* FerryKit, now in `apple/FerryKit` (a directory of its own, as SwiftPM names a local package by its directory), holds what Cinematheque and Phonotheque copied of each other: Ferry's records in Swift (`Member`, `Device`, `NearbyDevice`), `ThisDevice`, `LibraryModel` and `LibraryWords` for an app's library and words, confirming leaving and removing someone, pairing (`CodeBoxes`, `LookingNearby`, `AddingDevices`, one pairing at a time so a pasted code adds once), and the Mac's People and Devices panes and their lists as Login Items'.
 * Progress says when its place was written (`Progress.written_ms`, `FerryProgress.written_ms`), so an app orders items by when they were last played.
 * Ferry's layers import only downward, with no exception: pairing's code and secrets are the library's (`library/pairing.zig`, re-exported by `net.pair`), an offer made by `pair.Offer.of` (not `Store.offer`); lists' keys and fields as admission takes them are `keys`' (`parsePublic`, `validPublicField`, and the rest); the common directory's membership is the replica's (`replica/common_dir.zig`); and the replica's tests of lists and signed requests are those files', on `testkit.Devices`.
 * Fixed: two apps of a suite pairing or forgetting browsers at once could lose one, as each read, changed, and wrote the paired browsers' file (`<identity>/browsers`) unlocked; each now holds the identity directory's lock (`.lock`) around it, as membership's writes hold the common directory's.

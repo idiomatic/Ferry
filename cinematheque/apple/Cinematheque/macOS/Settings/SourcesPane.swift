@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import FerryKit
 import SwiftUI
 import UniformTypeIdentifiers
 

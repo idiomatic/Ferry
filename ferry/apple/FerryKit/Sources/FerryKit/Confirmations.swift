@@ -6,17 +6,19 @@ import SwiftUI
 /// Leaving the library from Settings, once confirmed: ending it, if no one
 /// else is in it.
 @MainActor @Observable
-final class Leaving {
-    var confirming = false
-    private(set) var underWay = false
+public final class Leaving {
+    public var confirming = false
+    public private(set) var underWay = false
     /// Why it couldn't, if it couldn't.
-    private(set) var problem: String?
+    public private(set) var problem: String?
+
+    public init() {}
 
     /// Asks first, as it's hard to undo.
-    func ask() { confirming = true }
+    public func ask() { confirming = true }
 
-    /// Leaves by `leave` (`leaveLibrary`), then calls
-    /// `left` if it did.
+    /// Leaves by `leave` (`LibraryModel.leave`), then calls `left` if it
+    /// did.
     fileprivate func start(_ leave: @escaping () async -> String?, then left: @escaping () -> Void) {
         underWay = true
         problem = nil
@@ -29,43 +31,43 @@ final class Leaving {
 }
 
 extension View {
-    /// Asks before leaving, as `leaving` asks; `left` once it has.
-    func confirmsLeaving(_ leaving: Leaving, then left: @escaping () -> Void = {}) -> some View {
-        modifier(ConfirmsLeaving(leaving: leaving, left: left))
+    /// Asks before leaving `library`, as `leaving` asks; `left` once it has.
+    public func confirmsLeaving(_ leaving: Leaving, _ library: some LibraryModel, then left: @escaping () -> Void = {}) -> some View {
+        modifier(ConfirmsLeaving(leaving: leaving, library: library, left: left))
     }
 
     /// Asks before removing someone: they come back only by joining again,
     /// as someone new.
-    func confirmsRemoving(member: Binding<Member?>) -> some View {
-        modifier(ConfirmsRemovingMember(removing: member))
+    public func confirmsRemoving(member: Binding<Member?>, _ library: some LibraryModel) -> some View {
+        modifier(ConfirmsRemovingMember(removing: member, library: library))
     }
 }
 
-private struct ConfirmsLeaving: ViewModifier {
+private struct ConfirmsLeaving<Library: LibraryModel>: ViewModifier {
     @Bindable var leaving: Leaving
+    let library: Library
     let left: () -> Void
-    @Environment(Library.self) private var library
 
     /// No one else in the library, nor another device of yours: leaving ends it.
-    private var alone: Bool { library.members.count == 1 && library.status?.others == 0 }
+    private var alone: Bool { library.members.count == 1 && library.otherDevices == 0 }
 
     func body(content: Content) -> some View {
         content.alert(alone ? "End This Library?" : "Leave This Library?", isPresented: $leaving.confirming) {
             Button(alone ? "Leave and End It" : "Leave", role: .destructive) {
-                leaving.start(library.leaveLibrary, then: left)
+                leaving.start(library.leave, then: left)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(alone
-                ? "No one else is in this library, so once this \(Library.deviceKind) leaves, it's gone for good. Its videos stay where they are."
-                : "This \(Library.deviceKind) leaves the library, and your other devices no longer list it. To come back, join again.")
+                ? "No one else is in this library, so once this \(ThisDevice.kind) leaves, it's gone for good. Its \(library.words.items) stay where they are."
+                : "This \(ThisDevice.kind) leaves the library, and your other devices no longer list it. To come back, join again.")
         }
     }
 }
 
-private struct ConfirmsRemovingMember: ViewModifier {
+private struct ConfirmsRemovingMember<Library: LibraryModel>: ViewModifier {
     @Binding var removing: Member?
-    @Environment(Library.self) private var library
+    let library: Library
 
     func body(content: Content) -> some View {
         content.confirmationDialog(
@@ -77,7 +79,7 @@ private struct ConfirmsRemovingMember: ViewModifier {
             Button("Remove", role: .destructive) { library.removeMember(member.id) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("They and their devices leave the library, and what they change from then on is refused. To come back, they join again as someone new; their lists and progress don't come back with them.")
+            Text("They and their devices leave the library, and what they change from then on is refused. To come back, they join again as someone new; their \(library.words.own) don't come back with them.")
         }
     }
 }
