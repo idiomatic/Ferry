@@ -101,8 +101,13 @@ struct SourcesPane: View {
                 let unavailable = library.unavailableFolders.contains(folder.prefix)
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(folder.name) + Text(unavailable ? "  unavailable on this Mac" : "  on this Mac").foregroundStyle(.secondary)
-                        status(source)
+                        // Where it is, as Downloads' folder says it (`FolderRow`).
+                        Text(folder.name) + Text("  in \(FolderRow.parent(folder.path))").foregroundStyle(.secondary)
+                        if unavailable && source.status == nil {
+                            Text("Unavailable").font(.callout).foregroundStyle(.secondary)
+                        } else {
+                            status(source)
+                        }
                     }
                 } icon: {
                     Image(systemName: unavailable ? "folder.badge.questionmark" : "folder")

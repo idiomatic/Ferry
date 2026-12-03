@@ -269,11 +269,10 @@ struct FooterSeparator: View {
         Rectangle().fill(Hairline.color).frame(width: 1, height: 16)
     }
 }
-/// A folder setting's row, as Xcode's Locations shows one: the folder's
-/// own icon and name, its path under it; at the row's end Show in Finder
-/// (as the lists and inspector show it; the icon and name too) and
-/// Change…, which `change` answers (a folder chooser). No pop-up: each is
-/// one click, in sight.
+/// A folder setting's row, as a folder source's row in Sources shows one
+/// (the folder symbol, its name, where it is after it), Show in Finder
+/// (the name too) and Change… at its end, which `change` answers (a
+/// folder chooser). No pop-up: each is one click, in sight.
 struct FolderRow: View {
     let path: String
     let change: () -> Void
@@ -281,17 +280,13 @@ struct FolderRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Button(action: show) {
-                HStack(spacing: 8) {
-                    Image(nsImage: Self.icon(path))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(FileManager.default.displayName(atPath: path))
-                        Text((path as NSString).abbreviatingWithTildeInPath)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .truncationMode(.middle)
-                    }
-                    .lineLimit(1)
+                Label {
+                    Text(FileManager.default.displayName(atPath: path)) + Text("  in \(Self.parent(path))").foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: "folder").listSymbol()
                 }
+                .lineLimit(1)
+                .truncationMode(.middle)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -306,15 +301,14 @@ struct FolderRow: View {
         }
     }
 
-    private func show() {
-        NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
+    /// Where a folder is: the folder it's in, as Finder abbreviates a path
+    /// (`~/Movies`).
+    static func parent(_ path: String) -> String {
+        ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
     }
 
-    /// A folder's icon at the text's size, 16 points (Workspace gives 32).
-    private static func icon(_ path: String) -> NSImage {
-        let icon = NSWorkspace.shared.icon(forFile: path)
-        icon.size = NSSize(width: 16, height: 16)
-        return icon
+    private func show() {
+        NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: path)
     }
 }
 #endif
