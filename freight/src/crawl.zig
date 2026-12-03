@@ -104,6 +104,8 @@ pub const Result = struct {
     skipped: usize = 0,
     retries: usize = 0,
     listing_bytes: usize = 0,
+    /// The most its listings in flight held at once, in bytes.
+    listings_peak: usize = 0,
     /// The first file's URL.
     sample: ?[]const u8 = null,
 
@@ -131,6 +133,8 @@ const Worker = struct {
     /// Listings' bytes so far by every worker, to stop at
     /// `max_crawl_bytes`.
     listed: *std.atomic.Value(usize),
+    /// What its listings in flight may hold, shared with every worker.
+    budget: *Budget,
     scope: reach.Scope,
     token: ?[]const u8 = null,
     next: std.ArrayList(Dir) = .empty,
@@ -159,8 +163,28 @@ const Worker = struct {
         }
     }
 
+    /// Lists `dir` within the crawl's budget: shared with others' listings,
+    /// else, refused more as its listing grew, alone, listed afresh.
     fn list(w: *Worker, dir: []const u8) !void {
+        var turn: Turn = .shared;
+        while (true) {
+            var lease = try w.budget.begin(w.client.io, turn, w.client.allocator);
+            defer lease.end();
+            w.listWithin(&lease, dir) catch |err| switch (err) {
+                error.OutOfMemory => if (lease.refused) {
+                    turn = .alone;
+                    continue;
+                } else return err,
+                else => return err,
+            };
+            return;
+        }
+    }
+
+    /// Lists `dir`, its listing held by `lease` until it's parsed.
+    fn listWithin(w: *Worker, lease: *Lease, dir: []const u8) !void {
         const json = w.format == .json;
+        const held = lease.allocator();
         // The listing and its parsing, freed once its entries are kept.
         var scratch_state: std.heap.ArenaAllocator = .init(w.client.allocator);
         defer scratch_state.deinit();
@@ -169,7 +193,7 @@ const Worker = struct {
         // requests (e.g., Apache after 100), so retry on a fresh one.
         var attempts: usize = 0;
         const got = while (true) : (attempts += 1) {
-            break get(scratch, w.client, w.scope, dir, try headersOf(scratch, json, w.token)) catch |err| switch (err) {
+            break get(scratch, held, w.client, w.scope, dir, try headersOf(scratch, json, w.token)) catch |err| switch (err) {
                 error.HttpConnectionClosing, error.ConnectionResetByPeer, error.ReadFailed, error.WriteFailed => {
                     if (attempts == 3) return err;
                     w.result.retries += 1;
@@ -178,6 +202,7 @@ const Worker = struct {
                 else => return err,
             };
         };
+        defer held.free(got.body);
         if (got.status != .ok) {
             std.log.err("{s}: {d}", .{ dir, @backingInt(got.status) });
             return statusError(got.status);
@@ -313,6 +338,9 @@ pub const Options = struct {
     /// A device's folder's token (server.zig), sent with every request, as
     /// a device's own folders answer the library's devices alone.
     token: ?[]const u8 = null,
+    /// The most its listings in flight may hold at once, across its
+    /// workers (`Budget`).
+    listings_budget: usize = max_listings_in_flight,
 };
 
 /// What a request sends: a JSON listing asked for, if `json`; a device's
@@ -341,6 +369,7 @@ pub fn crawl(io: Io, arena: std.mem.Allocator, client: *http.Client, base: []con
     const pool = try arena.alloc(Worker, workers);
     var seen: std.atomic.Value(usize) = .init(0);
     var listed: std.atomic.Value(usize) = .init(0);
+    var budget: Budget = .{ .max = options.listings_budget };
     var depth: usize = 0;
     while (level.len > 0) : (depth += 1) {
         if (depth == max_depth) return error.TooDeep;
@@ -358,6 +387,7 @@ pub fn crawl(io: Io, arena: std.mem.Allocator, client: *http.Client, base: []con
                 .prev = prev,
                 .seen = &seen,
                 .listed = &listed,
+                .budget = &budget,
                 .scope = options.scope,
                 .token = options.token,
             };
@@ -374,6 +404,7 @@ pub fn crawl(io: Io, arena: std.mem.Allocator, client: *http.Client, base: []con
         }
         level = next.items;
     }
+    result.listings_peak = budget.peak;
     return result;
 }
 
@@ -382,6 +413,140 @@ pub fn crawl(io: Io, arena: std.mem.Allocator, client: *http.Client, base: []con
 const max_listing_bytes = 64 << 20;
 /// The most a crawl's listings may be in all, each freed once parsed.
 const max_crawl_bytes = 1 << 30;
+/// The most a crawl's listings in flight may hold at once, across its
+/// workers: any one may be its 64 MiB, but no more than that at once.
+const max_listings_in_flight = max_listing_bytes;
+
+/// Whether a listing shares its crawl's budget with others in flight, or,
+/// refused more while sharing it, has it alone.
+const Turn = enum { shared, alone };
+
+/// What a crawl's listings in flight hold at once, across its workers: each
+/// listing's body as it's allocated, from its read until it's parsed. A
+/// listing shared takes more as it grows, never waiting while it holds any;
+/// refused, it drops what it read and waits to go alone (`Turn.alone`), new
+/// listings waiting meanwhile, so none waits on another that waits, and
+/// the budget holds but for a listing alone, which keeps its own 64 MiB.
+const Budget = struct {
+    max: usize,
+    mutex: Io.Mutex = .init,
+    /// A listing ended, or one waiting to go alone stopped waiting.
+    changed: Io.Condition = .init,
+    held: usize = 0,
+    /// The most held at once.
+    peak: usize = 0,
+    listings: usize = 0,
+    /// Listings waiting to go alone.
+    waiting: usize = 0,
+    alone: bool = false,
+
+    /// A listing's lease, once it may begin: shared, once none waits to go
+    /// alone or goes alone; alone, once no other listing is in flight.
+    fn begin(b: *Budget, io: Io, turn: Turn, child: std.mem.Allocator) Io.Cancelable!Lease {
+        try b.mutex.lock(io);
+        defer b.mutex.unlock(io);
+        switch (turn) {
+            .shared => while (b.alone or b.waiting > 0) try b.changed.wait(io, &b.mutex),
+            .alone => {
+                b.waiting += 1;
+                defer {
+                    b.waiting -= 1;
+                    b.changed.broadcast(io);
+                }
+                while (b.alone or b.listings > 0) try b.changed.wait(io, &b.mutex);
+                b.alone = true;
+            },
+        }
+        b.listings += 1;
+        return .{ .budget = b, .io = io, .turn = turn, .child = child };
+    }
+};
+
+/// A listing's hold on its crawl's `Budget`, its allocator taking from it:
+/// shared, refusing what would go past it (`refused`).
+const Lease = struct {
+    budget: *Budget,
+    io: Io,
+    turn: Turn,
+    child: std.mem.Allocator,
+    held: usize = 0,
+    refused: bool = false,
+
+    fn allocator(l: *Lease) std.mem.Allocator {
+        return .{ .ptr = l, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+    }
+
+    /// Ends the listing, giving back what it held.
+    fn end(l: *Lease) void {
+        const b = l.budget;
+        b.mutex.lockUncancelable(l.io);
+        defer b.mutex.unlock(l.io);
+        b.held -= l.held;
+        l.held = 0;
+        b.listings -= 1;
+        if (l.turn == .alone) b.alone = false;
+        b.changed.broadcast(l.io);
+    }
+
+    fn take(l: *Lease, n: usize) bool {
+        const b = l.budget;
+        b.mutex.lockUncancelable(l.io);
+        defer b.mutex.unlock(l.io);
+        if (l.turn == .shared and b.held +| n > b.max) {
+            l.refused = true;
+            return false;
+        }
+        b.held += n;
+        l.held += n;
+        b.peak = @max(b.peak, b.held);
+        return true;
+    }
+
+    fn give(l: *Lease, n: usize) void {
+        const b = l.budget;
+        b.mutex.lockUncancelable(l.io);
+        defer b.mutex.unlock(l.io);
+        b.held -= n;
+        l.held -= n;
+    }
+
+    fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const l: *Lease = @ptrCast(@alignCast(context));
+        if (!l.take(len)) return null;
+        return l.child.rawAlloc(len, alignment, ret_addr) orelse {
+            l.give(len);
+            return null;
+        };
+    }
+
+    fn resize(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        const l: *Lease = @ptrCast(@alignCast(context));
+        if (new_len > memory.len and !l.take(new_len - memory.len)) return false;
+        if (!l.child.rawResize(memory, alignment, new_len, ret_addr)) {
+            if (new_len > memory.len) l.give(new_len - memory.len);
+            return false;
+        }
+        if (new_len < memory.len) l.give(memory.len - new_len);
+        return true;
+    }
+
+    fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        const l: *Lease = @ptrCast(@alignCast(context));
+        if (new_len > memory.len and !l.take(new_len - memory.len)) return null;
+        const moved = l.child.rawRemap(memory, alignment, new_len, ret_addr) orelse {
+            if (new_len > memory.len) l.give(new_len - memory.len);
+            return null;
+        };
+        if (new_len < memory.len) l.give(memory.len - new_len);
+        return moved;
+    }
+
+    fn free(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        const l: *Lease = @ptrCast(@alignCast(context));
+        l.child.rawFree(memory, alignment, ret_addr);
+        l.give(memory.len);
+    }
+};
 const max_depth = 64;
 /// The most entries a crawl takes, many times the largest library it's
 /// made for, so a server inventing directories can't exhaust memory.
@@ -390,17 +555,18 @@ const max_entries = 4 << 20;
 /// A response: its status, `Content-Type` (empty if none), and body.
 const Fetched = struct { status: http.Status, content_type: []const u8, body: []const u8 };
 
-/// `fetch` into memory, at most `max_listing_bytes` of it, following up to
+/// `fetch` into memory, at most `max_listing_bytes` of it (its body from
+/// `body`, the rest `arena`'s), following up to
 /// 3 redirects, each within the source's own origin: a listing's server
 /// could otherwise aim a crawl at any other server it can reach. Each
 /// connection is checked against `scope` before anything's sent.
-fn get(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, location: []const u8, extra_headers: []const http.Header) !Fetched {
+fn get(arena: std.mem.Allocator, body: std.mem.Allocator, client: *http.Client, scope: reach.Scope, location: []const u8, extra_headers: []const http.Header) !Fetched {
     // Within two minutes: a listing of a large folder from a slow server
     // takes seconds, and one sent a byte at a time no longer holds a worker.
-    return deadline.within(client.io, 2 * 60 * 1000, getNow, .{ arena, client, scope, location, extra_headers });
+    return deadline.within(client.io, 2 * 60 * 1000, getNow, .{ arena, body, client, scope, location, extra_headers });
 }
 
-fn getNow(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, location: []const u8, extra_headers: []const http.Header) !Fetched {
+fn getNow(arena: std.mem.Allocator, body: std.mem.Allocator, client: *http.Client, scope: reach.Scope, location: []const u8, extra_headers: []const http.Header) !Fetched {
     const origin = try std.Uri.parse(location);
     var uri = origin;
     var hops: usize = 0;
@@ -422,11 +588,11 @@ fn getNow(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, lo
             uri = next;
             continue;
         }
-        return readBody(arena, &response);
+        return readBody(arena, body, &response);
     }
 }
 
-fn readBody(arena: std.mem.Allocator, response: *http.Client.Response) !Fetched {
+fn readBody(arena: std.mem.Allocator, body_allocator: std.mem.Allocator, response: *http.Client.Response) !Fetched {
     // Before the body's reader, which invalidates the head's strings.
     const content_type = try arena.dupe(u8, response.head.content_type orelse "");
     const decompress_buffer: []u8 = switch (response.head.content_encoding) {
@@ -440,7 +606,7 @@ fn readBody(arena: std.mem.Allocator, response: *http.Client.Response) !Fetched 
     var decompress: http.Decompress = undefined;
     const reader = response.readerDecompressing(&transfer, &decompress, decompress_buffer);
     const status = response.head.status;
-    const body = reader.allocRemaining(arena, .limited(max_listing_bytes)) catch |err| switch (err) {
+    const body = reader.allocRemaining(body_allocator, .limited(max_listing_bytes)) catch |err| switch (err) {
         error.ReadFailed => return response.bodyErr().?,
         else => |e| return e,
     };
@@ -498,7 +664,7 @@ fn isPage(got: Fetched) bool {
 
 /// Asks for a listing as JSON and sees whether that's what came back.
 fn sniff(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, base: []const u8, token: ?[]const u8) !Format {
-    const got = try get(arena, client, scope, base, try headersOf(arena, true, token));
+    const got = try get(arena, arena, client, scope, base, try headersOf(arena, true, token));
     if (got.status != .ok) return statusError(got.status);
     return if (isJsonListing(got.body)) .json else .html;
 }
@@ -508,7 +674,7 @@ fn sniff(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, bas
 /// by a tab, the size, a tab, and the modification time. Returns null when
 /// there's none.
 fn crawlIndex(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, base: []const u8, entries: ?*std.ArrayList(Entry), token: ?[]const u8) !?Result {
-    const got = try get(arena, client, scope, try std.mem.concat(arena, u8, &.{ base, "INDEX" }), try headersOf(arena, false, token));
+    const got = try get(arena, arena, client, scope, try std.mem.concat(arena, u8, &.{ base, "INDEX" }), try headersOf(arena, false, token));
     const status = got.status;
     // A server that refuses or rejects the probe (403, 405) has no INDEX to
     // give; only a refusal to be asked at all (401) or a failure is one.
@@ -667,6 +833,51 @@ pub fn listing(arena: std.mem.Allocator, base: []const u8, entries: []const Entr
     return .{ .files = files.items, .dirs = dirs.items };
 }
 
+test "a listing shared is refused past its crawl's budget, and alone isn't" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var budget: Budget = .{ .max = 1000 };
+    var hal = try budget.begin(io, .shared, gpa);
+    const daisy = try hal.allocator().alloc(u8, 600);
+    var bell = try budget.begin(io, .shared, gpa);
+    try std.testing.expectError(error.OutOfMemory, bell.allocator().alloc(u8, 500));
+    try std.testing.expect(bell.refused);
+    bell.end();
+    hal.allocator().free(daisy);
+    hal.end();
+    // Alone, past it, as its own limit allows.
+    var alone = try budget.begin(io, .alone, gpa);
+    const big = try alone.allocator().alloc(u8, 1500);
+    alone.allocator().free(big);
+    alone.end();
+    try std.testing.expectEqual(0, budget.held);
+    try std.testing.expectEqual(1500, budget.peak);
+}
+
+test "a crawl's listings in flight stay within its budget" {
+    const io = std.testing.io;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const served = try @import("testkit.zig").Served.startWithoutIndex(arena, "");
+    defer served.stop();
+    // Listings (JSON) of some 80 KB each, four at once well past the budget.
+    const name: [150]u8 = @splat('h');
+    const dirs = 8;
+    const files = 200;
+    for (0..dirs) |d| for (0..files) |f| {
+        const path = try std.fmt.allocPrint(arena, "Hal {d}/{s} {d:0>3}.smp", .{ d, &name, f });
+        if (f == 0) try served.tmp.dir.createDirPath(io, std.fs.path.dirname(path).?);
+        try served.tmp.dir.writeFile(io, .{ .sub_path = path, .data = "" });
+    };
+    const budget = 256 << 10;
+    const result = try crawl(io, arena, &served.client, served.url, .{ .scope = .any, .format = .json, .workers = 4, .listings_budget = budget });
+    try std.testing.expectEqual(dirs * files, result.files);
+    try std.testing.expectEqual(dirs, result.dirs);
+    try std.testing.expect(result.listing_bytes > 2 * budget);
+    try std.testing.expect(result.listings_peak > 0 and result.listings_peak <= budget);
+}
+
 test "a page served in a listing's place isn't one" {
     try std.testing.expect(isJsonListing(" \n[{\"name\":\"Hal/\"}]"));
     try std.testing.expect(!isJsonListing("<!doctype html5>\n<html>"));
@@ -760,7 +971,7 @@ test "fuzz: INDEX listings" {
 
 /// A worker parsing a listing alone, as its crawl's worker would.
 fn fuzzWorker(arena: std.mem.Allocator, seen: *std.atomic.Value(usize), listed: *std.atomic.Value(usize), format: Format) Worker {
-    return .{ .client = undefined, .arena = arena, .format = format, .dirs = &.{}, .prev = null, .seen = seen, .listed = listed, .scope = undefined };
+    return .{ .client = undefined, .arena = arena, .format = format, .dirs = &.{}, .prev = null, .seen = seen, .listed = listed, .budget = undefined, .scope = undefined };
 }
 
 fn fuzzListing(format: Format, smith: *std.testing.Smith) !void {

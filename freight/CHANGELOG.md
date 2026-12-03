@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* A crawl's listings in flight hold 64 MiB at once across its 4 workers, not 64 MiB each (256 MiB): a listing refused more as it grows waits to be listed alone; each listing's own limit is still 64 MiB.
 * Folders served close a connection after refusing it (403, 404), as Ferry's server does after its own 404, so one probing for paths gets one answer a connection.
 * `onDisk`: this device's own sources on its own disks, its folders on network volumes (a NAS's share mounted) noted as they're served (`folders/network`), so an app needn't download what's here already.
 * Fixed: a device's own folder named with a character its URL encodes (a space: "YouTube 2", "TV Shows") was refused its own token, so it was never crawled, raced, or downloaded from ("the server refused access"): the token signed the mount as encoded, the server checking it decoded.
