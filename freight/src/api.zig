@@ -126,61 +126,12 @@ fn listOne(collection: *api.Collection, arena: std.mem.Allocator, src: sources_.
     };
 }
 
-/// An error as Ferry's API names it, as Ferry's own are: its own;
-/// `Unreachable` for a server not reached; `Refused` for a source's answer
-/// that isn't one (a status, a listing, a file of another size, no
-/// `INDEX`, or one at this device's own network that another device
-/// added); `NoSuchKey` for a source or downloads folder unknown;
-/// `InvalidArgument` for a path unfit to fetch to, or a copy filed from a
-/// file not listed; else `Storage`, this device's files failing.
-pub fn wrap(e: anyerror) api.Error {
-    inline for (@typeInfo(api.Error).error_set.error_names.?) |name| if (e == @field(anyerror, name)) return @field(api.Error, name);
-    if (ferry.net.client.unreachable_(e)) return error.Unreachable;
-    return switch (e) {
-        error.DeviceAway => error.Unreachable,
-        error.NoSuchSource, error.NoDownloads => error.NoSuchKey,
-        error.UnsafePath, error.NotListed => error.InvalidArgument,
-        // A source's answer (crawl.zig's `statusError`, download.zig's).
-        error.NotFound,
-        error.ServerError,
-        error.BadStatus,
-        error.BadRange,
-        error.WrongSize,
-        error.Truncated,
-        error.NoIndex,
-        error.RedirectedElsewhere,
-        error.TooManyHttpRedirects,
-        error.HttpRedirectLocationMissing,
-        error.HttpRedirectLocationInvalid,
-        error.HttpHeadersInvalid,
-        error.HttpHeadersOversize,
-        error.HttpChunkInvalid,
-        error.HttpChunkTruncated,
-        error.HttpConnectionClosing,
-        error.InvalidContentLength,
-        error.UnsupportedCompressionMethod,
-        error.StreamTooLong,
-        error.EndOfStream,
-        error.SyntaxError,
-        error.UnexpectedEndOfInput,
-        error.UnexpectedToken,
-        error.TlsFailure,
-        error.TlsAlert,
-        error.BrokenPipe,
-        // Another device's source at this device's own network (reach.zig).
-        error.OwnNetwork,
-        => error.Refused,
-        else => error.Storage,
-    };
-}
+/// An error as Ferry's API names it, as Ferry's own are (`sources.wrap`).
+pub const wrap = sources_.wrap;
 
-/// A crawl's failure, as `wrap` names it, but never `Storage`: what a
-/// crawl does on this device goes through the API, so a failure it doesn't
-/// name (a server's refusing access, as `AccessDenied`) is its source's.
-pub fn crawlFailure(e: anyerror) api.Error {
-    const named = wrap(e);
-    return if (named == error.Storage) error.Refused else named;
-}
+/// A crawl's failure, as `wrap` names it, but never `Storage`
+/// (`sources.crawlFailure`).
+pub const crawlFailure = sources_.crawlFailure;
 
 test "a failure, as the API names it" {
     try std.testing.expectEqual(error.Unreachable, wrap(error.ConnectionRefused));

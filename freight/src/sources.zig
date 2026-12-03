@@ -294,12 +294,68 @@ pub const Failure = struct { err: api.Error, cause: []const u8 };
 /// device's downloads) leaves it as it was.
 pub const LastCrawl = struct { ms: u64, outcome: Outcome };
 
+/// An error as Ferry's API names it, as Ferry's own are: its own;
+/// `Unreachable` for a server not reached; `Refused` for a source's answer
+/// that isn't one (a status, a listing, a file of another size, no
+/// `INDEX`, or one at this device's own network that another device
+/// added); `NoSuchKey` for a source or downloads folder unknown;
+/// `InvalidArgument` for a path unfit to fetch to, or a copy filed from a
+/// file not listed; else `Storage`, this device's files failing.
+pub fn wrap(e: anyerror) api.Error {
+    inline for (@typeInfo(api.Error).error_set.error_names.?) |name| if (e == @field(anyerror, name)) return @field(api.Error, name);
+    if (ferry.net.client.unreachable_(e)) return error.Unreachable;
+    return switch (e) {
+        error.DeviceAway => error.Unreachable,
+        error.NoSuchSource, error.NoDownloads => error.NoSuchKey,
+        error.UnsafePath, error.NotListed => error.InvalidArgument,
+        // A source's answer (crawl.zig's `statusError`, download.zig's).
+        error.NotFound,
+        error.ServerError,
+        error.BadStatus,
+        error.BadRange,
+        error.WrongSize,
+        error.Truncated,
+        error.NoIndex,
+        error.RedirectedElsewhere,
+        error.TooManyHttpRedirects,
+        error.HttpRedirectLocationMissing,
+        error.HttpRedirectLocationInvalid,
+        error.HttpHeadersInvalid,
+        error.HttpHeadersOversize,
+        error.HttpChunkInvalid,
+        error.HttpChunkTruncated,
+        error.HttpConnectionClosing,
+        error.InvalidContentLength,
+        error.UnsupportedCompressionMethod,
+        error.StreamTooLong,
+        error.EndOfStream,
+        error.SyntaxError,
+        error.UnexpectedEndOfInput,
+        error.UnexpectedToken,
+        error.TlsFailure,
+        error.TlsAlert,
+        error.BrokenPipe,
+        // Another device's source at this device's own network (reach.zig).
+        error.OwnNetwork,
+        => error.Refused,
+        else => error.Storage,
+    };
+}
+
+/// A crawl's failure, as `wrap` names it, but never `Storage`: what a
+/// crawl does on this device goes through the API, so a failure it doesn't
+/// name (a server's refusing access, as `AccessDenied`) is its source's.
+pub fn crawlFailure(e: anyerror) api.Error {
+    const named = wrap(e);
+    return if (named == error.Storage) error.Refused else named;
+}
+
 /// What a crawl of `source` failing with `err` comes to: away, for a
 /// device's own source whose device hasn't said where it serves or doesn't
 /// answer (an app suspended, a computer asleep); else failed.
 pub fn outcomeOf(source: Source, err: anyerror) Outcome {
     if (err == error.DeviceAway or (source.device and ferry.net.client.unreachable_(err))) return .away;
-    return .{ .failed = .{ .err = @import("api.zig").crawlFailure(err), .cause = @errorName(err) } };
+    return .{ .failed = .{ .err = crawlFailure(err), .cause = @errorName(err) } };
 }
 
 fn lastCrawlKey(arena: std.mem.Allocator, id: [16]u8) ![]u8 {

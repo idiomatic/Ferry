@@ -76,9 +76,6 @@ const parts = [_]Part{
             .{ "server", 6 },
             .{ "capi", 7 },
         }),
-        .known = &.{
-            .{ "sources.zig", "api.zig" },
-        },
     },
     .{
         .src = "cinematheque/core/src",

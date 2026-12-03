@@ -17,6 +17,5 @@ Unbuilt work and open questions for Freight (accepted limits are [AGENTS.md](AGE
 
 ## Open
 
-* **An import up the layers** ([tools/layers.zig](../tools/layers.zig)'s known exception): [sources.zig](src/sources.zig) names a failed crawl's error by [api.zig](src/api.zig)'s `crawlFailure`, which wants a home below the API (sources' own, the API keeping `wrap`).
 * **Bounds the fuzzing pass found** ([SECURITY.md](SECURITY.md)), inferred from the code, not measured: a listing is held whole, up to 64 MiB, with what parsing makes of it (`std.json`'s items, for JSON), in each of a crawl's 4 workers at once, so a source's server can make a crawl hold 256 MiB and more; a smaller bound, or parsing as it streams, would close it.
 * **Folders' refusals** answer a 403 or 404 keeping the connection open, where Ferry's server closes its own.
