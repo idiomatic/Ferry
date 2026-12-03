@@ -207,10 +207,20 @@ fn emptied(arena: std.mem.Allocator, fields: []const [2][]const u8) ![]const [2]
 }
 
 /// Writes `fields` of a private key, in batches, as a write takes at most
-/// so many.
+/// so many, and so much.
 fn writePrivate(replica: *Replica, wall_ms: u64, k: []const u8, fields: []const [2][]const u8) !void {
     var at: usize = 0;
-    while (at < fields.len) : (at += 512) try replica.writePrivate(wall_ms, k, fields[at..@min(at + 512, fields.len)]);
+    while (at < fields.len) {
+        var n: usize = 0;
+        var text: usize = 0;
+        while (at + n < fields.len and n < 512) : (n += 1) {
+            const size = k.len + fields[at + n][0].len + fields[at + n][1].len;
+            if (n > 0 and text + size > replica_.max_batch_bytes) break;
+            text += size;
+        }
+        try replica.writePrivate(wall_ms, k, fields[at..][0..n]);
+        at += n;
+    }
 }
 
 /// Writes `first`, then `fields`, of a public key, together.

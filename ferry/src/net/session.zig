@@ -25,7 +25,6 @@ const Aead = std.crypto.aead.chacha_poly.ChaCha20Poly1305;
 const Hkdf = std.crypto.kdf.hkdf.HkdfSha256;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const Strings = @import("../app/strings.zig").Strings;
-const replica_ = @import("../replica/replica.zig");
 const deadline = @import("deadline.zig");
 
 /// The protocol, as the hello's magic ends: a device refuses another.
@@ -37,9 +36,9 @@ pub const magic = [4]u8{ 'F', 'R', 'Y', protocol };
 /// costs seconds.
 pub const hello_ms = 10 * 1000;
 
-/// The most a message's body holds: a sync's frames, gzipped, at most what
-/// a replica takes in before it applies them.
-pub const max_body = replica_.max_pending_bytes + 4096;
+/// The most a message's body holds: a sync's frames, gzipped, 256 MiB (a
+/// library's first sync whole), and a request.
+pub const max_body = (256 << 20) + 4096;
 
 /// The most a message holds before the device connecting has proved who it
 /// is (by a request checked): a request's most, so anyone completing the

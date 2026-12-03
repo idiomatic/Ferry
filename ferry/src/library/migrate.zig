@@ -216,11 +216,16 @@ fn byKeyAndField(_: void, a: Replica.Reissued, b: Replica.Reissued) bool {
     };
 }
 
-/// Re-issues `ops` in batches of 1,024.
+/// Re-issues `ops` in batches as large as other devices take.
 fn reissueAll(r: *Replica, wall_ms: u64, stream: Replica.Stream, ops: []const Replica.Reissued) !void {
     var rest = ops;
     while (rest.len > 0) {
-        const n = @min(rest.len, @import("../replica/merkle.zig").max_leaves);
+        var n: usize = 0;
+        var text: usize = 0;
+        while (n < @min(rest.len, @import("../replica/merkle.zig").max_leaves)) : (n += 1) {
+            if (n > 0 and text + rest[n].text() > replica_.max_batch_bytes) break;
+            text += rest[n].text();
+        }
         // A collection's `revoked` is its own; the rest of membership, its
         // library's, as `reissue` checks.
         try r.reissue(wall_ms, stream, rest[0..n]);

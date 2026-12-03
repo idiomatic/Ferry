@@ -3,6 +3,7 @@
 ## Unreleased
 
 * Progress says when its place was written (`Progress.written_ms`, `FerryProgress.written_ms`), so an app orders items by when they were last played.
+* Security: a sync refuses a batch over the contract's 16 MiB of text (down from 64 MiB) and holds back at most 32 MiB of batches until their devices' certificates come (down from 256 MiB), so a device pulling from a stranger holds little. This device's own writes keep within it: a transaction's past 16 MiB is signed as several batches, a private write past it refused (`TooLong`), and lists and migration split theirs to fit.
 * Security: sync frames are bounded as they unzip, not only as they arrive gzipped: a device not known to be a member's sends at most 8 MiB unzipped (`net.sync.unverified_unzipped`), a member's 1 GiB (`replica.max_sync_bytes`), past which the pull or push fails (`TooLarge`), so a stranger's gzip bomb has a device check no more than seconds of members' batches.
 * Fixed: a device finding others nearby crashed (an integer overflow, in release builds too) on a DNS-SD TXT record holding an entry of 255 bytes, which anyone on the network could advertise; such an entry is now read past.
 * Fixed: `net.url.decode` took a sign for a hex digit (`%+1`, `%-0`) as `parseInt` does; an escape is now two hex digits alone, else `BadEscape`.

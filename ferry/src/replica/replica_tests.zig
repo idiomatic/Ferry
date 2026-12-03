@@ -901,6 +901,74 @@ test "frames and requests that claim more than they hold are refused" {
     try testing.expectError(error.EndOfStream, readVector(arena, &r));
 }
 
+/// Writes, in one transaction, four values whose keys', fields', and
+/// values' bytes come to `text` (`<type>/1` to `<type>/4`, field `v`).
+fn writeText(r: *Replica, arena: std.mem.Allocator, @"type": u8, text: usize) !void {
+    const each = text / 4 - 4;
+    const value = try arena.alloc(u8, each + text % 4);
+    @memset(value, 'x');
+    try r.begin();
+    errdefer r.rollback();
+    for (0..4) |i| try r.write(1000, &.{ @"type", '/', '1' + @as(u8, @intCast(i)) }, "v", if (i == 3) value else value[0..each]);
+    try r.commit();
+}
+
+test "a batch of the contract's 16 MiB of text is taken, and one a byte more refused" {
+    var p = try Devices.init();
+    defer p.deinit();
+    const arena = p.arena_state.allocator();
+    const a = &p.replicas[0];
+    const b = &p.replicas[1];
+    try writeText(a, arena, 's', max_batch_bytes);
+    var frames: std.Io.Writer.Allocating = .init(arena);
+    _ = try writeSync(a, arena, try b.requestVector(arena), b.personId(), @splat(0), &frames.writer);
+    const binding: replica.Binding = .{ .request = @splat(0), .sender = a.device() };
+
+    // A byte more in the last value: past the batch's text, refused as
+    // such before its signature is checked.
+    const each = max_batch_bytes / 4 - 4;
+    const header = 1 + 32 + 8 + 4 + 64 + 1;
+    const op_head = 1 + 8 + 8 + 1 + 2 + 3 + 2 + 1;
+    const last_len = header + 3 * (op_head + 4 + each) + op_head;
+    try testing.expectEqual(@as(u32, each), std.mem.readInt(u32, frames.written()[last_len..][0..4], .little));
+    const longer = try std.mem.concat(arena, u8, &.{ frames.written()[0 .. last_len + 4], "x", frames.written()[last_len + 4 ..] });
+    std.mem.writeInt(u32, longer[last_len..][0..4], each + 1, .little);
+    var r: std.Io.Reader = .fixed(longer);
+    try testing.expectError(error.Malformed, readSync(b, &r, null, binding));
+    try testing.expectError(error.Missing, p.value(1, "s/1", "v"));
+
+    // At the limit, taken.
+    r = .fixed(frames.written());
+    _ = try readSync(b, &r, null, binding);
+    try testing.expectEqual(each, (try p.value(1, "s/4", "v")).len);
+}
+
+test "a transaction's writes past a batch's text are signed as two batches, each taken" {
+    var p = try Devices.init();
+    defer p.deinit();
+    const arena = p.arena_state.allocator();
+    const a = &p.replicas[0];
+    const before = try a.db.scalar("SELECT count(*) FROM batches");
+    try writeText(a, arena, 's', max_batch_bytes + 1);
+    try testing.expectEqual(before + 2, try a.db.scalar("SELECT count(*) FROM batches"));
+    _ = try p.sync(1, 0);
+    try testing.expectEqual(max_batch_bytes / 4 - 4 + 1, (try p.value(1, "s/4", "v")).len);
+}
+
+test "batches held back for a response's end: one at a batch's most, not two" {
+    var p = try Devices.initAdding(1); // replica 2's person isn't a member
+    defer p.deinit();
+    const arena = p.arena_state.allocator();
+    const c = &p.replicas[2];
+    // Held back, as c's person may yet be added, then rejected.
+    try writeText(c, arena, 's', max_batch_bytes);
+    const held = try p.sync(1, 2);
+    try testing.expect(held.rejected >= 4);
+    // Two batches of a batch's most, past 32 MiB held back: refused.
+    try writeText(c, arena, 't', max_batch_bytes);
+    try testing.expectError(error.Malformed, p.sync(1, 2));
+}
+
 test "a private write holds one to a batch's worth of fields" {
     var p = try Devices.init();
     defer p.deinit();
@@ -911,6 +979,11 @@ test "a private write holds one to a batch's worth of fields" {
     for (many) |*f| f.* = .{ "position", "1" };
     try testing.expectError(error.BadBatchSize, b.writePrivate(1000, key, many));
     try b.writePrivate(1000, key, many[0..merkle.max_leaves]);
+    // Nor more text than a batch's.
+    const value = try p.arena_state.allocator().alloc(u8, max_value_len);
+    @memset(value, 'x');
+    const large: [4][2][]const u8 = @splat(.{ "a", value });
+    try testing.expectError(error.TooLong, b.writePrivate(1000, key, &large));
 }
 
 test "a connection learns of devices another added" {

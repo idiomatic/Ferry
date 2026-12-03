@@ -24,15 +24,20 @@ const Strings = strings_.Strings;
 pub const max_seq: u64 = std.math.maxInt(i63);
 
 /// What frames may claim before their signatures are checked, so a gzip bomb
-/// can't exhaust memory: one value, the text of one batch's operations, and
-/// the text of the batches held back for a response's end.
+/// can't exhaust memory: one value; the text of one batch's operations (its
+/// keys', fields', and values' bytes), the contract's 16 MiB, as this
+/// device writes no more; and the batches held back for a response's end,
+/// those of devices not yet known to act for members, 32 MiB: one batch at
+/// its most, with room, or some thousands of a membership's small ones
+/// (each counted as 4 KiB at least), so a device pulling from a stranger
+/// holds little (an Apple TV too).
 pub const max_value_len = 4 << 20;
-pub const max_batch_bytes = 64 << 20;
-pub const max_pending_bytes = 256 << 20;
+pub const max_batch_bytes = 16 << 20;
+pub const max_pending_bytes = 32 << 20;
 /// The most a sync's frames hold unzipped, from a member's device: 4 times
-/// a session's message (`session.max_body`, gzipped), as a library's frames
-/// (keys, values, leaves, and signatures) gzip a few to one; past it, a
-/// gzip bomb's ratio (about 1,000 to 1) is cut off.
+/// a session's message (256 MiB, gzipped), as a library's frames (keys,
+/// values, leaves, and signatures) gzip a few to one; past it, a gzip
+/// bomb's ratio (about 1,000 to 1) is cut off.
 pub const max_sync_bytes = 1 << 30;
 
 /// The most devices a version vector may name (two streams each).
@@ -246,6 +251,8 @@ pub const Replica = struct {
     /// Leaves of local writes not yet signed, starting at `pending_first`.
     pending: std.ArrayList(Hash) = .empty,
     pending_first: u64 = 0,
+    /// Their text: keys', fields', and values' bytes.
+    pending_text: usize = 0,
     batching: bool = false,
     /// The streams' numbering when `begin` started, to restore on `rollback`.
     begun_seq: u64 = 0,
@@ -418,7 +425,7 @@ pub const Replica = struct {
 
     /// Writes `fields` of the private `key` (which must be this person's,
     /// `private/<person>/...`) as one batch of the device's private stream: one
-    /// to 1,024 of them.
+    /// to 1,024 of them, their text within `max_batch_bytes`.
     pub fn writePrivate(replica: *Replica, wall_ms: u64, key: []const u8, fields: []const [2][]const u8) !void {
         const hex = std.fmt.bytesToHex(replica.personId(), .lower);
         if (!keys.isPrivateOf(key, &hex)) return error.NotPrivate;
@@ -426,7 +433,12 @@ pub const Replica = struct {
         if (fields.len == 0 or fields.len > merkle.max_leaves) return error.BadBatchSize;
         // As `writeOp`'s.
         if (key.len > std.math.maxInt(u16)) return error.TooLong;
-        for (fields) |f| if (f[0].len > std.math.maxInt(u16) or f[1].len > max_value_len) return error.TooLong;
+        var text = key.len * fields.len;
+        for (fields) |f| {
+            if (f[0].len > std.math.maxInt(u16) or f[1].len > max_value_len) return error.TooLong;
+            text += f[0].len + f[1].len;
+        }
+        if (text > max_batch_bytes) return error.TooLong;
         try replica.checkNotRemoved();
         try replica.flush();
         // The private stream's certificate travels on the device's own.
@@ -475,17 +487,26 @@ pub const Replica = struct {
         key: []const u8,
         field: []const u8,
         value: []const u8,
+
+        /// Its key's, field's, and value's bytes, as a batch's limit counts.
+        pub fn text(o: Reissued) usize {
+            return o.key.len + o.field.len + o.value.len;
+        }
     };
 
-    /// Writes `ops` (1 to 1,024, none a key its library holds) as one batch
-    /// of `stream`, each at its own clock and kind, as a migration re-issues
-    /// what a device wrote; after the stream's certificate, as any write.
+    /// Writes `ops` (1 to 1,024, none a key its library holds, their text
+    /// within `max_batch_bytes`) as one batch of `stream`, each at its own
+    /// clock and kind, as a migration re-issues what a device wrote; after
+    /// the stream's certificate, as any write.
     pub fn reissue(replica: *Replica, wall_ms: u64, stream: Stream, ops: []const Reissued) !void {
         if (ops.len == 0 or ops.len > merkle.max_leaves) return error.BadBatchSize;
+        var text: usize = 0;
         for (ops) |o| {
             if (replica.librarys(o.key) != null) return error.LibraryKey;
             if (o.key.len > std.math.maxInt(u16) or o.field.len > std.math.maxInt(u16) or o.value.len > max_value_len) return error.TooLong;
+            text += o.text();
         }
+        if (text > max_batch_bytes) return error.TooLong;
         try replica.checkNotRemoved();
         try replica.flush();
         try replica.checkCertificate(wall_ms);
@@ -1074,6 +1095,7 @@ pub const Replica = struct {
         replica.db.exec("ROLLBACK") catch {};
         replica.batching = false;
         replica.pending.clearRetainingCapacity();
+        replica.pending_text = 0;
         replica.seq = replica.begun_seq;
         replica.private_seq = replica.begun_private_seq;
         // What the transaction learned that went with it: devices it
@@ -1183,10 +1205,14 @@ pub const Replica = struct {
             try replica.writeOp(kind, wall_ms, key, field, value);
             return replica.commit();
         }
+        // Signed as a batch of its own past what other devices take.
+        const text = key.len + field.len + value.len;
+        if (replica.pending_text + text > max_batch_bytes) try replica.flush();
         replica.seq += 1;
         const op = try replica.encodeOwn(replica.device(), replica.seq, wall_ms, kind, key, field, value);
         if (replica.pending.items.len == 0) replica.pending_first = op.seq;
         try replica.pending.append(replica.gpa, merkle.leaf(replica.body.items));
+        replica.pending_text += text;
         _ = try replica.merge(op, replica.own);
         try replica.advance(replica.own, op.seq);
         if (!replica.batching or replica.pending.items.len == merkle.max_leaves) try replica.flush();
@@ -1216,6 +1242,7 @@ pub const Replica = struct {
         const sig = try signBatch(replica, replica.key_pair, replica.pending_first, leaves.len, root);
         try replica.storeBatch(replica.own, replica.pending_first, leaves, root, sig);
         replica.pending.clearRetainingCapacity();
+        replica.pending_text = 0;
     }
 
     fn storeBatch(replica: *Replica, id: i64, first: u64, leaves: []const Hash, root: Hash, sig: op_.Signature) !void {

@@ -68,7 +68,5 @@ The C interface in Swift types (structs copied out and freed, errors thrown); se
 * **HTTP/2 or HTTP/3 alone,** for multiplexing and compressed headers: both need TLS in browsers and AVFoundation, so it waits on certificates players trust on the LAN (pinned keys in the apps; browsers harder) and on `std.http`, which has neither.
 * **CloudKit** instead of the CRDT, if non-Apple players can use it without a Developer subscription and it honors private data's direct syncing.
 * Checking each exported function's parameters against the header's declaration, as types and enums already are.
-* **Bounds the fuzzing pass found** ([SECURITY.md](SECURITY.md)), inferred from the code, not measured:
-  * A batch's text is taken up to 64 MiB (`max_batch_bytes`) and batches held back to 256 MiB (`max_pending_bytes`), though a batch written is at most 16 MiB ([CONTRACT.md](CONTRACT.md#data)): a device pulling from a stranger may hold over 300 MiB before refusing it, much for an Apple TV; held to the contract's 16 MiB, unless an older build wrote more.
 
 Freight's open items are in [its DEVELOPMENT.md](../freight/DEVELOPMENT.md#open); accepted limits are `Limit:` lines in each part's spec, beside what they qualify.
