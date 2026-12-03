@@ -145,9 +145,12 @@ test "a collection's data inline, private, and this device's own, through the AP
     try c.setProgress("s/hal/03-daisy", "page 4");
     const p = try c.progress(arena, "s/hal/03-daisy");
     try std.testing.expectEqualStrings("page 4", p.place.?);
+    // When it was written, as an item was last played.
+    try std.testing.expect(p.written_ms > 1_700_000_000_000);
     try std.testing.expectEqual(@as(usize, 1), p.devices.len);
     try c.clearProgress("s/hal/03-daisy");
-    try std.testing.expect((try c.progress(arena, "s/hal/03-daisy")).place == null);
+    const cleared = try c.progress(arena, "s/hal/03-daisy");
+    try std.testing.expect(cleared.place == null and cleared.written_ms == 0);
 
     // Lists, their entries' values the app's.
     const id = try c.createList(arena, "Favorites");

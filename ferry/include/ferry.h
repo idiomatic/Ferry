@@ -383,10 +383,12 @@ typedef struct {
 
 // Progress in a key: its content type's own bytes, carried unread; this
 // person's place, as their devices last wrote it, whichever wrote it (NULL
-// if they've written none), and each device's last.
+// if they've written none), when (wall ms, by its writer's clock, as an
+// item was last played; 0 if none), and each device's last.
 typedef struct {
     const uint8_t *place;
     size_t place_len;
+    int64_t written_ms;
     const FerryDeviceProgress *devices;
     size_t device_count;
 } FerryProgress;

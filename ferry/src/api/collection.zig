@@ -521,7 +521,10 @@ pub const Collection = struct {
         var out: Progress = .{ .place = null, .devices = &.{} };
         var devices: std.ArrayList(DeviceProgress) = .empty;
         for (try self.getPrivateFields(arena, key)) |f| {
-            if (std.mem.eql(u8, f.name, progress_field)) out.place = f.value //
+            if (std.mem.eql(u8, f.name, progress_field)) {
+                out.place = f.value;
+                out.written_ms = f.written_ms;
+            } //
             else if (isProgress(f.name)) try devices.append(arena, .{ .device = f.name[progress_field.len + 1 ..], .place = f.value });
         }
         out.devices = devices.items;

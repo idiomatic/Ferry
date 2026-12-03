@@ -322,6 +322,9 @@ pub const Progress = struct {
     /// This person's place in the key, as their devices last wrote it,
     /// whichever wrote it; null if they've written none.
     place: ?[]const u8,
+    /// When the place was written (wall ms, by its writer's clock), as
+    /// an item was last played; 0 if none.
+    written_ms: i64 = 0,
     /// Each device's last.
     devices: []const DeviceProgress,
 };

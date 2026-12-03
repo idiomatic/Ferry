@@ -717,7 +717,7 @@ fn progressOf(arena: std.mem.Allocator, out: *c.FerryProgress, collection: ?*Col
     const p = try (collection orelse return error.InvalidArgument).progress(arena, try span(key));
     const devices = try arena.alloc(c.FerryDeviceProgress, p.devices.len);
     for (p.devices, devices) |d, *o| o.* = .{ .device = try z(arena, d.device), .place = d.place.ptr, .place_len = d.place.len };
-    out.* = .{ .place = if (p.place) |v| v.ptr else null, .place_len = if (p.place) |v| v.len else 0, .devices = devices.ptr, .device_count = devices.len };
+    out.* = .{ .place = if (p.place) |v| v.ptr else null, .place_len = if (p.place) |v| v.len else 0, .written_ms = p.written_ms, .devices = devices.ptr, .device_count = devices.len };
 }
 export fn ferry_clear_progress(collection: ?*Collection, key: ?[*:0]const u8) c_int {
     const col = collection orelse return fail(c_int, error.InvalidArgument, -1);

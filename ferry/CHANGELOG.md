@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Progress says when its place was written (`Progress.written_ms`, `FerryProgress.written_ms`), so an app orders items by when they were last played.
 * Fixed: a device finding others nearby crashed (an integer overflow, in release builds too) on a DNS-SD TXT record holding an entry of 255 bytes, which anyone on the network could advertise; such an entry is now read past.
 * Fixed: `net.url.decode` took a sign for a hex digit (`%+1`, `%-0`) as `parseInt` does; an escape is now two hex digits alone, else `BadEscape`.
 * `ferry_field_author` (`Collection.author`): the person whose device wrote a field as it's won, by that device's certificate, so an app can say who made a change ("Edited by Avery") without trusting what the value says.
