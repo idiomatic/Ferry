@@ -69,6 +69,9 @@ typedef struct {
     // Its series as it sorts: less a leading article ("Expanse").
     const char *series_sort;
     const char *place;
+    // Its cover as recorded (its source, path, range, and stamp), new as its
+    // cover is, so what shows it reads it again; "" if it has none.
+    const char *art;
     // The playing variant's length, and this person's place in it; -1 if
     // none.
     int64_t duration_ms;

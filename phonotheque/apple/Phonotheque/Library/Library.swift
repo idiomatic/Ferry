@@ -32,6 +32,9 @@ struct Book: Identifiable, Hashable {
     /// Its series as it sorts, less a leading article (the core's).
     let seriesSort: String
     let place: String
+    /// Its cover as recorded (its source, path, range, and stamp), new as
+    /// its cover is, so what shows it reads it again; empty if none.
+    let art: String
     let durationMs: Int64
     var positionMs: Int64
     /// When this person's place in it was last written, as it was last
@@ -56,6 +59,7 @@ struct Book: Identifiable, Hashable {
         series = String(cString: b.series)
         seriesSort = String(cString: b.series_sort)
         place = String(cString: b.place)
+        art = String(cString: b.art)
         durationMs = b.duration_ms
         positionMs = b.position_ms
         playedMs = b.played_ms

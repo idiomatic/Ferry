@@ -52,7 +52,7 @@ struct BookPage: View {
             .unfocusesOnClick()
             #endif
         }
-        .task(id: "\(book.key) \(book.download) \(model.chaptersChanged) \(model.covers?.revision(book.key) ?? 0)") {
+        .task(id: "\(book.key) \(book.download) \(model.chaptersChanged) \(model.covers?.art(book.key) ?? "")") {
             let cached = model.covers?.cached(book.key)
             if coverOf != book.key || cached != nil {
                 cover = cached

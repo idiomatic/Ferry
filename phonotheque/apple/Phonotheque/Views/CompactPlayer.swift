@@ -82,7 +82,7 @@ struct CompactPlayer<Transcript: View>: View {
                 .padding(.bottom, 10)
             }
             .background(.background)
-            .task(id: p.book.key) { cover = await model.covers?.image(p.book.key) }
+            .task(id: "\(p.book.key) \(model.covers?.art(p.book.key) ?? "")") { cover = await model.covers?.image(p.book.key) }
         } else {
             ContentUnavailableView("Not Playing", systemImage: "headphones", description: Text("Widen the window for your library."))
                 .background(.background)

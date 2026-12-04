@@ -136,7 +136,7 @@ struct FullPlayer: View {
                 .padding(.bottom, 12)
             }
             .padding(.top, 8)
-            .task(id: p.book.key) { cover = await model.covers?.image(p.book.key) }
+            .task(id: "\(p.book.key) \(model.covers?.art(p.book.key) ?? "")") { cover = await model.covers?.image(p.book.key) }
             // Its transcript made ready to share as the transcript shows.
             .task(id: model.showingTranscript ? p.book.key : nil) {
                 guard model.showingTranscript else { return }

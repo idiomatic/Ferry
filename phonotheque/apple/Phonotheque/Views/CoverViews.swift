@@ -2,9 +2,10 @@
 
 import SwiftUI
 
-/// A row's cover, small, loaded as the row is shown. Its covers given, not
-/// read from the environment: a row AppKit asks for as a list is torn down
-/// (the Mac's window going compact mid-resize) has none, which traps.
+/// A row's cover, small, loaded as the row is shown, and again as its
+/// book's `art` changes (`Covers.art(_:)`). Its covers given, not read from
+/// the environment: a row AppKit asks for as a list is torn down (the Mac's
+/// window going compact mid-resize) has none, which traps.
 struct RowCover: View {
     let covers: Covers?
     let key: String
@@ -25,7 +26,7 @@ struct RowCover: View {
             }
         }
         .frame(width: 40, height: 40)
-        .task(id: "\(key) \(covers?.revision(key) ?? 0)") {
+        .task(id: "\(key) \(covers?.art(key) ?? "")") {
             let cached = covers?.cachedThumbnail(key)
             if shown != key || cached != nil {
                 image = cached

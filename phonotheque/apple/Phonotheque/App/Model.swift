@@ -38,6 +38,7 @@ final class Model {
         }
         set {
             withMutation(keyPath: \.books) { storedBooks = newValue }
+            covers?.follow(newValue)
         }
     }
     @ObservationIgnored private var storedBooks: [Book] = []
@@ -210,7 +211,6 @@ final class Model {
             let r = await sharing.refreshBook(book.key)
             refreshing.remove(book.key)
             refreshFailures[r.key] = r.failure
-            covers?.changed(r.key)
             // Loaded and paused: loaded again, as it now reads (playing,
             // it plays on as it was).
             if let player, !player.playing, player.playable?.book.key == book.key { load(key: r.key) }

@@ -341,6 +341,33 @@ test "a v2.2 tag's three-letter frames" {
     try std.testing.expectEqualStrings("Rosario", t.composer.?);
 }
 
+test "a cover's place, as tools write its APIC" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR";
+    const jpeg = "\xff\xd8\xff\xe0\x00\x10JFIF";
+    const cases = [_]struct { tag: []const u8, at: u64, image: []const u8 }{
+        // v2.3, a PNG of type 0 (Other), no description, after a UTF-16
+        // TPE1: as a book's MP3s on a NAS were tagged.
+        .{ .tag = "ID3\x03\x00\x00\x00\x00\x00\x3a" ++ "TPE1\x00\x00\x00\x09\x00\x00\x01\xff\xfeM\x00W\x00\x00\x00" ++ "APIC\x00\x00\x00\x1d\x00\x00\x00image/png\x00\x00\x00" ++ png, .at = 52, .image = png },
+        // v2.3, a JPEG of type 3 (Cover (front)), its empty description
+        // UTF-16, as Mp3tag writes.
+        .{ .tag = "ID3\x03\x00\x00\x00\x00\x00\x25" ++ "APIC\x00\x00\x00\x1b\x00\x00\x01image/jpeg\x00\x03\xff\xfe\x00\x00" ++ jpeg, .at = 37, .image = jpeg },
+        // v2.4, synchsafe sizes, a JPEG of type 3 described in UTF-8, as
+        // ffmpeg writes.
+        .{ .tag = "ID3\x04\x00\x00\x00\x00\x00\x2f" ++ "APIC\x00\x00\x00\x25\x00\x00\x03image/jpeg\x00\x03Cover (front)\x00" ++ jpeg, .at = 47, .image = jpeg },
+    };
+    for (cases) |case| {
+        var m: @import("freight").window.Memory = .{ .data = case.tag };
+        var w = m.window(arena.allocator());
+        var t: Track = .{};
+        try std.testing.expectEqual(@as(u64, case.tag.len), try read(&w, &t, 0));
+        const c = t.cover.?;
+        try std.testing.expectEqual(case.at, c.offset);
+        try std.testing.expectEqualStrings(case.image, case.tag[c.offset..][0..c.length]);
+    }
+}
+
 test "a v2.2 tag's series, as iTunes writes an AIFF's" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

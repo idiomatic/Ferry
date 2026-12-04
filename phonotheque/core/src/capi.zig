@@ -265,6 +265,7 @@ fn bookOf(arena: std.mem.Allocator, db: *Collection, b: views.Book, wanted: ?[]c
         .series = try cresult.z(arena, b.series),
         .series_sort = try cresult.z(arena, views.withoutArticle(b.series)),
         .place = try cresult.z(arena, b.place),
+        .art = try cresult.z(arena, b.art),
         .duration_ms = if (plays) |v| @intCast(v.duration_ms) else -1,
         .position_ms = if (place.ms) |p| @intCast(p) else -1,
         .played_ms = place.written_ms,

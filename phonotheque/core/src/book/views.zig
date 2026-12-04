@@ -45,6 +45,9 @@ pub const Book = struct {
     year: []const u8 = "",
     genre: []const u8 = "",
     description: []const u8 = "",
+    /// Its cover as its crawl recorded it (its source, path, range, and
+    /// stamp), new as its cover is; empty if it has none.
+    art: []const u8 = "",
     bonuses: []const []const u8 = &.{},
     /// Whether a source holds its transcript (`/t`, a `.vtt.gz`).
     transcript: bool = false,
@@ -196,7 +199,7 @@ const Building = struct {
     }
 };
 
-const BookField = enum { name, authors, narrators, series, place, year, genre, description };
+const BookField = enum { name, authors, narrators, series, place, year, genre, description, art };
 
 /// How many sources hold a copy at `e`.
 fn held(e: ferry.api.Entry) usize {

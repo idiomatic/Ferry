@@ -4,7 +4,8 @@
 // whole for a book's page and Now Playing, small for rows. A cover's key
 // in the cache takes its `art`'s stamp, new as its book is described
 // again, so a refreshed book's is fetched afresh, here at once and on other
-// devices as they sync.
+// devices as they sync; what shows one reads it again as its book's `art`
+// changes, whatever changed it (`art(_:)`).
 
 import Foundation
 import FreightKit
@@ -16,9 +17,11 @@ import SwiftUI
 final class Covers {
     @ObservationIgnored private static let cache = ArtCache(directory: "com.rbrian.phonotheque/Covers", memoryBytes: 64 << 20, diskBytes: 200 << 20)
     @ObservationIgnored private weak var library: Library?
-    /// How many times each book's cover changed here (a refresh), so what
-    /// shows it reads it again.
-    private var revisions: [String: Int] = [:]
+    /// Each book's `art`, as the books were last read, so what shows a
+    /// cover reads it again as it changes (a crawl, a sync, or a refresh
+    /// describing it anew), though a book equals another by its key alone,
+    /// so a list's row isn't drawn again for it.
+    private var arts: [String: String] = [:]
 
     /// A cover's longer side, in pixels: a book's page's, and a row's,
     /// twice its 40 points.
@@ -29,12 +32,15 @@ final class Covers {
         self.library = library
     }
 
-    /// How many times a book's cover changed here, for what shows it to
-    /// read it again as it does.
-    func revision(_ key: String) -> Int { revisions[key, default: 0] }
+    /// A book's `art` as last read, for what shows its cover to read it
+    /// again as it changes.
+    func art(_ key: String) -> String { arts[key, default: ""] }
 
-    /// A book's cover changed (it was refreshed): read again where it shows.
-    func changed(_ key: String) { revisions[key, default: 0] += 1 }
+    /// The books read again: their covers followed.
+    func follow(_ books: [Book]) {
+        let now = Dictionary(books.map { ($0.key, $0.art) }, uniquingKeysWith: { a, _ in a })
+        if now != arts { arts = now }
+    }
 
     func cached(_ key: String) -> PlatformImage? { cached(key, pixels: Self.whole) }
     func cachedThumbnail(_ key: String) -> PlatformImage? { cached(key, pixels: Self.thumbnailPixels) }
