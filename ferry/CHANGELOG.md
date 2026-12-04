@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: `sync` printed a failed device's error by name on stdout and exited 0; each failure is said in words on stderr now, and `sync URL` exits 1 if that device failed, `sync` if every device did.
 * An error for a source moved onto an address another source has (`SourceExists`, `FERRY_ERROR_SOURCE_EXISTS`), for Freight's moves.
 * An app's command line on Ferry (`ferry.cli`, [cli.zig](src/cli/cli.zig)): a frame parsing `NOUN VERB` and options anywhere, running each part's and the app's commands, printing help from their usage, a usage error's synopsis on stderr exiting 2, a failure in words on stderr exiting 1, and output's control characters as `?`; and Ferry's commands for every app (`person`, `library` show, create, join, and leave, `member`, `device`, pairing, and `sync`), moved from Cinematheque's command-line app.
 * FerryKit, now in `apple/FerryKit` (a directory of its own, as SwiftPM names a local package by its directory), holds what Cinematheque and Phonotheque copied of each other: Ferry's records in Swift (`Member`, `Device`, `NearbyDevice`), `ThisDevice`, `LibraryModel` and `LibraryWords` for an app's library and words, confirming leaving and removing someone, pairing (`CodeBoxes`, `LookingNearby`, `AddingDevices`, one pairing at a time so a pasted code adds once), the Mac's People and Devices panes and their lists as Login Items', and `ByteCount`, zero as "0 KB".

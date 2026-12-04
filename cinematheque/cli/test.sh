@@ -112,7 +112,7 @@ $cq $a want list | grep -q . && { echo "FAIL: want remove"; exit 1; }
 
 pair $work/c "library join" $work/a "member pair"
 $cq $a member remove $($cq $c person show)
-$cq $c sync http://127.0.0.1:$a_sync | grep -q Removed || { echo "FAIL: a removed member wasn't told"; exit 1; }
+$cq $c sync http://127.0.0.1:$a_sync 2>&1 | grep -q "was removed from the library" || { echo "FAIL: a removed member wasn't told"; exit 1; }
 
 item=t/m/movie-0003/1923/v/-
 pair $work/b2 "person pair" $work/b "person pair"
@@ -140,7 +140,7 @@ $cq $b2 progress list | grep -q . && { echo "FAIL: progress remove"; exit 1; }
 $cq $b2 sync http://127.0.0.1:$b_sync > /dev/null
 b2_device=$($cq $b device list | grep -E '^[0-9a-f]{64}  ' | grep -v "this device" | awk '{ print $1 }' | head -1)
 $cq $b device remove $b2_device
-$cq $b2 sync http://127.0.0.1:$b_sync | grep -q Removed || { echo "FAIL: a removed device wasn't told"; exit 1; }
+$cq $b2 sync http://127.0.0.1:$b_sync 2>&1 | grep -q "was removed from the library" || { echo "FAIL: a removed device wasn't told"; exit 1; }
 $cq $b2 library leave
 $cq $b2 library show 2>&1 | grep -q "has no library" || { echo "FAIL: library leave"; exit 1; }
 

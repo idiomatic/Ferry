@@ -144,6 +144,14 @@ test "Ferry's commands through a fake app: a library made, shown, and named; fai
     r = try runIn(arena, &(data ++ [_][]const u8{ "device", "set", &other, "--name", "skynet" }));
     try std.testing.expect(contains(r.err, "isn't one of this person's devices"));
 
+    // A sync with a device that doesn't answer: said on stderr in words,
+    // exiting 1.
+    r = try runIn(arena, &(data ++ [_][]const u8{ "sync", "http://127.0.0.1:1/" }));
+    try std.testing.expectEqual(cli.Status.failed, r.status);
+    try std.testing.expectEqualStrings("", r.out);
+    try std.testing.expect(std.mem.startsWith(u8, r.err, "error: http://127.0.0.1:1: it couldn't be reached"));
+    try std.testing.expect(std.mem.endsWith(u8, r.err, "error: a device couldn't be synced, as said above\n"));
+
     // The app's own: its words for its errors, and output's control
     // characters as `?`.
     r = try runIn(arena, &(data ++ [_][]const u8{ "note", "add", "bad" }));

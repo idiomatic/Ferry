@@ -92,6 +92,7 @@ pub fn explain(err: anyerror) ?[]const u8 {
         error.WrongLibrary => "that device is in another library",
         error.Removed => "this device was removed from the library: library leave, then join again as a new device",
         error.ThisDevice => "that's this device",
+        error.SyncFailed => "a device couldn't be synced, as said above",
         error.NoOneReached => "none of the library's other devices could be reached, so they wouldn't hear this one left: try again while one is on (nothing's been forgotten)",
         error.NotYourDevice => "that isn't one of this person's devices (device list shows them)",
         error.Unreachable => "it couldn't be reached: nothing answered there in time, or no device by that name was found",
@@ -204,28 +205,33 @@ fn deviceRun(c: *Context, cmd: Command) !void {
     } else return error.Usage;
 }
 
-/// `sync [URL]`: syncs with a device, or with every device found or added.
+/// `sync [URL]`: syncs with a device, or with every device found or
+/// added; failing (`SyncFailed`) if that device failed, or every device.
 fn syncRun(c: *Context, cmd: Command) !void {
     if (cmd.rest.len > 1) return error.Usage;
     try cmd.args.only(&.{});
     const db = try c.db();
-    if (cmd.rest.len == 1) return printSynced(c, &.{try db.syncWith(c.arena, cmd.rest[0])});
-    try printSynced(c, try db.sync(c.arena));
+    const results = if (cmd.rest.len == 1) &[_]api.Synced{try db.syncWith(c.arena, cmd.rest[0])} else try db.sync(c.arena);
+    const failed = try printSynced(c, results);
+    if (results.len > 0 and failed == results.len) return error.SyncFailed;
 }
 
 /// Syncs with every device of this library found or added, saying how
-/// each went (as a refresh does first).
+/// each went (as a refresh does first), a failure on stderr; it goes on
+/// though any failed.
 pub fn syncEvery(c: *Context) !void {
-    try printSynced(c, try (try c.db()).sync(c.arena));
+    _ = try printSynced(c, try (try c.db()).sync(c.arena));
 }
 
-/// How each sync went, a line per device.
-fn printSynced(c: *Context, results: []const api.Synced) !void {
+/// How each sync went, a line per device on stdout, each failure in words
+/// on stderr (`Context.warn`); how many failed.
+fn printSynced(c: *Context, results: []const api.Synced) !usize {
     if (results.len == 0) try c.out.print("no devices of this library found or added\n", .{});
+    var failed: usize = 0;
     for (results) |s| {
         if (s.failure) |err| {
-            try c.out.print("{s}: {t}\n", .{ s.url, err });
-            if (err == error.Removed) try c.out.print("this device was removed from the library; `library leave`, then pair again\n", .{});
+            c.warn(s.url, err);
+            failed += 1;
             continue;
         }
         const n = s.counts;
@@ -234,6 +240,7 @@ fn printSynced(c: *Context, results: []const api.Synced) !void {
             @as(f64, @floatFromInt(n.bytes)) / 1e3, s.sent,     s.ms,
         });
     }
+    return failed;
 }
 
 /// Devices found nearby (listening for 2 seconds), and addresses added.
