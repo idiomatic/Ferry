@@ -26,7 +26,7 @@ pub const App = struct {
     /// (Ferry's `library` and Freight's) are tried in order, until one
     /// takes the command line.
     commands: []const Noun,
-    /// Words standing for a command (`ls` for `title list`).
+    /// Words standing for a command (`ls` for `note list`).
     aliases: []const Alias = &.{},
     /// `--version`'s line, without its newline.
     version: *const fn (arena: std.mem.Allocator) anyerror![]const u8,
@@ -62,7 +62,7 @@ pub const Noun = struct {
 
 pub const Kind = enum { noun, action };
 
-/// A word standing for a noun's verb (`ls`, `title list`).
+/// A word standing for a noun's verb (`ls`, `note list`).
 pub const Alias = struct { word: []const u8, noun: []const u8, verb: []const u8 };
 
 /// A command line: its words, and its options (`--name value`, or flags,
@@ -269,7 +269,10 @@ pub const Context = struct {
     }
 };
 
-fn explainBy(app: *const App, err: anyerror) []const u8 {
+/// What went wrong, in words, as `app` says it: its own words and its
+/// parts' (`App.explain`) first, then Ferry's, else the error's name; for
+/// an app saying an error outside a command (its web client's).
+pub fn explainBy(app: *const App, err: anyerror) []const u8 {
     for (app.explain) |f| if (f(err)) |words| return words;
     return commands.explain(err) orelse @errorName(err);
 }
@@ -295,9 +298,10 @@ pub fn run(app: *const App, io: Io, gpa: std.mem.Allocator, arena: std.mem.Alloc
 }
 
 fn runOrFail(app: *const App, io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, argv: []const []const u8, out: *Io.Writer, err: *Io.Writer) !Status {
-    var flags: std.ArrayList([]const u8) = .empty;
-    for (app.commands) |n| try flags.appendSlice(arena, n.flags);
-    const args = Args.parse(arena, argv, flags.items, app.aliases) catch return usage(app, arena, err, null);
+    const args = switch (try parseFor(app, arena, argv)) {
+        .args => |a| a,
+        .usage => |topic| return usage(app, arena, err, topic),
+    };
     const w = args.words;
     if (args.has("--help")) {
         // An alias's help is its command's alone.
@@ -334,6 +338,57 @@ fn runOrFail(app: *const App, io: Io, gpa: std.mem.Allocator, arena: std.mem.All
         return .ok;
     }
     return usage(app, arena, err, w[0]);
+}
+
+/// `argv` parsed with the flags of the command it names (several commands
+/// of one name sharing theirs), so a word one command declares a flag can
+/// be an option taking a value in another; else with none, for help or
+/// usage. A command line that isn't one gives the command it names, if
+/// any, for its usage.
+fn parseFor(app: *const App, arena: std.mem.Allocator, argv: []const []const u8) !Parsed {
+    for (app.commands, 0..) |n, i| {
+        // Each name once, at its first command.
+        const first = for (app.commands[0..i]) |m| {
+            if (std.mem.eql(u8, m.name, n.name)) break false;
+        } else true;
+        if (!first) continue;
+        var flags: std.ArrayList([]const u8) = .empty;
+        for (app.commands) |m| if (std.mem.eql(u8, m.name, n.name)) try flags.appendSlice(arena, m.flags);
+        const word = firstWord(argv, flags.items, app.aliases) orelse continue;
+        if (!std.mem.eql(u8, word, n.name)) continue;
+        return if (Args.parse(arena, argv, flags.items, app.aliases)) |a| .{ .args = a } else |e| switch (e) {
+            error.Usage => .{ .usage = n.name },
+            else => e,
+        };
+    }
+    return if (Args.parse(arena, argv, &.{}, app.aliases)) |a| .{ .args = a } else |e| switch (e) {
+        error.Usage => .{ .usage = null },
+        else => e,
+    };
+}
+
+const Parsed = union(enum) {
+    args: Args,
+    /// Not a command line: the command it names, if any.
+    usage: ?[]const u8,
+};
+
+/// The first word of `argv` as `Args.parse` takes it with `flags` (an
+/// alias's noun for an alias), an option's value missing at its end
+/// passed over; null if there's none.
+fn firstWord(argv: []const []const u8, flags: []const []const u8, aliases: []const Alias) ?[]const u8 {
+    var i: usize = 0;
+    while (i < argv.len) : (i += 1) {
+        const arg = argv[i];
+        if (std.mem.eql(u8, arg, "-h") or among(&Args.global_flags, arg) or among(flags, arg)) continue;
+        if (std.mem.startsWith(u8, arg, "--")) {
+            i += 1;
+            continue;
+        }
+        for (aliases) |alias| if (std.mem.eql(u8, arg, alias.word)) return alias.noun;
+        return arg;
+    }
+    return null;
 }
 
 /// Runs the command line as `main` does, and exits with its status.
@@ -398,19 +453,79 @@ fn usage(app: *const App, arena: std.mem.Allocator, err: *Io.Writer, topic: ?[]c
     return .usage;
 }
 
-/// Output with its control characters (but newlines and tabs) as `?`:
-/// names come from files and other devices, and one with an escape
-/// sequence could otherwise act on the terminal.
+/// Output with its control characters (but newlines and tabs) as `?`, C0,
+/// DEL, and C1 (U+0080–U+009F, CSI among them) alike, and each byte that
+/// isn't valid UTF-8 as one `?`: names come from files and other devices,
+/// and one with an escape sequence could otherwise act on the terminal. A
+/// character split across writes is held until it's whole; one left
+/// incomplete as the output's flushed is a `?`.
 pub const Filtered = struct {
     inner: *Io.Writer,
     interface: Io.Writer,
+    /// A character's bytes so far, and how many it takes.
+    pending: [4]u8 = undefined,
+    pending_len: u8 = 0,
+    needed: u8 = 0,
 
     pub fn init(inner: *Io.Writer, buffer: []u8) Filtered {
         return .{ .inner = inner, .interface = .{ .vtable = &.{ .drain = drain, .flush = flush }, .buffer = buffer } };
     }
 
     fn put(f: *Filtered, bytes: []const u8) Io.Writer.Error!void {
-        for (bytes) |c| try f.inner.writeByte(if ((c < 0x20 and c != '\n' and c != '\t') or c == 0x7f) '?' else c);
+        for (bytes) |c| try f.putByte(c);
+    }
+
+    fn putByte(f: *Filtered, c: u8) Io.Writer.Error!void {
+        if (f.pending_len > 0) {
+            if (f.continues(c)) {
+                f.pending[f.pending_len] = c;
+                f.pending_len += 1;
+                if (f.pending_len < f.needed) return;
+                const char = f.pending[0..f.pending_len];
+                f.pending_len = 0;
+                // C1's controls, U+0080–U+009F.
+                if (char.len == 2 and char[0] == 0xc2 and char[1] < 0xa0) return f.inner.writeByte('?');
+                return f.inner.writeAll(char);
+            }
+            // A character cut short: one `?` for it, then this byte anew.
+            f.pending_len = 0;
+            try f.inner.writeByte('?');
+        }
+        switch (c) {
+            '\n', '\t' => try f.inner.writeByte(c),
+            0x00...0x08, 0x0b...0x1f, 0x7f => try f.inner.writeByte('?'),
+            0x20...0x7e => try f.inner.writeByte(c),
+            0xc2...0xdf, 0xe0...0xef, 0xf0...0xf4 => {
+                f.pending[0] = c;
+                f.pending_len = 1;
+                f.needed = if (c < 0xe0) 2 else if (c < 0xf0) 3 else 4;
+            },
+            // A continuation byte alone, an overlong lead (C0, C1), or past
+            // U+10FFFF.
+            else => try f.inner.writeByte('?'),
+        }
+    }
+
+    /// Whether `c` continues the pending character: a continuation byte,
+    /// the second within its lead's range (no overlong form, surrogate,
+    /// or code point past U+10FFFF).
+    fn continues(f: *const Filtered, c: u8) bool {
+        if (c < 0x80 or c > 0xbf) return false;
+        if (f.pending_len > 1) return true;
+        return switch (f.pending[0]) {
+            0xe0 => c >= 0xa0,
+            0xed => c < 0xa0,
+            0xf0 => c >= 0x90,
+            0xf4 => c < 0x90,
+            else => true,
+        };
+    }
+
+    /// A character left incomplete, as one `?`.
+    fn finish(f: *Filtered) Io.Writer.Error!void {
+        if (f.pending_len == 0) return;
+        f.pending_len = 0;
+        try f.inner.writeByte('?');
     }
 
     fn drain(w: *Io.Writer, data: []const []const u8, splat: usize) Io.Writer.Error!usize {
@@ -431,6 +546,7 @@ pub const Filtered = struct {
         const f: *Filtered = @alignCast(@fieldParentPtr("interface", w));
         try f.put(w.buffered());
         w.end = 0;
+        try f.finish();
         try f.inner.flush();
     }
 };
@@ -448,6 +564,21 @@ test "control characters are shown as ?" {
     try f.interface.print("Alien\x1b[2J (1979)\t1080p\n", .{});
     try f.interface.flush();
     try std.testing.expectEqualStrings("Alien?[2J (1979)\t1080p\n", out.written());
+}
+
+test "C1 controls and bytes that aren't UTF-8 are shown as ?, characters split across writes kept" {
+    var out: Io.Writer.Allocating = .init(std.testing.allocator);
+    defer out.deinit();
+    var buffer: [3]u8 = undefined;
+    var f: Filtered = .init(&out.writer, &buffer);
+    // CSI as C1 (U+009B), a lone 0x9b, an overlong '/', a surrogate, a
+    // character cut short by a space, then é, ü, and 🎬 kept whole across
+    // the 3-byte buffer's drains.
+    try f.interface.writeAll("a\xc2\x9b2Jb\x9bc\xc0\xafd\xed\xa0\x80e\xe2\x82 f\xc3\xa9\xc3\xbc\xf0\x9f\x8e\xac");
+    // One left incomplete as the output's flushed.
+    try f.interface.writeAll("\xe2");
+    try f.interface.flush();
+    try std.testing.expectEqualStrings("a?2Jb?c??d???e? f\xc3\xa9\xc3\xbc\xf0\x9f\x8e\xac?", out.written());
 }
 
 test "a command line's words and options, flags, values, aliases, and repeats" {
