@@ -4,6 +4,8 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Saving a server's address adds a trailing `/`, as Phonotheque does; context menus' Show in Finder and Open in Browser say why where they're off.
+* Fixed: a copy that failed while its server was being checked after an error or stall stayed failed, playback silent, if the server answered.
 * `sync` says a device that failed in words on stderr, not by its error's name on stdout, and exits 1 if `sync URL`'s device failed, or every device.
 * A video asked to download on the Mac with no copy left on any source says so under Downloads, and what to do (delete its download, or wait for its source to come back), not "Downloading failed: no such key".
 * Covers and copies' checks no longer follow a server's redirect to another address.

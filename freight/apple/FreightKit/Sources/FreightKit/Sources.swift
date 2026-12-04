@@ -109,9 +109,6 @@ public protocol SourcesModel: AnyObject, Observable {
     func setSettings(_ source: Source, _ settings: Settings)
     /// Serves a folder source from where its files are now.
     func changeFolder(_ source: Source, to path: String) async
-    /// A typed address as a source's URL (`http://` added), or nil if it
-    /// isn't one.
-    static func webAddress(_ typed: String) -> String?
 }
 
 extension URL {
@@ -122,6 +119,17 @@ extension URL {
               scheme == "http" || scheme == "https", url.host() != nil else { return nil }
         self = url
     }
+}
+
+/// An address as typed, made a source's URL: trimmed, `http://` put first
+/// if it names no scheme ("nas.local/Video/Movies"), `/` last, as Freight
+/// types a source's URL; nil if it isn't a web address even so.
+public func webAddress(_ typed: String) -> String? {
+    let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    var address = trimmed.contains("://") ? trimmed : "http://" + trimmed
+    if !address.hasSuffix("/") { address += "/" }
+    return URL(web: address) != nil ? address : nil
 }
 
 /// A source's address as two are compared, however typed: scheme and

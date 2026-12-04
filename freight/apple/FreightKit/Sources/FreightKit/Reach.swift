@@ -49,12 +49,14 @@ public final class Reach: Sendable {
     }
 
     /// Whether `url` is within `base`: the same scheme, host, and port, and
-    /// a path under its path.
+    /// a path under its path, with no dot segment (`.` or `..`, encoded or
+    /// not), which would climb out of it as its server resolves them.
     static func within(_ base: String, _ url: URL) -> Bool {
         guard let base = URL(string: base),
               base.scheme?.lowercased() == url.scheme?.lowercased(),
               base.host(percentEncoded: false)?.lowercased() == url.host(percentEncoded: false)?.lowercased(),
-              base.port == url.port else { return false }
+              base.port == url.port,
+              !url.path(percentEncoded: false).split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0 == "." || $0 == ".." }) else { return false }
         var prefix = base.path(percentEncoded: true)
         if !prefix.hasSuffix("/") { prefix += "/" }
         return url.path(percentEncoded: true).hasPrefix(prefix)

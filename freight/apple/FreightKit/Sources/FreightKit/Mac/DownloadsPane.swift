@@ -111,7 +111,8 @@ public struct DownloadsPane<Row: DownloadListing, Note: View>: View {
                                 DownloadRowView(row: row, column: column)
                                     .selectableRow(row.id) { reveal(row.id) }
                                     .contextMenu {
-                                        Button("Show in Finder") { show(row) }
+                                        // Its reason in its title, as a menu shows no help.
+                                        Button(row.hasFiles ? "Show in Finder" : "Show in Finder (nothing downloaded yet)") { show(row) }
                                             .disabled(!row.hasFiles)
                                         Divider()
                                         Button(row.onlyCopy ? "\(words.delete)…" : words.delete) { delete(row) }

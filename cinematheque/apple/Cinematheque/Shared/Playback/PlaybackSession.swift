@@ -342,7 +342,7 @@ final class PlaybackSession {
                 if checking == id { checking = nil }
                 recovering[id] = nil
             }
-            if await failover.stillServes(entry.url, trouble) { return }
+            if await failover.stillServes(failing, at: entry.url, trouble) { return }
             guard !closed, !failingOver, entries[id] != nil else { return }
             await failOver(failing, entry)
         }

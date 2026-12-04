@@ -5,8 +5,9 @@ import Foundation
 public enum CopyTrouble: Sendable, Equatable {
     /// Its item failed: the copy's gone.
     case failed
-    /// It logged an error or stopped short of its end: gone, unless it
-    /// still answers.
+    /// It logged an error (an error log entry, which HTTP streams make
+    /// often, not only as they fail) or stopped short of its end: gone,
+    /// unless it still answers.
     case erred
     /// It has waited to play through this many checks in a row.
     case stalled(checks: Int)
@@ -124,6 +125,19 @@ public struct Failover {
     /// never once failed; else if it answers, but a stall only through its
     /// grace (`stallGrace`), then reloaded.
     public func stillServes(_ url: URL, _ trouble: CopyTrouble) async -> Bool {
+        await serves(url, trouble)
+    }
+
+    /// Whether `item`'s copy at `url`, troubled so, still serves, as
+    /// `stillServes(_:_:)` judges, and `item` hasn't failed meanwhile: a
+    /// failure arriving while it's checked is the item's last word, which
+    /// `CopyWatch` says once, so an answer mustn't hide it.
+    public func stillServes(_ item: AVPlayerItem, at url: URL, _ trouble: CopyTrouble) async -> Bool {
+        guard await serves(url, trouble) else { return false }
+        return item.status != .failed
+    }
+
+    private func serves(_ url: URL, _ trouble: CopyTrouble) async -> Bool {
         switch trouble {
         case .failed: return false
         case .erred: return await probe(url)
@@ -188,21 +202,40 @@ public struct Failover {
 /// Watches an AVFoundation player for its copy's trouble, saying which
 /// item and what: its item failing, logging an error or stopping short of
 /// its end, or stalling, a stall checked every `Failover.interval` while it
-/// lasts (counted, its count starting again as it ends). The app judges
-/// (`Failover.stillServes`) and fails over; this only watches.
+/// lasts (counted, its count starting again as it ends). Only its own
+/// player's items (queued, or once current), not another player's in the
+/// process (a preview's, a survey's), as the notifications are every
+/// item's. The app judges (`Failover.stillServes`) and fails over; this
+/// only watches.
 @MainActor
 public final class CopyWatch {
     private let player: AVPlayer
     private let trouble: (AVPlayerItem, CopyTrouble) -> Void
+    private let interval: Duration
     private var status: NSKeyValueObservation?
     private var timeControl: NSKeyValueObservation?
+    private var current: NSKeyValueObservation?
+    /// The items its player has had current, so one it dropped as it
+    /// failed is still known as its own.
+    private let seen = NSHashTable<AVPlayerItem>.weakObjects()
     private var notes: [NSObjectProtocol] = []
     private var stall: Task<Void, Never>?
 
     /// Watches `player` until `stop`, calling `trouble` on the main actor.
-    public init(_ player: AVPlayer, trouble: @escaping (AVPlayerItem, CopyTrouble) -> Void) {
+    public convenience init(_ player: AVPlayer, trouble: @escaping (AVPlayerItem, CopyTrouble) -> Void) {
+        self.init(player, interval: Failover.interval, trouble: trouble)
+    }
+
+    /// For tests: a stall checked every `interval`.
+    init(_ player: AVPlayer, interval: Duration, trouble: @escaping (AVPlayerItem, CopyTrouble) -> Void) {
         self.player = player
         self.trouble = trouble
+        self.interval = interval
+        if let item = player.currentItem { seen.add(item) }
+        current = player.observe(\.currentItem, options: [.new]) { [weak self] player, _ in
+            guard let item = player.currentItem else { return }
+            Task { @MainActor in self?.seen.add(item) }
+        }
         // Each hops to the main actor by a task, in order, rather than
         // assuming it: AVFoundation may call from another thread.
         status = player.observe(\.currentItem?.status, options: [.new]) { [weak self] player, _ in
@@ -219,12 +252,21 @@ public final class CopyWatch {
         notes = [AVPlayerItem.failedToPlayToEndTimeNotification, AVPlayerItem.newErrorLogEntryNotification].map { name in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
                 guard let item = note.object as? AVPlayerItem else { return }
-                MainActor.assumeIsolated { self?.trouble(item, .erred) }
+                MainActor.assumeIsolated {
+                    guard let self, self.owns(item) else { return }
+                    self.trouble(item, .erred)
+                }
             }
         }
     }
 
-    private func watchStall(_ stalled: Bool) {
+    /// Whether `item` is its player's: queued, current, or once current.
+    func owns(_ item: AVPlayerItem) -> Bool {
+        if player.currentItem === item || seen.contains(item) { return true }
+        return (player as? AVQueuePlayer)?.items().contains(item) ?? false
+    }
+
+    func watchStall(_ stalled: Bool) {
         guard stalled else {
             stall?.cancel()
             stall = nil
@@ -234,7 +276,7 @@ public final class CopyWatch {
         stall = Task { [weak self] in
             var checks = 0
             while true {
-                try? await Task.sleep(for: Failover.interval)
+                try? await Task.sleep(for: self?.interval ?? Failover.interval)
                 guard !Task.isCancelled, let self, let item = self.player.currentItem else { return }
                 checks += 1
                 self.trouble(item, .stalled(checks: checks))
@@ -246,6 +288,7 @@ public final class CopyWatch {
     public func stop() {
         status?.invalidate()
         timeControl?.invalidate()
+        current?.invalidate()
         notes.forEach(NotificationCenter.default.removeObserver)
         notes = []
         stall?.cancel()

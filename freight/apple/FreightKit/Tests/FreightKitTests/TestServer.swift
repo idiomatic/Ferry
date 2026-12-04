@@ -12,6 +12,9 @@ final class TestServer: Sendable {
         var headers: [String: String] = [:]
         var chunks: [Data] = []
         var pause: Duration = .zero
+        /// Whether to say the body's length, else sent until the
+        /// connection closes, as a streamed answer is.
+        var sayLength = true
 
         static func redirect(_ location: String) -> Answer {
             Answer(status: 302, headers: ["Location": location])
@@ -78,7 +81,7 @@ final class TestServer: Sendable {
             self.state.withLock { $0.paths.append(path) }
             let answer = self.answer(path)
             let length = answer.chunks.reduce(0) { $0 + $1.count }
-            var text = "HTTP/1.1 \(answer.status) X\r\nContent-Length: \(length)\r\nConnection: close\r\n"
+            var text = "HTTP/1.1 \(answer.status) X\r\n\(answer.sayLength ? "Content-Length: \(length)\r\n" : "")Connection: close\r\n"
             for (name, value) in answer.headers { text += "\(name): \(value)\r\n" }
             text += "\r\n"
             connection.send(content: Data(text.utf8), completion: .contentProcessed { _ in })

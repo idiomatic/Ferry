@@ -12,3 +12,10 @@ import Testing
     #expect(sourceAddress("nas.local/Video") == nil)
     #expect(sourceAddress("ftp://nas.local/Video/") == nil)
 }
+
+@Test func anAddressTypedIsMadeAWebAddress() {
+    #expect(webAddress(" nas.local/Video/Movies ") == "http://nas.local/Video/Movies/")
+    #expect(webAddress("https://nas.local/Video/") == "https://nas.local/Video/")
+    #expect(webAddress("") == nil)
+    #expect(webAddress("ftp://nas.local/Video/") == nil)
+}

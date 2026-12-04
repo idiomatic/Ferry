@@ -79,7 +79,8 @@ public struct SourcesPane<Model: SourcesModel, More: View>: View {
 
     /// A source's actions, as its context menu has them.
     @ViewBuilder private func menu(_ source: Model.Source) -> some View {
-        Button(model.servedFolder(of: source) == nil ? "Open in Browser" : "Show in Finder") { open(source) }
+        // Its reason in its title, as a menu shows no help.
+        Button(openTitle(source)) { open(source) }
             .disabled(!canOpen(source))
         Divider()
         Button("Settings…") { editing = source }
@@ -166,6 +167,15 @@ public struct SourcesPane<Model: SourcesModel, More: View>: View {
 
     /// A folder on this Mac opens in the Finder, while it's there; a
     /// server, in the browser, which shows its listing.
+    /// Open in Browser, or Show in Finder, saying why it can't where it
+    /// can't.
+    private func openTitle(_ source: Model.Source) -> String {
+        guard let folder = model.servedFolder(of: source) else {
+            return URL(web: source.reached) == nil ? "Open in Browser (not a web address)" : "Open in Browser"
+        }
+        return folder.unavailable ? "Show in Finder (its drive isn't there)" : "Show in Finder"
+    }
+
     private func canOpen(_ source: Model.Source) -> Bool {
         guard let folder = model.servedFolder(of: source) else { return URL(web: source.reached) != nil }
         return !folder.unavailable
@@ -210,7 +220,7 @@ private struct SourceSheet<Model: SourcesModel>: View {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button(source == nil ? "Add" : "Save", action: save)
-                    .disabled(!model.canSave(settings) || (path == nil && (Model.webAddress(address) == nil || taken != nil)))
+                    .disabled(!model.canSave(settings) || (path == nil && (webAddress(address) == nil || taken != nil)))
             }
         }
         .onAppear {
@@ -225,7 +235,7 @@ private struct SourceSheet<Model: SourcesModel>: View {
 
     /// The address typed, as compared (`sourceAddress`); nil if it isn't
     /// one.
-    private var typed: String? { Model.webAddress(address).flatMap(sourceAddress) }
+    private var typed: String? { webAddress(address).flatMap(sourceAddress) }
 
     /// Whether the address typed is the source's own, however typed
     /// ("nas.local/Video" for "http://nas.local/Video/").

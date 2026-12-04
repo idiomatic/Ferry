@@ -27,25 +27,37 @@ public struct Cover: Hashable, Sendable {
 public actor ArtCache {
     /// NSCache is safe to use from any thread.
     nonisolated(unsafe) private let memory = NSCache<NSString, CGImageBox>()
-    private var loading: [String: Task<CGImage?, Never>] = [:]
+    /// Covers loading, each with whether it was fetched and saved.
+    private var loading: [String: Task<(CGImage, saved: Bool)?, Never>] = [:]
     /// When each cover that failed to load did, so scrolling back doesn't
-    /// ask again at once.
+    /// ask again at once (for `retry`); older ones dropped as one's added.
     private var failed: [String: ContinuousClock.Instant] = [:]
+    /// Covers saved to disk since it was last pruned.
+    private var saved = 0
     private let directory: URL
+    private let diskBytes: Int
+    private let diskAge: TimeInterval
     private let session: URLSession
     private let reach: Reach
 
     /// The largest cover read: an MP4's are a few hundred kilobytes, and
     /// its range is another device's word.
     public static let largest = 32 << 20
+    /// How long a cover that failed isn't asked for again.
+    static let retry: Duration = .seconds(30)
+    /// Covers saved between prunings of the disk, besides the launch's.
+    static let pruneEvery = 64
 
     /// Caches covers in `directory` (in the caches folder, as
     /// `com.example.hal/covers`), `memoryBytes` of decoded images in
     /// memory; on disk, files unused for `diskAge` go, then the oldest
-    /// while they're over `diskBytes`.
+    /// while they're over `diskBytes`, as it opens and every `pruneEvery`
+    /// covers saved.
     public init(directory name: String, memoryBytes: Int, diskBytes: Int, diskAge: TimeInterval = 60 * 24 * 3600, reach: Reach = .shared) {
         memory.totalCostLimit = memoryBytes
         directory = URL.cachesDirectory.appending(path: name, directoryHint: .isDirectory)
+        self.diskBytes = diskBytes
+        self.diskAge = diskAge
         self.reach = reach
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         Task.detached(priority: .background) { [directory] in Self.prune(directory, age: diskAge, bytes: diskBytes) }
@@ -63,29 +75,47 @@ public actor ArtCache {
     public func image(_ cover: Cover, pixels: Int) async -> CGImage? {
         let name = Self.name(cover, pixels)
         if let box = memory.object(forKey: name as NSString) { return box.image }
-        if let task = loading[name] { return await task.value }
-        if let when = failed[name], ContinuousClock.now - when < .seconds(30) { return nil }
-        let task = Task.detached(priority: pixels <= 480 ? .utility : .userInitiated) { [directory, session, reach] () -> CGImage? in
+        if let task = loading[name] { return await task.value?.0 }
+        if let when = failed[name], ContinuousClock.now - when < Self.retry { return nil }
+        let task = Task.detached(priority: pixels <= 480 ? .utility : .userInitiated) { [directory, session, reach] () -> (CGImage, saved: Bool)? in
             let file = directory.appending(path: name + ".jpg")
             if let image = Self.decode(try? Data(contentsOf: file), pixels) {
                 // Used now, for pruning by age.
                 try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
-                return image
+                return (image, false)
             }
             guard let data = await Self.fetch(cover, session: session, reach: reach), let image = Self.decode(data, pixels) else { return nil }
             Self.save(image, to: file)
-            return image
+            return (image, true)
         }
         loading[name] = task
-        let image = await task.value
+        let got = await task.value
         loading[name] = nil
-        if let image {
+        if let (image, wasSaved) = got {
             failed[name] = nil
             memory.setObject(CGImageBox(image), forKey: name as NSString, cost: image.bytesPerRow * image.height)
-        } else if !Task.isCancelled {
-            failed[name] = ContinuousClock.now
+            if wasSaved { noteSaved() }
+            return image
         }
-        return image
+        if !Task.isCancelled { noteFailed(name) }
+        return nil
+    }
+
+    /// A cover saved: the disk pruned again every `pruneEvery`, as a long
+    /// session's covers (one a size shown) would grow past `diskBytes`.
+    private func noteSaved() {
+        saved += 1
+        guard saved >= Self.pruneEvery else { return }
+        saved = 0
+        Task.detached(priority: .background) { [directory, diskAge, diskBytes] in Self.prune(directory, age: diskAge, bytes: diskBytes) }
+    }
+
+    /// A cover failed: noted, and those that failed longer ago than
+    /// `retry`, asked again anyway, forgotten.
+    private func noteFailed(_ name: String) {
+        let now = ContinuousClock.now
+        failed = failed.filter { now - $0.value < Self.retry }
+        failed[name] = now
     }
 
     /// The cover's bytes, from where `reach` allows alone (a redirect
@@ -118,7 +148,7 @@ public actor ArtCache {
 
     /// Deletes cached covers unused for `age` (those of old stamps among
     /// them), then the least recently used while over `bytes`.
-    private static func prune(_ directory: URL, age: TimeInterval, bytes: Int) {
+    static func prune(_ directory: URL, age: TimeInterval, bytes: Int) {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }
         var kept: [(url: URL, date: Date, size: Int)] = []

@@ -556,7 +556,7 @@ private struct AddServerPage: View {
         #endif
     }
 
-    private var valid: Bool { Library.webAddress(url) != nil && !(from == .named && quality.isEmpty) }
+    private var valid: Bool { webAddress(url) != nil && !(from == .named && quality.isEmpty) }
 
     private func add() {
         guard valid, library.addServer(url, quality: Source.Quality(from: from, name: quality), skip: skip) else { return }

@@ -37,7 +37,7 @@ From the code review (since `e287964`) and the security audit (since `32ae7c0`) 
 * **Low: past 256 unreachable devices none is logged:** [web.zig:320](cli/src/web/web.zig:320), with no Limit.
 * **Low: `stopServing`'s background task has no expiration handler:** [Library+Sources.swift:426](apple/Cinematheque/Shared/Library/Library+Sources.swift:426).
 * **Low: revealing a download can land on a tile a search hides:** [Browser+macOS.swift:252](apple/Cinematheque/macOS/Browser+macOS.swift:252).
-* **Low: disabled without saying why:** New List from Downloads ([Browser+macOS.swift:311](apple/Cinematheque/macOS/Browser+macOS.swift:311)) and the source sheet's Save (FreightKit's [SourcesPane.swift:213](../freight/apple/FreightKit/Sources/FreightKit/Mac/SourcesPane.swift:213)).
+* **Low: disabled without saying why:** New List from Downloads ([Browser+macOS.swift:311](apple/Cinematheque/macOS/Browser+macOS.swift:311)) and the source sheet's Save (FreightKit's [SourcesPane.swift:223](../freight/apple/FreightKit/Sources/FreightKit/Mac/SourcesPane.swift:223)).
 * **Low: the season key's format written twice:** [Library+Downloads.swift:210](apple/Cinematheque/Shared/Library/Library+Downloads.swift:210) and [DownloadsPane.swift:152](apple/Cinematheque/macOS/Settings/DownloadsPane.swift:152).
 * **Low: `DownloadRow.all` recomputed each redraw:** [DownloadsPane.swift:15](apple/Cinematheque/macOS/Settings/DownloadsPane.swift:15), C calls on the main thread.
 * **Low: a misleading comment:** [SettingsList.swift:282](apple/Cinematheque/macOS/Settings/SettingsList.swift:282).

@@ -57,3 +57,23 @@ import Testing
     #expect(!LastCrawlKind.away.warns)
     #expect(!LastCrawlKind.crawled.warns)
 }
+
+@Test func aDotSegmentLeavesNoOwnSource() async {
+    let reach = Reach()
+    reach.update(own: ["http://127.0.0.1:8008/Hal/"])
+    for path in ["/Hal/../other/a.mp4", "/Hal/%2e%2e/other/a.mp4", "/Hal/./a.mp4", "/Hal/a/%2E%2E/%2E%2E/b"] {
+        #expect(!Reach.within("http://127.0.0.1:8008/Hal/", URL(string: "http://127.0.0.1:8008\(path)")!), "\(path)")
+        #expect(await !reach.allows(URL(string: "http://127.0.0.1:8008\(path)")!), "\(path)")
+    }
+    #expect(await reach.allows(URL(string: "http://127.0.0.1:8008/Hal/a..b/c.mp4")!))
+}
+
+@Test func anOwnSourceAtLocalhostIsReached() async {
+    let reach = Reach()
+    let url = URL(string: "http://localhost:8008/Hal/cover.jpg")!
+    #expect(await !reach.allows(url))
+    reach.update(own: ["http://localhost:8008/Hal/"])
+    #expect(await reach.allows(url))
+    #expect(await reach.allows(URL(string: "http://LOCALHOST:8008/Hal/cover.jpg")!))
+    #expect(await !reach.allows(URL(string: "http://localhost:8008/Other/cover.jpg")!))
+}

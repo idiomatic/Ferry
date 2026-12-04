@@ -4,12 +4,12 @@ import Foundation
 /// Copies fetched whole from their sources (where `Reach` allows), for
 /// what reads files rather than streams (a speech analyzer), kept in the
 /// app's caches folder, the least lately used going past its limit; a
-/// download's read where it is. Each app keeps its own, where and as large
-/// as it says.
+/// download's read where it is. Each app keeps its own, one a directory,
+/// where and as large as it says.
 public actor FileCache {
     private let directory: URL
-    /// The most kept, and the most one file may be, half of it, so a file
-    /// fetched is never the one trimmed.
+    /// The most kept (past it a while, as what's been used in the last
+    /// `recent` is spared), and the most one file may be, half of it.
     private let limit: Int64
     private let reach: Reach
     /// Each file being fetched: its fetch, and those waiting for it, by
@@ -26,13 +26,20 @@ public actor FileCache {
         case tooLarge
     }
 
+    /// How long a file handed out is spared trimming, so a reader opens
+    /// it before another fetch's trim can delete it.
+    static let recent: TimeInterval = 60
+
     /// Caches files in `directory` (in the caches folder, as
-    /// `com.example.hal/tracks`), at most `limit` bytes.
+    /// `com.example.hal/tracks`), at most `limit` bytes; partial files
+    /// there, left by a fetch the app's end cut short, deleted, as none of
+    /// this cache's fetches has begun.
     public init(directory name: String, limit: Int64, reach: Reach = .shared) {
         directory = URL.cachesDirectory.appending(path: name, directoryHint: .isDirectory)
         self.limit = limit
         self.reach = reach
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        Self.removeParts(directory)
     }
 
     /// A copy's file here, fetched if it isn't; a download's, where it is.
@@ -71,8 +78,8 @@ public actor FileCache {
             done(key, task)
             throw error
         }
-        // The first back trims, sparing it.
-        if done(key, task) { Self.trim(directory, to: limit, sparing: got) }
+        // The first back trims, sparing what's just been handed out.
+        if done(key, task) { Self.trim(directory, to: limit) }
         try Task.checkCancellation()
         return got
     }
@@ -142,8 +149,10 @@ public actor FileCache {
     }
 
     /// The files in `dir`, the least lately used deleted until they hold
-    /// `limit` bytes or fewer, `sparing` kept, and those coming.
-    static func trim(_ dir: URL, to limit: Int64, sparing: URL) {
+    /// `limit` bytes or fewer, but those used (fetched, or handed out from
+    /// here, which touches them) within `recent` of `now`, as a reader may
+    /// not have opened them yet, and those coming.
+    static func trim(_ dir: URL, to limit: Int64, now: Date = .now) {
         let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys) else { return }
         var entries: [(url: URL, size: Int64, date: Date)] = []
@@ -154,9 +163,16 @@ public actor FileCache {
             entries.append((f, Int64(size), date))
         }
         var total = entries.reduce(0) { $0 + $1.size }
-        for entry in entries.sorted(by: { $0.date < $1.date }) where total > limit && entry.url.standardizedFileURL != sparing.standardizedFileURL {
+        let spared = now.addingTimeInterval(-recent)
+        for entry in entries.sorted(by: { $0.date < $1.date }) where total > limit && entry.date < spared {
             try? FileManager.default.removeItem(at: entry.url)
             total -= entry.size
         }
+    }
+
+    /// Deletes the partial files in `dir`.
+    static func removeParts(_ dir: URL) {
+        guard let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return }
+        for f in files where f.pathExtension == "part" { try? FileManager.default.removeItem(at: f) }
     }
 }

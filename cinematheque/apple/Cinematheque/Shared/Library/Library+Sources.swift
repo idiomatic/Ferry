@@ -20,19 +20,20 @@ extension Library {
         freightChange { freight in withSettings(settings) { freight_add_source(freight, url, $0, $1) } }
     }
 
-    /// Adds a server by its address as typed (see `webAddress`), its files'
-    /// quality from `quality`, names starting with `skip` left out (none if
-    /// empty), and looks for its videos; false if it isn't a web address.
+    /// Adds a server by its address as typed (FreightKit's `webAddress`),
+    /// its files' quality from `quality`, names starting with `skip` left
+    /// out (none if empty), and looks for its videos; false if it isn't a
+    /// web address.
     @discardableResult
     func addServer(_ typed: String, quality: Source.Quality = .path, skip: String = "") -> Bool {
-        guard let url = Self.webAddress(typed) else { return false }
+        guard let url = webAddress(typed) else { return false }
         addSource(url, skip: skip.isEmpty ? nil : skip, quality: quality)
         Task { await crawl() }
         return true
     }
 
-    /// Moves a server to another address, as typed (see `webAddress`),
-    /// with `quality` and `skip`: the new address is added (Freight's
+    /// Moves a server to another address, as typed (`webAddress`), with
+    /// `quality` and `skip`: the new address is added (Freight's
     /// `freight_add_moved_source`, refusing one already a source's, saying
     /// so) and looked through first, and the old removed only once it's
     /// reached, so its titles never leave the library meanwhile (a source
@@ -41,7 +42,7 @@ extension Library {
     /// False if it isn't a web address.
     @discardableResult
     func moveServer(_ source: Source, to typed: String, quality: Source.Quality, skip: String) async -> Bool {
-        guard let url = Self.webAddress(typed) else { return false }
+        guard let url = webAddress(typed) else { return false }
         // Added now, not queued, so nothing's crawled or removed unless it
         // was.
         let refused: Failure? = {
@@ -72,15 +73,6 @@ extension Library {
         }
         reread()
         return true
-    }
-
-    /// An address as typed, made a web address: `http://` put first if it
-    /// names no scheme ("nas.local/Video/Movies/"); nil if it isn't one even so.
-    nonisolated static func webAddress(_ typed: String) -> String? {
-        let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let address = trimmed.contains("://") ? trimmed : "http://" + trimmed
-        return URL(web: address) != nil ? address : nil
     }
 
     /// Sets the prefix of names a source skips, by ID or URL, none if
