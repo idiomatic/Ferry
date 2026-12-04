@@ -20,8 +20,9 @@ struct TimedWord: Sendable {
 final class TranscriptText {
     /// Words not being spoken: at 0.6 of the text's color, 5.7:1 or more
     /// against the background in light and dark mode (half, 4:1 in light,
-    /// is under body text's 4.5), the word spoken at full.
-    static let dimmed = PlatformColor.text.withAlphaComponent(0.6)
+    /// is under body text's 4.5), the word spoken at full; following the
+    /// mode as it changes, as the word spoken does.
+    static let dimmed = PlatformColor.text.translucent(0.6)
     /// Behind words the speech model was unsure of, as much as it was.
     static let doubtful = PlatformColor.systemYellow
     /// A pause this long begins a paragraph.
@@ -222,7 +223,7 @@ final class TranscriptText {
             let strength = 0.45 * (1 - min(max(c, 0), 1))
             guard strength >= 0.03 else { return bodyAttributes }
             var a = bodyAttributes
-            a[.backgroundColor] = TranscriptText.doubtful.withAlphaComponent(strength)
+            a[.backgroundColor] = TranscriptText.doubtful.translucent(strength)
             #if os(macOS)
             a[.toolTip] = "Heard with \(Int((c * 100).rounded()))% confidence"
             #endif

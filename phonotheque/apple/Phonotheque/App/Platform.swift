@@ -18,6 +18,17 @@ extension PlatformColor {
     /// Text's own color, and a faint one for what's to come.
     static var text: NSColor { .textColor }
     static var faint: NSColor { .tertiaryLabelColor }
+
+    /// The color at `alpha`, following light and dark mode as it does:
+    /// AppKit's `withAlphaComponent` keeps the mode it was made in, so text
+    /// set in it vanishes as the mode changes (Auto's, at the lock screen).
+    func translucent(_ alpha: CGFloat) -> NSColor {
+        NSColor(name: nil) { appearance in
+            var resolved = self
+            appearance.performAsCurrentDrawingAppearance { resolved = self.usingColorSpace(.sRGB) ?? self }
+            return resolved.withAlphaComponent(alpha)
+        }
+    }
 }
 
 extension PlatformImage {
@@ -46,6 +57,11 @@ extension Image {
 extension PlatformColor {
     static var text: UIColor { .label }
     static var faint: UIColor { .tertiaryLabel }
+
+    /// The color at `alpha`, following light and dark mode as it does.
+    func translucent(_ alpha: CGFloat) -> UIColor {
+        UIColor { self.resolvedColor(with: $0).withAlphaComponent(alpha) }
+    }
 }
 
 extension PlatformImage {
