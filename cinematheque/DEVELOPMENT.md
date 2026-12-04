@@ -79,6 +79,7 @@ Plans for syncing and devices' protocol are [Ferry's](../ferry/DEVELOPMENT.md), 
 
 ## Players
 
+* **Chapters:** Freight's MP4 reader gives a file's Nero chapters (`chpl`, which FFmpeg writes), read and dropped as describing runs. Kept as an item's `chapters` (`<ms>\t<title>` a line, as Phonotheque keeps a track's `markers`; a new field, synced, so a design to settle first), players would show them as the system's players do: the Apple TV's and iPhone's `AVPlayerViewController` by `AVNavigationMarkersGroup`s (`navigationMarkerGroups`, its info panel's Chapters), the Mac's as a chapter menu beside the quality picker and its ⌥⌘← and ⌥⌘→, and the web client by a `<track kind="chapters">` of WebVTT the server makes.
 * **Platforms:** Linux, Windows; later Wayland. The iPad, a layout of its own (a sidebar, as the Mac's), as it runs the iPhone's.
 * **Web client** (built for a browser on the server's computer), to come:
   * **Browsers elsewhere as devices:** one shows a code, a member's device adds it as its person's or someone new's, and it's a device with keys, a stream, and progress, known by an `HttpOnly`, `SameSite=Strict` cookie. Its keys stay on the server (simple, but a sniffed cookie acts as it until removed) or in the browser (requests signed, but 1,000 to 2,000 lines of JavaScript Ed25519 and CPace, and the person's seed in browser storage). Either way, one replica must host several people's private streams.

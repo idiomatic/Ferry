@@ -22,7 +22,7 @@ Video, Cinematheque's content type, and its apps' C interface, on [Ferry](../../
 | | [titles](src/video/titles.zig) | Video's keys from titles' parsed identities; titles, and a title's details; progress (milliseconds in, finished in the last 5%); placeholders on lists |
 | | [crawl_tests](src/video/crawl_tests.zig) | Crawling's tests, through Freight and video |
 | art | [art](src/art/art.zig) | Describing: covers and metadata for movies and seasons, from sidecar images or MP4s, planned across sources and read by concurrent workers, prioritized titles first; the sweep of episodes; crawling and describing as every player refreshes, and how far a long operation has come |
-| | [mp4](src/art/mp4.zig) | An MP4's cover (as a byte range) and metadata, read by range requests that walk atom headers |
+| | [mp4](src/art/mp4.zig) | What video reads of an MP4 by Freight's reader (`freight.mp4`): its cover (as a byte range, and a JPEG's shape) and the items video names |
 | | [jpeg](src/art/jpeg.zig) | A JPEG's width and height, from its frame header |
 | views | [tiles](src/views/tiles.zig) | The grid's tiles, with covers and this person's progress |
 | | [order](src/views/order.zig) | The orders shelves sort in, each tile's place in each |

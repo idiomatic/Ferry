@@ -10,6 +10,10 @@ pub const race = @import("race.zig");
 /// device's own network.
 pub const reach = @import("reach.zig");
 pub const download = @import("download.zig");
+/// A file read by ranges through a window (a copy's, a local file's).
+pub const window = @import("window.zig");
+/// An MP4's atoms: its length, tracks, items, cover's place, and chapters.
+pub const mp4 = @import("mp4.zig");
 pub const sources = @import("sources.zig");
 pub const server = @import("server.zig");
 pub const access = @import("access.zig");
@@ -53,6 +57,8 @@ test {
     _ = race;
     _ = reach;
     _ = download;
+    _ = window;
+    _ = mp4;
     _ = sources;
     _ = server;
     _ = access;

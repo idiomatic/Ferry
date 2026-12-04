@@ -21,6 +21,7 @@ zig build test
 | [race](src/race.zig) | Copy racing: an item's copies in the order to try them, each one's server asked at once, briefly, and those lately unanswered last |
 | [reach](src/reach.zig) | Where fetches may connect: another device's source at this device's own network (loopback, link-local) refused, by the address connected to |
 | [download](src/download.zig) | Downloads' mechanics: files fetched resumably into a directory under their sources' paths, recorded as a device's downloads source, with 20 GB kept free |
+| [window](src/window.zig), [mp4](src/mp4.zig) | A file read by ranges through a window, a chunk at a time, so what's skipped costs nothing; an MP4's atoms walked to its length, tracks, `ilst` items, cover's place, and chapters, as HandBrake and iTunes write them, each app reading the items it wants (video's titles, audiobooks' authors) |
 | [api](src/api.zig), [capi](src/capi.zig) | Freight's API (copies, crawls, the `Fetcher`) and its C interface ([freight.h](include/freight.h)) |
 | [server](src/server.zig), [folders](src/folders.zig), [access](src/access.zig) | A device's folders served: a server of their own; files with ranges and ETags, listings, and any directory's `INDEX` made as it's asked for; who may read, by an app's policy or a folder's token |
 | [url](src/url.zig) | A source's address: an http or https URL, or a device's own by its ID, and where that's reached |
