@@ -4,8 +4,8 @@ import SwiftUI
 
 /// A row's cover, small, loaded as the row is shown, and again as its
 /// book's `art` changes (`Covers.art(_:)`). Its covers given, not read from
-/// the environment: a row AppKit asks for as a list is torn down (the Mac's
-/// window going compact mid-resize) has none, which traps.
+/// the environment: a row AppKit asks for as a list is torn down has none,
+/// which traps.
 struct RowCover: View {
     let covers: Covers?
     let key: String

@@ -1,5 +1,5 @@
 // The player's parts for listening, by the chapter, which each player lays
-// out: the controls' buttons, the book and the chapter playing, the book's
+// out: the controls' buttons, the chapter playing (or why not), the book's
 // gauge (its place in the book, a segment a chapter, split by gaps, a click
 // going to a chapter's start), the chapter's slider, the chapter's and the
 // book's time left at the speed playing, and the speed, sleep, and chapters
@@ -70,23 +70,6 @@ extension ControlButton where Label == Image {
     }
 }
 
-/// The book and the chapter playing, in full but where there's no room
-/// (the whole as its tooltip).
-struct BookAndChapter: View {
-    let player: Player
-    let playable: Playable
-    var alignment: HorizontalAlignment = .leading
-    var spacing: CGFloat?
-
-    var body: some View {
-        VStack(alignment: alignment, spacing: spacing) {
-            Text(playable.book.name).font(.headline).lineLimit(1)
-            ChapterOrTrouble(player: player)
-        }
-        .help([playable.book.name, player.trouble ?? player.chapter?.title].compactMap { $0 }.joined(separator: " · "))
-    }
-}
-
 /// The chapter playing, or in its place why it isn't playing as asked (no
 /// copy answering) and what to do, its whole in the help, with a warning,
 /// in one line, so nothing moves: the warning's symbol in its own colors
@@ -135,7 +118,7 @@ private func timeLeft(_ ms: Int64, at speed: Float) -> String {
     "−\(clock(Int64(Double(ms) / Double(max(speed, 0.1)))))"
 }
 
-/// The book's gauge: a line the bar's width, filled to the place, a
+/// The book's gauge: a line its player's width, filled to the place, a
 /// 1-point gap at each chapter's start, each chapter's segment at least 2
 /// points (none where too many chapters for that), the gaps' width taken
 /// out before the chapters share the rest (GaugeLayout); hovering
@@ -144,7 +127,7 @@ private func timeLeft(_ ms: Int64, at speed: Float) -> String {
 struct BookGauge: View {
     let player: Player
     let playable: Playable
-    /// The line's thickness: 3 points on the bar, 2 on the iPhone's mini
+    /// The line's thickness: 3 points on the Mac's player, 2 on the iPhone's mini
     /// player; its hit area taller, for the pointer.
     var thickness: CGFloat = 3
     @State private var hover: (x: CGFloat, chapter: Int)?
@@ -172,7 +155,7 @@ struct BookGauge: View {
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
                         .fixedSize()
-                        // Above the pointer, kept within the bar's width.
+                        // Above the pointer, kept within the gauge's width.
                         .position(x: min(max(hover.x, 110), max(110, width - 110)), y: -12)
                         .allowsHitTesting(false)
                 }
@@ -203,7 +186,7 @@ extension Array {
 
 /// The chapter playing's slider: its span alone, so a point is seconds, not
 /// minutes; its time in it and left (at the speed playing) beside it, in
-/// one line centered with the controls (the Mac's bar), or beneath it (the
+/// one line (the Mac's player window), or beneath it (the
 /// iPhone's full player).
 struct ChapterSlider: View {
     let player: Player
@@ -229,13 +212,13 @@ struct ChapterSlider: View {
         .controlSize(.small)
         .accessibilityLabel("Chapter")
         if inline {
-            HStack(spacing: 8) {
-                elapsed.frame(minWidth: 44, alignment: .trailing)
+            TimeGutters {
+                elapsed.help("Into the chapter")
+            } bar: {
                 slider
-                left.frame(minWidth: 52, alignment: .leading)
-                    .help("Left in the chapter")
+            } left: {
+                left.help("Left in the chapter")
             }
-            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
         } else {
             VStack(spacing: 1) {
                 slider
@@ -247,6 +230,38 @@ struct ChapterSlider: View {
                 .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// The gutters' widths, room for "12:53:07" and "−12:53:07" in the
+/// caption's monospaced digits, and the space either side of the bar.
+enum TimeGutter {
+    static let elapsedWidth: CGFloat = 46
+    static let leftWidth: CGFloat = 54
+    static let spacing: CGFloat = 8
+    /// Where the bar begins: titles above it, there, line up with it.
+    static let barInset = elapsedWidth + spacing
+    /// Where the bar ends, from the right.
+    static let barTrailing = leftWidth + spacing
+}
+
+/// A bar with its times beside it, in gutters of fixed widths, so bars
+/// laid out alike (the Mac's player's book gauge and chapter slider) line
+/// up exactly, whatever their times say: the time into it, right-aligned,
+/// to its left; the time left, left-aligned, to its right.
+struct TimeGutters<Elapsed: View, Bar: View, Left: View>: View {
+    @ViewBuilder let elapsed: Elapsed
+    @ViewBuilder let bar: Bar
+    @ViewBuilder let left: Left
+
+    var body: some View {
+        HStack(spacing: TimeGutter.spacing) {
+            elapsed.frame(width: TimeGutter.elapsedWidth, alignment: .trailing)
+            bar
+            left.frame(width: TimeGutter.leftWidth, alignment: .leading)
+        }
+        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+        .lineLimit(1)
     }
 }
 
@@ -357,7 +372,7 @@ struct TranscriptColumnEdges: Equatable {
 #if os(macOS)
 /// The transcript's column's edges, dragged to set its width (a
 /// double-click restoring the standard): between 360 points and what
-/// leaves 52-point margins, centered, so dragging either moves both. Each
+/// leaves 32-point margins, centered, so dragging either moves both. Each
 /// is 20 points wide to grab, out in the margin, its hairline 4 points
 /// outside the text, drawn where the text view says its text is; hovering
 /// or dragging either shows both, a hairline and a grip.
@@ -366,10 +381,10 @@ struct TranscriptColumn: View {
     let edges: TranscriptColumnEdges?
     static let standard: Double = 640
     static let least: Double = 360
-    /// The least margin either side: room for the close button in its
-    /// corner (12 points in, 28 wide) with 12 to spare, and an edge's grab
-    /// area (20, 4 outside the text) within it, so neither is over the text.
-    static let margin: Double = 52
+    /// The least margin either side: an edge's grab area (20 points, 4
+    /// outside the text) within it, with 8 to spare, so it's never over the
+    /// text.
+    static let margin: Double = 32
     /// How wide an edge is to grab, and how far its hairline is from the
     /// text.
     static let grab: CGFloat = 20

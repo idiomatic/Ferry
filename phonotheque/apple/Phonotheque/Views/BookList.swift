@@ -13,9 +13,14 @@ struct BookList: View {
     @Binding var selection: Book?
     /// Shows a list in place of the shelf.
     var showList: (String) -> Void = { _ in }
+    /// A book to scroll to, by its key, once its row's there; then nil.
+    @Binding var scrollingTo: String?
 
-    private var books: [Book] {
-        let all = model.books.filter {
+    private var books: [Book] { Self.books(model.books, shelf: shelf, list: list, search: search) }
+
+    /// The books a shelf or list shows, as searched, in its order.
+    static func books(_ books: [Book], shelf: Shelf, list: UserList?, search: String) -> [Book] {
+        let all = books.filter {
             search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.authors.localizedCaseInsensitiveContains(search) || $0.series.localizedCaseInsensitiveContains(search)
         }
         // Listening by when last played, latest first; Books and lists by
@@ -32,6 +37,12 @@ struct BookList: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            content(proxy)
+        }
+    }
+
+    private func content(_ proxy: ScrollViewProxy) -> some View {
         List(selection: $selection) {
             // A list's books in one run, as Books' are.
             switch list == nil ? shelf : .books {
@@ -57,14 +68,17 @@ struct BookList: View {
                 ContentUnavailableView(shelf == .listening ? "Nothing Begun" : shelf == .downloaded ? "Nothing Downloaded" : "No Books", systemImage: shelf.symbol)
             }
         }
-        // The window's title: the shelf's or list's; the playing book's
-        // while the Mac's transcript is over the window.
-        .navigationTitle((model.showingTranscript || model.compactWindow) && Platform.isMac ? (model.player?.playable?.book.name ?? "Phonotheque") : (list?.shown ?? shelf.rawValue))
-        #if os(macOS)
-        // The transcript's status under the book's name, while it shows,
-        // but while its spinner says it.
-        .navigationSubtitle(model.showingTranscript && model.transcript?.waiting != true ? (model.transcript?.status ?? "") : "")
-        #endif
+        // A book revealed, scrolled to, its row centered, once the shelf
+        // it's on has laid its rows out (the next turn of the run loop).
+        .onChange(of: scrollingTo, initial: true) { _, key in
+            guard let key else { return }
+            DispatchQueue.main.async {
+                proxy.scrollTo(key, anchor: .center)
+                scrollingTo = nil
+            }
+        }
+        // The window's title: the shelf's or list's.
+        .navigationTitle(list?.shown ?? shelf.rawValue)
         #if os(iOS)
         .toolbarTitleMenu {
             if let list {

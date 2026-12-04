@@ -90,10 +90,6 @@ struct TranscriptView: NSViewRepresentable {
 
         override func makeLink() -> CADisplayLink? {
             guard let textView, textView.window != nil else { return nil }
-            // Focus from whatever had it beneath (the search field), so
-            // nothing beneath draws its ring over the transcript; keys go
-            // on to the window's controls (WordTextView's keyDown).
-            textView.window?.makeFirstResponder(textView)
             return textView.displayLink(target: self, selector: #selector(step))
         }
 
@@ -147,10 +143,15 @@ struct TranscriptView: NSViewRepresentable {
 }
 
 /// A text view telling which character a click lands on: a click plays,
-/// and a drag or Shift-click selects.
+/// and a drag or Shift-click selects. In the player's panel, a click acts
+/// on its first and leaves focus where it was; selecting makes the panel
+/// key, so ⌘C copies.
 final class WordTextView: NSTextView {
     var onClick: ((Int) -> Void)?
     var onWindow: (() -> Void)?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var needsPanelToBecomeKey: Bool { false }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -160,16 +161,24 @@ final class WordTextView: NSTextView {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if !event.modifierFlags.intersection([.shift, .control]).isEmpty {
-            super.mouseDown(with: event)
+            select(event)
             return
         }
         // A drag selects, as the text view tracks it; a click plays.
         if let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]), next.type == .leftMouseDragged {
-            super.mouseDown(with: event)
+            select(event)
             return
         }
         setSelectedRange(NSRange(location: 0, length: 0))
         onClick?(characterIndexForInsertion(at: point))
+    }
+
+    /// Selects as the text view does, its window made key and this its
+    /// first responder, so the selection's copied.
+    private func select(_ event: NSEvent) {
+        window?.makeKey()
+        window?.makeFirstResponder(self)
+        super.mouseDown(with: event)
     }
 
     /// Keys without modifiers go on to the window (Space to the player's

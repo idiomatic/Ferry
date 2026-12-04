@@ -86,12 +86,6 @@ extension CGSize {
 /// data and downloads are, and its person's name to start with (its own
 /// name, model, and class are FerryKit's `ThisDevice`).
 enum Platform {
-    #if os(macOS)
-    static let isMac = true
-    #else
-    static let isMac = false
-    #endif
-
     /// The data directory: `PHONOTHEQUE_DATA` if given, else on the Mac the
     /// core's default (shared with the command-line app), on iOS the app's
     /// Application Support.

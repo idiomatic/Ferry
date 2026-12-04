@@ -34,7 +34,7 @@ struct DownloadsSettings: View {
                 },
                 show: show,
                 // Its book, selected on Downloaded in the library's window.
-                reveal: { model.revealing = $0 }
+                reveal: { model.revealing = .downloaded($0) }
             ) {
                 if sharing.noRoom {
                     Text("Some downloads are waiting for space: downloads leave \(ByteCount.string(Platform.floorBytes)) free.").foregroundStyle(.orange)

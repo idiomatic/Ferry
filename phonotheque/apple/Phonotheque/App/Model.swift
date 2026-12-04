@@ -24,6 +24,21 @@ enum Shelf: String, CaseIterable, Identifiable {
     }
 }
 
+/// A book to show in the library's window, by its key, and where.
+enum Reveal: Equatable {
+    /// On Downloaded, as Settings › Downloads opens a row.
+    case downloaded(String)
+    /// On the shelf or list shown, if it's there (as searched); else on
+    /// Books, the search cleared, as the player's cover and title show it.
+    case whereShown(String)
+
+    var key: String {
+        switch self {
+        case .downloaded(let key), .whereShown(let key): key
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class Model {
@@ -53,14 +68,16 @@ final class Model {
     /// and downloads.
     private(set) var sharing: Sharing?
     private var nowPlaying: NowPlaying?
-    /// The book selected, whose page shows (unless the transcript does).
+    /// The book selected, whose page shows.
     var selected: Book? {
         didSet {
-            // Nothing loaded: the player bar ready to play it. A book
-            // loaded, paused, stays, until another's played.
-            if let selected, player?.playable == nil { load(selected) }
             #if os(macOS)
             UserDefaults.standard.set(selected?.key, forKey: Self.selectedKey)
+            #else
+            // Nothing loaded: the mini player ready to play it. A book
+            // loaded, paused, stays, until another's played. (The Mac's
+            // player loads a book only as it's played.)
+            if let selected, player?.playable == nil { load(selected) }
             #endif
         }
     }
@@ -69,20 +86,30 @@ final class Model {
     /// them on launching would hide them.)
     private static let selectedKey = "selected"
     /// Where the book last played is kept, to load it again (paused) on
-    /// launching, so the player bar shows it.
+    /// launching, so the player shows it.
     private static let playingKey = "playing"
+    #if os(macOS)
+    /// Whether launching loads a book, so the player's window opens, not
+    /// the library's (`open` opens the library's should none load).
+    static var resumesPlayer: Bool { UserDefaults.standard.string(forKey: playingKey) != nil }
+    /// The player's window.
+    @ObservationIgnored private(set) var playerWindow: PlayerWindow?
+    #endif
 
     /// Whether the app's in the background, as its scene says.
     var inBackground = false
-    /// The playing book's transcript, shown over its page while open: its
-    /// file's, else transcribed as it plays (`live`), with what that's
-    /// doing.
-    var showingTranscript = false
+    /// Whether the playing book's transcript shows (the Mac's in the
+    /// player's window, the iPhone's in its full player): its file's,
+    /// else transcribed as it plays (`live`), with what that's doing.
+    var showingTranscript = false {
+        didSet {
+            #if os(macOS)
+            playerWindow?.transcriptShown(showingTranscript)
+            #endif
+        }
+    }
     /// Whether the iPhone's full player is open.
     var fullPlayer = false
-    /// Whether the Mac's window is small enough (under 600 by 400) to be
-    /// the player alone (CompactPlayer.swift).
-    var compactWindow = false
     /// A chapter survey under way, if one is (Model+Chapters.swift), or
     /// what the last said.
     var survey: SurveyState?
@@ -96,10 +123,16 @@ final class Model {
     /// The list whose Delete Downloads is being confirmed, as it loses
     /// books (by its ID).
     var deletingDownloads: String?
-    /// A book to show on Downloaded, in the library's window, in front, as
-    /// Settings › Downloads opens a row (the window's to take, then
-    /// empty).
-    var revealing: String?
+    /// A book to show in the library's window, in front, selected and
+    /// scrolled to (the window's to take, then empty; the Mac's window
+    /// opened for it).
+    var revealing: Reveal? {
+        didSet {
+            #if os(macOS)
+            if revealing != nil { LibraryWindow.open() }
+            #endif
+        }
+    }
     /// Why the Mac's Save Transcript… failed, in words, for its alert.
     var transcriptSaveFailure: String?
     /// The playing book's transcript, once opened.
@@ -123,6 +156,10 @@ final class Model {
     private var reloads = 0
 
     init() {
+        #if os(macOS)
+        playerWindow = PlayerWindow(model: self)
+        AppDelegate.model = self
+        #endif
         do {
             Platform.setDownloadFloor()
             let lib = try Library(dataDir: Platform.dataDir)
@@ -196,6 +233,9 @@ final class Model {
         if let ms { player.seek(to: ms) }
         if !player.playing { player.toggle() }
         if let p = player.playable { surveyOnFirstPlay(p) }
+        #if os(macOS)
+        playerWindow?.show()
+        #endif
     }
 
     /// Refresh Cover and Details: the book's tracks read again from its
@@ -228,12 +268,24 @@ final class Model {
         return library.refreshable(book.key) == .reachable
     }
 
-    /// Shows the playing book's page.
+    #if os(macOS)
+    /// Shows the playing book's page, in the library's window, brought
+    /// forward, the book selected and scrolled to, on the shelf shown if
+    /// it's there.
     func showPlaying() {
         guard let key = player?.playable?.book.key else { return }
-        showingTranscript = false
-        selected = books.first { $0.key == key } ?? selected
+        revealing = .whereShown(key)
     }
+
+    /// Opens the library's window, or brings it forward.
+    func openLibrary() { LibraryWindow.open() }
+
+    /// The app reopened (its Dock icon clicked) with no window shown: the
+    /// player's window if a book's loaded, else the library's.
+    func reopen() {
+        if player?.playable != nil { playerWindow?.show() } else { openLibrary() }
+    }
+    #endif
 
     // The transcript.
 
@@ -250,8 +302,7 @@ final class Model {
         return canTranscribe || Transcript.exists(for: p.book.key) || p.transcriptURL != nil
     }
 
-    /// Opens or closes the playing book's transcript, reading it first; the
-    /// playing book selected, so closing it leaves its page.
+    /// Opens or closes the playing book's transcript, reading it first.
     func toggleTranscript() {
         if showingTranscript {
             showingTranscript = false
@@ -261,6 +312,9 @@ final class Model {
         // The iPhone's in its full player: the transcript its page, the
         // cover the other.
         fullPlayer = true
+        #else
+        // The Mac's in the player's window, brought forward.
+        playerWindow?.show()
         #endif
         guard let player, let p = player.playable else { return }
         // Opened or opening already: shown at once.
@@ -299,6 +353,9 @@ final class Model {
         if let key = UserDefaults.standard.string(forKey: Self.selectedKey) {
             selected = books.first { $0.key == key }
         }
+        // The player's window if a book's loaded; else the library's,
+        // which launching left closed if a book was to load.
+        if player?.playable != nil { playerWindow?.show() } else if Self.resumesPlayer { openLibrary() }
         #endif
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
@@ -349,11 +406,23 @@ final class Model {
         guard let library, let player else { return false }
         do {
             let p = try library.playable(key)
-            // The book before's transcript forgotten.
+            // The book before's transcript forgotten; the Mac's shown again
+            // for this one, where it has one, so the player's window keeps
+            // its shape.
             transcript?.close()
             transcript = nil
+            #if os(macOS)
+            let showing = showingTranscript
+            player.load(p)
+            if showing, hasTranscript, let t = OpenTranscript.open(p, player: player, canTranscribe: canTranscribe) {
+                transcript = t
+            } else {
+                showingTranscript = false
+            }
+            #else
             showingTranscript = false
             player.load(p)
+            #endif
         } catch {
             failure = "\(error)"
             return false

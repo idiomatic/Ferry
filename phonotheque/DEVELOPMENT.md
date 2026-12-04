@@ -24,7 +24,7 @@ In order, each step usable alone:
 6. **Sort names:** books and authors in order by their files' sort tags where given (MP4's `soal` and `soaa` or `soar`, ID3's `TSOA` and `TSO2` or `TSOP`; a track's `sonm`, `TSOT`), stored as the book's `sort` and `sort_authors`, else by name less a leading article, as Cinematheque orders titles.
 7. **Command-line app's rest:** `sync`, `serve`, people and devices, for a NAS-side host.
 8. **Chapters from tracks:** built: runs of tracks joined by title, chapters found by what's said and set by hand ([AGENTS.md](AGENTS.md#playing)). Next: tried on the collection's books cut every few minutes (CD rips), the heading's words tuned to what they say.
-9. **Listening:** built: the book's gauge, the chapter slider, the controls and Controls menu, the sleep timer, the Mac's transcript in the whole window, the iPhone's mini and full players, Now Playing by the chapter ([AGENTS.md](AGENTS.md#playing)). Next: the skips as a setting; checking the prior art named before trusting it.
+9. **Listening:** built: the book's gauge, the chapter slider, the controls and Controls menu, the sleep timer, the Mac's player window with the transcript in it, the iPhone's mini and full players, Now Playing by the chapter ([AGENTS.md](AGENTS.md#playing)). Next: the skips as a setting; checking the prior art named before trusting it.
 
 * **C prefix `pq_` to `phq_`,** with Cinematheque's `cq_` to `ciq_` ([its DEVELOPMENT.md](../cinematheque/DEVELOPMENT.md#next)), once a search finds neither taken: `pq_` is libpq's (PostgreSQL), `pt_` taken too.
 
@@ -97,6 +97,8 @@ From the code review, security audit, and documentation audit of 2026-12-03 (the
 
 ### Low
 
+* **The speed menu's two steps:** the player's speed menu holds a Speed submenu rather than the speeds themselves (its `Picker` not `.inline`, as the chapters menu's is), seen in a VM while checking the player window (2026-12-04).
+* **A library window not key, once:** in a VM, after View › Keep Player on Top was turned on and TextEdit came forward and back, the library window drew as not key though Phonotheque was in front, until it was clicked; not seen again (2026-12-04, unexplained).
 * **The live transcriber looks while hidden:** [LiveTranscriber.swift](apple/Phonotheque/Transcripts/LiveTranscriber.swift) looks every 5 to 10 seconds (no longer every second) while the transcript's closed or paused; stop it while hidden, or wait on the player.
 * **A failure outlives its track:** a failure keeps saying "Trying again" after the place moves on from the failed track; and the results' collector isn't canceled on an error ([Transcribing.swift](apple/Phonotheque/Transcripts/Transcribing.swift), inferred).
 
@@ -107,15 +109,13 @@ From the code review, security audit, and documentation audit of 2026-12-03 (the
 * **A canceled chapter survey can stamp another's status:** [Model+Chapters.swift:59](apple/Phonotheque/App/Model+Chapters.swift:59) (inferred).
 * **Stale errors:** [Library+Lists.swift:69](apple/Phonotheque/Library/Library+Lists.swift:69) builds `CoreError()` with no collection, reporting whatever failed last.
 * **⌃⌘I live while the inspector's toggle is hidden:** [ContentView.swift:323](apple/Phonotheque/Views/ContentView.swift:323).
-* **The idle player bar hides its controls:** [PlayerBar.swift:64](apple/Phonotheque/Views/PlayerBar.swift:64) leaves out speed, sleep, chapters, and the transcript, shifting the row as a book loads; disable them instead.
-* **The compact player:** Next Chapter not disabled at the last chapter, and its symbol buttons unlabeled for accessibility ([CompactPlayer.swift:70](apple/Phonotheque/Views/CompactPlayer.swift:70)).
 * **Work redone each update:** the gauge's layout on each position ([Listening.swift:34](apple/Phonotheque/Views/Listening.swift:34)); the book list's filtering and sorting, read several times a body ([BookList.swift:17](apple/Phonotheque/Views/BookList.swift:17)).
 * **The gauge's hover label runs past the bar** for a long title ([Listening.swift:54](apple/Phonotheque/Views/Listening.swift:54)).
 * **`opus` named but not read:** AGENTS.md's `opus-48` example; `Codec` has none.
 * **Long bullets:** AGENTS.md's Mac (some 3,250 characters), Chapters found by what's said, and Made as it plays; split them.
 
 * **The iPhone's Add Server skips the Mac's checks:** [SettingsView.swift](apple/Phonotheque/Views/SettingsView.swift) calls `library.addServer` directly, without `Sharing.addServer`'s web-address check or its first look at the new server.
-* **Small leftovers:** `setPosition` logs with `NSLog`, not `log()` ([Library.swift](apple/Phonotheque/Library/Library.swift)); `--check` looks for two titles by name ([Check.swift](apple/Phonotheque/App/Check.swift)); the iPhone's "on this Mac" label for a folder source can't show ([SettingsView.swift](apple/Phonotheque/Views/SettingsView.swift)); `BookPage`'s task is keyed by an interpolated string; `CompactPlayer`'s cover nearly repeats `CoverView`.
+* **Small leftovers:** `setPosition` logs with `NSLog`, not `log()` ([Library.swift](apple/Phonotheque/Library/Library.swift)); `--check` looks for two titles by name ([Check.swift](apple/Phonotheque/App/Check.swift)); the iPhone's "on this Mac" label for a folder source can't show ([SettingsView.swift](apple/Phonotheque/Views/SettingsView.swift)); `BookPage`'s task is keyed by an interpolated string.
 
 ### From checking the Mac's Settings
 

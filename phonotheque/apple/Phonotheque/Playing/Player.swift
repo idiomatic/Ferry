@@ -36,6 +36,10 @@ final class Player {
     private(set) var trouble: String?
 
     private let player = AVQueuePlayer()
+    #if os(macOS)
+    /// What it plays through, for AirPlay's route picker.
+    var output: AVPlayer { player }
+    #endif
     private weak var library: Library?
     private var observer: Any?
     private var ended: NSObjectProtocol?

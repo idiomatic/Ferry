@@ -1,5 +1,6 @@
 // The app, for the Mac and the iPhone: shelves of books, a book's page, and
-// a player along the window's foot.
+// a player (the iPhone's along the window's foot; the Mac's a window of its
+// own).
 
 import Foundation
 import SwiftUI
@@ -11,6 +12,9 @@ import AppKit
 struct PhonothequeApp: App {
     @State private var model = Model()
     @Environment(\.scenePhase) private var phase
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    #endif
 
     init() {
         // A write to a socket the system took back (iOS reclaims a
@@ -21,65 +25,78 @@ struct PhonothequeApp: App {
         #if os(macOS)
         // `--check`: what it would show, printed, without a window.
         if CommandLine.arguments.contains("--check") { MainActor.assumeIsolated { check() }; exit(0) }
+        // No window tabs, nor the View menu's Show Tab Bar and Show All
+        // Tabs: its two windows are one of each.
+        MainActor.assumeIsolated { NSWindow.allowsAutomaticWindowTabbing = false }
         #endif
     }
 
     var body: some Scene {
-        WindowGroup("Phonotheque") {
-            root
-                .environment(model)
-                #if os(macOS)
-                // Down to a player's: under 600 by 400 it's the player alone
-                // (CompactPlayer.swift).
-                .frame(minWidth: 320, minHeight: 240)
-                .onAppear { PlayerKeys.install(model) }
-                // Quitting, which the scene's phase may not see.
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                    model.player?.save()
+        library
+            // The place saved as the app leaves the front (as it quits,
+            // too); links made again as it comes back.
+            .onChange(of: phase) { _, now in
+                if now != .active { model.player?.save() }
+                model.inBackground = now == .background
+                // In the background, the app runs on only while it plays.
+                if now == .background, model.player?.playing != true { model.sharing?.suspending() }
+                if now == .active { model.sharing?.becameActive() }
+            }
+            #if os(macOS)
+            .commands {
+                CommandGroup(after: .newItem) {
+                    LookForBooksItem(model: model)
+                    Divider()
+                    SaveTranscriptItem(model: model)
                 }
-                #endif
-        }
-        #if os(macOS)
-        // Opened, setup's window too (the library following in it), at a
-        // size the library's columns and the player bar fit, rather than
-        // setup's content's own (900 by 450), which the library would then
-        // be restored into.
-        .defaultSize(width: 1100, height: 700)
-        #endif
-        // The place saved as the app leaves the front (as it quits, too);
-        // links made again as it comes back.
-        .onChange(of: phase) { _, now in
-            if now != .active { model.player?.save() }
-            model.inBackground = now == .background
-            // In the background, the app runs on only while it plays.
-            if now == .background, model.player?.playing != true { model.sharing?.suspending() }
-            if now == .active { model.sharing?.becameActive() }
-        }
-        #if os(macOS)
-        .commands {
-            CommandGroup(after: .newItem) {
-                LookForBooksItem(model: model)
-                Divider()
-                SaveTranscriptItem(model: model)
+                CommandGroup(after: .sidebar) {
+                    InspectorCommand()
+                    ConfidenceCommand()
+                    KeepPlayerOnTopCommand(model: model)
+                }
+                CommandGroup(after: .pasteboard) {
+                    Divider()
+                    Button("Find") { model.findAsked += 1 }
+                        .keyboardShortcut("f")
+                }
+                CommandGroup(before: .singleWindowList) {
+                    PlayerWindowItem(model: model)
+                    LibraryWindowItem()
+                }
+                ControlsMenu(model: model)
             }
-            CommandGroup(after: .sidebar) {
-                InspectorCommand()
-                ConfidenceCommand()
-            }
-            CommandGroup(after: .pasteboard) {
-                Divider()
-                Button("Find") { model.findAsked += 1 }
-                    .keyboardShortcut("f")
-            }
-            ControlsMenu(model: model)
-        }
-        #endif
+            #endif
         #if os(macOS)
         Settings {
             ManageView().environment(model)
         }
         #endif
     }
+
+    #if os(macOS)
+    /// The library's window, one (the player's is PlayerWindow.swift's):
+    /// opened at launch unless a book's to load, whose player's window
+    /// opens instead; Window › Library (⌘2, LibraryWindowItem) opening it
+    /// again.
+    private var library: some Scene {
+        Window(LibraryWindow.title, id: LibraryWindow.id) {
+            root
+                .environment(model)
+                .frame(minWidth: 320, minHeight: 240)
+        }
+        // Opened, setup's window too (the library following in it), at a
+        // size the library's columns fit, rather than setup's content's own
+        // (900 by 450), which the library would then be restored into.
+        .defaultSize(width: 1100, height: 700)
+        .defaultLaunchBehavior(Model.resumesPlayer ? .suppressed : .presented)
+    }
+    #else
+    private var library: some Scene {
+        WindowGroup("Phonotheque") {
+            root.environment(model)
+        }
+    }
+    #endif
 
     /// Setup until there's a library, then its shelves.
     @ViewBuilder private var root: some View {
@@ -92,8 +109,35 @@ struct PhonothequeApp: App {
 }
 
 #if os(macOS)
+/// The app's delegate, for what SwiftUI's scenes don't say: closing every
+/// window leaves the app running, as a player's does; reopened from the
+/// Dock with none shown, the player's window if a book's loaded, else the
+/// library's; the player's keys watched from launch; the place saved as it
+/// quits, which the scene's phase may not see.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// The app's model, as it's made (before launching finishes).
+    static weak var model: Model?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if let model = Self.model { PlayerKeys.install(model) }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard !hasVisibleWindows, let model = Self.model else { return true }
+        model.reopen()
+        return false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        Self.model?.player?.save()
+    }
+}
+
 /// The menu bar's Controls: playing, skipping, chapters, and the
-/// transcript, each with its keys (the skips' plain ← and → too, where
+/// transcript (the player window's), each with its keys (the skips' plain ← and → too, where
 /// nothing's typed: PlayerKeys.swift). Its items a view's, as a view
 /// follows the player (`Commands` aren't redrawn as what they read
 /// changes, so items disabled at launch, nothing loaded yet, would stay
