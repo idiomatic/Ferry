@@ -1,0 +1,129 @@
+# Builds and tests Phonotheque: its core and command-line app on macOS and
+# Linux (Ubuntu on x86_64 and aarch64; Alpine, Fedora, and Debian on
+# x86_64, as containers), the storefronts' README maker, TranscriptKit's
+# tests, and its Apple app for macOS and the iOS simulator, as it, Freight,
+# or Ferry changes (not documentation alone).
+name: Phonotheque
+
+on:
+  push:
+    paths: ["phonotheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", ".github/workflows/phonotheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
+  pull_request:
+    paths: ["phonotheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", ".github/workflows/phonotheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  phonotheque:
+    name: Phonotheque's core and command-line app (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # xcode-27: macOS 27 on Apple silicon, as the apps need Xcode 27.
+          - name: macOS
+            runner: xcode-27
+          - name: Ubuntu x86_64
+            runner: ubuntu-24.04
+          - name: Ubuntu aarch64
+            runner: ubuntu-24.04-arm
+          - name: Alpine
+            runner: ubuntu-24.04
+            container: alpine:3.24
+          - name: Fedora
+            runner: ubuntu-24.04
+            container: fedora:45
+          - name: Debian
+            runner: ubuntu-24.04
+            container: debian:13
+    runs-on: ${{ matrix.runner }}
+    # None where the matrix names none.
+    container: ${{ matrix.container }}
+    steps:
+      # Before the checkout, which needs git in a container. macOS has
+      # SQLite and DNS-SD; Linux needs SQLite and Avahi's DNS-SD
+      # compatibility library; a container, curl and xz for Zig.
+      - name: Install SQLite and Avahi
+        if: runner.os == 'Linux'
+        working-directory: /
+        shell: sh
+        run: |
+          set -eu
+          . /etc/os-release
+          case $ID in
+            ubuntu)
+              sudo apt-get update
+              sudo apt-get install -y libsqlite3-dev libavahi-compat-libdnssd-dev
+              ;;
+            debian)
+              apt-get update
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git xz-utils libsqlite3-dev libavahi-compat-libdnssd-dev
+              ;;
+            alpine)
+              apk add --no-cache curl git tar xz sqlite-dev avahi-dev avahi-compat-libdns_sd
+              ;;
+            fedora)
+              dnf install -y --setopt=install_weak_deps=False curl git tar xz sqlite-devel avahi-compat-libdns_sd-devel
+              ;;
+          esac
+          if [ ! -d /run/systemd/system ]; then
+            # The workspace is the runner's, not root's, which git refuses
+            # once the checkout's own exception ends (actions/checkout#1169).
+            git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # All of history and tags, for the build's `git describe`.
+          fetch-depth: 0
+      - uses: ./.github/actions/zig
+      - name: The storefronts' README maker
+        run: zig test tools/storefront-readme.zig
+      - name: Tests (the core's and the command-line app's)
+        working-directory: phonotheque
+        run: zig build test
+      - name: Command-line app, ReleaseSafe
+        working-directory: phonotheque
+        run: |
+          zig build --release=safe
+          zig-out/bin/phonotheque --version
+
+  transcriptkit:
+    name: TranscriptKit's tests (macOS)
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # The folder the app compiles in, tested as a package of its own
+      # (phonotheque/apple/TranscriptKitTests), as `zig build test -Dapple`
+      # runs it.
+      - name: Tests
+        run: swift test --package-path phonotheque/apple/TranscriptKitTests
+
+  phonotheque-apple:
+    name: Phonotheque's Apple app (${{ matrix.destination }})
+    strategy:
+      fail-fast: false
+      matrix:
+        destination: [macOS, iOS Simulator]
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/zig
+      # The core's build phase looks for Zig where Homebrew puts it, as
+      # Xcode gives build phases a PATH of its own.
+      - name: Put Zig where the build phase finds it
+        run: sudo mkdir -p /usr/local/bin && sudo ln -sf "$(command -v zig)" /usr/local/bin/zig
+      - name: Check Xcode
+        run: |
+          xcodebuild -version
+          xcodebuild -version | awk '/^Xcode/ { split($2, v, "."); if (v[1] < 27) { print "::error::the project needs Xcode 27 or later"; exit 1 } }'
+      - name: Get the platform, if missing
+        if: matrix.destination != 'macOS'
+        run: xcodebuild -showsdks | grep -q iphonesimulator || xcodebuild -downloadPlatform iOS
+      - name: Build
+        run: >
+          xcodebuild -project phonotheque/apple/Phonotheque.xcodeproj -scheme Phonotheque
+          -configuration Debug -destination 'generic/platform=${{ matrix.destination }}'
+          -derivedDataPath build/DerivedData build
