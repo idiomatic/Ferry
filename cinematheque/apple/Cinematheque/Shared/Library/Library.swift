@@ -319,11 +319,11 @@ final class Library {
             tiles = sorted
         }
         readLists()
-        if repos != sources {
-            sources = repos
-            // Its own sources, the only ones its own network serves covers from.
-            Reach.shared.update(own: repos.filter { $0.owner != nil && $0.owner == status?.device }.map(\.reached))
-        }
+        if repos != sources { sources = repos }
+        // Its own sources, the only ones its own network serves covers
+        // from: at every apply, as this device's ID (`status`) may come
+        // after its sources do.
+        Reach.shared.update(own: repos.filter { $0.owner != nil && $0.owner == status?.device }.map(\.reached))
         #if os(macOS)
         reloadDownloads()
         #endif

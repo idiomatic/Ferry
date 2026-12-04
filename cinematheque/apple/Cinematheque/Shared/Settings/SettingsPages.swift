@@ -159,6 +159,8 @@ private struct PersonPage: View {
 /// name, and removing it); then adding one, by its code, and sharing.
 private struct DevicesPage: View {
     @Environment(Library.self) private var library
+    /// A device being removed, once confirmed.
+    @State private var removing: Device?
 
     var body: some View {
         SettingsForm(title: "Your Devices") {
@@ -167,7 +169,7 @@ private struct DevicesPage: View {
                     NavigationLink { DevicePage(id: device.id) } label: { DeviceLabel(device: device) }
                         #if os(iOS)
                         .swipeActions {
-                            if !device.you { Button("Remove", role: .destructive) { library.removeDevice(device.id) } }
+                            if !device.you { Button("Remove", role: .destructive) { removing = device } }
                         }
                         #endif
                         .explained()
@@ -179,6 +181,7 @@ private struct DevicesPage: View {
                     .explained()
             }
         }
+        .confirmsRemoving(device: $removing, library)
     }
 }
 
@@ -213,12 +216,14 @@ private struct DeviceLabel: View {
 }
 
 /// One of this person's devices: its name, typed in place, what kind it is,
-/// and, but for this one, when it was last seen and removing it,
-/// unconfirmed, as it can join again as easily (as on the Mac).
+/// and, but for this one, when it was last seen and removing it, once
+/// confirmed, as it comes back only by joining again (as on the Mac).
 private struct DevicePage: View {
     let id: String
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
+    /// This device being removed, once confirmed.
+    @State private var removing: Device?
 
     private var device: Device? { library.devices.first { $0.id == id } }
 
@@ -239,12 +244,13 @@ private struct DevicePage: View {
                 }
                 if !device.you {
                     SettingsSection(footer: "Remove it if you've given it away or no longer use it. It leaves the library the next time it catches up, and comes back by joining again.") {
-                        Button("Remove Device", role: .destructive) { library.removeDevice(id) }
+                        Button("Remove Device…", role: .destructive) { removing = device }
                             .explained()
                     }
                 }
             }
         }
+        .confirmsRemoving(device: $removing, library)
         // Gone (removed here or elsewhere): back to the list.
         .onChange(of: device == nil) { if device == nil { dismiss() } }
     }

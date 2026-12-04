@@ -4,6 +4,8 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Removing one of your devices asks first, on every platform, saying it comes back only by joining again, as removing someone does.
+* Fixed: this device's own folders' covers could stay refused until the source list next changed, if its sources were read before it knew its own ID.
 * Saving a server's address adds a trailing `/`, as Phonotheque does; context menus' Show in Finder and Open in Browser say why where they're off.
 * Fixed: a copy that failed while its server was being checked after an error or stall stayed failed, playback silent, if the server answered.
 * `sync` says a device that failed in words on stderr, not by its error's name on stdout, and exits 1 if `sync URL`'s device failed, or every device.
