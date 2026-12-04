@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Workspace
+   version = "1.0">
+   <FileRef
+      location = "group:cinematheque/apple/Cinematheque.xcodeproj">
+   </FileRef>
+   <FileRef
+      location = "group:phonotheque/apple/Phonotheque.xcodeproj">
+   </FileRef>
+   <FileRef
+      location = "group:ferry/apple/FerryKit">
+   </FileRef>
+   <FileRef
+      location = "group:freight/apple/FreightKit">
+   </FileRef>
+</Workspace>
