@@ -90,7 +90,8 @@ public struct Device: Identifiable, Hashable, Sendable {
         return "display"
     }
 
-    /// Alike by ID, as SwiftUI compares them at each redraw.
+    /// Hashed by ID alone; equal only if every field is (`==`,
+    /// synthesized), so a redraw sees a changed name or last sync.
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 

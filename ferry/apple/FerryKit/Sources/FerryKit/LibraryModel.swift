@@ -21,7 +21,8 @@ public protocol LibraryModel: AnyObject, Observable {
     func nameYourself(_ name: String)
     /// Names one of this person's devices, this one among them.
     func nameDevice(_ id: Device.ID, _ name: String)
-    /// Removes another of this person's devices from the library, unasked.
+    /// Removes another of this person's devices from the library, once
+    /// asked.
     func removeDevice(_ id: Device.ID)
     /// Removes a member and their devices from the library, once asked.
     func removeMember(_ id: Member.ID)

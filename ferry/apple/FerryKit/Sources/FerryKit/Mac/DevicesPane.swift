@@ -14,6 +14,8 @@ public struct DevicesPane<Library: LibraryModel, More: View>: View {
     @State private var renaming: Device.ID?
     /// This Mac's leaving, as − on it or Leave This Library… asks.
     @State private var leaving = Leaving()
+    /// Another device of yours being removed, once confirmed.
+    @State private var removing: Device?
     /// Closes Settings once this Mac has left: there's nothing to set.
     @Environment(\.dismiss) private var dismiss
 
@@ -35,7 +37,7 @@ public struct DevicesPane<Library: LibraryModel, More: View>: View {
                                 .selectableRow(device.id) { renaming = device.id }
                                 .contextMenu {
                                     Button("Rename") { renaming = device.id }
-                                    Button(device.you ? "Leave This Library…" : "Remove", role: .destructive) { remove(device.id) }
+                                    Button(device.you ? "Leave This Library…" : "Remove…", role: .destructive) { remove(device.id) }
                                         .disabled(device.you && leaving.underWay)
                                 }
                         }
@@ -64,6 +66,7 @@ public struct DevicesPane<Library: LibraryModel, More: View>: View {
         }
         .formStyle(.grouped)
         .confirmsLeaving(leaving, library) { if !library.hasLibrary { dismiss() } }
+        .confirmsRemoving(device: $removing, library)
     }
 
     private var selected: Device? { library.devices.first { $0.id == selection } }
@@ -74,12 +77,13 @@ public struct DevicesPane<Library: LibraryModel, More: View>: View {
         return selected.you ? "Leave This Library" : "Remove from your devices"
     }
 
-    /// Removes one of your devices, unconfirmed; this Mac, by leaving the
-    /// library, confirmed, as Leave This Library… does.
+    /// Removes one of your devices, once confirmed, as it comes back only
+    /// by joining again; this Mac, by leaving the library, confirmed, as
+    /// Leave This Library… does.
     private func remove(_ id: Device.ID) {
         guard let device = library.devices.first(where: { $0.id == id }) else { return }
         if device.you { return leaving.ask() }
-        withAnimation { library.removeDevice(id) }
+        removing = device
     }
 }
 

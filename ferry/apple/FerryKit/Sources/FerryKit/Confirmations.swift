@@ -41,6 +41,31 @@ extension View {
     public func confirmsRemoving(member: Binding<Member?>, _ library: some LibraryModel) -> some View {
         modifier(ConfirmsRemovingMember(removing: member, library: library))
     }
+
+    /// Asks before removing one of your devices: it comes back only by
+    /// joining again.
+    public func confirmsRemoving(device: Binding<Device?>, _ library: some LibraryModel) -> some View {
+        modifier(ConfirmsRemovingDevice(removing: device, library: library))
+    }
+}
+
+private struct ConfirmsRemovingDevice<Library: LibraryModel>: ViewModifier {
+    @Binding var removing: Device?
+    let library: Library
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            "Remove \(removing?.shownName ?? "It")?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            titleVisibility: .visible,
+            presenting: removing
+        ) { device in
+            Button("Remove", role: .destructive) { withAnimation { library.removeDevice(device.id) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("It leaves the library the next time it catches up, and what it changes from then on is refused. To come back, it joins again by a code from one of your devices.")
+        }
+    }
 }
 
 private struct ConfirmsLeaving<Library: LibraryModel>: ViewModifier {
