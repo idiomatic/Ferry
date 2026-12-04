@@ -118,8 +118,12 @@ struct BookList: View {
                     }
                     Text(b.series.isEmpty ? b.authors : "\(b.authors) · \(b.series) \(b.place)")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    if b.listening {
-                        ProgressView(value: Double(b.positionMs), total: Double(b.durationMs)).controlSize(.mini)
+                    // Begun and not finished: the book loaded at the player's
+                    // place as it moves, as its page shows it; the others at
+                    // their saved place, read again as a book pauses.
+                    let place = (model.player?.playable?.book.key == b.key ? model.player?.positionMs : nil) ?? b.positionMs
+                    if b.listening(at: place) {
+                        ProgressView(value: Double(place), total: Double(b.durationMs)).controlSize(.mini)
                     }
                     #if os(macOS)
                     if let status = transcribing(b) {

@@ -87,7 +87,10 @@ struct Book: Identifiable, Hashable {
     }
 
     /// Begun and not finished: finished in its last 30 seconds.
-    var listening: Bool { positionMs > 0 && durationMs > 0 && positionMs < durationMs - Self.finishingMs }
+    var listening: Bool { listening(at: positionMs) }
+
+    /// Whether a place in it is one being listened to: begun, not finished.
+    func listening(at ms: Int64) -> Bool { ms > 0 && durationMs > 0 && ms < durationMs - Self.finishingMs }
     /// The end a place within finishes a book.
     static let finishingMs: Int64 = 30_000
 }
