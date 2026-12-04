@@ -221,16 +221,11 @@ final class Model {
         }
     }
 
-    /// Why Refresh Cover and Details can't now, if it can't, short, for
-    /// its title, as menus show no tooltips.
-    func cantRefresh(_ book: Book) -> String? {
-        if refreshing.contains(book.key) { return "reading it now…" }
-        guard let library, sharing?.hasLibrary == true else { return "no library yet" }
-        switch library.refreshable(book.key) {
-        case .reachable: return nil
-        case .outOfReach: return "its sources can't be reached now"
-        case .unheld: return "no source holds its files now"
-        }
+    /// Whether Refresh Cover and Details can act now: not while it reads
+    /// the book, and only where a source holding its files is reached.
+    func canRefresh(_ book: Book) -> Bool {
+        guard !refreshing.contains(book.key), let library, sharing?.hasLibrary == true else { return false }
+        return library.refreshable(book.key) == .reachable
     }
 
     /// Shows the playing book's page.

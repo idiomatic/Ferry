@@ -74,7 +74,7 @@ struct Sidebar: View {
                         }
                         Divider()
                         Button("Delete List…", role: .destructive) { deleting = list }
-                        Divider()
+                        if ListDownloads(list, model).acts { Divider() }
                     }
                     ListDownloadsItems(list: list)
                 }

@@ -1,8 +1,9 @@
-// Downloads by list: a list's Download All and Delete Downloads (each in
-// every list's menu, disabled with nothing to do, saying why), deleting the
-// only copies of books confirmed by an alert, as what's lost can't be had
-// again; and Downloaded's New List from Downloads, a list of what this
-// device keeps, so it outlives the app's deletion.
+// Downloads by list: a list's Download All and Delete Downloads (in its
+// menu where each has something to do, as a context menu hides what it
+// can't do), deleting the only copies of books confirmed by an alert, as
+// what's lost can't be had again; and Downloaded's New List from
+// Downloads, a list of what this device keeps, so it outlives the app's
+// deletion.
 
 import FerryKit
 import SwiftUI
@@ -23,14 +24,8 @@ struct ListDownloads {
     /// Those whose download is the only copy anywhere.
     var onlyCopies: [Book] { toDelete.filter(\.onlyCopy) }
 
-    /// Why Download All can't act, if it can't.
-    var cantGet: String? {
-        guard toGet.isEmpty else { return nil }
-        return books.isEmpty ? "None of its books is in the library" : "Every book on it is downloaded, coming, or already on this \(ThisDevice.kind)"
-    }
-
-    /// Why Delete Downloads can't act, if it can't.
-    var cantDelete: String? { toDelete.isEmpty ? "None of its books is downloaded" : nil }
+    /// Whether Download All or Delete Downloads has anything to do.
+    var acts: Bool { !toGet.isEmpty || !toDelete.isEmpty }
 
     /// What deleting them loses: those only this device holds, named.
     var loss: String {
@@ -38,23 +33,6 @@ struct ListDownloads {
         guard let first = only.first else { return "" }
         let names = only.count == 1 ? "\(first.name) is" : only.count == 2 ? "\(first.name) and \(only[1].name) are" : "\(first.name) and \(only.count - 1) others are"
         return "\(names) only on this \(ThisDevice.kind): deleting the downloads loses \(only.count == 1 ? "it" : "them") for good. Those coming stop."
-    }
-}
-
-/// A menu item's title, and beneath it why it's disabled, if it is (the
-/// iPhone's and the Mac's menus showing it as the item's subtitle).
-struct MenuItemLabel: View {
-    let title: String
-    let symbol: String
-    let reason: String?
-
-    var body: some View {
-        Label {
-            Text(title)
-            if let reason { Text(reason) }
-        } icon: {
-            Image(systemName: symbol)
-        }
     }
 }
 
@@ -66,24 +44,20 @@ struct ListDownloadsItems: View {
     var body: some View {
         if let sharing = model.sharing {
             let d = ListDownloads(list, model)
-            Button {
-                sharing.want(all: d.toGet.map(\.key))
-            } label: {
-                MenuItemLabel(title: "Download All", symbol: "arrow.down.circle", reason: d.cantGet)
-            }
-            .disabled(d.cantGet != nil)
-            .help(d.cantGet ?? "")
-            Button(role: .destructive) {
-                if d.onlyCopies.isEmpty {
-                    sharing.unwant(all: d.toDelete.map(\.key))
-                } else {
-                    model.deletingDownloads = list.id
+            if !d.toGet.isEmpty {
+                Button("Download All", systemImage: "arrow.down.circle") {
+                    sharing.want(all: d.toGet.map(\.key))
                 }
-            } label: {
-                MenuItemLabel(title: d.onlyCopies.isEmpty ? "Delete Downloads" : "Delete Downloads…", symbol: "trash", reason: d.cantDelete)
             }
-            .disabled(d.cantDelete != nil)
-            .help(d.cantDelete ?? "")
+            if !d.toDelete.isEmpty {
+                Button(d.onlyCopies.isEmpty ? "Delete Downloads" : "Delete Downloads…", systemImage: "trash", role: .destructive) {
+                    if d.onlyCopies.isEmpty {
+                        sharing.unwant(all: d.toDelete.map(\.key))
+                    } else {
+                        model.deletingDownloads = list.id
+                    }
+                }
+            }
         }
     }
 }
@@ -108,22 +82,18 @@ extension View {
 }
 
 /// Downloaded's New List from Downloads, or Update "Downloads on …" once
-/// it's made: the list made or brought up to date, then shown.
+/// it's made: the list made or brought up to date, then shown; only with a
+/// library and something downloaded.
 struct DownloadsListItem: View {
     @Environment(Model.self) private var model
     let show: (String) -> Void
 
     var body: some View {
-        if let sharing = model.sharing {
-            let here = model.books.filter { $0.download != .none }
-            let reason: String? = !sharing.hasLibrary ? "There's no library yet" : here.isEmpty ? "Nothing is downloaded" : nil
-            Button {
+        let here = model.books.filter { $0.download != .none }
+        if let sharing = model.sharing, sharing.hasLibrary, !here.isEmpty {
+            Button(sharing.downloadsList.map { "Update “\($0.name)”" } ?? "New List from Downloads", systemImage: "list.bullet") {
                 if let id = sharing.listDownloads(Set(here.map(\.key))) { show(id) }
-            } label: {
-                MenuItemLabel(title: sharing.downloadsList.map { "Update “\($0.name)”" } ?? "New List from Downloads", symbol: "list.bullet", reason: reason)
             }
-            .disabled(reason != nil)
-            .help(reason ?? "")
         }
     }
 }

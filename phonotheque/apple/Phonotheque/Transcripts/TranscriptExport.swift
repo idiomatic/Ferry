@@ -165,10 +165,9 @@ struct SaveTranscriptItem: View {
     }
 }
 
-/// Save Transcript…, the File menu's and a book's row's: off with no
-/// transcript to save, its title alone (the user's choice over the
-/// agentic rules' reason in the title: the row's Transcribe Book beside
-/// it, and the book's page, say where a transcript stands).
+/// Save Transcript…, the File menu's and a book's row's: off in the File
+/// menu with no transcript to save, its title plain (the book's page says
+/// "No transcript yet"); the row's menu leaves it out then.
 struct SaveTranscriptButton: View {
     let model: Model
     let book: Book?

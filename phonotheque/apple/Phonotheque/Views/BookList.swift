@@ -133,8 +133,8 @@ struct BookList: View {
 /// A book's row's menu (its secondary click): Play or Resume, its Lists,
 /// Transcribe Book (Again, once it has a transcript; Stop Transcribing
 /// while it's under way; Don't Transcribe while it waits), Save
-/// Transcript…, and Refresh Cover and Details, each off saying why where it
-/// can't.
+/// Transcript…, and Refresh Cover and Details; each only where it can act
+/// now, as a context menu hides what it can't do.
 struct BookRowMenu: View {
     @Environment(Model.self) private var model
     let book: Book
@@ -142,29 +142,36 @@ struct BookRowMenu: View {
     var body: some View {
         PlayBookButton(book: book)
         ListsMenu(book: book.key)
-        Divider()
-        if model.bookTranscriptions?.current?.key == book.key {
+        let transcribing = transcribeItem
+        let saving = model.canSaveTranscript(book)
+        if transcribing != nil || saving { Divider() }
+        switch transcribing {
+        case .stop:
             Button("Stop Transcribing", systemImage: "stop") { model.bookTranscriptions?.stop() }
-        } else if (model.bookTranscriptions?.queue ?? []).contains(where: { $0.key == book.key }) {
+        case .dontTranscribe:
             Button("Don't Transcribe", systemImage: "xmark") { model.bookTranscriptions?.remove(book.key) }
-        } else {
-            let cant = model.canTranscribe ? nil : "This Mac can't transcribe English (macOS 26 and its speech model)"
-            Button { model.bookTranscriptions?.add(book) } label: {
-                MenuItemLabel(title: book.transcript ? "Transcribe Book Again" : "Transcribe Book", symbol: "text.bubble", reason: cant)
-            }
-            .disabled(cant != nil)
-            .help(cant ?? transcribeHelp)
+        case .transcribe:
+            Button(book.transcript ? "Transcribe Book Again" : "Transcribe Book", systemImage: "text.bubble") { model.bookTranscriptions?.add(book) }
+                .help(transcribeHelp)
+        case nil:
+            EmptyView()
         }
         // Save Transcript…, as the File menu's, for this book.
-        SaveTranscriptButton(model: model, book: book)
-        Divider()
-        // Why it's off in its title, as a menu shows no tooltip.
-        let cant = model.cantRefresh(book)
-        Button { model.refresh(book) } label: {
-            Label(cant.map { "Refresh Cover and Details (\($0))" } ?? "Refresh Cover and Details", systemImage: "arrow.clockwise")
+        if saving { SaveTranscriptButton(model: model, book: book) }
+        if model.canRefresh(book) {
+            Divider()
+            Button("Refresh Cover and Details", systemImage: "arrow.clockwise") { model.refresh(book) }
+                .help("Read its tracks' tags and cover again from its sources, though their files look unchanged")
         }
-        .disabled(cant != nil)
-        .help(cant ?? "Read its tracks' tags and cover again from its sources, though their files look unchanged")
+    }
+
+    /// The transcribing item the book's state offers, if any.
+    private enum TranscribeItem { case stop, dontTranscribe, transcribe }
+
+    private var transcribeItem: TranscribeItem? {
+        if model.bookTranscriptions?.current?.key == book.key { return .stop }
+        if (model.bookTranscriptions?.queue ?? []).contains(where: { $0.key == book.key }) { return .dontTranscribe }
+        return model.canTranscribe ? .transcribe : nil
     }
 
     /// What Transcribe Book does, and when.

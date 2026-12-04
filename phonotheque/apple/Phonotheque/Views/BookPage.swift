@@ -38,7 +38,7 @@ struct BookPage: View {
                 }
                 DownloadRow(book: book, state: book.download, onDisk: book.onDisk, bytes: playable?.bytes, files: playable?.tracks.map(\.url).filter(\.isFileURL) ?? [])
                 #if os(macOS)
-                TranscribingStatus(book: book.key)
+                TranscribingStatus(book: book)
                 #endif
                 BookRefreshStatus(book: book.key)
                 if let p = playable {
@@ -135,31 +135,34 @@ private extension BookPage {
         }
     }
 
-    /// A chapter's menu: joined with the one before; split at the place
-    /// playing, if it's in it.
+    /// A chapter's menu: joined with the one before, but the first's;
+    /// split at the place playing, if it's in it; nothing else, so the
+    /// first chapter, the place elsewhere, has none.
     @ViewBuilder func chapterMenu(_ p: Playable, _ i: Int) -> some View {
-        Button("Join with Previous Chapter") { model.joinWithPrevious(p, i) }
-            .disabled(i == 0)
+        if i > 0 {
+            Button("Join with Previous Chapter") { model.joinWithPrevious(p, i) }
+        }
         let playing = model.player?.playable?.variantKey == p.variantKey ? model.player?.positionMs : nil
-        let inside = playing.map { $0 > p.chapters[i].startMs && $0 < p.end(ofChapter: i) } ?? false
-        Button(playing.map { "Split at \(clock($0))" } ?? "Split at the Place Playing") { if let ms = playing { model.split(p, i, at: ms) } }
-            .disabled(!inside)
+        if let ms = playing, ms > p.chapters[i].startMs, ms < p.end(ofChapter: i) {
+            Button("Split at \(clock(ms))") { model.split(p, i, at: ms) }
+        }
     }
 }
 
 #if os(macOS)
 /// Where Transcribe Book is with a book: under way (with how far through
 /// the whole book, the track under way's share counted), waiting its turn,
-/// or stopped by a failure; nothing otherwise.
+/// or stopped by a failure; else, with no transcript to save, that it has
+/// none, as File › Save Transcript… is off for it; nothing otherwise.
 struct TranscribingStatus: View {
     @Environment(Model.self) private var model
-    let book: String
+    let book: Book
 
     var body: some View {
         if let status {
             VStack(alignment: .leading, spacing: 4) {
                 Text(status).font(.callout).foregroundStyle(.secondary)
-                if let t = model.bookTranscriptions?.current, t.key == book, t.total > 0 {
+                if let t = model.bookTranscriptions?.current, t.key == book.key, t.total > 0 {
                     ProgressView(value: (Double(t.done) + Double(t.percent) / 100) / Double(t.total))
                         .frame(maxWidth: 240)
                 }
@@ -168,13 +171,14 @@ struct TranscribingStatus: View {
     }
 
     private var status: String? {
-        if let t = model.bookTranscriptions?.current, t.key == book {
+        if let t = model.bookTranscriptions?.current, t.key == book.key {
             return t.total > 0 ? "Transcribing track \(min(t.done + 1, t.total)) of \(t.total)…" : "Getting ready to transcribe…"
         }
-        if let i = (model.bookTranscriptions?.queue ?? []).firstIndex(where: { $0.key == book }) {
+        if let i = (model.bookTranscriptions?.queue ?? []).firstIndex(where: { $0.key == book.key }) {
             return i == 0 ? "Waiting to transcribe, next" : "Waiting to transcribe, \(i + 1) in line"
         }
-        return model.bookTranscriptions?.failures[book].map { "Couldn't transcribe: \($0)" }
+        if let why = model.bookTranscriptions?.failures[book.key] { return "Couldn't transcribe: \(why)" }
+        return model.canSaveTranscript(book) ? nil : "No transcript yet"
     }
 }
 #endif
