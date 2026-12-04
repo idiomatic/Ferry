@@ -901,7 +901,9 @@ pub const Listing = enum { reuse, afresh };
 
 pub const Result = struct {
     source: sources_.Source,
-    outcome: union(enum) { crawled: video.CrawlStats, failed: anyerror, skipped: sources_.Skip },
+    /// Declined, video's choosing not to crawl it (`video.Declined`), its
+    /// reason: no failure.
+    outcome: union(enum) { crawled: video.CrawlStats, failed: anyerror, skipped: sources_.Skip, declined: anyerror },
 };
 
 pub const Options = struct {
@@ -953,7 +955,7 @@ pub fn crawlAndDescribe(io: Io, gpa: std.mem.Allocator, db: *Db, arena: std.mem.
 
 /// Crawls and files a source (Freight's crawl noting how it went on this
 /// device, its `LastCrawl`): away, its device not saying where it serves or
-/// not answering, is no failure.
+/// not answering, is no failure, nor is video's declining it.
 fn crawlOne(io: Io, db: *Db, arena: std.mem.Allocator, client: *std.http.Client, source: sources_.Source, options: Options) !@FieldType(Result, "outcome") {
     if (source.managed) return .{ .skipped = .downloads };
     if (options.writer) |w| try w.lock(io);
@@ -964,6 +966,7 @@ fn crawlOne(io: Io, db: *Db, arena: std.mem.Allocator, client: *std.http.Client,
     };
     const stats = crawler(db, io, arena, client, source, options.workers) catch |err| {
         if (err == error.Canceled) return err;
+        if (video.declined(err)) return .{ .declined = err };
         return switch (sources_.outcomeOf(source, err)) {
             .away => .{ .skipped = .away },
             .crawled, .failed, .declined => .{ .failed = err },
@@ -1016,7 +1019,7 @@ test "a source whose quality a newer device set isn't crawled, its last crawl he
     const id = try video.addSource(fx.c, "http://nas.local/Movies/", .{});
     try fx.replica().write(4000, try std.fmt.allocPrint(arena, "sources/{s}", .{&id}), "quality-by", "file");
     const done = try crawlAndDescribe(std.testing.io, std.testing.allocator, fx.c, arena, try sources_.sources(freightOf(fx.c), arena), .{});
-    try std.testing.expectEqual(error.UnknownQualitySetting, done.sources[0].outcome.failed);
+    try std.testing.expectEqual(error.UnknownQualitySetting, done.sources[0].outcome.declined);
     try std.testing.expectEqualStrings("UnknownQualitySetting", (try sources_.lastCrawl(fx.c, arena, id)).?.outcome.declined.cause);
 }
 

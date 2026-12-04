@@ -150,7 +150,9 @@ pub fn sources(db: *Db, arena: std.mem.Allocator) ![]const SourceJson {
                 .outcome = l.outcome,
                 .reason = switch (l.outcome) {
                     .failed => |f| reason(f),
-                    .declined => |d| causeReason(d.cause) orelse d.cause,
+                    // A reason another build gave, which this one doesn't
+                    // know, in words still.
+                    .declined => |d| causeReason(d.cause) orelse "a newer device set something this one can't read: update this one",
                     .crawled, .away => null,
                 },
             } else null,
@@ -660,4 +662,7 @@ test "a source's last crawl here, declined, says why in words, as a failure does
     const last = (try sources(fx.c, arena))[0].last.?;
     try std.testing.expect(last.outcome == .declined);
     try std.testing.expectEqualStrings("a newer device set its quality: update this one", last.reason.?);
+    // A reason this build doesn't know, in words, not by its name.
+    try @import("freight").crawl.declineSource(fx.c, arena, id, error.SomeNewSetting);
+    try std.testing.expectEqualStrings("a newer device set something this one can't read: update this one", (try sources(fx.c, arena))[0].last.?.reason.?);
 }

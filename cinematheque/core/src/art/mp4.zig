@@ -84,7 +84,9 @@ fn keep(arena: std.mem.Allocator, w: *window.Window, found: freight.mp4.Info) !I
     info.episode = number(found, "tves");
     if (found.cover) |c| {
         info.cover = .{ .offset = c.offset, .length = c.length, .image = c.image };
-        if (c.image == .jpeg) info.cover.?.shape = jpeg.size(try w.bytes(c.offset, @min(c.length, window.max_read))) catch null;
+        // Its shape, if its first bytes come and say it: a failure to
+        // fetch them loses the shape alone, not what's read.
+        if (c.image == .jpeg) info.cover.?.shape = if (w.bytes(c.offset, @min(c.length, window.max_read))) |b| jpeg.size(b) catch null else |_| null;
     }
     return info;
 }
@@ -138,4 +140,19 @@ test "video's items, its description ldes over desc, and a JPEG cover's shape" {
     try std.testing.expectEqual(@as(?u32, 14), info.episode);
     try std.testing.expectEqual(@as(?u64, 2_700_000), info.duration_ms);
     try std.testing.expectEqual(jpeg.Size{ .width = 80, .height = 120 }, info.cover.?.shape.?);
+
+    // The cover's bytes failing to come: its shape unknown, the rest kept.
+    const Failing = struct {
+        fn fetch(_: *anyopaque, _: std.mem.Allocator, _: u64, _: u64) anyerror!window.Fetched {
+            return error.ConnectionRefused;
+        }
+    };
+    w = m.window(ar);
+    const found = try freight.mp4.read(&w);
+    w.buf = &.{};
+    w.fetcher = .{ .ctx = &m, .fetch = Failing.fetch };
+    const shapeless = try keep(ar, &w, found);
+    try std.testing.expectEqualStrings("Serenity", shapeless.title.?);
+    try std.testing.expectEqual(@as(u64, @embedFile("testdata/pattern.jpg").len), shapeless.cover.?.length);
+    try std.testing.expectEqual(@as(?jpeg.Size, null), shapeless.cover.?.shape);
 }

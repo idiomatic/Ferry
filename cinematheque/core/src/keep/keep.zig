@@ -61,16 +61,23 @@ const Video = struct {
     }
 };
 
-fn planner(db: *Db, arena: std.mem.Allocator) !fkeep.Planner {
+/// Freight's planner over video's items, and the `Video` it plans by,
+/// whose titles' details a plan reads too.
+const Planned = struct {
+    planner: fkeep.Planner,
+    video: *Video,
+};
+
+fn planner(db: *Db, arena: std.mem.Allocator) !Planned {
     const v = try arena.create(Video);
     v.* = .{ .db = db };
-    return fkeep.Planner.init(freightOf(db), arena, v.items());
+    return .{ .planner = try fkeep.Planner.init(freightOf(db), arena, v.items()), .video = v };
 }
 
 /// The files of `key` (see `Video.files`), but those in this device's own
 /// folders, here already.
 pub fn plan(db: *Db, arena: std.mem.Allocator, key: []const u8, quality: ?[]const u8) ![]const download.File {
-    var p = try planner(db, arena);
+    var p = (try planner(db, arena)).planner;
     return p.filesOf(arena, key, quality orelse "");
 }
 
@@ -240,7 +247,8 @@ pub fn sizeOf(db: *Db, arena: std.mem.Allocator, key: []const u8, measure: Measu
 }
 
 /// As `sizeOf`, by a planner read once.
-fn sizeIn(p: *fkeep.Planner, arena: std.mem.Allocator, key: []const u8, measure: Measure) !Size {
+fn sizeIn(planned: *Planned, arena: std.mem.Allocator, key: []const u8, measure: Measure) !Size {
+    const p = &planned.planner;
     const c = switch (measure) {
         .files => |quality| return p.size(p.filesOf(arena, key, quality orelse "") catch |err| switch (err) {
             error.NotFound => return .{},
@@ -248,7 +256,7 @@ fn sizeIn(p: *fkeep.Planner, arena: std.mem.Allocator, key: []const u8, measure:
         }),
         .choice => |c| c,
     };
-    const v: *Video = @ptrCast(@alignCast(p.items.context));
+    const v = planned.video;
     var out: Size = .{};
     for (try aheadIn(arena, try v.detail(arena, key) orelse return out, c)) |item| {
         const files = p.filesOf(arena, try std.fmt.allocPrint(arena, "{s}/{s}", .{ key, item }), "") catch |err| switch (err) {
@@ -449,11 +457,12 @@ pub fn remove(io: Io, arena: std.mem.Allocator, db: *Db, writer: ?*Io.Mutex, key
 pub fn planNow(db: *Db, arena: std.mem.Allocator) !download.Plan {
     const s = try download.settings(freightOf(db), arena) orelse return error.NoDownloads;
     const done = try finishedWith(db, arena, s.source);
-    var p = try planner(db, arena);
+    var planned = try planner(db, arena);
+    const p = &planned.planner;
     for (done) |h| try p.leave(arena, itemOf(h.key));
     try p.keepWanted(arena);
     const wanted_missing = try p.missing.clone(arena);
-    const v: *Video = @ptrCast(@alignCast(p.items.context));
+    const v = planned.video;
     for (try nexts.all(db, arena)) |n| {
         const d = try v.detail(arena, n.group) orelse continue;
         for (try aheadIn(arena, d, n.choice)) |item| {

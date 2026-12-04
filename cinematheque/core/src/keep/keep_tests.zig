@@ -49,3 +49,50 @@ test "a title's, season's, or item's files, in the quality most have" {
     try testing.expectEqual(5, (try keep.plan(fx.c, arena, "t/m/gandhi/1982", null)).len);
     try testing.expectError(error.NotFound, keep.plan(fx.c, arena, "t/s/serenity/2005", null));
 }
+
+test "Freight's planner through video's items: servers before other devices' downloads, one held here alone kept, and sizes by this device's own records" {
+    const testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const fx = try Fixture.open(std.testing.io);
+    defer fx.close();
+    const f = @import("../app/app.zig").freight(fx.c);
+    const nas = try video.addSource(fx.c, "http://nas/tv/", .{});
+    // Another device's downloads (a phone's, served only while its app is
+    // at the front).
+    const phone = try video.addSource(fx.c, "http://phone.local:8008/downloads/", .{});
+    try fx.c.setField(try std.fmt.allocPrint(arena, "sources/{s}", .{&phone}), "managed", "1");
+    const downloads = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    try download.configure(f, arena, downloads, "http://hal.local:8008/downloads/");
+    const own = (try download.settings(f, arena)).?.source.id;
+    const at = struct {
+        fn field(a: std.mem.Allocator, id: []const u8) ![]const u8 {
+            return std.fmt.allocPrint(a, sources_.copy_field ++ "{s}", .{id});
+        }
+    };
+    try fx.c.setField("t/s/firefly/-", "name", "Firefly");
+    // The first episode on the phone, as recorded first, and the NAS; the
+    // second on the phone alone; the third in this device's downloads alone,
+    // held here.
+    try fx.c.setField("t/s/firefly/-/e/s01e01/r/1080p", try at.field(arena, &phone), "Firefly/S01E01.mp4\t1000\t1");
+    try fx.c.setField("t/s/firefly/-/e/s01e01/r/1080p", try at.field(arena, &nas), "Firefly/S01E01.mp4\t1000\t1");
+    try fx.c.setField("t/s/firefly/-/e/s01e02/r/1080p", try at.field(arena, &phone), "Firefly/S01E02.mp4\t2000\t1");
+    try fx.c.setField("t/s/firefly/-/e/s01e03/r/1080p", try at.field(arena, &own), "Firefly/S01E03.mp4\t3000\t1");
+    try fx.c.setLocal(download.file_prefix ++ "t/s/firefly/-/e/s01e03/r/1080p", "Firefly/S01E03.mp4\t3000");
+
+    const files = try keep.plan(fx.c, arena, "t/s/firefly/-/e/s01", null);
+    try testing.expectEqual(3, files.len);
+    try testing.expectEqual(2, files[0].urls.len);
+    try testing.expectEqualStrings("http://nas/tv/Firefly/S01E01.mp4", files[0].urls[0]);
+    try testing.expectEqualStrings("http://phone.local:8008/downloads/Firefly/S01E01.mp4", files[0].urls[1]);
+    try testing.expectEqualStrings("http://phone.local:8008/downloads/Firefly/S01E02.mp4", files[1].urls[0]);
+    try testing.expectEqual(0, files[2].urls.len);
+    // What's needed, by this device's own records: the third's here.
+    try testing.expectEqual(keep.Size{ .size = 6000, .needed = 3000 }, try keep.sizeOf(fx.c, arena, "t/s/firefly/-/e/s01", .{ .files = null }));
+    // The first held here too, of its size: not needed either.
+    try fx.c.setLocal(download.file_prefix ++ "t/s/firefly/-/e/s01e01/r/1080p", "Firefly/S01E01.mp4\t1000");
+    try testing.expectEqual(keep.Size{ .size = 6000, .needed = 2000 }, try keep.sizeOf(fx.c, arena, "t/s/firefly/-/e/s01", .{ .files = null }));
+}

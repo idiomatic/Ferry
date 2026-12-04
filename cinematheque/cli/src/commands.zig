@@ -204,24 +204,33 @@ fn printProgress(out: *Io.Writer, head: core.titles.Progress) !void {
 /// A source's settings `source add` gives: where its quality comes from
 /// (`--quality`, a name, or by path if empty or not given) and the prefix to
 /// skip (none if not given); `quality-by` only if set, as it always was.
+/// Each option once, else not a command line (a source skips one prefix).
 pub fn sourceAdding(app: *App, c: Command) anyerror![]const lib.Setting {
     var out: std.ArrayList(lib.Setting) = .empty;
-    const quality: video.QualityFrom = qualityFrom(c) orelse .path;
+    const quality: video.QualityFrom = try qualityFrom(app, c) orelse .path;
     const stored = quality.fields() orelse return error.InvalidArgument;
     for (stored) |f| if (f.value.len > 0 or !std.mem.eql(u8, f.name, "quality-by")) try out.append(app.arena, f);
-    try out.append(app.arena, .{ .name = "skip", .value = c.args.get("--skip") orelse "" });
+    try out.append(app.arena, .{ .name = "skip", .value = try once(app, c, "--skip") orelse "" });
     return out.items;
 }
 
-/// A source's settings `source set` gives: only those it does.
+/// A source's settings `source set` gives: only those it does, each once.
 pub fn sourceSetting(app: *App, c: Command) anyerror![]const lib.Setting {
     var out: std.ArrayList(lib.Setting) = .empty;
-    if (qualityFrom(c)) |q| {
+    if (try qualityFrom(app, c)) |q| {
         const stored = q.fields() orelse return error.InvalidArgument;
         try out.appendSlice(app.arena, &stored);
     }
-    if (c.args.get("--skip")) |v| try out.append(app.arena, .{ .name = "skip", .value = v });
+    if (try once(app, c, "--skip")) |v| try out.append(app.arena, .{ .name = "skip", .value = v });
     return out.items;
+}
+
+/// An option given at most once: its value, or null; given more, not a
+/// command line.
+fn once(app: *App, c: Command, name: []const u8) !?[]const u8 {
+    const all = try c.args.all(app.arena, name);
+    if (all.len > 1) return error.Usage;
+    return if (all.len == 1) all[0] else null;
 }
 
 /// A source's quality setting, as listed: by path, or a name.
@@ -233,10 +242,10 @@ fn qualitySetting(arena: std.mem.Allocator, layout: video.Layout) ![]const u8 {
     };
 }
 
-/// Where a source's quality comes from, as `--quality` says: a name, or by
-/// path if empty; null if it says nothing.
-fn qualityFrom(c: Command) ?video.QualityFrom {
-    const n = c.args.get("--quality") orelse return null;
+/// Where a source's quality comes from, as `--quality` says (once): a
+/// name, or by path if empty; null if it says nothing.
+fn qualityFrom(app: *App, c: Command) !?video.QualityFrom {
+    const n = try once(app, c, "--quality") orelse return null;
     return if (n.len > 0) .{ .named = n } else .path;
 }
 
@@ -302,6 +311,8 @@ fn crawlAndDescribe(app: *App, db: *core.ferry_api.Collection, sources: []const 
                 failed = true;
                 app.warn(url, err);
             },
+            // Not crawled, by choice, no failure: why, in words.
+            .declined => |why| try app.out.print("{s}: not crawled: {s}\n", .{ url, app.explain(why) }),
             .crawled => |s| {
                 const i = s.ingest;
                 try app.out.print("{s}: {d} requests ({d} directories reused) in {d} ms; {d} files ({d} skipped, {d} extras, {d} unparsed); {d} titles added; copies {d} added, {d} changed, {d} removed; {d} duplicates; {d} directories unavailable; {d} ms in all\n", .{

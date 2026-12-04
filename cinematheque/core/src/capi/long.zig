@@ -138,6 +138,10 @@ fn crawlAndDescribe(lib: *Library, arena: std.mem.Allocator, r: *Db, list: []con
                 o.outcome = c.CQ_CRAWL_FAILED;
                 o.@"error" = @errorName(err);
             },
+            .declined => |why| {
+                o.outcome = c.CQ_CRAWL_DECLINED;
+                o.@"error" = @errorName(why);
+            },
             .crawled => |s| {
                 o.outcome = c.CQ_CRAWL_CRAWLED;
                 o.files = s.ingest.files;

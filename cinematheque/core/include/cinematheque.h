@@ -58,15 +58,17 @@ typedef struct {
 // A source's crawl: crawled (with what it found, and for diagnosis how
 // long listing and all of it took, how many listings it read and reused,
 // and how many copies changed), failed (error, the failure's name, as
-// ferry_error_name gives one), or skipped (why: crawled lately by a device,
+// ferry_error_name gives one), skipped (why: crawled lately by a device,
 // the interval Manually, a device's downloads, or a device's folder whose
-// device hasn't said where it serves, or doesn't answer: no failure). Each
-// crawled, away, or failed is noted as the source's last crawl here
-// (FreightSource's last).
+// device hasn't said where it serves, or doesn't answer: no failure), or
+// declined (error, the reason's name, "UnknownQualitySetting": a newer
+// device set its quality; no failure). Each is noted as the source's last
+// crawl here (FreightSource's last) but one skipped as due.
 typedef enum {
     CQ_CRAWL_CRAWLED = 0,
     CQ_CRAWL_FAILED,
     CQ_CRAWL_SKIPPED,
+    CQ_CRAWL_DECLINED,
 } cq_crawl_outcome;
 typedef enum {
     CQ_SKIP_LATELY = 0,
@@ -77,7 +79,7 @@ typedef enum {
 typedef struct {
     const char *url;
     cq_crawl_outcome outcome;
-    const char *error; // CQ_CRAWL_FAILED's, else NULL
+    const char *error; // CQ_CRAWL_FAILED's error or CQ_CRAWL_DECLINED's reason, else NULL
     cq_skip skipped;   // CQ_CRAWL_SKIPPED's
     size_t files, titles, requests, reused, changed;
     long long crawl_ms, total_ms;

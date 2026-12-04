@@ -85,9 +85,9 @@ fn version(arena: std.mem.Allocator) anyerror![]const u8 {
 }
 
 /// What went wrong, in words: Cinematheque's, Freight's, then Ferry's,
-/// else the error's name.
+/// else the error's name, as the frame says it.
 pub fn explain(err: anyerror) []const u8 {
-    return explainOwn(err) orelse core.freight_cli.explain(err) orelse fcli.commands.explain(err) orelse @errorName(err);
+    return fcli.explainBy(&app, err);
 }
 
 /// What Cinematheque's errors mean; null for one not its own.

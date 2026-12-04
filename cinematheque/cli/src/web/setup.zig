@@ -97,6 +97,7 @@ fn refresh(w: *Web, io: Io, gpa: std.mem.Allocator, listing: core.art.Listing) !
     // Each source's failure is noted as its last crawl, for Sources to show.
     for (refreshed.sources) |result| switch (result.outcome) {
         .failed => |err| std.log.warn("crawling {s}: {t}", .{ result.source.url, err }),
+        .declined => |why| std.log.info("not crawling {s}: {t}", .{ result.source.url, why }),
         .crawled, .skipped => {},
     };
     {

@@ -97,7 +97,11 @@ $cq -h | grep -q "^Usage:" || { echo "FAIL: -h"; exit 1; }
 set +e
 $cq $b nonsense > /dev/null 2>&1
 [[ $? -eq 2 ]] || { echo "FAIL: a bad command line didn't exit with status 2"; exit 1; }
+# A source skips one prefix: --skip given twice isn't a command line.
+$cq $b source add http://127.0.0.1:1/twice/ --skip a --skip b > /dev/null 2>&1
+[[ $? -eq 2 ]] || { echo "FAIL: a repeated --skip didn't exit with status 2"; exit 1; }
 set -e
+$cq $b source list | grep -q twice && { echo "FAIL: a repeated --skip added a source"; exit 1; }
 $cq $b library show | grep -q "every 168 hours" || { echo "FAIL: library set didn't reach B"; exit 1; }
 [[ $($cq $b member list | wc -l) -eq 2 ]] || { echo "FAIL: member list"; exit 1; }
 # B's change reaches A by B's push, A pulling nothing.

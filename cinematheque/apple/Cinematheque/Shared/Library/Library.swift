@@ -984,9 +984,10 @@ nonisolated func decoded<T: Decodable>(_ type: T.Type, _ data: Data?) -> T? {
 }
 
 /// A source's crawl (`cq_crawl`): what it found, or why it failed or was
-/// skipped, with its times and counts.
+/// skipped (declined among them, a newer device having set its quality: no
+/// failure, as Sources says why), with its times and counts.
 nonisolated struct Crawled {
-    enum Skipped { case lately, manual, downloads, away }
+    enum Skipped { case lately, manual, downloads, away, declined }
 
     let url: String
     let files: Int
@@ -1017,6 +1018,9 @@ nonisolated struct Crawled {
             case CQ_SKIP_AWAY: skipped = .away
             default: return nil
             }
+        case CQ_CRAWL_DECLINED:
+            error = nil
+            skipped = .declined
         default: return nil
         }
         url = String(cString: c.url)

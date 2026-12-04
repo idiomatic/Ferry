@@ -341,6 +341,12 @@ pub fn crawlSourceAfresh(db: *Db, io: Io, arena: std.mem.Allocator, client: *std
     return withFiled(db, io, arena, source, start, try crawl.listSourceAfresh(db, io, arena, client, source, workers));
 }
 
+/// Whether a crawl's error is video's declining it (`crawlable`'s
+/// `UnknownQualitySetting`), not a failure.
+pub fn declined(err: anyerror) bool {
+    return err == error.UnknownQualitySetting;
+}
+
 /// `UnknownQualitySetting` for a source whose quality a newer device set,
 /// which this one can't apply, so it isn't crawled: noted as its last crawl
 /// here, declined (Freight's `declineSource`), for Sources to say why.
