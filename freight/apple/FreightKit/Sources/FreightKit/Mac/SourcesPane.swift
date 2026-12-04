@@ -210,7 +210,7 @@ private struct SourceSheet<Model: SourcesModel>: View {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button(source == nil ? "Add" : "Save", action: save)
-                    .disabled(!model.canSave(settings) || (path == nil && Model.webAddress(address) == nil))
+                    .disabled(!model.canSave(settings) || (path == nil && (Model.webAddress(address) == nil || taken != nil)))
             }
         }
         .onAppear {
@@ -223,13 +223,32 @@ private struct SourceSheet<Model: SourcesModel>: View {
     /// A server's address as shown, decoded; none while adding.
     private var shownAddress: String { source.map { $0.reached.removingPercentEncoding ?? $0.reached } ?? "" }
 
+    /// The address typed, as compared (`sourceAddress`); nil if it isn't
+    /// one.
+    private var typed: String? { Model.webAddress(address).flatMap(sourceAddress) }
+
+    /// Whether the address typed is the source's own, however typed
+    /// ("nas.local/Video" for "http://nas.local/Video/").
+    private var unmoved: Bool {
+        guard let source, let typed else { return false }
+        return typed == sourceAddress(source.reached)
+    }
+
+    /// Another source at the address typed, which it can't be added or
+    /// moved to.
+    private var taken: Model.Source? {
+        guard path == nil, let typed, !unmoved else { return nil }
+        return model.sources.first { $0.id != source?.id && sourceAddress($0.reached) == typed }
+    }
+
     private func save() {
         guard let source else {
             model.addServer(address, settings)
             return dismiss()
         }
-        // Another address is another source, with these settings.
-        if path == nil, address != shownAddress {
+        // Another address is another source, with these settings; the same
+        // one, however typed, isn't.
+        if path == nil, !unmoved {
             let (address, settings) = (address, settings)
             Task { await model.moveServer(source, to: address, settings) }
             return dismiss()
@@ -272,7 +291,10 @@ private struct SourceSheet<Model: SourcesModel>: View {
                         }
                     }
                 } footer: {
-                    if source == nil {
+                    if let taken {
+                        Text("\(taken.shownName) has this address already. Change that source's settings instead, or remove it first.")
+                            .foregroundStyle(.secondary)
+                    } else if source == nil {
                         // Verbatim, so its example isn't made a link.
                         Text(verbatim: "A folder of \(words.items) on a server, as a browser opens it, such as http://\(words.example).")
                             .foregroundStyle(.secondary)

@@ -683,6 +683,7 @@ final class Library {
         case FERRY_ERROR_REFUSED: "that device refused (is it up to date? Devices sync only with others as new)"
         case FERRY_ERROR_PATH_TAKEN: "another file is already where it would go"
         case FERRY_ERROR_BAD_ADDRESS: "that isn't a web address (http or https)"
+        case FERRY_ERROR_SOURCE_EXISTS: "another source is already at that address"
         case FERRY_ERROR_TOO_MANY: "the server lists far more than any library holds"
         case FERRY_ERROR_TOO_DEEP: "the server's folders nest too deeply"
         case FERRY_ERROR_NOT_A_MEMBER: "that device isn't part of this library"

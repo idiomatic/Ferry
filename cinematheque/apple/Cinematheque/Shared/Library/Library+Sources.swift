@@ -32,16 +32,29 @@ extension Library {
     }
 
     /// Moves a server to another address, as typed (see `webAddress`),
-    /// with `quality` and `skip`: the new address is added and looked
-    /// through first, and the old removed only once it's reached, so its
-    /// titles never leave the library meanwhile (a source is known by its
-    /// address, so moving it is adding another); if the new one can't be
-    /// reached, it's removed and the old kept, saying why. False if it
-    /// isn't a web address.
+    /// with `quality` and `skip`: the new address is added (Freight's
+    /// `freight_add_moved_source`, refusing one already a source's, saying
+    /// so) and looked through first, and the old removed only once it's
+    /// reached, so its titles never leave the library meanwhile (a source
+    /// is known by its address, so moving it is adding another); if the
+    /// new one can't be reached, it's removed and the old kept, saying why.
+    /// False if it isn't a web address.
     @discardableResult
     func moveServer(_ source: Source, to typed: String, quality: Source.Quality, skip: String) async -> Bool {
         guard let url = Self.webAddress(typed) else { return false }
-        addSource(url, skip: skip.isEmpty ? nil : skip, quality: quality)
+        // Added now, not queued, so nothing's crawled or removed unless it
+        // was.
+        let refused: Failure? = {
+            guard let handle, let collection = cq_ferry_collection(handle.pointer) else { return Failure(named: "Unreachable") }
+            let added: Int32? = withFreight(collection) { freight_add_moved_source($0, source.id, url) }
+            return added == 0 ? nil : Failure.last()
+        }()
+        if let refused {
+            say("Couldn't move \(source.displayName): \(Self.reason(refused)). It's kept where it was.")
+            return true
+        }
+        let settings = (quality.settings ?? Source.Quality.path.settings!) + [("skip", skip)]
+        freightChange { freight in withSettings(settings) { freight_set_source_settings(freight, url, $0, $1) } }
         // The new address's crawl: nil if it was reached, else why not.
         let failed: Failure?? = await apart { handle in
             guard let crawled = cq_crawl_source(handle, url) else { return .some(.last()) }

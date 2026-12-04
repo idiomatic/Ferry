@@ -124,6 +124,21 @@ extension URL {
     }
 }
 
+/// A source's address as two are compared, however typed: scheme and
+/// host lowercased, a scheme's own port dropped, the path decoded with a
+/// trailing `/`, no user, query, or fragment; nil if it isn't a web
+/// address. So "nas.local/Video" typed is "http://nas.local/Video/" saved,
+/// as Freight types a source's URL.
+public func sourceAddress(_ string: String) -> String? {
+    guard let url = URL(web: string.trimmingCharacters(in: .whitespacesAndNewlines)),
+          let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+          let scheme = parts.scheme?.lowercased(), let host = parts.host?.lowercased() else { return nil }
+    let port = parts.port.flatMap { (scheme, $0) == ("http", 80) || (scheme, $0) == ("https", 443) ? nil : $0 }
+    var path = parts.path.isEmpty ? "/" : parts.path
+    if !path.hasSuffix("/") { path += "/" }
+    return "\(scheme)://\(host)\(port.map { ":\($0)" } ?? "")\(path)"
+}
+
 /// The warning a source that couldn't be reached shows, yellow as macOS's
 /// and iOS's own.
 public struct WarningSymbol: View {
