@@ -81,12 +81,13 @@ pub const Resolver = struct {
 };
 
 /// The file to fetch for the copies at `key` (`copies`, read at it), but
-/// this device's own downloads' (`downloads`) and those whose path the app
-/// doesn't take: its path and size the first available one's (else the
+/// this device's own downloads' (`downloads`), those whose path the app
+/// doesn't take, and those unfit to fetch (a path not `download.safe`, a
+/// size past `max_size`), so one member's bad record doesn't
+/// stop the item: its path and size the first available one's (else the
 /// first's), and the URLs of those of its size, the available first (one
 /// whose source is away has none), as a copy of another size is another
-/// file (or its record wrong). Null if it has none, or its path isn't fit
-/// to fetch to.
+/// file (or its record wrong). Null if it has none.
 pub fn fileOf(arena: std.mem.Allocator, all: []const Copy, key: []const u8, downloads: []const u8, takes: ?*const fn ([]const u8) bool) !?download.File {
     var chosen: ?Copy = null;
     for (all) |copy| {
@@ -94,7 +95,6 @@ pub fn fileOf(arena: std.mem.Allocator, all: []const Copy, key: []const u8, down
         if (chosen == null or (chosen.?.unavailable and !copy.unavailable)) chosen = copy;
     }
     const first = chosen orelse return null;
-    if (!download.safe(first.path) or first.size > download.max_size) return null;
     var urls: std.ArrayList([]const u8) = .empty;
     var later: std.ArrayList([]const u8) = .empty;
     for (all) |copy| {
@@ -108,6 +108,7 @@ pub fn fileOf(arena: std.mem.Allocator, all: []const Copy, key: []const u8, down
 
 fn candidate(copy: Copy, key: []const u8, downloads: []const u8, takes: ?*const fn ([]const u8) bool) bool {
     if (std.mem.eql(u8, copy.source, downloads) or !std.mem.eql(u8, copy.key, key)) return false;
+    if (!download.safe(copy.path) or copy.size > download.max_size) return false;
     return if (takes) |t| t(copy.path) else true;
 }
 
@@ -582,6 +583,23 @@ test "planning an app's items: wanted, held, here already, sizes, only copies, a
     try std.testing.expectEqual(1, try remove(io, arena, f, null, items, .{ .context = &Fake.nothing, .covers = Album.covers }));
     try std.testing.expectEqual(0, (try w.all(db, arena)).len);
     try std.testing.expectEqual(0, (try download.localFiles(db, arena)).len);
+}
+
+test "a key's file skips copies unfit to fetch, taking a fit one beside them" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const key = "s/hal/03-daisy/hq";
+    const good: Copy = .{ .key = key, .source = "b", .url = "http://b/Hal/03 Daisy.smp", .path = "Hal/03 Daisy.smp", .size = 5, .mtime = "", .unavailable = false };
+    const unsafe: Copy = .{ .key = key, .source = "a", .url = "http://a/.ssh/authorized_keys", .path = ".ssh/authorized_keys", .size = 5, .mtime = "", .unavailable = false };
+    const huge: Copy = .{ .key = key, .source = "c", .url = "http://c/Hal/03 Daisy.smp", .path = "Hal/03 Daisy.smp", .size = download.max_size + 1, .mtime = "", .unavailable = false };
+    const file = (try fileOf(arena, &.{ unsafe, huge, good }, key, "d", null)).?;
+    try std.testing.expectEqualStrings("Hal/03 Daisy.smp", file.path);
+    try std.testing.expectEqual(5, file.size);
+    try std.testing.expectEqual(1, file.urls.len);
+    try std.testing.expectEqualStrings(good.url, file.urls[0]);
+    // Unfit alone: none to fetch.
+    try std.testing.expectEqual(null, try fileOf(arena, &.{ unsafe, huge }, key, "d", null));
 }
 
 test "a group's choice reads back as written, else is none" {
