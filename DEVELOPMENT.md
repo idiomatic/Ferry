@@ -14,8 +14,8 @@ When each routine task was last done, for which part, and the commit it looked a
 | Fuzzing | Cinematheque: every target in [its SECURITY.md](cinematheque/SECURITY.md), 300K runs each (`--fuzz=300K`) | 2026-12-01 | `a245353` |
 | Documentation audit | Ferry, Freight, and the monorepo's own: the whole of it, to genesis; then from `32ae7c0` | 2026-12-03 | `9358062` |
 | Documentation audit | Cinematheque: the whole of it, to genesis; then from `32ae7c0` | 2026-12-03 | `9358062` |
-| Code review | Ferry and Freight: the whole codebase, to genesis; then what came after `e287964`, with the builds, tools/layers.zig, and the workflows | 2026-12-03 | `9358062` |
-| Code review | Cinematheque: the whole codebase, to genesis; then what came after `e287964` | 2026-12-03 | `9358062` |
+| Code review | Ferry and Freight: the whole codebase, to genesis; then what came after `e287964`, with the builds, tools/layers.zig, and the workflows; then after `62d8453` (the moves of what the apps shared: FerryKit, FreightKit, crawl outcomes, keep, mp4, failover, the command line) | 2026-12-03 | `47da64c` |
+| Code review | Cinematheque: the whole codebase, to genesis; then what came after `e287964`; then after `62d8453` | 2026-12-03 | `47da64c` |
 | Code review, security audit, documentation audit | Phonotheque: the whole of it, kept outside Git, so its findings in its own DEVELOPMENT.md | 2026-12-03 | none |
 | Screenshots | Cinematheque: every player and the hero, on the mock library ([tools/screenshots.sh](cinematheque/tools/screenshots.sh)) | 2026-11-24 | legacy `bc0fcd4` |
 
