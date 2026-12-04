@@ -309,6 +309,21 @@ final class Sharing {
         changed?()
     }
 
+    /// Reads a book's tracks again (Refresh Cover and Details), in turn
+    /// with looking for new books, as it crawls the sources holding them.
+    func refreshBook(_ key: String) async -> Library.Refreshed {
+        guard hasLibrary else { return Library.Refreshed(key: key, failure: "Couldn't read its cover and details again: this \(ThisDevice.kind) has no library yet.") }
+        while crawling { try? await Task.sleep(for: .milliseconds(250)) }
+        crawling = true
+        defer { crawling = false }
+        let h = library.handle
+        let refreshed = await Task.detached { Library.refreshBook(h, key) }.value
+        if let why = refreshed.failure { sharingLog.info("refreshing \(key, privacy: .public): \(why, privacy: .public)") }
+        reread()
+        changed?()
+        return refreshed
+    }
+
     // Setup.
 
     func found() {

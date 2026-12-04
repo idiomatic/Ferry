@@ -111,6 +111,13 @@ final class Model {
     /// Transcribe Book's queue.
     private(set) var bookTranscriptions: BookTranscriptions?
     #endif
+    /// The books Refresh Cover and Details is reading again, or waiting
+    /// to, and why each one's last refresh failed, in words.
+    private(set) var refreshing: Set<String> = []
+    private(set) var refreshFailures: [String: String] = [:]
+    /// A book to select once the books are read again: a refreshed one its
+    /// tags moved to another key.
+    @ObservationIgnored private var selectOnReload: String?
     /// Reloads asked for, so the latest read wins.
     private var reloads = 0
 
@@ -170,6 +177,10 @@ final class Model {
             switch read {
             case .success(let b):
                 books = b
+                if let key = selectOnReload, let book = b.first(where: { $0.key == key }) {
+                    selectOnReload = nil
+                    selected = book
+                }
                 // The loaded book's place, as another device moved it.
                 if let player, let key = player.playable?.book.key, let book = b.first(where: { $0.key == key }) {
                     player.follow(book)
@@ -184,6 +195,42 @@ final class Model {
         if let ms { player.seek(to: ms) }
         if !player.playing { player.toggle() }
         if let p = player.playable { surveyOnFirstPlay(p) }
+    }
+
+    /// Refresh Cover and Details: the book's tracks read again from its
+    /// sources, however unchanged their files look, in the background; its
+    /// cover fetched afresh here once it's done, the player loading it
+    /// again if it holds it paused, and its page kept on it should its tags
+    /// have moved it to another key.
+    func refresh(_ book: Book) {
+        guard let sharing, !refreshing.contains(book.key) else { return }
+        refreshing.insert(book.key)
+        refreshFailures[book.key] = nil
+        Task {
+            let r = await sharing.refreshBook(book.key)
+            refreshing.remove(book.key)
+            refreshFailures[r.key] = r.failure
+            covers?.changed(r.key)
+            // Loaded and paused: loaded again, as it now reads (playing,
+            // it plays on as it was).
+            if let player, !player.playing, player.playable?.book.key == book.key { load(key: r.key) }
+            if r.key != book.key, selected?.key == book.key {
+                selectOnReload = r.key
+                reload()
+            }
+        }
+    }
+
+    /// Why Refresh Cover and Details can't now, if it can't, short, for
+    /// its title, as menus show no tooltips.
+    func cantRefresh(_ book: Book) -> String? {
+        if refreshing.contains(book.key) { return "reading it now…" }
+        guard let library, sharing?.hasLibrary == true else { return "no library yet" }
+        switch library.refreshable(book.key) {
+        case .reachable: return nil
+        case .outOfReach: return "its sources can't be reached now"
+        case .unheld: return "no source holds its files now"
+        }
     }
 
     /// Shows the playing book's page.
@@ -298,10 +345,15 @@ final class Model {
     /// there already; remembered as the book last played. Whether it is.
     @discardableResult
     private func load(_ book: Book) -> Bool {
+        guard player?.playable?.book.key != book.key else { return true }
+        return load(key: book.key)
+    }
+
+    /// Loads the book at `key` into the player, paused, whatever it holds.
+    @discardableResult private func load(key: String) -> Bool {
         guard let library, let player else { return false }
-        guard player.playable?.book.key != book.key else { return true }
         do {
-            let p = try library.playable(book.key)
+            let p = try library.playable(key)
             // The book before's transcript forgotten.
             transcript?.close()
             transcript = nil
@@ -311,9 +363,8 @@ final class Model {
             failure = "\(error)"
             return false
         }
-        UserDefaults.standard.set(book.key, forKey: Self.playingKey)
+        UserDefaults.standard.set(key, forKey: Self.playingKey)
         // Its cover for Now Playing, once it's here.
-        let key = book.key
         Task { [weak self] in
             if let image = await self?.covers?.image(key) { self?.nowPlaying?.setCover(image, for: key) }
         }

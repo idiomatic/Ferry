@@ -230,7 +230,64 @@ final class Library {
         guard let r = pq_cover_of(lib, key) else { return nil }
         defer { pq_free(r) }
         let c = r.pointee
-        return Cover(url: String(cString: c.url), offset: Int(c.offset), length: Int(c.length), stamp: "")
+        return Cover(url: String(cString: c.url), offset: Int(c.offset), length: Int(c.length), stamp: String(cString: c.stamp))
+    }
+
+    /// What reading a book's tracks again came to: its key now (its tags
+    /// may move it, another name or author), and why it failed, a sentence
+    /// naming the source, if it did.
+    struct Refreshed: Sendable {
+        var key: String
+        var failure: String?
+    }
+
+    /// Whether a book can be read again now, as far as this device knows.
+    enum Refreshable {
+        /// A source holding its tracks may be reached.
+        case reachable
+        /// Sources hold them, but none can be reached now (a device's own
+        /// whose device hasn't said where it serves; another may, until
+        /// tried), or this device couldn't tell.
+        case outOfReach
+        /// No source holds them, but devices' downloads maybe, which aren't
+        /// read again (its files moved or renamed on its sources).
+        case unheld
+    }
+
+    func refreshable(_ key: String) -> Refreshable {
+        switch pq_refreshable(lib, key) {
+        case Int32(PQ_REFRESH_REACHABLE.rawValue): .reachable
+        case Int32(PQ_REFRESH_UNHELD.rawValue): .unheld
+        default: .outOfReach
+        }
+    }
+
+    /// Long: reads a book's tracks again from every source holding them,
+    /// however unchanged their files look, replacing what they say of it.
+    nonisolated static func refreshBook(_ h: Handle, _ key: String) -> Refreshed {
+        guard let r = pq_refresh_book(h.pointer, key) else {
+            let e = CoreError()
+            return Refreshed(key: key, failure: "Couldn't read its cover and details again: \(e.name == "NoSuchKey" ? "no source holds its tracks now" : Self.refreshReason(e.name)).")
+        }
+        defer { pq_free(r) }
+        let x = r.pointee
+        let failure = x.error.map { e in
+            let source = x.failed_source.map { String(cString: $0) } ?? "a source"
+            return "Couldn't read its cover and details again from \(source): \(Self.refreshReason(String(cString: e)))."
+        }
+        return Refreshed(key: String(cString: x.key), failure: failure)
+    }
+
+    /// A refresh's failure, by the core's error's name, in words.
+    nonisolated private static func refreshReason(_ name: String) -> String {
+        switch name {
+        case "DeviceAway": "its device isn't serving it now; open Phonotheque on it, then try again"
+        case "Unreachable", "ConnectionRefused", "ConnectionTimedOut", "ConnectionResetByPeer", "UnknownHostName", "NetworkUnreachable", "HostUnreachable", "TemporaryNameServerFailure", "NameServerFailure":
+            "it couldn't be reached; wake it or check it's on, then try again"
+        case "Stopped": "it was stopped before it was done"
+        case "Busy": "something else is using the library; try again in a moment"
+        default: "it failed (\(name))"
+        }
     }
 
     /// This device's own values, never synced.

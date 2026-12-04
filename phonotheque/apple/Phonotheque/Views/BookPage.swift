@@ -7,6 +7,8 @@ struct BookPage: View {
     let selected: Book
     @State private var playable: Playable?
     @State private var cover: PlatformImage?
+    /// The book whose cover `cover` is (see `RowCover.shown`).
+    @State private var coverOf: String?
     /// Whether chapters show their lengths, not their starts, across books
     /// and launches.
     @AppStorage("chapterLengths") private var chapterLengths = false
@@ -38,6 +40,7 @@ struct BookPage: View {
                 #if os(macOS)
                 TranscribingStatus(book: book.key)
                 #endif
+                BookRefreshStatus(book: book.key)
                 if let p = playable {
                     Divider()
                     chapters(p)
@@ -49,8 +52,12 @@ struct BookPage: View {
             .unfocusesOnClick()
             #endif
         }
-        .task(id: "\(book.key) \(book.download) \(model.chaptersChanged)") {
-            cover = model.covers?.cached(book.key)
+        .task(id: "\(book.key) \(book.download) \(model.chaptersChanged) \(model.covers?.revision(book.key) ?? 0)") {
+            let cached = model.covers?.cached(book.key)
+            if coverOf != book.key || cached != nil {
+                cover = cached
+                coverOf = book.key
+            }
             playable = try? model.library?.playable(book.key)
             cover = await model.covers?.image(book.key)
         }
@@ -171,6 +178,28 @@ struct TranscribingStatus: View {
     }
 }
 #endif
+
+/// Where Refresh Cover and Details is with a book: under way, or what
+/// failed, naming the source; nothing otherwise.
+struct BookRefreshStatus: View {
+    @Environment(Model.self) private var model
+    let book: String
+
+    var body: some View {
+        if model.refreshing.contains(book) {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Reading its cover and details again…").font(.callout).foregroundStyle(.secondary)
+            }
+        } else if let why = model.refreshFailures[book] {
+            Label {
+                Text(why).font(.callout)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
+            }
+        }
+    }
+}
 
 /// Play, Resume, or Pause: playing the book, or pausing it while it plays.
 struct PlayBookButton: View {

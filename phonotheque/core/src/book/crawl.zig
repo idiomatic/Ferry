@@ -22,9 +22,26 @@ const keys = @import("keys.zig");
 pub const Listing = enum { changed, afresh };
 
 /// Which tracks a crawl reads: those new or changed (by path, size, and
-/// time), or every one afresh, its key and description too, as a reader
-/// changed.
-pub const Reading = enum { changed, all };
+/// time); every one afresh, its key and description too, as a reader
+/// changed; or those new or changed and these paths besides, however they
+/// look (a book refreshed, its files retagged in place), what they describe
+/// replaced whole, a field their tags no longer give emptied.
+pub const Reading = union(enum) {
+    changed,
+    all,
+    also: *const Paths,
+
+    fn readsAnyway(r: Reading, path: []const u8) bool {
+        return switch (r) {
+            .changed => false,
+            .all => true,
+            .also => |paths| paths.contains(path),
+        };
+    }
+};
+
+/// Paths within a source.
+pub const Paths = std.StringHashMapUnmanaged(void);
 
 pub const Options = struct {
     workers: usize = 16,
@@ -55,6 +72,9 @@ pub const Stats = struct {
     read_ms: i64 = 0,
     filed: sources.Filed = .{},
     failures: []const Failure = &.{},
+    /// The books the paths read besides (`Reading.also`) are filed under
+    /// now, as their tags say (another name or author moving one).
+    refreshed: []const []const u8 = &.{},
 };
 
 /// The prefixes of a source's paths to skip (its `skip` setting, a line
@@ -149,7 +169,7 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
             continue;
         };
         stats.audio += 1;
-        if (options.reading == .changed) if (known.get(f.path)) |k| if (k.size == f.size and std.mem.eql(u8, k.mtime, f.mtime) and std.mem.startsWith(u8, k.key, "a/")) {
+        if (!options.reading.readsAnyway(f.path)) if (known.get(f.path)) |k| if (k.size == f.size and std.mem.eql(u8, k.mtime, f.mtime) and std.mem.startsWith(u8, k.key, "a/")) {
             stats.reused += 1;
             try records.append(arena, .{ .path = f.path, .key = k.key });
             try book_of_dir.put(arena, dirOf(f.path), keys.bookOf(k.key));
@@ -166,12 +186,24 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
     var writes: std.ArrayList(Write) = .empty;
     var described: std.StringHashMapUnmanaged(void) = .empty;
     var failures: std.ArrayList(Failure) = .empty;
+    // The books and tracks read besides (`Reading.also`), described whole.
+    var refreshed_books: std.StringArrayHashMapUnmanaged(void) = .empty;
+    var refreshed_tracks: std.StringArrayHashMapUnmanaged(void) = .empty;
+    // When this crawl described the covers it found, so a cover read
+    // again from a file that looks unchanged is fetched afresh.
+    const stamp = db.now();
     for (jobs.items) |*j| {
         stats.requests += j.requests;
         stats.fetched += j.fetched;
         const t = j.track orelse {
             stats.failed += 1;
             try failures.append(arena, .{ .path = j.path, .err = j.err orelse error.Unread });
+            // One read again only as it was asked for keeps what it had.
+            if (options.reading == .also and options.reading.readsAnyway(j.path)) if (known.get(j.path)) |k| if (std.mem.startsWith(u8, k.key, "a/")) {
+                try records.append(arena, .{ .path = j.path, .key = k.key });
+                try book_of_dir.put(arena, dirOf(j.path), keys.bookOf(k.key));
+                continue;
+            };
             try records.append(arena, .{ .path = j.path, .key = try unparsed(arena, j.path) });
             stats.unparsed += 1;
             continue;
@@ -187,9 +219,17 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
         try book_of_dir.put(arena, dirOf(j.path), k.book);
         try describeTrack(arena, &writes, k, t, h);
         const gop = try described.getOrPut(arena, k.book);
-        if (!gop.found_existing) try describeBook(arena, &writes, k.book, t, h, &source.id, j.path);
+        if (!gop.found_existing) try describeBook(arena, &writes, k.book, t, h, &source.id, j.path, stamp);
+        if (options.reading == .also and options.reading.readsAnyway(j.path)) {
+            try refreshed_books.put(arena, k.book, {});
+            try refreshed_tracks.put(arena, k.track, {});
+        }
     }
     stats.failures = failures.items;
+    // What they no longer say, emptied (a field is emptied, never deleted).
+    try emptyUnwritten(arena, &writes, refreshed_books.keys(), &book_fields);
+    try emptyUnwritten(arena, &writes, refreshed_tracks.keys(), &track_fields);
+    stats.refreshed = refreshed_books.keys();
 
     // Transcripts (`.vtt.gz`): beside a book's tracks, its; elsewhere, by
     // their path as a transcripts folder lays them out
@@ -230,6 +270,92 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
     return stats;
 }
 
+/// How a book's refresh went: the key it's filed under now (its tags may
+/// have moved it: another name or author), the sources holding it that
+/// were crawled, and the first of those that failed, with why.
+pub const Refreshed = struct {
+    key: []const u8,
+    sources: usize = 0,
+    failed: usize = 0,
+    failure: ?struct { source: Source, err: anyerror } = null,
+};
+
+/// Reads a book's tracks again, wherever a source holds them (but devices'
+/// downloads, which are no crawl's), however unchanged their files look,
+/// replacing what they describe (its name, authors, narrators, series,
+/// cover, tracks' titles, lengths, and markers); each such source crawled
+/// as a crawl would, whatever else is new in it filed too. Its variants'
+/// chapters found or set by hand, and progress and lists, by its key, are
+/// left as they are. `error.NoSuchKey` if no source holds it.
+pub fn refreshBook(db: *Collection, io: Io, arena: std.mem.Allocator, client: *std.http.Client, book: []const u8, stop: ?*const std.atomic.Value(bool)) !Refreshed {
+    const held = try heldBy(db, arena, book);
+    if (held.count() == 0) return error.NoSuchKey;
+    var out: Refreshed = .{ .key = book };
+    var moved: ?[]const u8 = null;
+    var stayed = false;
+    for (try sources.sources(@import("../app/app.zig").freight(db), arena)) |s| {
+        if (s.managed) continue;
+        const paths = held.getPtr(&s.id) orelse continue;
+        out.sources += 1;
+        const failed: anyerror = if (s.at() == null) error.DeviceAway else failed: switch (try crawlOutcome(db, io, arena, client, s, .{ .reading = .{ .also = paths }, .stop = stop })) {
+            .crawled => |stats| {
+                for (stats.refreshed) |k| {
+                    if (std.mem.eql(u8, k, book)) stayed = true else if (moved == null) moved = k;
+                }
+                // A track of its read again that failed: the first's why.
+                break :failed for (stats.failures) |f| {
+                    if (paths.contains(f.path)) break f.err;
+                } else continue;
+            },
+            .away => error.DeviceAway,
+            .failed => |err| err,
+        };
+        out.failed += 1;
+        if (out.failure == null) out.failure = .{ .source = s, .err = failed };
+    }
+    if (!stayed) if (moved) |k| {
+        out.key = k;
+    };
+    return out;
+}
+
+/// Whether a book can be refreshed now, as far as this device knows: a
+/// source holding its tracks may be reached (`reachable`); sources hold
+/// them, but none can be (`out_of_reach`: a device's own source whose device
+/// hasn't said where it serves can't; any other may, until it's tried); or
+/// none does, but devices' downloads maybe, which no crawl reads
+/// (`unheld`), as a book whose files were moved or renamed on its sources.
+pub const Refreshable = enum(c_int) { reachable = 0, out_of_reach = 1, unheld = 2 };
+
+pub fn refreshable(db: *Collection, arena: std.mem.Allocator, book: []const u8) !Refreshable {
+    const held = try heldBy(db, arena, book);
+    var out: Refreshable = .unheld;
+    for (try sources.sources(@import("../app/app.zig").freight(db), arena)) |s| {
+        if (s.managed or !held.contains(&s.id)) continue;
+        if (s.at() != null) return .reachable;
+        out = .out_of_reach;
+    }
+    return out;
+}
+
+/// The paths of a book's tracks' copies, by their sources' IDs.
+fn heldBy(db: *Collection, arena: std.mem.Allocator, book: []const u8) !std.StringHashMapUnmanaged(Paths) {
+    const prefix = try std.mem.concat(arena, u8, &.{ book, "/" });
+    var out: std.StringHashMapUnmanaged(Paths) = .empty;
+    for (try db.scanAll(arena, prefix, &.{})) |e| {
+        // Its tracks alone: not its bonuses or transcript.
+        const rest = e.key[prefix.len..];
+        if (std.mem.startsWith(u8, rest, "b/") or std.mem.eql(u8, rest, keys.transcript_part)) continue;
+        for (e.fields) |f| {
+            const copy = sources.copyIn(f.name, f.value) orelse continue;
+            const gop = try out.getOrPut(arena, copy.source);
+            if (!gop.found_existing) gop.value_ptr.* = .empty;
+            try gop.value_ptr.put(arena, copy.copy.path, {});
+        }
+    }
+    return out;
+}
+
 const transcript_suffix = ".vtt.gz";
 
 /// A transcript's book, if `path` is one: the book whose tracks are beside
@@ -268,7 +394,23 @@ fn describeTrack(arena: std.mem.Allocator, writes: *std.ArrayList(Write), k: key
     }
 }
 
-fn describeBook(arena: std.mem.Allocator, writes: *std.ArrayList(Write), book: []const u8, t: Track, h: keys.Hints, source_id: []const u8, path: []const u8) !void {
+/// The fields a track's reading describes, of its book and of itself; a
+/// variant's `chapters`, found or set by hand, are none of them.
+const book_fields = [_][]const u8{ "name", "authors", "narrators", "series", "place", "year", "genre", "description", "publisher", "art" };
+const track_fields = [_][]const u8{ "title", "duration", "markers" };
+
+/// Empties each of `fields` of each of `of` that `writes` doesn't write.
+fn emptyUnwritten(arena: std.mem.Allocator, writes: *std.ArrayList(Write), of: []const []const u8, fields: []const []const u8) !void {
+    if (of.len == 0) return;
+    var written: std.StringHashMapUnmanaged(void) = .empty;
+    for (writes.items) |w| try written.put(arena, try std.mem.concat(arena, u8, &.{ w.key, "\x00", w.field }), {});
+    for (of) |key| for (fields) |field| {
+        if (written.contains(try std.mem.concat(arena, u8, &.{ key, "\x00", field }))) continue;
+        try writes.append(arena, .{ .key = key, .field = field, .value = "" });
+    };
+}
+
+fn describeBook(arena: std.mem.Allocator, writes: *std.ArrayList(Write), book: []const u8, t: Track, h: keys.Hints, source_id: []const u8, path: []const u8, stamp: u64) !void {
     try put(arena, writes, book, "name", t.album orelse h.album orelse "");
     try put(arena, writes, book, "authors", t.artist orelse t.album_artist orelse h.author orelse "");
     if (t.composer) |c| try put(arena, writes, book, "narrators", c);
@@ -278,7 +420,7 @@ fn describeBook(arena: std.mem.Allocator, writes: *std.ArrayList(Write), book: [
     if (t.genre) |g| try put(arena, writes, book, "genre", g);
     if (t.description) |d| try put(arena, writes, book, "description", d);
     if (t.publisher) |p| try put(arena, writes, book, "publisher", p);
-    if (t.cover) |c| try put(arena, writes, book, "art", try std.fmt.allocPrint(arena, "{s}\t{s}\t{d}\t{d}", .{ source_id, path, c.offset, c.length }));
+    if (t.cover) |c| try put(arena, writes, book, "art", try std.fmt.allocPrint(arena, "{s}\t{s}\t{d}\t{d}\t{d}", .{ source_id, path, c.offset, c.length, stamp }));
 }
 
 fn put(arena: std.mem.Allocator, writes: *std.ArrayList(Write), key: []const u8, field: []const u8, value: []const u8) !void {
@@ -406,4 +548,176 @@ test "a transcript is its book's: beside its tracks, else by its folder's name a
     try std.testing.expect((try transcriptOf(arena, "project-hail-mary.vtt.gz", &beside)) == null);
     try std.testing.expect((try transcriptOf(arena, "andy-weir/project-hail-mary.vtt", &beside)) == null);
     try std.testing.expect((try transcriptOf(arena, "AAC/Andy Weir/The Martian/cover.jpg", &beside)) == null);
+}
+
+/// An M4B of one track of *Wool*, as Music tags one, padded with a `free`
+/// atom to 4,096 bytes, so a retagging keeps its size.
+fn testTrack(ar: std.mem.Allocator, title: []const u8, narrator: []const u8, series: ?[]const u8, cover: []const u8) ![]u8 {
+    const W = struct {
+        fn atom(a: std.mem.Allocator, kind: *const [4]u8, body: []const u8) ![]u8 {
+            var size: [4]u8 = undefined;
+            std.mem.writeInt(u32, &size, @intCast(8 + body.len), .big);
+            return std.mem.concat(a, u8, &.{ &size, kind, body });
+        }
+        fn item(a: std.mem.Allocator, name: *const [4]u8, kind: u8, v: []const u8) ![]u8 {
+            return atom(a, name, try atom(a, "data", try std.mem.concat(a, u8, &.{ &.{ 0, 0, 0, kind, 0, 0, 0, 0 }, v })));
+        }
+    };
+    const items = try std.mem.concat(ar, u8, &.{
+        try W.item(ar, "\xa9alb", 1, "Wool"),
+        try W.item(ar, "\xa9ART", 1, "Hugh Howey"),
+        try W.item(ar, "\xa9nam", 1, title),
+        try W.item(ar, "\xa9wrt", 1, narrator),
+        try W.item(ar, "trkn", 0, &.{ 0, 0, 0, 1, 0, 1, 0, 0 }),
+        if (series) |s| try W.item(ar, "\xa9mvn", 1, s) else "",
+        try W.item(ar, "covr", 13, cover),
+    });
+    const udta = try W.atom(ar, "udta", try W.atom(ar, "meta", try std.mem.concat(ar, u8, &.{ &.{ 0, 0, 0, 0 }, try W.atom(ar, "ilst", items) })));
+    var mdhd: [24]u8 = @splat(0);
+    std.mem.writeInt(u32, mdhd[12..16], 44_100, .big);
+    var hdlr: [25]u8 = @splat(0);
+    @memcpy(hdlr[8..12], "soun");
+    const stsd = try W.atom(ar, "stsd", try std.mem.concat(ar, u8, &.{ &.{ 0, 0, 0, 0, 0, 0, 0, 1 }, try W.atom(ar, "alac", &@as([28]u8, @splat(0))) }));
+    const trak = try W.atom(ar, "trak", try W.atom(ar, "mdia", try std.mem.concat(ar, u8, &.{ try W.atom(ar, "mdhd", &mdhd), try W.atom(ar, "hdlr", &hdlr), try W.atom(ar, "minf", try W.atom(ar, "stbl", stsd)) })));
+    var mvhd: [100]u8 = @splat(0);
+    std.mem.writeInt(u32, mvhd[12..16], 1000, .big);
+    std.mem.writeInt(u32, mvhd[16..20], 257_000, .big);
+    const file = try std.mem.concat(ar, u8, &.{
+        try W.atom(ar, "ftyp", "M4B \x00\x00\x00\x00"),
+        try W.atom(ar, "moov", try std.mem.concat(ar, u8, &.{ try W.atom(ar, "mvhd", &mvhd), trak, udta })),
+        try W.atom(ar, "mdat", &@as([1000]u8, @splat(0))),
+    });
+    const size = 4096;
+    if (file.len + 8 > size) return error.TestTrackTooLong;
+    return std.mem.concat(ar, u8, &.{ file, try W.atom(ar, "free", try ar.alloc(u8, size - file.len - 8)) });
+}
+
+fn testField(db: *Collection, arena: std.mem.Allocator, key: []const u8, name: []const u8) ![]const u8 {
+    for (try db.getFields(arena, key)) |f| if (std.mem.eql(u8, f.name, name)) return f.value;
+    return "";
+}
+
+test "a book refreshed reads its tracks again though their files look unchanged, replacing what they said; its chapters set by hand stay" {
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const app = @import("../app/app.zig");
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    defer suite.close();
+    const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
+    defer db.close();
+    const served = try freight.testkit.Served.start(arena, "Audiobooks");
+    defer served.stop();
+    var client: std.http.Client = .{ .allocator = std.testing.allocator, .io = io };
+    defer client.deinit();
+
+    const path = "Audiobooks/Hugh Howey/Wool/01 Silo.m4b";
+    try served.tmp.dir.createDirPath(io, "Audiobooks/Hugh Howey/Wool");
+    try served.tmp.dir.writeFile(io, .{ .sub_path = path, .data = try testTrack(arena, "Silo", "Minnie Goode", "Silo Saga", "\xff\xd8\xff\xe0first cover") });
+    _ = try sources.addSource(app.freight(db), arena, served.url, &.{});
+    const source = (try sources.sources(app.freight(db), arena))[0];
+    _ = try crawlSource(db, io, arena, &client, source, .{});
+    const book = "a/hugh-howey/wool";
+    const variant = (try @import("views.zig").book(db, arena, book)).?.variants[0];
+    try std.testing.expectEqualStrings("Minnie Goode", try testField(db, arena, book, "narrators"));
+    const art = try testField(db, arena, book, "art");
+    try std.testing.expect(art.len > 0);
+    // Chapters split by hand.
+    try db.writeFields(&.{
+        .{ .key = variant.key, .field = "chapters", .value = "0\tOpening\n60000\tThe Airlock" },
+        .{ .key = variant.key, .field = "chapters-by", .value = "hand" },
+    });
+
+    // Retagged in place: its size and time as they were.
+    const was = try served.tmp.dir.statFile(io, path, .{});
+    {
+        const retagged = try testTrack(arena, "Holston", "Tim Gerard Reynolds", null, "\xff\xd8\xff\xe0other cover");
+        const file = try served.tmp.dir.openFile(io, path, .{ .mode = .read_write });
+        defer file.close(io);
+        try file.writePositionalAll(io, retagged, 0);
+        try file.setTimestamps(io, .{ .modify_timestamp = .{ .new = was.mtime } });
+    }
+    const now = try served.tmp.dir.statFile(io, path, .{});
+    try std.testing.expectEqual(was.size, now.size);
+    try std.testing.expectEqual(was.mtime.toSeconds(), now.mtime.toSeconds());
+
+    // A crawl reads it not.
+    _ = try crawlSource(db, io, arena, &client, source, .{});
+    try std.testing.expectEqualStrings("Minnie Goode", try testField(db, arena, book, "narrators"));
+
+    // Refreshed, it is.
+    try std.testing.expectEqual(Refreshable.reachable, try refreshable(db, arena, book));
+    const r = try refreshBook(db, io, arena, &client, book, null);
+    try std.testing.expectEqualStrings(book, r.key);
+    try std.testing.expectEqual(@as(usize, 1), r.sources);
+    try std.testing.expectEqual(@as(usize, 0), r.failed);
+    try std.testing.expectEqualStrings("Tim Gerard Reynolds", try testField(db, arena, book, "narrators"));
+    // A tag it no longer has emptied.
+    try std.testing.expectEqualStrings("", try testField(db, arena, book, "series"));
+    const v = (try @import("views.zig").book(db, arena, book)).?.variants[0];
+    try std.testing.expectEqualStrings("Holston", v.tracks[0].title);
+    // Its cover's place as it was, but its stamp new, so it's fetched again.
+    const new_art = try testField(db, arena, book, "art");
+    try std.testing.expect(!std.mem.eql(u8, art, new_art));
+    // The chapters split by hand stand.
+    try std.testing.expectEqualStrings("hand", try testField(db, arena, variant.key, "chapters-by"));
+    try std.testing.expectEqualStrings("0\tOpening\n60000\tThe Airlock", try testField(db, arena, variant.key, "chapters"));
+    try std.testing.expectEqualStrings("The Airlock", v.chapters[1].title);
+}
+
+test "a book no source holds can't be refreshed" {
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const app = @import("../app/app.zig");
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    defer suite.close();
+    const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
+    defer db.close();
+    var client: std.http.Client = .{ .allocator = std.testing.allocator, .io = io };
+    defer client.deinit();
+    try std.testing.expectEqual(Refreshable.unheld, try refreshable(db, arena, "a/hugh-howey/wool"));
+    try std.testing.expectError(error.NoSuchKey, refreshBook(db, io, arena, &client, "a/hugh-howey/wool", null));
+}
+
+test "a book held by a device's downloads alone is unheld; by this device's own folder, reachable once it says where it serves" {
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const app = @import("../app/app.zig");
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    defer suite.close();
+    const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
+    defer db.close();
+    const f = app.freight(db);
+    const me = try suite.store.device();
+    const track = "a/martha-wells/fugitive-telemetry/mp3-64/1";
+    const path = "MP3/Martha Wells/The Murderbot Diaries/6. Fugitive Telemetry/01 Part 1.mp3";
+    const book = "a/martha-wells/fugitive-telemetry";
+    // A device's downloads hold it, as its source's files were renamed.
+    const downloads = try sources.setDownloadsSource(f, arena, try freight.url.deviceSource(arena, app.device_scheme, me, "/downloads/"));
+    try db.writeFields(&.{.{ .key = track, .field = try std.mem.concat(arena, u8, &.{ sources.copy_field, &downloads.id }), .value = path ++ "\t19336252\t1796020537" }});
+    try std.testing.expectEqual(Refreshable.unheld, try refreshable(db, arena, book));
+    // This device's own folder holds it too: unreachable until it says
+    // where it serves, as it does once it serves.
+    const own = try sources.addSource(f, arena, try freight.url.deviceSource(arena, app.device_scheme, me, "/MP3/"), &.{});
+    try db.writeFields(&.{.{ .key = track, .field = try std.mem.concat(arena, u8, &.{ sources.copy_field, &own }), .value = "Martha Wells/The Murderbot Diaries/6. Fugitive Telemetry/01 Part 1.mp3\t19336252\t1796020537" }});
+    try std.testing.expectEqual(Refreshable.out_of_reach, try refreshable(db, arena, book));
+    try sources.recordServed(db, arena, "http://hal.local:57260/");
+    try std.testing.expectEqual(Refreshable.reachable, try refreshable(db, arena, book));
 }

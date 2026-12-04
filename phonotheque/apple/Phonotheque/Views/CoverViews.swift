@@ -9,6 +9,9 @@ struct RowCover: View {
     let covers: Covers?
     let key: String
     @State private var image: PlatformImage?
+    /// The book whose cover `image` is: another's not kept as this one's
+    /// loads, but this one's, refreshed, kept until its new one comes.
+    @State private var shown: String?
 
     var body: some View {
         Group {
@@ -22,9 +25,13 @@ struct RowCover: View {
             }
         }
         .frame(width: 40, height: 40)
-        .task(id: key) {
-            image = covers?.cachedThumbnail(key)
-            if image == nil { image = await covers?.thumbnail(key) }
+        .task(id: "\(key) \(covers?.revision(key) ?? 0)") {
+            let cached = covers?.cachedThumbnail(key)
+            if shown != key || cached != nil {
+                image = cached
+                shown = key
+            }
+            if cached == nil { image = await covers?.thumbnail(key) }
         }
     }
 }

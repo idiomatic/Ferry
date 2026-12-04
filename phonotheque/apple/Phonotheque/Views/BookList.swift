@@ -90,6 +90,13 @@ struct BookList: View {
         ForEach(books) { b in
             HStack(spacing: 10) {
                 RowCover(covers: model.covers, key: b.key)
+                    // Refresh Cover and Details under way: a spinner over
+                    // its cover, kept as it was until its new one comes.
+                    .overlay {
+                        if model.refreshing.contains(b.key) {
+                            ProgressView().controlSize(.small).help("Reading its cover and details again…")
+                        }
+                    }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(b.name).lineLimit(2)
@@ -125,8 +132,9 @@ struct BookList: View {
 #if os(macOS)
 /// A book's row's menu (its secondary click): Play or Resume, its Lists,
 /// Transcribe Book (Again, once it has a transcript; Stop Transcribing
-/// while it's under way; Don't Transcribe while it waits), and Save
-/// Transcript…, each off saying why where it can't.
+/// while it's under way; Don't Transcribe while it waits), Save
+/// Transcript…, and Refresh Cover and Details, each off saying why where it
+/// can't.
 struct BookRowMenu: View {
     @Environment(Model.self) private var model
     let book: Book
@@ -149,6 +157,14 @@ struct BookRowMenu: View {
         }
         // Save Transcript…, as the File menu's, for this book.
         SaveTranscriptButton(model: model, book: book)
+        Divider()
+        // Why it's off in its title, as a menu shows no tooltip.
+        let cant = model.cantRefresh(book)
+        Button { model.refresh(book) } label: {
+            Label(cant.map { "Refresh Cover and Details (\($0))" } ?? "Refresh Cover and Details", systemImage: "arrow.clockwise")
+        }
+        .disabled(cant != nil)
+        .help(cant ?? "Read its tracks' tags and cover again from its sources, though their files look unchanged")
     }
 
     /// What Transcribe Book does, and when.

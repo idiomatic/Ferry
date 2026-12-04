@@ -153,6 +153,9 @@ typedef struct {
     const char *url;
     int64_t offset;
     int64_t length;
+    // Changes as its book is described again (a refresh), so a cache keyed
+    // by it fetches it afresh; empty for a cover described before stamps.
+    const char *stamp;
 } pq_cover;
 
 // Where a book's cover is; NULL, as NoSuchKey, if it has none reachable.
@@ -195,6 +198,36 @@ typedef struct {
 } pq_crawled;
 const pq_crawled *pq_crawl(pq_library *lib);
 void pq_crawl_stop(pq_library *lib);
+
+// Long, on a connection of its own: reads a book's tracks again from every
+// source holding them (but devices' downloads), however unchanged their
+// files look, replacing what they describe (its name, authors, narrators,
+// series, cover, and tracks' titles, lengths, and markers; a tag no longer
+// given emptied), each such source crawled as pq_crawl would; its chapters
+// found or set by hand stay. Its cover's `art` gets a new stamp, so a cover
+// cache keyed by it fetches it afresh. NULL, as NoSuchKey, if no source
+// holds it. pq_crawl_stop stops it too.
+typedef struct {
+    const char *key;           // the book's key now: its tags may move it
+    size_t sources;            // the sources holding it, each tried
+    size_t failed;             // of them, those that failed
+    const char *failed_source; // the first that failed, as shown
+                               // ("nas.local › Audiobooks"); NULL if none
+    const char *error;         // its error's name; NULL if none
+} pq_refreshed;
+const pq_refreshed *pq_refresh_book(pq_library *lib, const char *book_key);
+// Whether pq_refresh_book can read a book now, as far as this device knows:
+// a source holding its tracks may be reached; sources hold them, but none
+// can be (a device's own source whose device hasn't said where it serves
+// can't; another may, until tried); or none does, but devices' downloads
+// maybe, which no crawl reads (its files moved or renamed on its sources).
+typedef enum {
+    PQ_REFRESH_REACHABLE = 0,
+    PQ_REFRESH_OUT_OF_REACH = 1,
+    PQ_REFRESH_UNHELD = 2,
+} pq_refreshable_state;
+// A pq_refreshable_state; -1 on failure.
+int pq_refreshable(pq_library *lib, const char *book_key);
 
 // Downloads, this device's: kept in `dir` (Freight's downloads folder, a
 // source of this device's own). pq_download wants a book kept, in the

@@ -358,7 +358,8 @@ export fn pq_cover_of(lib: *Library, key: [*:0]const u8) ?*const c.pq_cover {
     return cresult.made(c.pq_cover, coverOf, .{ lib, std.mem.span(key) });
 }
 
-/// The book's `art`: its source, path, offset, and length, tab-separated.
+/// The book's `art`: its source, path, offset, length, and stamp,
+/// tab-separated (no stamp before a build that stamped them).
 fn coverOf(arena: std.mem.Allocator, out: *c.pq_cover, lib: *Library, key: []const u8) !void {
     for (try (try lib.db()).getFields(arena, key)) |f| {
         if (!std.mem.eql(u8, f.name, "art")) continue;
@@ -367,10 +368,11 @@ fn coverOf(arena: std.mem.Allocator, out: *c.pq_cover, lib: *Library, key: []con
         const path = parts.next() orelse break;
         const offset = std.fmt.parseInt(i64, parts.next() orelse break, 10) catch break;
         const length = std.fmt.parseInt(i64, parts.next() orelse break, 10) catch break;
+        const stamp = parts.next() orelse "";
         for (try sources.sources(app.freight(try lib.db()), arena)) |s| {
             if (!std.mem.eql(u8, &s.id, source)) continue;
             const url = try s.fileUrl(arena, path) orelse break;
-            out.* = .{ .url = try cresult.z(arena, url), .offset = offset, .length = length };
+            out.* = .{ .url = try cresult.z(arena, url), .offset = offset, .length = length, .stamp = try cresult.z(arena, stamp) };
             return;
         }
     }
@@ -497,6 +499,39 @@ fn crawl(arena: std.mem.Allocator, out: *c.pq_crawled, lib: *Library) !void {
     }
 }
 
+export fn pq_refresh_book(lib: *Library, key: [*:0]const u8) ?*const c.pq_refreshed {
+    return cresult.made(c.pq_refreshed, refreshBook, .{ lib, std.mem.span(key) });
+}
+
+fn refreshBook(arena: std.mem.Allocator, out: *c.pq_refreshed, lib: *Library, key: []const u8) !void {
+    const db = try connection(lib);
+    defer release(lib, db);
+    var client: std.http.Client = .{ .allocator = gpa, .io = lib.io() };
+    defer client.deinit();
+    defer lib.crawl_stop.store(false, .release);
+    const r = try crawl_.refreshBook(db, lib.io(), arena, &client, try arena.dupe(u8, key), &lib.crawl_stop);
+    out.* = .{
+        .key = try cresult.z(arena, r.key),
+        .sources = r.sources,
+        .failed = r.failed,
+        .failed_source = if (r.failure) |f| try cresult.z(arena, try std.mem.join(arena, " › ", try sources.shownPath(arena, f.source))) else null,
+        .@"error" = if (r.failure) |f| @errorName(f.err) else null,
+    };
+}
+
+export fn pq_refreshable(lib: *Library, key: [*:0]const u8) c_int {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const r = crawl_.refreshable(lib.db() catch |err| {
+        cresult.fail(err);
+        return -1;
+    }, arena.allocator(), std.mem.span(key)) catch |err| {
+        cresult.fail(err);
+        return -1;
+    };
+    return @backingInt(r);
+}
+
 /// Any thread: stops the crawl under way, each reader finishing the track in
 /// hand, the source being crawled filing nothing.
 export fn pq_crawl_stop(lib: *Library) void {
@@ -619,4 +654,10 @@ fn reconcile(arena: std.mem.Allocator, out: *c.pq_reconciled, lib: *Library) !vo
 
 test {
     _ = keep;
+}
+
+test "pq_refreshable's states are the header's" {
+    try std.testing.expectEqual(c.PQ_REFRESH_REACHABLE, @backingInt(crawl_.Refreshable.reachable));
+    try std.testing.expectEqual(c.PQ_REFRESH_OUT_OF_REACH, @backingInt(crawl_.Refreshable.out_of_reach));
+    try std.testing.expectEqual(c.PQ_REFRESH_UNHELD, @backingInt(crawl_.Refreshable.unheld));
 }

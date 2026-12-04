@@ -16,6 +16,8 @@ Values are UTF-8: numbers in decimal, flags `1` and `0`, records tab-separated, 
 | `private/<person>/<book key>` | Ferry's `progress` and `progress:<device>`: `<position>\t<duration>`, ms into the book as its variant plays it | Audiobooks' values, on Ferry's private streams |
 | `private/<person>/watchlist`, `.../list/<ID>` | per book key, `1` or empty | Ferry, entries audiobooks' |
 
+A book's `art` stamp is when a crawl described it (wall-clock ms), new each time, so a cover read again from a file that looks unchanged (Refresh Cover and Details) is keyed afresh in each device's cover cache; one written before stamps has none.
+
 A book's `/e` holds transcript edits a build before wrote, unread now. Transcripts made as books play are no value of the library's but files in a cache of each device's ([AGENTS.md](AGENTS.md#transcripts)).
 
 A track's start is the sum of the durations before it, read as views are built, never stored, so a track described again moves only what follows. Chapters are a variant's tracks, or their markers, placed on its timeline as its view is built.
