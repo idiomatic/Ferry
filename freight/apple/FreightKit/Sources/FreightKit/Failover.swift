@@ -172,12 +172,13 @@ public struct Failover {
 
     /// Whether `url`'s copy is still there: a file, or a server answering
     /// a 1-byte range read within `interval`, as a server without ranges
-    /// couldn't play it either.
+    /// couldn't play it either, a redirect followed only within its origin
+    /// (`Fetching`).
     public static func answers(_ url: URL) async -> Bool {
         if url.isFileURL { return FileManager.default.fileExists(atPath: url.path) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Double(interval.components.seconds))
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        guard let (bytes, response) = try? await URLSession.shared.bytes(for: request) else { return false }
+        guard let (bytes, response) = try? await Fetching.session.bytes(for: request) else { return false }
         // Only its headers are wanted.
         bytes.task.cancel()
         return (response as? HTTPURLResponse)?.statusCode == 206

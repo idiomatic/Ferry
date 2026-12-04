@@ -13,7 +13,15 @@ import Synchronization
 /// answers change between the two can get past it; and an IPv6 link-local
 /// address among a name's others is let through, as a Mac's `.local`
 /// name gives one beside its LAN's. Closing both needs Freight's own range
-/// read in its C interface.
+/// read in its C interface. FreightKit's own fetches follow a redirect only
+/// within its origin (`Fetching`).
+///
+/// Limit: a player (AVFoundation) given a copy `Reach` allowed follows its
+/// server's redirects on its own, anywhere, as nothing in its interface
+/// lets an app see or refuse them; so a member's server can send a player
+/// to this device's own network. Closing it needs the player's fetches
+/// through the app (an `AVAssetResourceLoader` delegate, a custom scheme
+/// fetching by `Fetching`).
 public final class Reach: Sendable {
     /// The app's, as its sources are read.
     public static let shared = Reach()

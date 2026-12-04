@@ -49,10 +49,7 @@ public actor ArtCache {
         self.reach = reach
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         Task.detached(priority: .background) { [directory] in Self.prune(directory, age: diskAge, bytes: diskBytes) }
-        let configuration = URLSessionConfiguration.default
-        configuration.httpMaximumConnectionsPerHost = 6
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        session = URLSession(configuration: configuration)
+        session = Fetching.session
     }
 
     /// The cover, no larger than `pixels` on its longer side, from memory
@@ -91,9 +88,10 @@ public actor ArtCache {
         return image
     }
 
-    /// The cover's bytes, from where `reach` allows alone, and no more than
-    /// the cover, whatever a server sends: its address and range are other
-    /// devices' word.
+    /// The cover's bytes, from where `reach` allows alone (a redirect
+    /// followed only within its origin, by `Fetching`'s session), and no
+    /// more than the cover, whatever a server sends: its address and range
+    /// are other devices' word.
     static func fetch(_ cover: Cover, session: URLSession, reach: Reach) async -> Data? {
         guard let range = range(cover), let url = URL(string: cover.url), await reach.allows(url) else { return nil }
         var request = URLRequest(url: url)

@@ -12,7 +12,9 @@ public actor FileCache {
     /// fetched is never the one trimmed.
     private let limit: Int64
     private let reach: Reach
-    private var fetching: [String: Task<URL, Error>] = [:]
+    /// Each file being fetched: its fetch, and those waiting for it, by
+    /// their own IDs, the fetch canceled once none is left.
+    private var fetching: [String: (task: Task<URL, Error>, waiters: Set<UUID>)] = [:]
 
     public enum Failure: Error {
         /// Refused by `Reach`: another device's source at this device's
@@ -44,18 +46,52 @@ public actor FileCache {
             try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: local.path)
             return local
         }
-        if let task = fetching[key] { return try await task.value }
-        let (reach, cap) = (reach, limit / 2)
-        let task = Task { () throws -> URL in
-            guard await reach.allows(url) else { throw Failure.ownNetwork }
-            try await Self.fetch(url, to: local, cap: cap)
-            return local
+        let waiter = UUID()
+        let task: Task<URL, Error>
+        if let shared = fetching[key] {
+            task = shared.task
+            fetching[key]?.waiters.insert(waiter)
+        } else {
+            let (reach, cap) = (reach, limit / 2)
+            task = Task { () throws -> URL in
+                guard await reach.allows(url) else { throw Failure.ownNetwork }
+                try await Self.fetch(url, to: local, cap: cap)
+                return local
+            }
+            fetching[key] = (task, [waiter])
         }
-        fetching[key] = task
-        defer { fetching[key] = nil }
-        let got = try await task.value
-        Self.trim(directory, to: limit, sparing: got)
+        let got: URL
+        do {
+            got = try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                Task { await self.leave(key, waiter) }
+            }
+        } catch {
+            done(key, task)
+            throw error
+        }
+        // The first back trims, sparing it.
+        if done(key, task) { Self.trim(directory, to: limit, sparing: got) }
+        try Task.checkCancellation()
         return got
+    }
+
+    /// A waiter canceled: the fetch it waited for canceled too, and
+    /// forgotten, once no one else waits for it.
+    private func leave(_ key: String, _ waiter: UUID) {
+        guard fetching[key]?.waiters.remove(waiter) != nil, fetching[key]?.waiters.isEmpty == true else { return }
+        fetching[key]?.task.cancel()
+        fetching[key] = nil
+    }
+
+    /// A fetch ended: forgotten, if it's still the one for `key`; whether
+    /// it was.
+    @discardableResult
+    private func done(_ key: String, _ task: Task<URL, Error>) -> Bool {
+        guard fetching[key]?.task == task else { return false }
+        fetching[key] = nil
+        return true
     }
 
     /// `url` without its query or fragment.
@@ -75,7 +111,7 @@ public actor FileCache {
     /// Fetches `url` to `local` by way of a partial file beside it, deleted
     /// if the fetch fails, refusing more than `cap` bytes.
     private static func fetch(_ url: URL, to local: URL, cap: Int64) async throws {
-        let (bytes, response) = try await URLSession.shared.bytes(from: url)
+        let (bytes, response) = try await Fetching.session.bytes(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.refused }
         if response.expectedContentLength > cap { throw Failure.tooLarge }
         let part = local.appendingPathExtension("part")

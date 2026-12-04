@@ -5,6 +5,7 @@ All notable changes to Cinematheque are recorded here.
 ## Unreleased
 
 * `sync` says a device that failed in words on stderr, not by its error's name on stdout, and exits 1 if `sync URL`'s device failed, or every device.
+* Covers and copies' checks no longer follow a server's redirect to another address.
 * Saving a server's sheet in Settings › Sources with its address typed differently no longer removes the source; moving a server to an address another source has is refused, saying so, rather than overwriting that source's settings and, if the new address couldn't be reached, removing it.
 * Closing the player while it loads stops loading there, so copy racing no longer puts the item's remaining copies' servers last; and closing cancels every copy's failing over under way, not only the last begun.
 * Playing checks every queued item's copies before the player's handed any, so a copy at another device's source at this device's own network is never loaded, even as an item's only copy or the next in a season.
