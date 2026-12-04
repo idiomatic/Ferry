@@ -31,64 +31,86 @@ const Part = struct {
     /// part's DEVELOPMENT.md: the importing file and the file imported,
     /// from `src`.
     known: []const [2][]const u8 = &.{},
+    /// Kept outside Git (Phonotheque, for now), so absent from a clone:
+    /// checked where it's checked out, passed over where it isn't.
+    outside_git: bool = false,
 };
 
-const parts = [_]Part{
-    .{
-        .src = "ferry/src",
-        .levels = .initComptime(.{
-            .{ "root", null },
-            .{ "testkit", null },
-            .{ "app", 0 },
-            .{ "net/cancel", 0 },
-            .{ "library/keys", 0 },
-            .{ "api/progress", 0 },
-            .{ "replica", 1 },
-            .{ "library", 2 },
-            .{ "net", 3 },
-            .{ "api", 4 },
-            .{ "cli", 5 },
-        }),
-    },
-    .{
-        .src = "freight/src",
-        .levels = .initComptime(.{
-            .{ "root", null },
-            .{ "testkit", null },
-            .{ "access", 0 },
-            .{ "app", 0 },
-            .{ "folders", 0 },
-            .{ "url", 0 },
-            .{ "volumes", 0 },
-            .{ "sources", 1 },
-            .{ "reach", 2 },
-            .{ "crawl", 3 },
-            .{ "race", 3 },
-            .{ "window", 3 },
-            .{ "download", 4 },
-            .{ "mp4", 4 },
-            .{ "keep", 5 },
-            .{ "api", 6 },
-            .{ "server", 7 },
-            .{ "capi", 8 },
-            .{ "cli", 9 },
-        }),
-    },
-    .{
-        .src = "cinematheque/core/src",
-        .levels = .initComptime(.{
-            .{ "root", null },
-            .{ "fixture", null },
-            .{ "fuzz", null },
-            .{ "app", 0 },
-            .{ "video", 1 },
-            .{ "art", 2 },
-            .{ "views", 3 },
-            .{ "keep", 4 },
-            .{ "carry", 4 },
-            .{ "capi", 5 },
-        }),
-    },
+const parts = parts: {
+    // Sorting every part's map at compile time takes past the default 1,000
+    // backwards branches once there are four.
+    @setEvalBranchQuota(10_000);
+    break :parts [_]Part{
+        .{
+            .src = "ferry/src",
+            .levels = .initComptime(.{
+                .{ "root", null },
+                .{ "testkit", null },
+                .{ "app", 0 },
+                .{ "net/cancel", 0 },
+                .{ "library/keys", 0 },
+                .{ "api/progress", 0 },
+                .{ "replica", 1 },
+                .{ "library", 2 },
+                .{ "net", 3 },
+                .{ "api", 4 },
+                .{ "cli", 5 },
+            }),
+        },
+        .{
+            .src = "freight/src",
+            .levels = .initComptime(.{
+                .{ "root", null },
+                .{ "testkit", null },
+                .{ "access", 0 },
+                .{ "app", 0 },
+                .{ "folders", 0 },
+                .{ "url", 0 },
+                .{ "volumes", 0 },
+                .{ "sources", 1 },
+                .{ "reach", 2 },
+                .{ "crawl", 3 },
+                .{ "race", 3 },
+                .{ "window", 3 },
+                .{ "download", 4 },
+                .{ "mp4", 4 },
+                .{ "keep", 5 },
+                .{ "api", 6 },
+                .{ "server", 7 },
+                .{ "capi", 8 },
+                .{ "cli", 9 },
+            }),
+        },
+        .{
+            .src = "cinematheque/core/src",
+            .levels = .initComptime(.{
+                .{ "root", null },
+                .{ "fixture", null },
+                .{ "fuzz", null },
+                .{ "app", 0 },
+                .{ "video", 1 },
+                .{ "art", 2 },
+                .{ "views", 3 },
+                .{ "keep", 4 },
+                .{ "carry", 4 },
+                .{ "capi", 5 },
+            }),
+        },
+        .{
+            .src = "phonotheque/core/src",
+            .levels = .initComptime(.{
+                .{ "root", null },
+                .{ "app", 0 },
+                .{ "audio", 1 },
+                .{ "book/keys", 2 },
+                .{ "book/views", 3 },
+                .{ "book/crawl", 4 },
+                .{ "book/keep", 4 },
+                .{ "capi", 5 },
+            }),
+            .outside_git = true,
+        },
+    };
 };
 
 pub fn main(init: std.process.Init) !u8 {
@@ -106,7 +128,10 @@ pub fn main(init: std.process.Init) !u8 {
     const out = &stderr.interface;
     var failed = false;
     for (parts) |part| {
-        var dir = try root.openDir(io, part.src, .{ .iterate = true });
+        var dir = root.openDir(io, part.src, .{ .iterate = true }) catch |e| switch (e) {
+            error.FileNotFound => if (part.outside_git) continue else return e,
+            else => return e,
+        };
         defer dir.close(io);
         var files: std.ArrayList(File) = .empty;
         var walker = try dir.walk(arena);
