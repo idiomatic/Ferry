@@ -105,6 +105,7 @@ pub fn explain(err: anyerror) ?[]const u8 {
         error.SourceFailed => "a source couldn't be crawled, as said above",
         error.NotMoved => "the new address couldn't be crawled, so the source stays where it was",
         error.SameAddress => "that's where the source is already",
+        error.SourceExists => "another source is already at that address: remove it first, or keep it",
         error.PathTaken => "another file is already where it would go, so it's left alone",
         error.NoDownloads => "this device keeps no downloads yet: choose a folder (download folder DIR)",
         else => null,
@@ -270,16 +271,16 @@ pub fn Commands(comptime hooks: Hooks) type {
             } else return error.Usage;
         }
 
-        /// `source move SOURCE URL`: the new address added with the old's
-        /// settings and name, and crawled; the old removed once that
-        /// reached it, else the new removed, the old kept (`NotMoved`).
+        /// `source move SOURCE URL`: the new address, unless already a
+        /// source's (`SourceExists`), added with the old's settings and
+        /// name, and crawled; the old removed once that reached it, else
+        /// the new removed, the old kept (`NotMoved`).
         fn move(c: *Context, cmd: Command) !void {
             const f = try freightOf(c);
             const old = try sources.findSource(f, c.arena, cmd.rest[0]);
             const target = try typed(c, cmd.rest[1]);
             if (std.mem.eql(u8, old.url, target)) return error.SameAddress;
-            const id = try sources.addSource(f, c.arena, target, old.settings);
-            if (old.name.len > 0) try sources.setSourceName(f, c.arena, &id, old.name);
+            const id = try sources.addMoved(f, c.arena, old, target);
             const new = try sources.findSource(f, c.arena, &id);
             const crawled = hooks.crawl(c, &.{new}, .{ .listing = .afresh });
             const reached = if (crawled) |_| if (try sources.lastCrawl(f.collection, c.arena, id)) |last| last.outcome == .crawled else false else |_| false;

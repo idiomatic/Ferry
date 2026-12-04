@@ -225,6 +225,19 @@ pub fn addSource(freight: Freight, arena: std.mem.Allocator, target: []const u8,
     return id;
 }
 
+/// Begins moving `old` to `target` (escaped, ending in `/`): adds it with
+/// the old's settings and name, refusing an address already a source's,
+/// the old's own included (`SourceExists`), as adding it would overwrite
+/// that source and removing it after a failed crawl would remove it. The
+/// caller crawls the new afresh, then removes the old once that reached
+/// it, else the new.
+pub fn addMoved(freight: Freight, arena: std.mem.Allocator, old: Source, target: []const u8) ![16]u8 {
+    for (try sources(freight, arena)) |r| if (std.mem.eql(u8, r.url, target)) return error.SourceExists;
+    const id = try addSource(freight, arena, target, old.settings);
+    if (old.name.len > 0) try setSourceName(freight, arena, &id, old.name);
+    return id;
+}
+
 /// A source, by ID or URL as typed.
 pub fn findSource(freight: Freight, arena: std.mem.Allocator, which: []const u8) !Source {
     var escaped: std.ArrayList(u8) = .empty;

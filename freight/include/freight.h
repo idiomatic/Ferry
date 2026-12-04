@@ -139,6 +139,12 @@ typedef struct {
 const FreightSources *freight_sources(Freight *freight);
 // Adds a source as typed, with its app's settings (setting_count of them).
 int freight_add_source(Freight *freight, const char *url, const FreightSetting *settings, size_t setting_count);
+// Begins moving a source (by ID or URL) to url, as typed: adds url with the
+// source's settings and name, refusing an address already a source's, the
+// source's own included (FERRY_ERROR_SOURCE_EXISTS), so no other source is
+// overwritten or, after a failed crawl, removed. The app then crawls url
+// afresh and removes the old source once that reached it, else url's.
+int freight_add_moved_source(Freight *freight, const char *source, const char *url);
 // Sets some of a source's app's settings, an empty one as none.
 int freight_set_source_settings(Freight *freight, const char *source, const FreightSetting *settings, size_t setting_count);
 // Names a source as its owner calls it; only its owner's counts.

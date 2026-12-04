@@ -136,6 +136,10 @@ fn addSource(handle: ?*Handle, url: ?[*:0]const u8, settings: ?[*]const c.Freigh
     defer arena.deinit();
     try freight.api.addSource(try of(handle), try cresult.span(url), try settingsOf(arena.allocator(), settings, setting_count));
 }
+export fn freight_add_moved_source(handle: ?*Handle, source: ?[*:0]const u8, url: ?[*:0]const u8) c_int {
+    const col = of(handle) catch |e| return fail(c_int, e, -1);
+    return succeeded(freight.api.addMovedSource(col, cresult.span(source) catch |e| return fail(c_int, e, -1), cresult.span(url) catch |e| return fail(c_int, e, -1)));
+}
 export fn freight_set_source_settings(handle: ?*Handle, source: ?[*:0]const u8, settings: ?[*]const c.FreightSetting, setting_count: usize) c_int {
     return succeeded(setSourceSettings(handle, source, settings, setting_count));
 }

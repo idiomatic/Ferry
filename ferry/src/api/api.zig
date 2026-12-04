@@ -39,6 +39,8 @@ pub const Error = error{
     WrongRecipient,
     /// Downloading: another file is where this one would go.
     PathTaken,
+    /// Moving a source: a source is already at the new address.
+    SourceExists,
     /// Not an http(s) address with a host and no query or fragment.
     BadAddress,
     /// Crawling: a source lists more than any library holds, or nests too

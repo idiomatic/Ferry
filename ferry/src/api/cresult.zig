@@ -103,6 +103,7 @@ pub const Code = enum(c_int) {
     bad_signature,
     wrong_recipient,
     path_taken,
+    source_exists,
     bad_address,
     too_many,
     too_deep,

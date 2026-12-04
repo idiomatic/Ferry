@@ -169,6 +169,17 @@ test "sources added, listed, crawled, shown, set, moved, and removed; the crawl 
     try std.testing.expect(contains(r.err, "error: http://127.0.0.1:1/: ") and contains(r.err, "error: the new address couldn't be crawled"));
     r = try runIn(arena, &(d ++ [_][]const u8{ "source", "list" }));
     try std.testing.expect(std.mem.startsWith(u8, r.out, id) and std.mem.count(u8, r.out, "\n") == 1);
+    // Moved onto another source, one whose server doesn't answer: refused
+    // before anything's written, both kept as they were.
+    r = try runIn(arena, &(d ++ [_][]const u8{ "source", "add", "http://127.0.0.1:1/", "--grade", "hq" }));
+    const other = r.out["added source ".len..][0..16];
+    r = try runIn(arena, &(d ++ [_][]const u8{ "source", "move", id, "http://127.0.0.1:1/" }));
+    try std.testing.expectEqual(fcli.Status.failed, r.status);
+    try std.testing.expectEqualStrings("error: another source is already at that address: remove it first, or keep it\n", r.err);
+    r = try runIn(arena, &(d ++ [_][]const u8{ "source", "list" }));
+    try std.testing.expect(contains(r.out, try std.fmt.allocPrint(arena, "{s}  {s}  grade: lq", .{ id, nas.url })));
+    try std.testing.expect(contains(r.out, try std.fmt.allocPrint(arena, "{s}  http://127.0.0.1:1/  grade: hq", .{other})));
+    _ = try runIn(arena, &(d ++ [_][]const u8{ "source", "remove", other }));
     r = try runIn(arena, &(d ++ [_][]const u8{ "source", "move", id, moved.url }));
     try std.testing.expectEqual(fcli.Status.ok, r.status);
     r = try runIn(arena, &(d ++ [_][]const u8{ "source", "list" }));
