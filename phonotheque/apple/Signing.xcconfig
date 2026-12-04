@@ -1,0 +1,17 @@
+// The app's signing, here rather than in the target, as Xcode's Signing
+// editor writes what it shows into the target, whose settings outrank this
+// file's: a team left blank there hides Local.xcconfig's.
+//
+// The Mac's is ad hoc, until it's signed for distribution; iOS's automatic,
+// so the simulator needs no team.
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_STYLE[sdk=macosx*] = Manual
+CODE_SIGN_IDENTITY[sdk=macosx*] = -
+
+// The version (MARKETING_VERSION), the project's one, set nowhere in the
+// target, so this wins.
+#include "Version.xcconfig"
+
+// A developer's own settings, such as DEVELOPMENT_TEAM, belong in
+// Local.xcconfig beside this file, kept out of commits.
+#include? "Local.xcconfig"

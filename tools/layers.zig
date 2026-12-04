@@ -31,9 +31,6 @@ const Part = struct {
     /// part's DEVELOPMENT.md: the importing file and the file imported,
     /// from `src`.
     known: []const [2][]const u8 = &.{},
-    /// Kept outside Git (Phonotheque, for now), so absent from a clone:
-    /// checked where it's checked out, passed over where it isn't.
-    outside_git: bool = false,
 };
 
 const parts = parts: {
@@ -108,7 +105,6 @@ const parts = parts: {
                 .{ "book/keep", 4 },
                 .{ "capi", 5 },
             }),
-            .outside_git = true,
         },
     };
 };
@@ -128,10 +124,7 @@ pub fn main(init: std.process.Init) !u8 {
     const out = &stderr.interface;
     var failed = false;
     for (parts) |part| {
-        var dir = root.openDir(io, part.src, .{ .iterate = true }) catch |e| switch (e) {
-            error.FileNotFound => if (part.outside_git) continue else return e,
-            else => return e,
-        };
+        var dir = try root.openDir(io, part.src, .{ .iterate = true });
         defer dir.close(io);
         var files: std.ArrayList(File) = .empty;
         var walker = try dir.walk(arena);

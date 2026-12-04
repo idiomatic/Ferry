@@ -1,0 +1,303 @@
+//! The command-line app, a prototype's: Ferry's command-line frame
+//! (`ferry.cli`) with Ferry's and Freight's commands (people, the library,
+//! devices, syncing, sources, crawling, downloads, and serving folders),
+//! and Phonotheque's own: books, and tracks read on their own (`probe`);
+//! `phonotheque -h` lists them all.
+
+const std = @import("std");
+const Io = std.Io;
+const core = @import("core");
+const fcli = core.ferry_cli;
+const Context = fcli.Context;
+const Command = fcli.Command;
+const Source = core.sources.Source;
+
+pub const app_name = "command-line app";
+
+const freight = core.freight_cli.Commands(.{
+    .app = core.app.freight_app,
+    .words = .{ .item = "BOOK", .variant = "encoding" },
+    .settings = .{
+        .options = &.{"--skip"},
+        .synopsis = "[--skip PREFIX]...",
+        .help =
+        \\add a source, skipping its folders whose
+        \\                               names begin with a PREFIX (each given)
+        ,
+        .adding = sourceSettings,
+        .setting = sourceSettings,
+        .shown = sourceShown,
+    },
+    .crawl = crawl,
+    .crawl_flags = &.{"--reread"},
+    .crawl_synopsis = " [--reread]",
+    .crawl_help =
+    \\                               (--reread: every track read afresh)
+    \\
+    ,
+    .downloads = .{ .want = downloadWant, .remove = downloadRemove, .wants = core.keep.wants },
+});
+
+const book: fcli.Noun = .{ .name = "book", .kind = .noun, .run = bookRun, .usage =
+    \\  book list                    list books, each with its variants
+    \\  book show BOOK               show a book: its variants, tracks, and
+    \\                               chapters
+    \\
+};
+
+const probe: fcli.Noun = .{ .name = "probe", .kind = .action, .run = probeRun, .usage =
+    \\  probe FILE...                read local tracks, showing what they say,
+    \\                               their keys, and what reading them took
+    \\
+};
+
+const app: fcli.App = .{
+    .name = "phonotheque",
+    .head =
+    \\Usage: phonotheque [--data DIR] NOUN VERB [ARGUMENTS]
+    \\       phonotheque [--data DIR] probe | crawl | sync | serve | refresh
+    \\       phonotheque --version
+    \\
+    \\The app keeps this device's identity and its copy of the library in its
+    \\data directory: ~/Library/Application Support/Phonotheque on macOS (the
+    \\Mac app's too), and $XDG_DATA_HOME/phonotheque on Linux, unless --data
+    \\or $PHONOTHEQUE_DATA names another directory.
+    \\
+    \\NOUN -h (or NOUN alone) shows only that noun's commands.
+    \\
+    \\PERSON is a person's ID, as person show and member list print them;
+    \\BOOK is a book's key, as book list prints it; SOURCE is a source's ID
+    \\or URL; DEVICE, a device's ID, as device list prints it.
+    \\
+    \\
+    ,
+    .commands = &.{
+        fcli.commands.person,
+        fcli.commands.library,
+        freight.library,
+        fcli.commands.member,
+        fcli.commands.device,
+        freight.source,
+        book,
+        freight.download,
+        probe,
+        freight.crawl,
+        fcli.commands.sync,
+        freight.serve,
+        freight.refresh,
+    },
+    .version = version,
+    .open = open,
+    .explain = &.{ explainOwn, core.freight_cli.explain },
+    .device_removed = &.{freight.deviceRemoved},
+    .library_lines = &.{freight.libraryLine},
+};
+
+pub fn main(init: std.process.Init) void {
+    fcli.main(&app, init);
+}
+
+fn version(arena: std.mem.Allocator) anyerror![]const u8 {
+    const v = core.build.of(app_name);
+    return std.fmt.allocPrint(arena, "phonotheque {s} ({s}, {s}, Zig {s})", .{ v.version, v.revision, v.mode, v.zig });
+}
+
+fn open(io: Io, gpa: std.mem.Allocator, data_dir: ?[]const u8) anyerror!*core.ferry_api.Suite {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    return core.ferry_api.Suite.open(gpa, io, try core.app.ferryApp(arena.allocator()), data_dir, null, null);
+}
+
+fn explainOwn(err: anyerror) ?[]const u8 {
+    return switch (err) {
+        error.NoSuchBook => "there's no such book, or it has no such variant (book list shows them)",
+        else => null,
+    };
+}
+
+/// A source's settings: its prefixes to skip, each `--skip` given.
+fn sourceSettings(c: *Context, cmd: Command) anyerror![]const core.sources.Setting {
+    const skips = try cmd.args.all(c.arena, "--skip");
+    if (skips.len == 0) return &.{};
+    return c.arena.dupe(core.sources.Setting, &.{.{ .name = "skip", .value = try std.mem.join(c.arena, "\n", skips) }});
+}
+
+fn sourceShown(arena: std.mem.Allocator, s: Source) anyerror![]const core.freight_cli.Shown {
+    var quoted: std.ArrayList(u8) = .empty;
+    for (try core.crawl.skipsOf(arena, s), 0..) |p, i| try quoted.print(arena, "{s}\"{s}\"", .{ if (i > 0) ", " else "", p });
+    return arena.dupe(core.freight_cli.Shown, &.{.{ .label = "skip", .value = if (quoted.items.len > 0) quoted.items else "none" }});
+}
+
+fn downloadWant(c: *Context, key: []const u8, encoding: []const u8) anyerror!void {
+    core.keep.wantIn(try c.db(), c.arena, key, encoding) catch |err| return if (err == error.NoSuchKey) error.NoSuchBook else err;
+}
+
+fn downloadRemove(c: *Context, key: []const u8) anyerror!usize {
+    return core.keep.remove(c.io, c.arena, try c.db(), key);
+}
+
+/// Freight's crawl, as audiobooks': each source's new tracks read and
+/// filed, its outcome noted; one failing said on stderr, the rest crawled
+/// still.
+fn crawl(c: *Context, list: []const Source, options: core.freight_cli.Crawl) anyerror!void {
+    const db = try c.db();
+    var client: std.http.Client = .{ .allocator = c.gpa, .io = c.io };
+    defer client.deinit();
+    const reread = if (options.command) |cmd| cmd.args.has("--reread") else false;
+    var failed = false;
+    for (list) |s| {
+        if (s.managed) {
+            try c.out.print("{s}: a device's downloads, not crawled\n", .{s.url});
+            continue;
+        }
+        if (options.due) |d| if (d.skip(s)) |why| {
+            try c.out.print("{s}: {s}\n", .{ s.url, switch (why) {
+                .downloads => "a device's downloads, not crawled",
+                .away => "its device hasn't said where it serves it, or doesn't answer: away, not crawled",
+                .manual => "crawled only when asked (crawl), not now",
+                .lately => try std.fmt.allocPrint(c.arena, "crawled within the last {d} hours, not again", .{d.every.?}),
+            } });
+            continue;
+        };
+        try c.out.print("crawling {s}\n", .{s.url});
+        try c.out.flush();
+        const st = switch (try core.crawl.crawlOutcome(db, c.io, c.arena, &client, s, .{
+            .workers = options.workers,
+            .listing = switch (options.listing) {
+                .reuse => .changed,
+                .afresh => .afresh,
+            },
+            .reading = if (reread) .all else .changed,
+        })) {
+            .crawled => |st| st,
+            .away => {
+                try c.out.writeAll("  away: its device hasn't said where it serves it, or didn't answer\n");
+                continue;
+            },
+            .failed => |err| {
+                failed = true;
+                c.warn(s.url, err);
+                continue;
+            },
+        };
+        try c.out.print(
+            \\  listed {d} files in {d} ms ({d} skipped)
+            \\  {d} tracks: {d} unchanged, {d} read in {d} ms ({d} requests, {d} bytes, {d} failed)
+            \\  {d} books; {d} bonuses; {d} unparsed
+            \\  copies: {d} added, {d} changed, {d} removed, {d} duplicates{s}{s}
+            \\
+        , .{
+            st.files,                                      st.list_ms,          st.skipped,
+            st.audio,                                      st.reused,           st.read,
+            st.read_ms,                                    st.requests,         st.fetched,
+            st.failed,                                     st.books,            st.bonuses,
+            st.unparsed,                                   st.filed.added,      st.filed.changed,
+            st.filed.removed,                              st.filed.duplicates, if (st.filed.duplicate_example != null) " (as " else "",
+            if (st.filed.duplicate_example) |e| e else "",
+        });
+        if (st.filed.duplicate_example != null) try c.out.writeAll(")\n");
+        for (st.failures[0..@min(st.failures.len, 20)]) |f| try c.out.print("  failed: {s}: {t}\n", .{ f.path, f.err });
+    }
+    if (failed) return error.SourceFailed;
+}
+
+fn bookRun(c: *Context, cmd: Command) anyerror!void {
+    if (cmd.is("list", 0, &.{})) return bookList(c);
+    if (cmd.is("show", 1, &.{})) return bookShow(c, cmd.rest[0]);
+    return error.Usage;
+}
+
+fn probeRun(c: *Context, cmd: Command) anyerror!void {
+    if (cmd.rest.len == 0) return error.Usage;
+    try cmd.args.only(&.{});
+    for (cmd.rest) |path| {
+        const kind = core.read.kindOf(path) orelse {
+            try c.out.print("{s}: not a track\n", .{path});
+            continue;
+        };
+        var file = try Io.Dir.cwd().openFile(c.io, path, .{});
+        defer file.close(c.io);
+        const size = (try file.stat(c.io)).size;
+        var local: core.window.Local = .{ .io = c.io, .file = file };
+        var w: core.window.Window = .{ .arena = c.arena, .fetcher = local.fetcher(), .size = size };
+        const t = core.read.read(&w, kind) catch |err| {
+            try c.out.print("{s}: {t}\n", .{ path, err });
+            continue;
+        };
+        const k = try core.keys.keysOf(c.arena, t, core.keys.hints(path));
+        try c.out.print("{s}\n  key: {s}\n", .{ path, if (k) |kk| kk.track else "(unparsed)" });
+        try c.out.print("  {t}, {d} ms, {d} bytes of audio, {d} bps; {d} requests, {d} bytes read\n", .{ t.codec, t.duration_ms orelse 0, t.audio_bytes orelse 0, core.track.rate(t) orelse 0, w.requests, w.fetched });
+        inline for (.{ "album", "album_artist", "artist", "composer", "title", "date", "genre", "series", "place", "publisher" }) |name| {
+            if (@field(t, name)) |v| try c.out.print("  {s}: {s}\n", .{ name, v });
+        }
+        if (t.track) |n| try c.out.print("  track: {d}\n", .{n});
+        if (t.disc) |n| try c.out.print("  disc: {d}\n", .{n});
+        if (t.cover) |cv| try c.out.print("  cover: {d} bytes at {d}\n", .{ cv.length, cv.offset });
+        for (t.markers) |m| try c.out.print("  marker {f}: {s}\n", .{ Clock{ .ms = m.ms }, m.title });
+    }
+}
+
+fn bookList(c: *Context) !void {
+    const db = try c.db();
+    for (try core.views.books(db, c.arena)) |b| {
+        try c.out.print("{s}  {s}", .{ b.key, b.name });
+        if (b.series.len > 0) try c.out.print("  ({s}{s}{s})", .{ b.series, if (b.place.len > 0) " " else "", b.place });
+        try c.out.writeAll("\n");
+        for (b.variants) |v| {
+            try c.out.print("    {s} · {d} tracks · {f} · {f}", .{ v.encoding, v.tracks.len, Clock{ .ms = v.duration_ms }, Size{ .bytes = v.bytes } });
+            // Tracks two files claimed (Freight's `~2`): two recordings in one
+            // encoding, or a track's number given twice.
+            var twice: usize = 0;
+            for (v.tracks) |t| twice += @intFromBool(std.mem.indexOfScalar(u8, t.key, '~') != null);
+            if (twice > 0) try c.out.print(" · {d} twice", .{twice});
+            try c.out.writeAll("\n");
+        }
+    }
+}
+
+fn bookShow(c: *Context, key: []const u8) !void {
+    const db = try c.db();
+    const b = try core.views.book(db, c.arena, key) orelse return error.NoSuchBook;
+    try c.out.print("{s}\n  {s}\n  by {s}\n", .{ b.key, b.name, b.authors });
+    if (b.narrators.len > 0) try c.out.print("  read by {s}\n", .{b.narrators});
+    if (b.series.len > 0) try c.out.print("  series: {s} {s}\n", .{ b.series, b.place });
+    if (b.year.len > 0) try c.out.print("  year: {s}\n", .{b.year});
+    for (b.bonuses) |x| try c.out.print("  bonus: {s}\n", .{x});
+    for (b.variants) |v| {
+        try c.out.print("\n  {s} · {f} · {f}\n", .{ v.encoding, Clock{ .ms = v.duration_ms }, Size{ .bytes = v.bytes } });
+        for (v.tracks) |t| try c.out.print("    {f}  {s}  ({f}, {d} {s})\n", .{ Clock{ .ms = t.start_ms }, t.title, Clock{ .ms = t.duration_ms }, t.copies, if (t.copies == 1) "copy" else "copies" });
+        if (v.chapters.len != v.tracks.len) {
+            try c.out.writeAll("    chapters:\n");
+            for (v.chapters) |ch| try c.out.print("      {f}  {s}\n", .{ Clock{ .ms = ch.start_ms }, ch.title });
+        }
+    }
+}
+
+const Clock = struct {
+    ms: u64,
+    pub fn format(c: Clock, w: *Io.Writer) Io.Writer.Error!void {
+        const s = c.ms / 1000;
+        try w.print("{d}:{d:0>2}:{d:0>2}", .{ s / 3600, s / 60 % 60, s % 60 });
+    }
+};
+
+const Size = struct {
+    bytes: u64,
+    pub fn format(s: Size, w: *Io.Writer) Io.Writer.Error!void {
+        const gb = @as(f64, @floatFromInt(s.bytes)) / 1e9;
+        if (gb >= 1) return w.print("{d:.1} GB", .{gb});
+        try w.print("{d:.0} MB", .{@as(f64, @floatFromInt(s.bytes)) / 1e6});
+    }
+};
+
+test {
+    _ = core;
+}
+
+test "Phonotheque's usage: every command, Ferry's and Freight's among its own" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const text = try fcli.usageText(&app, arena_state.allocator());
+    for ([_][]const u8{ "  library create [NAME]", "  source add URL [--skip PREFIX]...", "  book show BOOK", "  download want BOOK [--encoding ENCODING]", "  crawl [SOURCE] [--workers WORKERS] [--full] [--reread]", "  serve [--media DIR]", "  probe FILE..." }) |line|
+        try std.testing.expect(std.mem.indexOf(u8, text, line) != null);
+}

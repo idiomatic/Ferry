@@ -1,0 +1,143 @@
+// The iPhone's players: the mini player along the foot (the cover, the
+// book and the chapter playing, play or pause, ahead 30, the book's gauge
+// along its foot), opening the full player: the cover or the transcript
+// (swiped between), the chapter playing as its menu, the chapter's slider,
+// the book's gauge and time left, the controls in one row, then speed,
+// sleep, AirPlay, and chapters.
+
+#if os(iOS)
+import AVKit
+import SwiftUI
+
+struct MiniPlayer: View {
+    @Environment(Model.self) private var model
+
+    var body: some View {
+        if let player = model.player, let p = player.playable {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    RowCover(covers: model.covers, key: p.book.key)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(p.book.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        ChapterOrTrouble(player: player)
+                    }
+                    Spacer(minLength: 4)
+                    ControlButton(.playPause, player) { $0.font(.title2).frame(width: 36, height: 36) }
+                    ControlButton(.ahead, player) { $0.font(.title3).frame(width: 36, height: 36) }
+                }
+                .buttonStyle(.borderless)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .contentShape(Rectangle())
+                .onTapGesture { model.fullPlayer = true }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Opens the player")
+                BookGauge(player: player, playable: p, thickness: 2)
+                    .allowsHitTesting(false)
+            }
+            .background(.bar)
+        }
+    }
+}
+
+struct FullPlayer: View {
+    @Environment(Model.self) private var model
+    @AppStorage(TranscriptText.showsConfidenceKey) private var showsConfidence = true
+    @Environment(\.dismiss) private var dismiss
+    @State private var cover: PlatformImage?
+
+    var body: some View {
+        if let player = model.player, let p = player.playable {
+            VStack(spacing: 16) {
+                HStack {
+                    Button { dismiss() } label: { Image(systemName: "chevron.down").font(.title3) }
+                        .accessibilityLabel("Close")
+                    Spacer()
+                    Text(p.book.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Spacer()
+                    // Balancing the close button, so the name centers.
+                    Image(systemName: "chevron.down").font(.title3).hidden()
+                }
+                .padding(.horizontal)
+                // The cover or the transcript, swiped between.
+                TabView(selection: Binding(
+                    get: { model.showingTranscript ? 1 : 0 },
+                    set: { page in if (page == 1) != model.showingTranscript { model.toggleTranscript() } })) {
+                    CoverView(image: cover, name: p.book.name)
+                        .padding(.horizontal, 24)
+                        .tag(0)
+                    Group {
+                        if let t = model.transcript, let text = t.text, t.key == p.book.key {
+                            VStack(spacing: 4) {
+                                if !t.status.isEmpty {
+                                    Text(t.status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                // Its status above, not by the spinner.
+                                TranscriptView(text: text, player: player, showsConfidence: showsConfidence)
+                                    .id(t.key)
+                                    .waitingForWords(t.waiting, status: nil, progress: t.progress)
+                            }
+                        } else {
+                            ContentUnavailableView(model.transcriptUnavailable == nil ? "Opening the Transcript…" : "No Transcript",
+                                                   systemImage: "text.alignleft",
+                                                   description: model.transcriptUnavailable.map { Text($0) })
+                        }
+                    }
+                    .tag(1)
+                }
+                .tabViewStyle(.page(indexDisplayMode: .always))
+                .indexViewStyle(.page(backgroundDisplayMode: .always))
+                VStack(spacing: 12) {
+                    ChaptersMenu(player: player, playable: p, titled: true)
+                    ChapterSlider(player: player, playable: p)
+                    VStack(spacing: 2) {
+                        BookGauge(player: player, playable: p)
+                        HStack {
+                            Spacer()
+                            BookTimeLeft(player: player, playable: p)
+                        }
+                    }
+                    HStack {
+                        ControlButton(.previousChapter, player) { $0.symbolVariant(.fill) }
+                        Spacer()
+                        ControlButton(.back, player)
+                        Spacer()
+                        ControlButton(.playPause, player) { $0.font(.system(size: 44)) }
+                        Spacer()
+                        ControlButton(.ahead, player)
+                        Spacer()
+                        ControlButton(.nextChapter, player) { $0.symbolVariant(.fill) }
+                    }
+                    .font(.title)
+                    HStack {
+                        SpeedMenu(player: player)
+                        Spacer()
+                        SleepMenu(player: player)
+                        Spacer()
+                        RoutePicker().frame(width: 32, height: 32)
+                        Spacer()
+                        ChaptersMenu(player: player, playable: p)
+                    }
+                    .font(.title3)
+                }
+                .buttonStyle(.borderless)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+            }
+            .padding(.top, 8)
+            .task(id: p.book.key) { cover = await model.covers?.image(p.book.key) }
+        }
+    }
+}
+
+/// AirPlay's route picker.
+private struct RoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let v = AVRoutePickerView()
+        v.prioritizesVideoDevices = false
+        return v
+    }
+
+    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+}
+#endif

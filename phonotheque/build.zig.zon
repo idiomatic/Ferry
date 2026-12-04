@@ -1,0 +1,12 @@
+.{
+    .name = .phonotheque,
+    .version = "0.0.0",
+    .fingerprint = 0x637a0902afe3f9c8,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        // Ferry and Freight, beside it in the monorepo.
+        .ferry = .{ .path = "../ferry" },
+        .freight = .{ .path = "../freight" },
+    },
+    .paths = .{""},
+}

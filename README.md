@@ -7,7 +7,7 @@ Ferry carries libraries between devices: who's in them, what's in them, and wher
 | [ferry](ferry/README.md) | The library apps embed: signed replication, pairing, private data, and the web's checks, naming no content type, app, or suite |
 | [freight](freight/README.md) | What libraries point at: sources, copies, crawls, copy racing, downloads, and a device's folders served |
 | [cinematheque](cinematheque/README.md) | Videos kept at home, played on a Mac, iPhone, iPad, Apple TV, or in a browser |
-| [phonotheque](phonotheque/README.md) | Audiobooks, the same way (specified, not yet built) |
+| [phonotheque](phonotheque/README.md) | Audiobooks, the same way (a prototype, unreleased) |
 
 To build an app on Ferry, start with [Ferry's README](ferry/README.md) and its [CONTRACT.md](ferry/CONTRACT.md); an app needs only the `ferry` and `freight` packages, and vendoring the repository brings the apps along, unbuilt unless asked for.
 

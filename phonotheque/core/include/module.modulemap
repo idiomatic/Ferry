@@ -1,0 +1,14 @@
+module CPhonotheque [system] {
+    header "phonotheque.h"
+    link "phonotheque"
+    link "sqlite3"
+    export *
+}
+
+// Ferry's interface and its Freight's, exported from the same library
+// (libphonotheque), so it links nothing of its own.
+module CFerry [system] {
+    header "../../../ferry/include/ferry.h"
+    header "../../../freight/include/freight.h"
+    export *
+}

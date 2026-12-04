@@ -16,7 +16,7 @@ When each routine task was last done, for which part, and the commit it looked a
 | Documentation audit | Cinematheque: the whole of it, to genesis; then from `32ae7c0` | 2026-12-03 | `9358062` |
 | Code review | Ferry and Freight: the whole codebase, to genesis; then what came after `e287964`, with the builds, tools/layers.zig, and the workflows; then after `62d8453` (the moves of what the apps shared: FerryKit, FreightKit, crawl outcomes, keep, mp4, failover, the command line) | 2026-12-03 | `47da64c` |
 | Code review | Cinematheque: the whole codebase, to genesis; then what came after `e287964`; then after `62d8453` | 2026-12-03 | `47da64c` |
-| Code review, security audit, documentation audit | Phonotheque: the whole of it, kept outside Git, so its findings in its own DEVELOPMENT.md | 2026-12-03 | none |
+| Code review, security audit, documentation audit | Phonotheque: the whole of it, before it joined Git; then the code review of what moved into Ferry and Freight | 2026-12-03 | none (before it joined Git) |
 | Screenshots | Cinematheque: every player and the hero, on the mock library ([tools/screenshots.sh](cinematheque/tools/screenshots.sh)) | 2026-11-24 | legacy `bc0fcd4` |
 
 ## Findings
@@ -31,8 +31,6 @@ The monorepo's own, from the code review and security audit of its builds and CI
 * **Low: the layers tool's doc misstates its exit codes:** [tools/layers.zig:5](tools/layers.zig:5) says 0 or 1; a usage error is 2.
 * **Low: the root build's header comment is stale:** [build.zig:7](build.zig:7) misses the layers tool's tests.
 * **Low: macOS end-to-end failures never fail CI:** [cinematheque.yml:103](.github/workflows/cinematheque.yml:103)'s `continue-on-error` covers all of test.sh, which now skips discovery itself.
-* **Docs: Phonotheque named as a part though it's outside Git:** [AGENTS.md](AGENTS.md), [README.md](README.md), and Cinematheque's AGENTS.md and DEVELOPMENT.md link it, broken in a clone. Decide whether it stays a named part, kept outside Git for now.
-* **Docs: the newest commit's subject says the opposite of its fixup:** `283f551` says search keeps the keys as the inspector toggles; `9358062` reverses it. Reword it as they're folded.
 
 ## Releases
 

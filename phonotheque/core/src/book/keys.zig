@@ -1,0 +1,214 @@
+//! A track's keys, from what its file says (its tags and encoding), its
+//! path standing in only for what its tags lack: the book
+//! `a/<author>/<title>`, its variant `/<encoding>`, and the track
+//! `/<disc-track>`. Its narrator isn't in them: one recording's may differ
+//! by track (a story each), so two recordings in one encoding meet.
+
+const std = @import("std");
+const track_ = @import("../audio/track.zig");
+const Track = track_.Track;
+
+/// What a path suggests, for what tags lack: a collection's layout is its
+/// keeper's own, so none of it is taken over a tag.
+pub const Hints = struct {
+    author: ?[]const u8 = null,
+    album: ?[]const u8 = null,
+    series: ?[]const u8 = null,
+    place: ?[]const u8 = null,
+    disc: ?u32 = null,
+    track: ?u32 = null,
+    title: ?[]const u8 = null,
+};
+
+/// `Author/[Series/][N. ]Title/[D-]NN Name.ext`, read from the end: the
+/// file's name, its folder (the book), and above it a series (if the book's
+/// folder is numbered) and the author.
+pub fn hints(path: []const u8) Hints {
+    var h: Hints = .{};
+    const name = std.fs.path.stem(path);
+    var rest = name;
+    // `1-01 `, `04 `, `04. `, `04 - `.
+    if (leadingNumber(rest)) |n| {
+        rest = rest[n.len..];
+        if (rest.len > 0 and rest[0] == '-') {
+            if (leadingNumber(rest[1..])) |m| {
+                h.disc = n.value;
+                h.track = m.value;
+                rest = rest[1 + m.len ..];
+            } else h.track = n.value;
+        } else h.track = n.value;
+        rest = std.mem.trimStart(u8, rest, " .-_");
+    }
+    h.title = if (rest.len > 0) rest else name;
+    const book_dir = std.fs.path.dirname(path) orelse return h;
+    var book = std.fs.path.basename(book_dir);
+    const above = std.fs.path.dirname(book_dir);
+    if (numbered(book)) |n| {
+        h.place = book[0..n.number_len];
+        book = book[n.rest..];
+        if (above) |s| {
+            h.series = std.fs.path.basename(s);
+            if (std.fs.path.dirname(s)) |a| h.author = std.fs.path.basename(a);
+        }
+    } else if (above) |a| h.author = std.fs.path.basename(a);
+    h.album = book;
+    return h;
+}
+
+const Leading = struct { value: u32, len: usize };
+
+fn leadingNumber(s: []const u8) ?Leading {
+    var i: usize = 0;
+    while (i < s.len and std.ascii.isDigit(s[i])) i += 1;
+    if (i == 0 or i > 6) return null;
+    return .{ .value = std.fmt.parseInt(u32, s[0..i], 10) catch return null, .len = i };
+}
+
+/// A series' book's folder, `3. Title` or `3.5. Title`: its number's length,
+/// and where its title starts.
+fn numbered(s: []const u8) ?struct { number_len: usize, rest: usize } {
+    var i: usize = 0;
+    while (i < s.len and (std.ascii.isDigit(s[i]) or (s[i] == '.' and i + 1 < s.len and std.ascii.isDigit(s[i + 1])))) i += 1;
+    if (i == 0 or i + 2 > s.len or s[i] != '.' or s[i + 1] != ' ') return null;
+    return .{ .number_len = i, .rest = i + 2 };
+}
+
+/// A track's keys.
+pub const Keys = struct {
+    book: []const u8,
+    variant: []const u8,
+    track: []const u8,
+};
+
+/// `t`'s keys, from its tags, else `h`; null if it names no author or title.
+pub fn keysOf(arena: std.mem.Allocator, t: Track, h: Hints) !?Keys {
+    const author = try normalize(arena, t.album_artist orelse t.artist orelse h.author orelse return null);
+    const title = try normalize(arena, t.album orelse h.album orelse return null);
+    if (author.len == 0 or title.len == 0) return null;
+    const book = try std.mem.concat(arena, u8, &.{ "a/", author, "/", title });
+    const variant = try std.mem.concat(arena, u8, &.{ book, "/", try track_.encoding(arena, t) });
+    const disc = t.disc orelse h.disc orelse 1;
+    const number = t.track orelse h.track;
+    const which = if (number) |n|
+        (if (disc > 1) try std.fmt.allocPrint(arena, "{d}-{d}", .{ disc, n }) else try std.fmt.allocPrint(arena, "{d}", .{n}))
+    else
+        try normalize(arena, t.title orelse h.title orelse return null);
+    if (which.len == 0) return null;
+    return .{ .book = book, .variant = variant, .track = try std.mem.concat(arena, u8, &.{ variant, "/", which }) };
+}
+
+/// Lowercase ASCII letters and digits, accents folded, apostrophes and
+/// periods dropped, anything else between them one hyphen; other scripts'
+/// letters kept as they are.
+pub fn normalize(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    var hyphen = false;
+    var view = std.unicode.Utf8View.init(text) catch return normalizeBytes(arena, text);
+    var it = view.iterator();
+    while (it.nextCodepointSlice()) |cs| {
+        const cp = std.unicode.utf8Decode(cs) catch continue;
+        if (cp == '\'' or cp == '.' or cp == 0x2019) continue;
+        const folded: []const u8 = if (cp < 0x80)
+            (if (std.ascii.isAlphanumeric(@intCast(cp))) cs else "")
+        else
+            fold(cp) orelse (if (isLetterish(cp)) cs else "");
+        if (folded.len == 0) {
+            hyphen = true;
+            continue;
+        }
+        if (hyphen and out.items.len > 0) try out.append(arena, '-');
+        hyphen = false;
+        for (folded) |c| try out.append(arena, if (c < 0x80) std.ascii.toLower(c) else c);
+    }
+    return out.items;
+}
+
+fn normalizeBytes(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    for (text) |c| if (std.ascii.isAlphanumeric(c)) try out.append(arena, std.ascii.toLower(c));
+    return out.items;
+}
+
+/// Not punctuation or a space, beyond ASCII (dashes, quotes, and spaces
+/// are; letters of other scripts aren't).
+fn isLetterish(cp: u21) bool {
+    return !((cp >= 0x2000 and cp <= 0x206f) or (cp >= 0x00a0 and cp <= 0x00bf) or cp == 0x00d7 or cp == 0x00f7 or (cp >= 0x3000 and cp <= 0x303f));
+}
+
+/// Latin letters with diacritics, as their base letters.
+fn fold(cp: u21) ?[]const u8 {
+    return switch (cp) {
+        0xc0...0xc5, 0xe0...0xe5, 0x100...0x105 => "a",
+        0xc6, 0xe6 => "ae",
+        0xc7, 0xe7, 0x106...0x10d => "c",
+        0xd0, 0xf0, 0x10e...0x111 => "d",
+        0xc8...0xcb, 0xe8...0xeb, 0x112...0x11b => "e",
+        0x11c...0x123 => "g",
+        0xcc...0xcf, 0xec...0xef, 0x128...0x131 => "i",
+        0xd1, 0xf1, 0x143...0x148 => "n",
+        0xd2...0xd6, 0xd8, 0xf2...0xf6, 0xf8, 0x14c...0x151 => "o",
+        0x152, 0x153 => "oe",
+        0x154...0x159 => "r",
+        0x15a...0x161, 0xdf => "s",
+        0x162...0x167 => "t",
+        0xd9...0xdc, 0xf9...0xfc, 0x168...0x173 => "u",
+        0xdd, 0xfd, 0xff, 0x178 => "y",
+        0x179...0x17e => "z",
+        0x141, 0x142 => "l",
+        else => null,
+    };
+}
+
+/// A key's book: `a/<author>/<title>`, of a track's, a bonus's, or a
+/// transcript's key below it.
+pub fn bookOf(key: []const u8) []const u8 {
+    var slashes: usize = 0;
+    for (key, 0..) |ch, i| if (ch == '/') {
+        slashes += 1;
+        if (slashes == 3) return key[0..i];
+    };
+    return key;
+}
+
+/// A book's transcript's key, below its own: `<book>/t`.
+pub const transcript_part = "t";
+
+test "normalized" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("george-rr-martin", try normalize(a, "George R.R. Martin"));
+    try std.testing.expectEqualStrings("is-everyone-hanging-out-without-me", try normalize(a, "Is Everyone Hanging Out Without Me?"));
+    try std.testing.expectEqualStrings("is-everyone-hanging-out-without-me", try normalize(a, "Is Everyone Hanging Out Without Me_"));
+    try std.testing.expectEqualStrings("fall-or-dodge-in-hell", try normalize(a, "Fall; Or, Dodge In Hell"));
+    try std.testing.expectEqualStrings("memorys-legion", try normalize(a, "Memory\u{2019}s Legion"));
+    try std.testing.expectEqualStrings("cafe-creme", try normalize(a, "Caf\u{e9} \u{2014} Cr\u{e8}me"));
+}
+
+test "a path's hints" {
+    const h = hints("AAC iTunes Plus/George R.R. Martin/A Song of Ice and Fire/3. A Storm of Swords/46 Jaime 6.m4b");
+    try std.testing.expectEqualStrings("George R.R. Martin", h.author.?);
+    try std.testing.expectEqualStrings("A Song of Ice and Fire", h.series.?);
+    try std.testing.expectEqualStrings("3", h.place.?);
+    try std.testing.expectEqualStrings("A Storm of Swords", h.album.?);
+    try std.testing.expectEqual(@as(?u32, 46), h.track);
+    try std.testing.expectEqualStrings("Jaime 6", h.title.?);
+    const d = hints("AIFF (in progress)/Daniel H. Pink/When/1-08 Chapter 1c.aif");
+    try std.testing.expectEqual(@as(?u32, 1), d.disc);
+    try std.testing.expectEqual(@as(?u32, 8), d.track);
+    try std.testing.expectEqualStrings("Daniel H. Pink", d.author.?);
+    try std.testing.expect(d.series == null);
+}
+
+test "tags win over paths, the narrator in no key" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const h = hints("AIFF/Elle Wiesel/Night/02 Chapter 1.aif");
+    const k = (try keysOf(a, .{ .codec = .pcm, .artist = "Elie Wiesel", .album = "Night", .track = 2, .composer = "Hal" }, h)).?;
+    try std.testing.expectEqualStrings("a/elie-wiesel/night/pcm/2", k.track);
+    const one = (try keysOf(a, .{ .codec = .aac, .declared_bps = 256_000, .artist = "Hugh Howey", .album = "Wool", .track = 1, .composer = "Edoardo Ballerini" }, .{})).?;
+    const other = (try keysOf(a, .{ .codec = .aac, .declared_bps = 256_000, .artist = "Hugh Howey", .album = "Wool", .track = 1, .composer = "Amanda Sayle" }, .{})).?;
+    try std.testing.expectEqualStrings("a/hugh-howey/wool/aac-256/1", one.track);
+    try std.testing.expectEqualStrings(one.track, other.track);
+}

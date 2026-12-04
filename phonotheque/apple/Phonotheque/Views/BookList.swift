@@ -1,0 +1,176 @@
+// A shelf's books, as rows with their covers and progress; on the iPhone,
+// its title's menu: a list's downloads (ListDownloads.swift), Downloaded's
+// list of them.
+
+import SwiftUI
+
+struct BookList: View {
+    @Environment(Model.self) private var model
+    let shelf: Shelf
+    /// A list shown in place of the shelf.
+    let list: UserList?
+    let search: String
+    @Binding var selection: Book?
+    /// Shows a list in place of the shelf.
+    var showList: (String) -> Void = { _ in }
+
+    private var books: [Book] {
+        let all = model.books.filter {
+            search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.authors.localizedCaseInsensitiveContains(search) || $0.series.localizedCaseInsensitiveContains(search)
+        }
+        // Listening by when last played, latest first; Books and lists by
+        // name less its article; the rest as the core orders them (by
+        // author, series, place, and name).
+        if let list { return all.filter { list.books.contains($0.key) }.sorted(by: Book.byName) }
+        switch shelf {
+        case .listening: return all.filter(\.listening).sorted { $0.playedMs > $1.playedMs }
+        case .series: return all.filter { !$0.series.isEmpty }
+        case .downloaded: return all.filter { $0.download != .none }
+        case .books: return all.sorted(by: Book.byName)
+        case .authors: return all
+        }
+    }
+
+    var body: some View {
+        List(selection: $selection) {
+            // A list's books in one run, as Books' are.
+            switch list == nil ? shelf : .books {
+            case .authors:
+                ForEach(grouped(\.authors), id: \.0) { name, books in
+                    Section(name) { rows(books) }
+                }
+            case .series:
+                ForEach(grouped(\.series, sortedBy: \.seriesSort), id: \.0) { name, books in
+                    // A series by its books' places, whoever wrote each.
+                    Section(name) { rows(books.sorted(by: Book.inSeries)) }
+                }
+            case .books, .listening, .downloaded:
+                rows(books)
+            }
+        }
+        .overlay {
+            if model.opening {
+                ProgressView("Opening Library…")
+            } else if books.isEmpty, let list {
+                ContentUnavailableView("Nothing on This List", systemImage: Sidebar.symbol(list.mode), description: Text(list.editable ? "A book's page puts it on a list." : "Only \(list.ownerName ?? "its owner") changes this list."))
+            } else if books.isEmpty {
+                ContentUnavailableView(shelf == .listening ? "Nothing Begun" : shelf == .downloaded ? "Nothing Downloaded" : "No Books", systemImage: shelf.symbol)
+            }
+        }
+        // The window's title: the shelf's or list's; the playing book's
+        // while the Mac's transcript is over the window.
+        .navigationTitle((model.showingTranscript || model.compactWindow) && Platform.isMac ? (model.player?.playable?.book.name ?? "Phonotheque") : (list?.shown ?? shelf.rawValue))
+        #if os(macOS)
+        // The transcript's status under the book's name, while it shows,
+        // but while its spinner says it.
+        .navigationSubtitle(model.showingTranscript && model.transcript?.waiting != true ? (model.transcript?.status ?? "") : "")
+        #endif
+        #if os(iOS)
+        .toolbarTitleMenu {
+            if let list {
+                ListDownloadsItems(list: list)
+            } else if shelf == .downloaded {
+                DownloadsListItem(show: showList)
+            }
+        }
+        #endif
+    }
+
+    /// Books by a name, the groups in order by it, or by how it sorts.
+    private func grouped(_ by: KeyPath<Book, String>, sortedBy: KeyPath<Book, String>? = nil) -> [(String, [Book])] {
+        let sorting = sortedBy ?? by
+        return Dictionary(grouping: books) { $0[keyPath: by] }
+            .map { (name: $0.key, books: $0.value, sort: $0.value[0][keyPath: sorting]) }
+            .sorted { $0.sort.localizedStandardCompare($1.sort) == .orderedAscending }
+            .map { ($0.name, $0.books) }
+    }
+
+    #if os(macOS)
+    /// Where Transcribe Book is with a book: under way, waiting its turn,
+    /// or stopped by a failure.
+    private func transcribing(_ b: Book) -> String? {
+        if let t = model.bookTranscriptions?.current, t.key == b.key {
+            return t.total > 0 ? "Transcribing track \(min(t.done + 1, t.total)) of \(t.total)…" : "Getting ready to transcribe…"
+        }
+        if let i = (model.bookTranscriptions?.queue ?? []).firstIndex(where: { $0.key == b.key }) {
+            return i == 0 ? "Waiting to transcribe, next" : "Waiting to transcribe, \(i + 1) in line"
+        }
+        return model.bookTranscriptions?.failures[b.key].map { "Couldn't transcribe: \($0)" }
+    }
+    #endif
+
+    private func rows(_ books: [Book]) -> some View {
+        ForEach(books) { b in
+            HStack(spacing: 10) {
+                RowCover(covers: model.covers, key: b.key)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(b.name).lineLimit(2)
+                        // On a list, a yellow star.
+                        if model.sharing?.listed.contains(b.key) == true {
+                            Image(systemName: "star.fill").foregroundStyle(.yellow).font(.caption)
+                        }
+                        // Downloaded, a blue arrow; hollow while it comes.
+                        if b.download != .none {
+                            Image(systemName: b.download == .held ? "arrow.down.circle.fill" : "arrow.down.circle")
+                                .foregroundStyle(.blue).font(.caption)
+                        }
+                    }
+                    Text(b.series.isEmpty ? b.authors : "\(b.authors) · \(b.series) \(b.place)")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if b.listening {
+                        ProgressView(value: Double(b.positionMs), total: Double(b.durationMs)).controlSize(.mini)
+                    }
+                    #if os(macOS)
+                    if let status = transcribing(b) {
+                        Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    // How far through the whole book, the track under way's
+                    // share counted.
+                    if let t = model.bookTranscriptions?.current, t.key == b.key, t.total > 0 {
+                        ProgressView(value: (Double(t.done) + Double(t.percent) / 100) / Double(t.total)).controlSize(.mini)
+                    }
+                    #endif
+                }
+            }
+            .tag(b)
+            #if os(macOS)
+            .contextMenu { BookRowMenu(book: b) }
+            #endif
+        }
+    }
+}
+
+#if os(macOS)
+/// A book's row's menu (its secondary click): Play or Resume, its Lists,
+/// and Transcribe Book (Again, once it has a transcript; Stop
+/// Transcribing while it's under way; Don't Transcribe while it waits), each off saying why where it can't.
+struct BookRowMenu: View {
+    @Environment(Model.self) private var model
+    let book: Book
+
+    var body: some View {
+        PlayBookButton(book: book)
+        ListsMenu(book: book.key)
+        Divider()
+        if model.bookTranscriptions?.current?.key == book.key {
+            Button("Stop Transcribing", systemImage: "stop") { model.bookTranscriptions?.stop() }
+        } else if (model.bookTranscriptions?.queue ?? []).contains(where: { $0.key == book.key }) {
+            Button("Don't Transcribe", systemImage: "xmark") { model.bookTranscriptions?.remove(book.key) }
+        } else {
+            let cant = model.canTranscribe ? nil : "This Mac can't transcribe English (macOS 26 and its speech model)"
+            Button { model.bookTranscriptions?.add(book) } label: {
+                MenuItemLabel(title: book.transcript ? "Transcribe Book Again" : "Transcribe Book", symbol: "text.bubble", reason: cant)
+            }
+            .disabled(cant != nil)
+            .help(cant ?? transcribeHelp)
+        }
+    }
+
+    /// What Transcribe Book does, and when.
+    private var transcribeHelp: String {
+        if let t = model.bookTranscriptions?.current { return "Transcribe the whole book, for the library's devices, once “\(t.name)”\((model.bookTranscriptions?.queue ?? []).isEmpty ? " is" : " and the books waiting are") done" }
+        return "Transcribe the whole book, for the library's devices"
+    }
+}
+#endif

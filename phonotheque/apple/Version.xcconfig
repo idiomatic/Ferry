@@ -1,0 +1,4 @@
+// Phonotheque's version, its one source: the app's (through
+// Signing.xcconfig, which also gives it the core, by the build phase's
+// -Dversion). A release's tag is `phonotheque-v` and this.
+MARKETING_VERSION = 0.1
