@@ -58,6 +58,15 @@ pub fn deviceSource(arena: std.mem.Allocator, scheme: []const u8, key: [32]u8, p
     return std.fmt.allocPrint(arena, "{s}://{s}{s}", .{ scheme, &std.fmt.bytesToHex(key, .lower), path });
 }
 
+/// A source's address as a person typed it: percent-encoded (a space as
+/// `%20`), ending in `/`, as sources are stored.
+pub fn typed(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    try @import("ferry").net.url.escape(arena, &out, text);
+    if (!std.mem.endsWith(u8, out.items, "/")) try out.append(arena, '/');
+    return out.items;
+}
+
 /// Whether `text` may be where a device serves its own sources: an http or
 /// https URL ending in `/`.
 pub fn fitForServed(text: []const u8) bool {

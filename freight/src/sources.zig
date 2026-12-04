@@ -5,7 +5,7 @@
 //! (`freight`), for its app's device scheme.
 //!
 //! Keys:
-//! * the keys an app files copies at (video's `<item>/r/<quality>`), read
+//! * the keys an app files copies at (its copy keys, as it lays them out), read
 //!   by none here: field `held:<source>`, the source's path, size, and
 //!   modification time, tab-separated, or empty once no longer held.
 //! * `sources/<source>`: fields `url`, `name` (as its owner calls it),
@@ -240,11 +240,9 @@ pub fn addMoved(freight: Freight, arena: std.mem.Allocator, old: Source, target:
 
 /// A source, by ID or URL as typed.
 pub fn findSource(freight: Freight, arena: std.mem.Allocator, which: []const u8) !Source {
-    var escaped: std.ArrayList(u8) = .empty;
-    try url.escape(arena, &escaped, which);
-    if (!std.mem.endsWith(u8, escaped.items, "/")) try escaped.append(arena, '/');
+    const typed = try source_url.typed(arena, which);
     for (try sources(freight, arena)) |r| {
-        if (std.mem.eql(u8, &r.id, which) or std.mem.eql(u8, r.url, escaped.items)) return r;
+        if (std.mem.eql(u8, &r.id, which) or std.mem.eql(u8, r.url, typed)) return r;
     }
     return error.NoSuchSource;
 }
@@ -304,7 +302,7 @@ pub const Outcome = union(enum) {
 pub const Failure = struct { err: api.Error, cause: []const u8 };
 
 /// Why an app didn't crawl a source: its error's name, for its app alone to
-/// say in words ("UnknownQualitySetting"); Freight reads none.
+/// say in words ("UnknownSetting"); Freight reads none.
 pub const Declined = struct { cause: []const u8 };
 
 /// A source's last crawl on this device (`crawl:<source>`, local, so it
@@ -841,13 +839,11 @@ pub fn fileCopies(c: *api.Collection, arena: std.mem.Allocator, source: Source, 
 /// removed source added back is) would be refused for good.
 pub fn setDownloadsSource(freight: Freight, arena: std.mem.Allocator, served_at: []const u8) !Source {
     const c = freight.collection;
-    var typed: std.ArrayList(u8) = .empty;
-    try url.escape(arena, &typed, served_at);
-    if (!std.mem.endsWith(u8, typed.items, "/")) try typed.append(arena, '/');
-    const source = findSource(freight, arena, typed.items) catch |err| switch (err) {
+    const typed = try source_url.typed(arena, served_at);
+    const source = findSource(freight, arena, typed) catch |err| switch (err) {
         error.NoSuchSource => blk: {
-            _ = try addSource(freight, arena, typed.items, &.{});
-            break :blk try findSource(freight, arena, typed.items);
+            _ = try addSource(freight, arena, typed, &.{});
+            break :blk try findSource(freight, arena, typed);
         },
         else => |e| return e,
     };
@@ -1118,9 +1114,9 @@ test "a source's last crawl here, kept on this device, read back, and gone with 
     try std.testing.expect(outcomeOf(.{ .id = id, .url = "", .device = true }, error.ConnectionRefused) == .away);
     try std.testing.expect(outcomeOf(source, error.DeviceAway) == .away);
     // Declined by its app, with its reason's name, read back as written.
-    try noted(t.c, arena, id, .{ .declined = .{ .cause = "UnknownQualitySetting" } });
+    try noted(t.c, arena, id, .{ .declined = .{ .cause = "UnknownSetting" } });
     const declined = (try lastCrawl(t.c, arena, id)).?;
-    try std.testing.expectEqualStrings("UnknownQualitySetting", declined.outcome.declined.cause);
+    try std.testing.expectEqualStrings("UnknownSetting", declined.outcome.declined.cause);
     try std.testing.expectEqualStrings((try local(t.c, arena, try lastCrawlKey(arena, id))).?, try formatLastCrawl(arena, declined));
     try t.c.setLocal(try lastCrawlKey(arena, id), "5\tdeclined");
     try std.testing.expect(try lastCrawl(t.c, arena, id) == null);
@@ -1234,7 +1230,7 @@ test "fuzz: sources' values" {
         &.{"Hal 01.smp\t1024\t1795689543"},
         &.{"8760"},
         &.{"1795689543000\tfailed\tRefused\tOwnNetwork"},
-        &.{"1795689543000\tdeclined\tUnknownQualitySetting"},
+        &.{"1795689543000\tdeclined\tUnknownSetting"},
         &.{"http://hal.local/a%20b"},
     }) });
 }

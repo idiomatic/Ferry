@@ -452,7 +452,7 @@ pub fn planNow(db: *Db, arena: std.mem.Allocator) !download.Plan {
     var p = try planner(db, arena);
     for (done) |h| try p.leave(arena, itemOf(h.key));
     try p.keepWanted(arena);
-    const wanted_missing = p.missing;
+    const wanted_missing = try p.missing.clone(arena);
     const v: *Video = @ptrCast(@alignCast(p.items.context));
     for (try nexts.all(db, arena)) |n| {
         const d = try v.detail(arena, n.group) orelse continue;

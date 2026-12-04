@@ -1,6 +1,7 @@
 //! Freight's commands' tests, with a fake app on Ferry's frame: the sample
 //! app's suite in a test's own directory, a source setting of its own
-//! (`--grade`), a crawl that lists alone, and downloads wanted by hand.
+//! (`--grade`), a crawl that lists alone (skipping what isn't due), a hook
+//! as a refresh has crawled, and downloads wanted by hand.
 
 const std = @import("std");
 const Io = std.Io;
@@ -24,7 +25,12 @@ fn version(_: std.mem.Allocator) anyerror![]const u8 {
     return "fake 1.0";
 }
 
-fn given(c: *fcli.Context, cmd: fcli.Command) anyerror![]const sources.Setting {
+/// Adding, the grade given, else none.
+fn adding(c: *fcli.Context, cmd: fcli.Command) anyerror![]const sources.Setting {
+    return c.arena.dupe(sources.Setting, &.{.{ .name = "grade", .value = cmd.args.get("--grade") orelse "" }});
+}
+
+fn setting(c: *fcli.Context, cmd: fcli.Command) anyerror![]const sources.Setting {
     const grade = cmd.args.get("--grade") orelse return &.{};
     return c.arena.dupe(sources.Setting, &.{.{ .name = "grade", .value = grade }});
 }
@@ -34,21 +40,37 @@ fn shown(arena: std.mem.Allocator, s: sources.Source) anyerror![]const commands.
     return &.{};
 }
 
-/// Lists each source, as Freight's crawl notes it, filing nothing.
+/// Lists each source due, as Freight's crawl notes it, filing nothing; a
+/// source at `/broken/` fails the crawl itself (`Broken`), as a storage
+/// failure would.
 fn crawl(c: *fcli.Context, list: []const sources.Source, options: commands.Crawl) anyerror!void {
     var client: std.http.Client = .{ .allocator = c.gpa, .io = c.io };
     defer client.deinit();
     var failed = false;
     for (list) |s| {
+        if (std.mem.endsWith(u8, s.url, "/broken/")) return error.Broken;
+        if (options.due) |due| if (due.skip(s)) |why| {
+            try c.out.print("{s}: skipped, {t}\n", .{ s.url, why });
+            continue;
+        };
         const listed = crawl_.listSource(try c.db(), c.io, c.arena, &client, s, options.workers) catch |err| {
             failed = true;
             c.warn(s.url, err);
             continue;
         };
         _ = listed;
+        // As filing the listing would.
+        try sources.markCrawled(try c.db(), c.arena, s);
         try c.out.print("{s}: listed\n", .{s.url});
     }
     if (failed) return error.SourceFailed;
+}
+
+/// Whether a refresh's hook ran.
+var refreshes: usize = 0;
+
+fn refreshed(_: *fcli.Context) anyerror!void {
+    refreshes += 1;
 }
 
 const wants: @import("../keep.zig").Wants = .{ .prefix = "fake/want/" };
@@ -69,10 +91,12 @@ const F = commands.Commands(.{
         .options = &.{"--grade"},
         .synopsis = "[--grade GRADE]",
         .help = "add a source, its notes of GRADE",
-        .given = given,
+        .adding = adding,
+        .setting = setting,
         .shown = shown,
     },
     .crawl = crawl,
+    .refreshed = refreshed,
     .downloads = .{ .want = want, .remove = remove, .wants = wants },
 });
 
@@ -124,6 +148,11 @@ test "Freight's commands' usage: the app's words, and a command line that isn't 
         &.{ "download", "want" },
         &.{ "library", "set", "--crawl", "5" },
         &.{ "refresh", "--jitter", "-1" },
+        &.{ "refresh", "--jitter", "0" },
+        // Past what a wait can be, in milliseconds, or a number.
+        &.{ "refresh", "--jitter", "9223372036854776" },
+        &.{ "refresh", "--jitter", "18446744073709551616" },
+        &.{ "refresh", "extra" },
     }) |argv| {
         r = try runIn(arena, argv);
         try std.testing.expectEqual(fcli.Status.usage, r.status);
@@ -156,6 +185,8 @@ test "sources added, listed, crawled, shown, set, moved, and removed; the crawl 
     const id = r.out["added source ".len..][0..16];
     r = try runIn(arena, &(d ++ [_][]const u8{ "source", "list" }));
     try std.testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{s}  {s}  grade: hq, copies: 0\n", .{ id, nas.url }), r.out);
+    r = try runIn(arena, &(d ++ [_][]const u8{ "source", "show", id }));
+    try std.testing.expect(contains(r.out, "grade      hq\n"));
     r = try runIn(arena, &(d ++ [_][]const u8{"crawl"}));
     try std.testing.expectEqual(fcli.Status.ok, r.status);
     r = try runIn(arena, &(d ++ [_][]const u8{ "source", "show", id }));
@@ -180,6 +211,12 @@ test "sources added, listed, crawled, shown, set, moved, and removed; the crawl 
     try std.testing.expect(contains(r.out, try std.fmt.allocPrint(arena, "{s}  {s}  grade: lq", .{ id, nas.url })));
     try std.testing.expect(contains(r.out, try std.fmt.allocPrint(arena, "{s}  http://127.0.0.1:1/  grade: hq", .{other})));
     _ = try runIn(arena, &(d ++ [_][]const u8{ "source", "remove", other }));
+    // Moved where the crawl itself fails, not the source: that error, the
+    // new removed.
+    r = try runIn(arena, &(d ++ [_][]const u8{ "source", "move", id, "http://127.0.0.1:1/broken/" }));
+    try std.testing.expectEqualStrings("error: Broken\n", r.err);
+    r = try runIn(arena, &(d ++ [_][]const u8{ "source", "list" }));
+    try std.testing.expect(std.mem.startsWith(u8, r.out, id) and std.mem.count(u8, r.out, "\n") == 1);
     r = try runIn(arena, &(d ++ [_][]const u8{ "source", "move", id, moved.url }));
     try std.testing.expectEqual(fcli.Status.ok, r.status);
     r = try runIn(arena, &(d ++ [_][]const u8{ "source", "list" }));
@@ -215,4 +252,36 @@ test "sources added, listed, crawled, shown, set, moved, and removed; the crawl 
     try std.testing.expectEqualStrings("removed s/hal: 0 files deleted\n", r.out);
     r = try runIn(arena, &(d ++ [_][]const u8{ "download", "list" }));
     try std.testing.expect(!contains(r.out, "wanted"));
+}
+
+test "refresh: synced first, sources crawled lately skipped, the hook run though one failed, exiting 1" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const d = [_][]const u8{ "--data", dir };
+    const nas = try testkit.Served.start(arena, "nas");
+    defer nas.stop();
+    _ = try runIn(arena, &(d ++ [_][]const u8{ "library", "create" }));
+    _ = try runIn(arena, &(d ++ [_][]const u8{ "source", "add", nas.url }));
+    var r = try runIn(arena, &(d ++ [_][]const u8{"crawl"}));
+    try std.testing.expectEqual(fcli.Status.ok, r.status);
+    _ = try runIn(arena, &(d ++ [_][]const u8{ "source", "add", "http://127.0.0.1:1/" }));
+
+    const before = refreshes;
+    r = try runIn(arena, &(d ++ [_][]const u8{"refresh"}));
+    try std.testing.expectEqual(fcli.Status.failed, r.status);
+    try std.testing.expect(std.mem.startsWith(u8, r.out, "no devices of this library found or added\n"));
+    try std.testing.expect(contains(r.out, try std.fmt.allocPrint(arena, "{s}: skipped, lately\n", .{nas.url})));
+    try std.testing.expect(std.mem.startsWith(u8, r.err, "error: http://127.0.0.1:1/: ") and std.mem.endsWith(u8, r.err, "error: a source couldn't be crawled, as said above\n"));
+    try std.testing.expectEqual(before + 1, refreshes);
+
+    // Manually: nothing crawled, nothing failing.
+    _ = try runIn(arena, &(d ++ [_][]const u8{ "library", "set", "--crawl", "manually" }));
+    r = try runIn(arena, &(d ++ [_][]const u8{"refresh"}));
+    try std.testing.expectEqual(fcli.Status.ok, r.status);
+    try std.testing.expect(contains(r.out, try std.fmt.allocPrint(arena, "{s}: skipped, manual\n", .{nas.url})));
+    try std.testing.expectEqual(before + 2, refreshes);
 }

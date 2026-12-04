@@ -30,6 +30,10 @@ pub const Copy = struct {
     mtime: []const u8,
     /// Out of reach for now (its volume ejected), kept till it returns.
     unavailable: bool,
+    /// Its source is a device's downloads (`managed`), served only while
+    /// that device's app is (a phone's, at the front), so tried after
+    /// servers'.
+    downloads: bool = false,
 };
 
 /// What copies are read by, read once for any number of keys: every
@@ -74,6 +78,7 @@ pub const Resolver = struct {
                 .size = held.copy.size orelse 0,
                 .mtime = held.copy.mtime,
                 .unavailable = r.unavailable.has(held.source, f.value),
+                .downloads = src.managed,
             });
         };
         return out.items;
@@ -85,9 +90,10 @@ pub const Resolver = struct {
 /// doesn't take, and those unfit to fetch (a path not `download.safe`, a
 /// size past `max_size`), so one member's bad record doesn't
 /// stop the item: its path and size the first available one's (else the
-/// first's), and the URLs of those of its size, the available first (one
-/// whose source is away has none), as a copy of another size is another
-/// file (or its record wrong). Null if it has none.
+/// first's), and the URLs of those of its size, servers' available first,
+/// then other devices' downloads (served only while their app is), then
+/// the unavailable (one whose source is away has none), as a copy of
+/// another size is another file (or its record wrong). Null if it has none.
 pub fn fileOf(arena: std.mem.Allocator, all: []const Copy, key: []const u8, downloads: []const u8, takes: ?*const fn ([]const u8) bool) !?download.File {
     var chosen: ?Copy = null;
     for (all) |copy| {
@@ -96,12 +102,14 @@ pub fn fileOf(arena: std.mem.Allocator, all: []const Copy, key: []const u8, down
     }
     const first = chosen orelse return null;
     var urls: std.ArrayList([]const u8) = .empty;
+    var devices: std.ArrayList([]const u8) = .empty;
     var later: std.ArrayList([]const u8) = .empty;
     for (all) |copy| {
         if (!candidate(copy, key, downloads, takes)) continue;
         if (copy.size != first.size or copy.url.len == 0) continue;
-        try (if (copy.unavailable) &later else &urls).append(arena, copy.url);
+        try (if (copy.unavailable) &later else if (copy.downloads) &devices else &urls).append(arena, copy.url);
     }
+    try urls.appendSlice(arena, devices.items);
     try urls.appendSlice(arena, later.items);
     return .{ .key = key, .path = first.path, .size = first.size, .urls = urls.items };
 }
@@ -125,8 +133,8 @@ pub const Items = struct {
     /// (empty: the one the app chooses), in the order to fetch them;
     /// `error.NotFound` if there's no such item.
     files: *const fn (context: *anyopaque, arena: std.mem.Allocator, item: []const u8, variant: []const u8) anyerror![]const []const u8,
-    /// The item a copy's key is of (a quality's, `<item>/r/<quality>`, its
-    /// item; a track's, its book), each of its files kept once.
+    /// The item a copy's key is of, as the app keys its copies, each of
+    /// its files kept once.
     item_of: *const fn (key: []const u8) []const u8,
     /// Whether a copy's path is a file of the app's, else it isn't
     /// fetched (another device may file anything at a key); null, any.
@@ -318,8 +326,9 @@ pub const Planner = struct {
     /// each item's files kept once.
     done: std.StringHashMapUnmanaged(void) = .empty,
     /// Keys whose copies are none to fetch from (their sources gone, or
-    /// none fit): failed, saying so, as reconciling runs.
-    missing: usize = 0,
+    /// none fit), each once however often it's asked: failed, saying so,
+    /// as reconciling runs.
+    missing: std.StringHashMapUnmanaged(void) = .empty,
 
     pub fn init(f: Freight, arena: std.mem.Allocator, items: Items) !Planner {
         const s = try download.settings(f, arena);
@@ -335,16 +344,29 @@ pub const Planner = struct {
 
     /// The files of `item` in `variant` (empty: the app's choice), as the
     /// app maps it, but those here already on this device's own disks;
-    /// `error.NotFound` if there's no such item.
+    /// `error.NotFound` if there's no such item. One with none, a key of it
+    /// missing, is left out once counted, so it's counted once.
     pub fn filesOf(p: *Planner, arena: std.mem.Allocator, item: []const u8, variant: []const u8) ![]const download.File {
-        return p.files(arena, try p.items.files(p.items.context, arena, item, variant));
+        const r = try p.resolve(arena, try p.items.files(p.items.context, arena, item, variant));
+        try p.count(arena, r.missing);
+        if (r.files.len == 0 and r.missing.len > 0) try p.leave(arena, item);
+        return r.files;
     }
 
     /// The files of the copies at `keys`, in order, but those here already
     /// on this device's own disks, and those with none to fetch from
     /// (counted `missing`) but held here.
     pub fn files(p: *Planner, arena: std.mem.Allocator, keys: []const []const u8) ![]const download.File {
+        const r = try p.resolve(arena, keys);
+        try p.count(arena, r.missing);
+        return r.files;
+    }
+
+    /// As `files`, its missing keys given rather than counted (for sizing
+    /// what a reconcile won't run).
+    pub fn resolve(p: *Planner, arena: std.mem.Allocator, keys: []const []const u8) !Resolved {
         var out: std.ArrayList(download.File) = .empty;
+        var missing: std.ArrayList([]const u8) = .empty;
         for (keys) |k| {
             const copies = try p.resolver.copiesAt(p.freight.collection, arena, k);
             if (p.on_disk.holds(copies)) continue;
@@ -352,12 +374,22 @@ pub const Planner = struct {
             const file = try fileOf(arena, copies, k, p.downloads, p.items.takes) orelse if (p.here.get(k)) |h|
                 download.File{ .key = k, .path = h.path, .size = h.size, .urls = &.{} }
             else {
-                p.missing += 1;
+                try missing.append(arena, k);
                 continue;
             };
             try out.append(arena, file);
         }
-        return out.items;
+        return .{ .files = out.items, .missing = missing.items };
+    }
+
+    pub const Resolved = struct {
+        files: []const download.File,
+        /// Keys with no copy to fetch from, none held here.
+        missing: []const []const u8,
+    };
+
+    fn count(p: *Planner, arena: std.mem.Allocator, keys: []const []const u8) !void {
+        for (keys) |k| try p.missing.put(arena, k, {});
     }
 
     /// Keeps `list` (an item's files), but files of an item kept already
@@ -405,7 +437,7 @@ pub const Planner = struct {
     /// The plan for Freight's fetcher: what's kept, and `done`, this
     /// device's downloads the app's done with.
     pub fn plan(p: *const Planner, done: []const download.Held) download.Plan {
-        return .{ .files = p.kept.items, .done = done, .missing = p.missing };
+        return .{ .files = p.kept.items, .done = done, .missing = p.missing.count() };
     }
 };
 
@@ -543,10 +575,17 @@ test "planning an app's items: wanted, held, here already, sizes, only copies, a
     // An item kept once, its files once, however often it's asked.
     try p.keep(arena, try p.filesOf(arena, "s/hal/03-daisy", ""));
     try std.testing.expectEqual(1, p.kept.items.len);
-    // A key with no copies: missing, failed as it runs.
+    // A key with no copies: missing, once however often it's asked, and
+    // failed as it runs, the rest fetched still.
     _ = try p.files(arena, &.{"s/hal/05-pod-bay/hq"});
-    try std.testing.expectEqual(1, p.missing);
-    p.missing = 0;
+    _ = try p.files(arena, &.{"s/hal/05-pod-bay/hq"});
+    try std.testing.expectEqual(1, p.missing.count());
+    try std.testing.expectEqual(0, (try p.resolve(arena, &.{"s/hal/06-hal/hq"})).files.len);
+    try std.testing.expectEqual(1, p.missing.count());
+    // An item of no file but that key: counted once, and left out.
+    try std.testing.expectEqual(0, (try p.filesOf(arena, "s/hal/05-pod-bay", "")).len);
+    try std.testing.expect(p.has("s/hal/05-pod-bay"));
+    try std.testing.expectEqual(1, p.missing.count());
     try std.testing.expectError(error.NotFound, p.filesOf(arena, "x/nothing", ""));
 
     // Fetched: held, none needed; the NAS has it too, so no only copy.
@@ -554,6 +593,8 @@ test "planning an app's items: wanted, held, here already, sizes, only copies, a
     defer memory.deinit(gpa);
     const done = try download.reconcile(io, gpa, arena, &served.client, &memory, f, null, 5, p.plan(&.{}), 0, null, null);
     try std.testing.expectEqual(1, done.fetched);
+    try std.testing.expectEqual(1, done.failed);
+    try std.testing.expectEqual(@as(?anyerror, error.NoSuchKey), done.@"error");
     p = try Planner.init(f, arena, items);
     try p.keepWanted(arena);
     try std.testing.expectEqual(Size{ .size = 5, .needed = 0 }, p.size(p.kept.items));
@@ -572,7 +613,7 @@ test "planning an app's items: wanted, held, here already, sizes, only copies, a
     p = try Planner.init(f, arena, items);
     try p.keepWanted(arena);
     try std.testing.expectEqual(2, p.kept.items.len);
-    try std.testing.expectEqual(0, p.missing);
+    try std.testing.expectEqual(0, p.missing.count());
 
     // Removed: deleted, and no longer wanted.
     const Album = struct {
@@ -598,6 +639,22 @@ test "a key's file skips copies unfit to fetch, taking a fit one beside them" {
     try std.testing.expectEqual(5, file.size);
     try std.testing.expectEqual(1, file.urls.len);
     try std.testing.expectEqualStrings(good.url, file.urls[0]);
+
+    // Another device's downloads after a server's, though listed first;
+    // the unavailable last.
+    var phone = good;
+    phone.source = "e";
+    phone.url = "http://phone/Hal/03 Daisy.smp";
+    phone.downloads = true;
+    var ejected = good;
+    ejected.source = "f";
+    ejected.url = "http://f/Hal/03 Daisy.smp";
+    ejected.unavailable = true;
+    const ordered = (try fileOf(arena, &.{ ejected, phone, good }, key, "d", null)).?;
+    try std.testing.expectEqual(3, ordered.urls.len);
+    try std.testing.expectEqualStrings(good.url, ordered.urls[0]);
+    try std.testing.expectEqualStrings(phone.url, ordered.urls[1]);
+    try std.testing.expectEqualStrings(ejected.url, ordered.urls[2]);
     // Unfit alone: none to fetch.
     try std.testing.expectEqual(null, try fileOf(arena, &.{ unsafe, huge }, key, "d", null));
 }

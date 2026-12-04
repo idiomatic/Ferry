@@ -32,7 +32,8 @@ const freight = core.freight_cli.Commands(.{
         \\                               EPISODE.mkv); and the prefix of names to
         \\                               skip (default none)
         ,
-        .given = commands.sourceSettings,
+        .adding = commands.sourceAdding,
+        .setting = commands.sourceSetting,
         .shown = commands.sourceShown,
     },
     .crawl = commands.crawl,

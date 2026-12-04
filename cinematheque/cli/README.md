@@ -196,7 +196,7 @@ Plain HTML, CSS, and JavaScript embedded in the app, no framework; what it must 
 ## Code
 
 * [main.zig](src/main.zig): the command line, on Ferry's frame (`ferry.cli`): its commands in usage's order, Ferry's, Freight's (made by `freight.cli.Commands` with video's words, sources' settings, crawl, and downloads), and its own; the `ls` and `show` aliases; its version; and its errors' words.
-* [commands.zig](src/commands.zig): Cinematheque's nouns (`title`, `progress`, `want`) and `export` and `import`, a function each with its usage; and what Freight's commands ask of it: sources' quality and skip (`sourceSettings`, `sourceShown`), crawling and describing (`crawl`, `refreshed`), and downloads (`downloadWant`, `downloadRemove`).
+* [commands.zig](src/commands.zig): Cinematheque's nouns (`title`, `progress`, `want`) and `export` and `import`, a function each with its usage; and what Freight's commands ask of it: sources' quality and skip (`sourceAdding`, `sourceSetting`, `sourceShown`), crawling and describing (`crawl`, `refreshed`), and downloads (`downloadWant`, `downloadRemove`).
 * [network.zig](src/network.zig): `serve`, the web client and media on their port and the library to devices on Ferry's.
 * [web/web.zig](src/web/web.zig): the web client's server: its embedded page; which browser acts as this device (`local`); Ferry's suite opened per request (`ferry`), and the one serving devices (`reserve`); syncing a second after a change; and the API.
 * [web/setup.zig](src/web/setup.zig): setup (creating, or offering to join through Ferry's suite), Settings' API, leaving, and `keepRefreshed`, running Refresh Library on a task of its own.

@@ -43,9 +43,9 @@ pub const Hooks = struct {
 };
 
 pub const Words = struct {
-    /// What an item's key is called in usage (`TITLE`, `BOOK`).
+    /// What an item's key is called in usage (`NOTE`).
     item: []const u8,
-    /// A variant, as its option names it (`quality`: `--quality QUALITY`).
+    /// A variant, as its option names it (`grade`: `--grade GRADE`).
     variant: []const u8,
 };
 
@@ -57,8 +57,10 @@ pub const Settings = struct {
     /// its lines but the first indented to the descriptions' column.
     synopsis: []const u8,
     help: []const u8,
-    /// The settings a command line gives (`source add`'s or `source set`'s).
-    given: *const fn (context: *Context, command: Command) anyerror![]const Setting,
+    /// The settings `source add` gives, each it doesn't as its default.
+    adding: *const fn (context: *Context, command: Command) anyerror![]const Setting,
+    /// The settings `source set` gives, only those it does.
+    setting: *const fn (context: *Context, command: Command) anyerror![]const Setting,
     /// A source's settings, as listed and shown.
     shown: *const fn (arena: std.mem.Allocator, source: Source) anyerror![]const Shown,
 };
@@ -249,11 +251,11 @@ pub fn Commands(comptime hooks: Hooks) type {
                     try c.out.print("unavailable     /{s}, since {d} days ago\n", .{ a.dir, (c.now() -| a.since_ms) / (24 * 60 * 60 * 1000) });
             } else if (cmd.is("add", 1, settings)) {
                 const f = try freightOf(c);
-                const id = try sources.addSource(f, c.arena, try typed(c, cmd.rest[0]), try hooks.settings.given(c, cmd));
+                const id = try sources.addSource(f, c.arena, try source_url.typed(c.arena, cmd.rest[0]), try hooks.settings.adding(c, cmd));
                 try c.out.print("added source {s}\n", .{&id});
             } else if (cmd.is("set", 1, settings) and cmd.args.count() > 0) {
                 const f = try freightOf(c);
-                const s = try sources.setSourceSettings(f, c.arena, cmd.rest[0], try hooks.settings.given(c, cmd));
+                const s = try sources.setSourceSettings(f, c.arena, cmd.rest[0], try hooks.settings.setting(c, cmd));
                 try c.out.print("{s}  ", .{&s.id});
                 for (try hooks.settings.shown(c.arena, s), 0..) |x, i| try c.out.print("{s}{s}: {s}", .{ if (i > 0) ", " else "", x.label, x.value });
                 try c.out.print("; crawl to apply\n", .{});
@@ -274,16 +276,24 @@ pub fn Commands(comptime hooks: Hooks) type {
         /// `source move SOURCE URL`: the new address, unless already a
         /// source's (`SourceExists`), added with the old's settings and
         /// name, and crawled; the old removed once that reached it, else
-        /// the new removed, the old kept (`NotMoved`).
+        /// the new removed, the old kept (`NotMoved`, or the crawl's own
+        /// error if it failed other than at the source).
         fn move(c: *Context, cmd: Command) !void {
             const f = try freightOf(c);
             const old = try sources.findSource(f, c.arena, cmd.rest[0]);
-            const target = try typed(c, cmd.rest[1]);
+            const target = try source_url.typed(c.arena, cmd.rest[1]);
             if (std.mem.eql(u8, old.url, target)) return error.SameAddress;
             const id = try sources.addMoved(f, c.arena, old, target);
             const new = try sources.findSource(f, c.arena, &id);
-            const crawled = hooks.crawl(c, &.{new}, .{ .listing = .afresh });
-            const reached = if (crawled) |_| if (try sources.lastCrawl(f.collection, c.arena, id)) |last| last.outcome == .crawled else false else |_| false;
+            hooks.crawl(c, &.{new}, .{ .listing = .afresh }) catch |err| switch (err) {
+                // Not reached, as its last crawl says.
+                error.SourceFailed => {},
+                else => {
+                    _ = sources.removeSource(f, c.arena, &id) catch {};
+                    return err;
+                },
+            };
+            const reached = if (try sources.lastCrawl(f.collection, c.arena, id)) |last| last.outcome == .crawled else false;
             if (!reached) {
                 _ = try sources.removeSource(f, c.arena, &id);
                 return error.NotMoved;
@@ -377,14 +387,6 @@ pub fn Commands(comptime hooks: Hooks) type {
             }
             try c.out.flush();
             while (true) try c.io.sleep(.fromSeconds(3600), .awake);
-        }
-
-        /// A URL as typed, percent-encoded, ending in `/`.
-        fn typed(c: *Context, text: []const u8) ![]const u8 {
-            var out: std.ArrayList(u8) = .empty;
-            try ferry.net.url.escape(c.arena, &out, text);
-            if (!std.mem.endsWith(u8, out.items, "/")) try out.append(c.arena, '/');
-            return out.items;
         }
     };
 }

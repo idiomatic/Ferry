@@ -201,20 +201,26 @@ fn printProgress(out: *Io.Writer, head: core.titles.Progress) !void {
     if (head.position_ms > 0) try out.print("  at {d}:{d:0>2} of {d}:{d:0>2}", .{ head.position_ms / 60000, head.position_ms / 1000 % 60, head.duration_ms / 60000, head.duration_ms / 1000 % 60 });
 }
 
-/// A source's settings `source add` or `source set` gives: where its
-/// quality comes from (`--quality`, a name, or by path if empty) and the
-/// prefix to skip; adding, both, as the defaults if not given.
-pub fn sourceSettings(app: *App, c: Command) anyerror![]const lib.Setting {
+/// A source's settings `source add` gives: where its quality comes from
+/// (`--quality`, a name, or by path if empty or not given) and the prefix to
+/// skip (none if not given); `quality-by` only if set, as it always was.
+pub fn sourceAdding(app: *App, c: Command) anyerror![]const lib.Setting {
     var out: std.ArrayList(lib.Setting) = .empty;
-    const adding = std.mem.eql(u8, c.verb, "add");
-    const quality: ?video.QualityFrom = qualityFrom(c) orelse if (adding) .path else null;
-    if (quality) |q| {
+    const quality: video.QualityFrom = qualityFrom(c) orelse .path;
+    const stored = quality.fields() orelse return error.InvalidArgument;
+    for (stored) |f| if (f.value.len > 0 or !std.mem.eql(u8, f.name, "quality-by")) try out.append(app.arena, f);
+    try out.append(app.arena, .{ .name = "skip", .value = c.args.get("--skip") orelse "" });
+    return out.items;
+}
+
+/// A source's settings `source set` gives: only those it does.
+pub fn sourceSetting(app: *App, c: Command) anyerror![]const lib.Setting {
+    var out: std.ArrayList(lib.Setting) = .empty;
+    if (qualityFrom(c)) |q| {
         const stored = q.fields() orelse return error.InvalidArgument;
-        // Added, `quality-by` only if set, as it always was.
-        for (stored) |f| if (!adding or f.value.len > 0 or !std.mem.eql(u8, f.name, "quality-by")) try out.append(app.arena, f);
+        try out.appendSlice(app.arena, &stored);
     }
-    const skip: ?[]const u8 = c.args.get("--skip") orelse if (adding) "" else null;
-    if (skip) |v| try out.append(app.arena, .{ .name = "skip", .value = v });
+    if (c.args.get("--skip")) |v| try out.append(app.arena, .{ .name = "skip", .value = v });
     return out.items;
 }
 

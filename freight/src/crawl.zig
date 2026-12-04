@@ -788,7 +788,8 @@ pub const Listed = struct {
 /// Lists a source, reusing this device's last crawl of it where its
 /// directories haven't changed, and keeps the listing for next time, noting
 /// how its crawl went on this device as it ends (`LastCrawl`): crawled once
-/// listed, else away or failed (`outcomeOf`); canceled, nothing. Filing
+/// listed and its listing kept, else away or failed (`outcomeOf`; a failure
+/// to note it logged, the crawl's own error returned); canceled, nothing. Filing
 /// what it found is its app's (`fileCopies`, which notes it crawled for
 /// every device), as describing it is.
 pub fn listSource(db: *api.Collection, io: Io, arena: std.mem.Allocator, client: *std.http.Client, source: library.Source, workers: usize) !Listed {
@@ -811,16 +812,23 @@ pub fn listSourceAfresh(db: *api.Collection, io: Io, arena: std.mem.Allocator, c
 fn listFrom(db: *api.Collection, io: Io, arena: std.mem.Allocator, client: *std.http.Client, source: library.Source, workers: usize, prev: ?*const Snapshot) !Listed {
     var entries: std.ArrayList(Entry) = .empty;
     const start = Io.Timestamp.now(io, .awake);
-    const result = reached(db, io, arena, client, source, workers, prev, &entries) catch |err| {
-        if (err != error.Canceled) try noteCrawl(db, arena, source.id, library.outcomeOf(source, err));
-        return err;
-    };
+    const result = reached(db, io, arena, client, source, workers, prev, &entries) catch |err| return noteFailed(db, arena, source, err);
     const crawled = Io.Timestamp.now(io, .awake);
-    try noteCrawl(db, arena, source.id, .crawled);
+    // Crawled once its listing's kept for next time.
     var saved: Io.Writer.Allocating = .init(arena);
-    try Snapshot.save(entries.items, &saved.writer);
-    try library.saveSnapshot(db, arena, source.id, saved.written());
+    Snapshot.save(entries.items, &saved.writer) catch |err| return noteFailed(db, arena, source, err);
+    library.saveSnapshot(db, arena, source.id, saved.written()) catch |err| return noteFailed(db, arena, source, err);
+    try noteCrawl(db, arena, source.id, .crawled);
     return .{ .crawl = result, .entries = entries.items, .crawl_ms = start.durationTo(crawled).toMilliseconds() };
+}
+
+/// Notes a crawl that failed as `err` (`outcomeOf`), unless canceled, and
+/// returns `err`, a failure to note it logged rather than said in its
+/// place.
+fn noteFailed(db: *api.Collection, arena: std.mem.Allocator, source: library.Source, err: anyerror) anyerror {
+    if (err != error.Canceled) noteCrawl(db, arena, source.id, library.outcomeOf(source, err)) catch |e|
+        std.log.warn("noting how crawling {s} went: {t}", .{ source.url, e });
+    return err;
 }
 
 /// Notes that this device's app chose not to crawl source `id` now, as
@@ -901,8 +909,19 @@ test "a source's crawl notes how it went: crawled, a server not answering failed
     try std.testing.expect((try library.lastCrawl(t.c, arena, art)).?.outcome == .away);
     // Its app choosing not to crawl it, for its own reason, in a crawl's
     // place.
-    try declineSource(t.c, arena, hal, error.UnknownQualitySetting);
-    try std.testing.expectEqualStrings("UnknownQualitySetting", (try library.lastCrawl(t.c, arena, hal)).?.outcome.declined.cause);
+    try declineSource(t.c, arena, hal, error.UnknownSetting);
+    try std.testing.expectEqualStrings("UnknownSetting", (try library.lastCrawl(t.c, arena, hal)).?.outcome.declined.cause);
+
+    // Canceled, at a server that takes the connection and never answers:
+    // its last crawl left as it was.
+    var silent = try (std.Io.net.IpAddress{ .ip4 = .loopback(0) }).listen(io, .{});
+    defer silent.deinit(io);
+    const quiet = try library.addSource(f, arena, try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/", .{silent.socket.address.getPort()}), &.{});
+    try declineSource(t.c, arena, quiet, error.UnknownSetting);
+    var listing_ = try io.concurrent(listSource, .{ t.c, io, arena, &client, try library.findSource(f, arena, &quiet), 1 });
+    try io.sleep(.fromMilliseconds(100), .awake);
+    try std.testing.expectError(error.Canceled, listing_.cancel(io));
+    try std.testing.expectEqualStrings("UnknownSetting", (try library.lastCrawl(t.c, arena, quiet)).?.outcome.declined.cause);
 }
 
 test "a listing shared is refused past its crawl's budget, and alone isn't" {

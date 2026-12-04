@@ -80,7 +80,7 @@ typedef struct {
     FreightLastCrawl last;
     uint64_t last_ms; // when, wall-clock; 0 with FREIGHT_LAST_NONE
     FerryError last_failure; // FREIGHT_LAST_FAILED's, else FERRY_ERROR_NONE
-    const char *last_cause; // FREIGHT_LAST_FAILED's cause by name, for display alone ("NotFound"), or FREIGHT_LAST_DECLINED's reason, its app's error by name ("UnknownQualitySetting"), else empty
+    const char *last_cause; // FREIGHT_LAST_FAILED's cause by name, for display alone ("NotFound"), or FREIGHT_LAST_DECLINED's reason, its app's error by name ("UnknownSetting"), else empty
 } FreightSource;
 typedef struct {
     const FreightSource *items;

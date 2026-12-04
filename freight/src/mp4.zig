@@ -133,6 +133,12 @@ pub const Info = struct {
 /// Reads `w`'s file: no `moov` is `NoMovie`; an atom past a level's or a
 /// file's count, or reads past the window's, `Malformed`.
 pub fn read(w: *Window) !Info {
+    // A file shorter than its atoms say, or a 64-bit header cut short, is
+    // as malformed as any.
+    return walk(w) catch |err| if (err == error.Truncated) error.Malformed else err;
+}
+
+fn walk(w: *Window) !Info {
     var r: Reader = .{ .w = w, .arena = w.arena };
     var top = r.children(0, w.size);
     var found = false;
@@ -192,6 +198,8 @@ const Reader = struct {
     tracks: std.ArrayList(Track) = .empty,
     items: std.ArrayList(Item) = .empty,
     walked: usize = 0,
+    /// Whether a `chpl` was read, so only the first is.
+    chpl_seen: bool = false,
 
     /// A container's children, between `from` and `to`.
     const Children = struct {
@@ -287,7 +295,10 @@ const Reader = struct {
         var each = r.children(u.body(), u.end());
         while (try each.next()) |a| {
             if (a.is("meta")) try r.meta(a);
-            if (a.is("chpl") and r.info.chapters.len == 0) try r.chpl(a);
+            if (a.is("chpl") and !r.chpl_seen) {
+                r.chpl_seen = true;
+                try r.chpl(a);
+            }
         }
     }
 
@@ -355,7 +366,7 @@ const Reader = struct {
             .type = d.kind,
             .offset = a.body() + d.at,
             .length = d.value.len,
-            .value = d.value,
+            .value = if (d.kind.image()) null else d.value,
         });
     }
 
@@ -493,6 +504,11 @@ test "items read, the cover's place kept, its bytes not fetched" {
             try testAtom(ar, "name", try full(ar, "iTunSMPB")),
             try testData(ar, 1, " 00000000 00000840"),
         })),
+        try testAtom(ar, "----", try std.mem.concat(ar, u8, &.{
+            try testAtom(ar, "mean", try full(ar, "com.example")),
+            try testAtom(ar, "name", try full(ar, "Poster")),
+            try testData(ar, 14, "\x89PNG"),
+        })),
     });
     const file = try testFile(ar, try testUdta(ar, items, ""));
     var m: window.Memory = .{ .data = file };
@@ -513,6 +529,10 @@ test "items read, the cover's place kept, its bytes not fetched" {
     try std.testing.expectEqualStrings("com.apple.iTunes", smpb.freeform.?.mean);
     try std.testing.expectEqualStrings(" 00000000 00000840", smpb.text().?);
     try std.testing.expectEqualStrings(" 00000000 00000840", file[@intCast(smpb.offset)..][0..@intCast(smpb.length)]);
+    // A freeform image: its place, not its value.
+    const poster = info.freeform("Poster").?;
+    try std.testing.expectEqual(@as(?[]const u8, null), poster.value);
+    try std.testing.expectEqualStrings("\x89PNG", file[@intCast(poster.offset)..][0..@intCast(poster.length)]);
     // The cover's bytes, skipped: far fewer than the file's.
     try std.testing.expect(w.fetched < file.len - cover.len + 2 * window.chunk);
 }
@@ -535,6 +555,27 @@ test "Nero chapters, a title not UTF-8 left empty" {
     try std.testing.expectEqual(@as(u64, 60_000), info.chapters[1].start_ms);
     try std.testing.expectEqualStrings("Chapter 1", info.chapters[1].title);
     try std.testing.expectEqualStrings("", info.chapters[2].title);
+
+    // Only the first chpl: one with none leaves a file with none.
+    const empty = try testAtom(ar, "chpl", &.{ 1, 0, 0, 0, 0, 0, 0, 0, 0 });
+    const both = try std.mem.concat(ar, u8, &.{ empty, try testAtom(ar, "chpl", body.items) });
+    try std.testing.expectEqual(@as(usize, 0), (try testRead(ar, try testFile(ar, try testUdta(ar, "", both)))).chapters.len);
+}
+
+test "a 64-bit atom header cut short, or a file shorter than its atoms, is malformed" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const ar = arena_state.allocator();
+    // A size of 1 (64 bits to follow), 12 bytes before moov's end.
+    const cut = try testFile(ar, &.{ 0, 0, 0, 1, 'f', 'r', 'e', 'e', 0, 0, 0, 0 });
+    try std.testing.expectError(error.Malformed, testRead(ar, cut));
+    // The window told of more than the file holds.
+    const file = try testFile(ar, "");
+    const m = try ar.create(window.Memory);
+    m.* = .{ .data = file };
+    var w = m.window(ar);
+    w.size = file.len + 100_000;
+    try std.testing.expectError(error.Malformed, read(&w));
 }
 
 test "a track's handler, timescale, sample entry, and declared rate" {
@@ -666,14 +707,15 @@ test "a value of max_value is read, one byte longer only placed" {
     try std.testing.expectEqual(@as(u64, max_value + 1), info.item("\xa9nam").?.length);
 }
 
-test "many chapter lists in moov fail as malformed, fetching no more than the cap" {
-    // The real file, its moov (the last atom) followed by 20 udta atoms
-    // each holding a chpl of nearly a mebibyte, its size grown to hold
-    // them.
+test "many atoms far apart fail as malformed, fetching no more than the cap" {
+    // The real file, its moov (the last atom) followed by 200 udta atoms of
+    // 160 KiB, each holding two free atoms, the second's header 80 KiB in,
+    // so each udta takes two fetches; moov's size grown to hold them.
     const gpa = std.testing.allocator;
     const moov = std.mem.indexOf(u8, one_second, "moov").? - 4;
-    const extra = window.max_read;
-    const count = 20;
+    const extra = 160 * 1024;
+    const first = 80 * 1024;
+    const count = 200;
     const crafted = try gpa.alloc(u8, one_second.len + extra * count);
     defer gpa.free(crafted);
     @memcpy(crafted[0..one_second.len], one_second);
@@ -682,8 +724,10 @@ test "many chapter lists in moov fail as malformed, fetching no more than the ca
         const at = one_second.len + i * extra;
         std.mem.writeInt(u32, crafted[at..][0..4], extra, .big);
         @memcpy(crafted[at + 4 ..][0..4], "udta");
-        std.mem.writeInt(u32, crafted[at + 8 ..][0..4], extra - 8, .big);
-        @memcpy(crafted[at + 12 ..][0..4], "chpl");
+        std.mem.writeInt(u32, crafted[at + 8 ..][0..4], first, .big);
+        @memcpy(crafted[at + 12 ..][0..4], "free");
+        std.mem.writeInt(u32, crafted[at + 8 + first ..][0..4], extra - 8 - first, .big);
+        @memcpy(crafted[at + 12 + first ..][0..4], "free");
     }
     const moov_size = std.mem.readInt(u32, crafted[moov..][0..4], .big);
     try std.testing.expectEqual(one_second.len, moov + moov_size);

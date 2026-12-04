@@ -27,6 +27,7 @@ zig build test
 | [server](src/server.zig), [folders](src/folders.zig), [access](src/access.zig) | A device's folders served: a server of their own; files with ranges and ETags, listings, and any directory's `INDEX` made as it's asked for; who may read, by an app's policy or a folder's token |
 | [url](src/url.zig) | A source's address: an http or https URL, or a device's own by its ID, and where that's reached |
 | [volumes](src/volumes.zig) | Whether the computer's volumes have changed (a drive plugged in or out), for crawls |
+| [cli](src/cli/commands.zig) (`freight.cli`) | Freight's commands on Ferry's command-line frame, every app's: sources, crawling and refreshing, downloads, and serving folders, made from an app's words and hooks |
 | [testkit](src/testkit.zig) | What Freight's tests share: a folder served over HTTP, with an `INDEX` or without |
 
 ## How it was made
