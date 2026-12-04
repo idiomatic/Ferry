@@ -67,23 +67,49 @@ final class PlaybackSession {
     static let log = Logger(subsystem: "com.rbrian.cinematheque", category: "playback")
 
     /// `prepare` may describe each player item, e.g., with metadata for a
-    /// system player's info panel.
+    /// system player's info panel. Nothing's queued until `prepare`, which
+    /// checks each item's copies first.
     init(request: PlayRequest, library: Library, prepare: @escaping (AVPlayerItem, PlayRequest.Entry) -> Void = { _, _ in }) {
         self.library = library
         describe = prepare
         start = request.start
         item = request.first.item
-        var entries: [ObjectIdentifier: PlayRequest.Entry] = [:]
-        let all = [request.first] + request.queue
-        let items = all.map { entry in
-            let playerItem = AVPlayerItem(url: entry.url)
-            prepare(playerItem, entry)
-            entries[ObjectIdentifier(playerItem)] = entry
-            return playerItem
+        requested = [request.first] + request.queue
+        player = AVQueuePlayer()
+    }
+
+    /// What the request asked to play, in order, queued by `prepare`.
+    private let requested: [PlayRequest.Entry]
+
+    /// Queues each requested item, each of its copies `Reach` allows alone
+    /// (`Failover.playable`), as a queue player loads its first item and
+    /// buffers the next as soon as they're handed to it: an item with none
+    /// left is left out, and with the first left out, nothing's queued
+    /// (nothing loads, which the players say). Checked at once, so a host
+    /// slow to resolve holds the start up once, not once an item.
+    private func enqueue() async {
+        let failover = failover
+        let checks = requested.map { entry in Task { await failover.playable([entry.url] + entry.alternates) } }
+        var allowed: [[URL]] = []
+        for check in checks { allowed.append(await check.value) }
+        guard !closed else { return }
+        for (entry, urls) in zip(requested, allowed) {
+            let copies = [entry.url] + entry.alternates
+            for url in copies where !urls.contains(url) { noted(entry)(.refused(url)) }
+            guard let first = urls.first else {
+                Self.log.notice("Playing \(entry.item, privacy: .public): no copy it may play from")
+                if entry == requested.first { return }
+                continue
+            }
+            var checked = entry.copy(first, of: urls)
+            // The chosen quality's that are left race.
+            checked.contenders = max(1, copies.prefix(entry.contenders).filter(urls.contains).count)
+            let playerItem = AVPlayerItem(url: checked.url)
+            describe(playerItem, checked)
+            entries[ObjectIdentifier(playerItem)] = checked
+            last = ObjectIdentifier(playerItem)
+            player.insert(playerItem, after: nil)
         }
-        self.entries = entries
-        last = items.last.map(ObjectIdentifier.init)
-        player = AVQueuePlayer(items: items)
     }
 
     /// Readies the first item, paused, at the request's start (resuming,
@@ -100,7 +126,9 @@ final class PlaybackSession {
             steps.append("\(step) \((now - mark).logged)")
             mark = now
         }
-        guard let current = player.currentItem else { return }
+        await enqueue()
+        lap("checked")
+        guard let current = player.currentItem, !closed else { return }
         let preferred = await prefer(current)
         lap("raced")
         let host = entries[ObjectIdentifier(preferred)]?.url.host() ?? "a file"

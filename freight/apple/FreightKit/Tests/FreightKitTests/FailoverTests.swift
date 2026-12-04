@@ -113,6 +113,42 @@ private final class Fake: Sendable {
     #expect(await failover.start([a, b], load: { _ in true }) == b)
 }
 
+@MainActor @Test func aRefusedFirstCopyIsNeverMadeAPlayerItemOrLoaded() async {
+    var notes: [Failover.Note] = []
+    var loaded: [URL] = []
+    let failover = Failover(probe: { _ in true }, allowed: { $0 != a }, sleep: { _ in })
+    // As an app queues an item: of what `playable` gave alone, before any
+    // loads.
+    let copies = await failover.playable([a, b, c], note: { notes.append($0) })
+    #expect(copies == [b, c])
+    #expect(notes == [.refused(a)])
+    #expect(await failover.start(copies, load: { loaded.append($0); return true }) == b)
+    #expect(!loaded.contains(a))
+    // An item whose only copy is refused has nothing to queue.
+    #expect(await failover.playable([a]).isEmpty)
+}
+
+@MainActor @Test func aLoadEndedByCancelingNotesNothing() async {
+    var notes: [Failover.Note] = []
+    let fake = Fake([[a, b]])
+    let task = Task { @MainActor in
+        await fake.failover.start([a, b], load: { _ in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return false
+        }, note: { notes.append($0) })
+    }
+    #expect(await task.value == nil)
+    #expect(notes.isEmpty)
+    let failing = Task { @MainActor in
+        await fake.failover.failOver([a, b], begun: true, load: { _ in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return false
+        }, note: { notes.append($0) })
+    }
+    #expect(await failing.value == .canceled)
+    #expect(notes.isEmpty)
+}
+
 @MainActor @Test func aTroubledCopyIsJudged() async {
     let fake = Fake([[a]])
     let failover = fake.failover

@@ -17,9 +17,11 @@ public enum CopyTrouble: Sendable, Equatable {
 /// stops serving given way to the first that answers, from where it was
 /// (`failOver`), checked every `interval` while none does, but an item not
 /// yet begun given up. A copy is tried only where Freight's reach would let
-/// it be (`Reach`), as a player connects on its own. The app keeps its
-/// player and says how to put a copy in it (`load`); this names no app or
-/// content type.
+/// it be (`Reach`), as a player connects on its own: the app makes its
+/// player's items only of copies `playable` gave, before any's loaded, as a
+/// queue player buffers what it's handed at once. The app keeps its player
+/// and says how to put a copy in it (`load`); this names no app or content
+/// type.
 @MainActor
 public struct Failover {
     /// Whether a copy answers, as `answers` judges.
@@ -57,12 +59,12 @@ public struct Failover {
     public static let stallGrace = 1
 
     private let probe: Probe
-    private let allowed: Probe
+    private let permits: Probe
     private let sleep: Sleep
 
     /// Checks copies as `answers` does, where `reach` allows.
     public init(reach: Reach = .shared) {
-        allowed = { await Self.allowed($0, reach: reach) }
+        permits = { await Self.allowed($0, reach: reach) }
         probe = { await Self.answers($0) }
         sleep = { try? await Task.sleep(for: $0) }
     }
@@ -71,7 +73,7 @@ public struct Failover {
     /// say, waiting by `sleep`.
     init(probe: @escaping Probe, allowed: @escaping Probe = { _ in true }, sleep: @escaping Sleep) {
         self.probe = probe
-        self.allowed = allowed
+        permits = allowed
         self.sleep = sleep
     }
 
@@ -84,17 +86,35 @@ public struct Failover {
         return raced + copies.dropFirst(racing).filter { !raced.contains($0) }
     }
 
+    /// Those of `copies`, in order, that `Reach` allows (`allowed`), each
+    /// refused noted: the only ones an app makes a player item of, before
+    /// it's queued, as a queue player loads its first item and buffers the
+    /// next at once, unasked.
+    public func playable(_ copies: [URL], note: (Note) -> Void = { _ in }) async -> [URL] {
+        var out: [URL] = []
+        for url in copies {
+            if await permits(url) {
+                out.append(url)
+            } else {
+                note(.refused(url))
+            }
+        }
+        return out
+    }
+
     /// Puts the first of `copies`, in order, that `load` loads in the
     /// player, none asked first (a player's own loading tells soon enough);
-    /// returns it, or nil if none loads.
+    /// returns it, or nil if none loads or its task is canceled, a copy
+    /// that didn't load as it was canceled noted as nothing.
     public func start(_ copies: [URL], load: (URL) async -> Bool, note: (Note) -> Void = { _ in }) async -> URL? {
         for url in copies {
             guard !Task.isCancelled else { return nil }
-            guard await allowed(url) else {
+            guard await permits(url) else {
                 note(.refused(url))
                 continue
             }
             if await load(url) { return url }
+            guard !Task.isCancelled else { return nil }
             note(.lost(url))
         }
         return nil
@@ -124,12 +144,13 @@ public struct Failover {
         while !Task.isCancelled {
             for url in copies {
                 guard !Task.isCancelled else { return .canceled }
-                guard await allowed(url) else {
+                guard await permits(url) else {
                     note(.refused(url))
                     continue
                 }
                 guard await probe(url), !Task.isCancelled else { continue }
                 if await load(url) { return .playing(url) }
+                guard !Task.isCancelled else { return .canceled }
                 note(.lost(url))
             }
             if !waiting {
