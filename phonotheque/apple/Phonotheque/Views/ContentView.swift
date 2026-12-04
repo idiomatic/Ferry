@@ -116,6 +116,13 @@ struct ContentView: View {
         .fullScreenCover(isPresented: Binding(get: { model.fullPlayer }, set: { model.fullPlayer = $0 })) {
             FullPlayer().environment(model)
         }
+        #else
+        // Save Transcript… failing: what, and why.
+        .alert("Couldn't Save the Transcript", isPresented: Binding(get: { model.transcriptSaveFailure != nil }, set: { if !$0 { model.transcriptSaveFailure = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(model.transcriptSaveFailure ?? "")
+        }
         #endif
     }
 

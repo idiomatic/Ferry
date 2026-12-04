@@ -66,44 +66,18 @@ enum Transcript {
     /// A gzipped WebVTT's words, in order, each with its start in ms; one
     /// unzipping past `largestUnzipped` refused.
     static func words(gzipped data: Data) throws -> [TimedWord] {
+        WebVTT.words(try vtt(gzipped: data)).map { TimedWord(ms: $0.ms, text: $0.text, confidence: $0.confidence) }
+    }
+
+    /// A gzipped WebVTT unzipped, as it's stored; one unzipping past
+    /// `largestUnzipped` refused.
+    static func vtt(gzipped data: Data) throws -> String {
         guard let vtt = String(data: try Gzip.decompress(data, limit: largestUnzipped), encoding: .utf8) else { throw Gzip.Failure.damaged }
-        var out: [TimedWord] = []
-        for line in vtt.split(separator: "\n", omittingEmptySubsequences: true) where line.hasPrefix("<") {
-            // `<00:00:00.480>Audible <00:00:01.080><c.c40>Studios</c> …`: a
-            // timestamp, then a word, in a class span of its confidence or
-            // not; other tags passed over.
-            var at: Int64?
-            var confidence: Double?
-            for piece in line.split(separator: "<") {
-                guard let close = piece.firstIndex(of: ">") else { continue }
-                let tag = piece[..<close]
-                if let ms = ms(tag) {
-                    at = ms
-                    confidence = nil
-                } else if tag.hasPrefix("c.") {
-                    confidence = tag.dropFirst(2).split(separator: ".").lazy.compactMap(WebVTT.confidence(ofClass:)).first
-                }
-                let word = piece[piece.index(after: close)...].trimmingCharacters(in: .whitespaces)
-                if let ms = at, !word.isEmpty {
-                    out.append(TimedWord(ms: ms, text: word, confidence: confidence))
-                    at = nil
-                }
-            }
-        }
-        return out
+        return vtt
     }
 
     /// `words` as gzipped WebVTT.
     static func gzipped(_ words: [TimedWord]) throws -> Data {
         try Gzip.compress(Data(WebVTT.make(words.map { (ms: $0.ms, text: $0.text, confidence: $0.confidence) }).utf8))
-    }
-
-    /// `hh:mm:ss.mmm` in ms.
-    private static func ms(_ s: Substring) -> Int64? {
-        let parts = s.split(separator: ":")
-        guard parts.count == 3, let h = Int64(parts[0]), let m = Int64(parts[1]) else { return nil }
-        let sec = parts[2].split(separator: ".")
-        guard sec.count == 2, let s0 = Int64(sec[0]), let frac = Int64(sec[1]) else { return nil }
-        return ((h * 60 + m) * 60 + s0) * 1000 + frac
     }
 }

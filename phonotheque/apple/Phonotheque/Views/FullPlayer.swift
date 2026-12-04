@@ -3,7 +3,8 @@
 // along its foot), opening the full player: the cover or the transcript
 // (swiped between), the chapter playing as its menu, the chapter's slider,
 // the book's gauge and time left, the controls in one row, then speed,
-// sleep, AirPlay, and chapters.
+// sleep, AirPlay, and chapters; while the transcript shows, its Share at
+// the top's end.
 
 #if os(iOS)
 import AVKit
@@ -45,6 +46,7 @@ struct FullPlayer: View {
     @AppStorage(TranscriptText.showsConfidenceKey) private var showsConfidence = true
     @Environment(\.dismiss) private var dismiss
     @State private var cover: PlatformImage?
+    @State private var share = TranscriptShare.reading
 
     var body: some View {
         if let player = model.player, let p = player.playable {
@@ -55,10 +57,19 @@ struct FullPlayer: View {
                     Spacer()
                     Text(p.book.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                     Spacer()
-                    // Balancing the close button, so the name centers.
-                    Image(systemName: "chevron.down").font(.title3).hidden()
+                    // The transcript's Share, while it shows; else balancing
+                    // the close button, so the name centers.
+                    if model.showingTranscript {
+                        ShareTranscriptButton(share: share)
+                    } else {
+                        Image(systemName: "chevron.down").font(.title3).hidden()
+                    }
                 }
                 .padding(.horizontal)
+                // Why there's nothing to share, while the transcript shows.
+                if model.showingTranscript, case .unavailable(let why) = share {
+                    Text(why).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
+                }
                 // The cover or the transcript, swiped between.
                 TabView(selection: Binding(
                     get: { model.showingTranscript ? 1 : 0 },
@@ -126,6 +137,30 @@ struct FullPlayer: View {
             }
             .padding(.top, 8)
             .task(id: p.book.key) { cover = await model.covers?.image(p.book.key) }
+            // Its transcript made ready to share as the transcript shows.
+            .task(id: model.showingTranscript ? p.book.key : nil) {
+                guard model.showingTranscript else { return }
+                share = .reading
+                share = await TranscriptShare.prepare(p)
+            }
+        }
+    }
+}
+
+/// The transcript's Share Transcript: its plain text as a file, named
+/// "<book> Transcript.txt"; off, while it's read or with none to share.
+private struct ShareTranscriptButton: View {
+    let share: TranscriptShare
+
+    var body: some View {
+        if case .ready(let file) = share {
+            ShareLink(item: file) { Image(systemName: "square.and.arrow.up").font(.title3) }
+                .accessibilityLabel("Share Transcript")
+        } else {
+            Button {} label: { Image(systemName: "square.and.arrow.up").font(.title3) }
+                .disabled(true)
+                .accessibilityLabel("Share Transcript")
+                .accessibilityHint(share.unavailable ?? "Reading the transcript")
         }
     }
 }

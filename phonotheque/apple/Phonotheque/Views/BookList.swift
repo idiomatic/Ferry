@@ -124,8 +124,9 @@ struct BookList: View {
 
 #if os(macOS)
 /// A book's row's menu (its secondary click): Play or Resume, its Lists,
-/// and Transcribe Book (Again, once it has a transcript; Stop
-/// Transcribing while it's under way; Don't Transcribe while it waits), each off saying why where it can't.
+/// Transcribe Book (Again, once it has a transcript; Stop Transcribing
+/// while it's under way; Don't Transcribe while it waits), and Save
+/// Transcript…, each off saying why where it can't.
 struct BookRowMenu: View {
     @Environment(Model.self) private var model
     let book: Book
@@ -146,6 +147,8 @@ struct BookRowMenu: View {
             .disabled(cant != nil)
             .help(cant ?? transcribeHelp)
         }
+        // Save Transcript…, as the File menu's, for this book.
+        SaveTranscriptButton(model: model, book: book)
     }
 
     /// What Transcribe Book does, and when.

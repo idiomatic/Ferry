@@ -57,7 +57,11 @@ struct PhonothequeApp: App {
         }
         #if os(macOS)
         .commands {
-            CommandGroup(after: .newItem) { LookForBooksItem(model: model) }
+            CommandGroup(after: .newItem) {
+                LookForBooksItem(model: model)
+                Divider()
+                SaveTranscriptItem(model: model)
+            }
             CommandGroup(after: .sidebar) {
                 InspectorCommand()
                 ConfidenceCommand()

@@ -99,6 +99,8 @@ final class Model {
     /// Settings › Downloads opens a row (the window's to take, then
     /// empty).
     var revealing: String?
+    /// Why the Mac's Save Transcript… failed, in words, for its alert.
+    var transcriptSaveFailure: String?
     /// The playing book's transcript, once opened.
     private(set) var transcript: OpenTranscript?
     /// Whether this device transcribes English as books play: macOS or
