@@ -37,8 +37,11 @@ public struct DevicesPane<Library: LibraryModel, More: View>: View {
                                 .selectableRow(device.id) { renaming = device.id }
                                 .contextMenu {
                                     Button("Rename") { renaming = device.id }
-                                    Button(device.you ? "Leave This Library…" : "Remove…", role: .destructive) { remove(device.id) }
-                                        .disabled(device.you && leaving.underWay)
+                                    // Not while this Mac leaves, as a context menu hides
+                                    // what it can't do (the pane's foot says it's leaving).
+                                    if !(device.you && leaving.underWay) {
+                                        Button(device.you ? "Leave This Library…" : "Remove…", role: .destructive) { remove(device.id) }
+                                    }
                                 }
                         }
                     }

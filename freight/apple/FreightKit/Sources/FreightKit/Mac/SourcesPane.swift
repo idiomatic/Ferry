@@ -77,12 +77,14 @@ public struct SourcesPane<Model: SourcesModel, More: View>: View {
     /// The width of each row's info button, its symbol's column.
     private static var infoWidth: CGFloat { 18 }
 
-    /// A source's actions, as its context menu has them.
+    /// A source's actions, as its context menu has them: Show in Finder or
+    /// Open in Browser only where it can, as a context menu hides what it
+    /// can't do (the row says a folder's unavailable).
     @ViewBuilder private func menu(_ source: Model.Source) -> some View {
-        // Its reason in its title, as a menu shows no help.
-        Button(openTitle(source)) { open(source) }
-            .disabled(!canOpen(source))
-        Divider()
+        if canOpen(source) {
+            Button(model.servedFolder(of: source) == nil ? "Open in Browser" : "Show in Finder") { open(source) }
+            Divider()
+        }
         Button("Settings…") { editing = source }
         Button("Remove", role: .destructive) { model.remove(source) }
     }
@@ -166,16 +168,8 @@ public struct SourcesPane<Model: SourcesModel, More: View>: View {
     }
 
     /// A folder on this Mac opens in the Finder, while it's there; a
-    /// server, in the browser, which shows its listing.
-    /// Open in Browser, or Show in Finder, saying why it can't where it
-    /// can't.
-    private func openTitle(_ source: Model.Source) -> String {
-        guard let folder = model.servedFolder(of: source) else {
-            return URL(web: source.reached) == nil ? "Open in Browser (not a web address)" : "Open in Browser"
-        }
-        return folder.unavailable ? "Show in Finder (its drive isn't there)" : "Show in Finder"
-    }
-
+    /// server, in the browser, which shows its listing, if it's a web
+    /// address.
     private func canOpen(_ source: Model.Source) -> Bool {
         guard let folder = model.servedFolder(of: source) else { return URL(web: source.reached) != nil }
         return !folder.unavailable

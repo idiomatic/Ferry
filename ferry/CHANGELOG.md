@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* FerryKit's Settings › Devices: a row's context menu leaves out Leave This Library… while this Mac is leaving, rather than dimming it.
 * Fixed: `sync` printed a failed device's error by name on stdout and exited 0; each failure is said in words on stderr now, and `sync URL` exits 1 if that device failed, `sync` if every device did.
 * An error for a source moved onto an address another source has (`SourceExists`, `FERRY_ERROR_SOURCE_EXISTS`), for Freight's moves.
 * An app's command line on Ferry (`ferry.cli`, [cli.zig](src/cli/cli.zig)): a frame parsing `NOUN VERB` and options anywhere (each command's flags its own), running each part's and the app's commands, printing help from their usage, a usage error's synopsis on stderr exiting 2, a failure in words on stderr exiting 1, and output's control characters (C1's too) and bytes that aren't UTF-8 as `?`; on this device's first library; and Ferry's commands for every app (`person`, `library` show, create, join, and leave, `member`, `device`, pairing, and `sync`), moved from Cinematheque's command-line app.

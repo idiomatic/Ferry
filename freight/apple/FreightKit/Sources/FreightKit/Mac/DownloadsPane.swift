@@ -139,10 +139,12 @@ public struct DownloadsPane<Row: DownloadListing, Note: View>: View {
                                 DownloadRowView(row: row, column: column)
                                     .selectableRow(row.id) { reveal(row.id) }
                                     .contextMenu {
-                                        // Its reason in its title, as a menu shows no help.
-                                        Button(row.hasFiles ? "Show in Finder" : "Show in Finder (nothing downloaded yet)") { show(row) }
-                                            .disabled(!row.hasFiles)
-                                        Divider()
+                                        // Show in Finder only once a file of it is here, as a
+                                        // context menu hides what it can't do.
+                                        if row.hasFiles {
+                                            Button("Show in Finder") { show(row) }
+                                            Divider()
+                                        }
                                         Button(row.onlyCopy ? "\(words.delete(row))…" : words.delete(row)) { delete(row) }
                                     }
                             }
