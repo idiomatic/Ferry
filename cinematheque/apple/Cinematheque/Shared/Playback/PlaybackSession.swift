@@ -43,8 +43,13 @@ final class PlaybackSession {
     /// errors, and stalls.
     private var watch: CopyWatch?
     private let failover = Failover()
-    /// A copy giving way to another mid-play, canceled as it closes.
-    private var recovering: Task<Void, Never>?
+    /// Copies giving way to others mid-play, by item (the one playing,
+    /// and one the player dropped as it failed), each canceled as it
+    /// closes.
+    private var recovering: [ObjectIdentifier: Task<Void, Never>] = [:]
+    /// The first item's readying (`prepare`), canceled as it closes, so a
+    /// load cut short is no copy lost.
+    private var preparing: Task<Void, Never>?
     /// While a copy gives way to another mid-play (`failOver`), the
     /// pause and change of item that brings aren't the person's.
     private var failingOver = false
@@ -114,8 +119,20 @@ final class PlaybackSession {
 
     /// Readies the first item, paused, at the request's start (resuming,
     /// `Platform.replay` before it): loaded, sought, and buffered
-    /// (prerolled), so it plays at once.
+    /// (prerolled), so it plays at once; until it's closed, which stops it
+    /// where it is, noting nothing of the copy it was loading.
     func prepare() async {
+        guard !closed else { return }
+        let task = Task { await readyFirst() }
+        preparing = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private func readyFirst() async {
         let clock = ContinuousClock()
         let began = clock.now
         var mark = began
@@ -132,7 +149,10 @@ final class PlaybackSession {
         let preferred = await prefer(current)
         lap("raced")
         let host = entries[ObjectIdentifier(preferred)]?.url.host() ?? "a file"
-        guard let first = await loaded(preferred) else { return }
+        guard let first = await loaded(preferred) else {
+            if closed { Self.log.notice("Playing \(self.item, privacy: .public): closed while loading; no copy noted lost") }
+            return
+        }
         lap("loaded")
         guard first.status == .readyToPlay, !closed else { return }
         if start > 0 {
@@ -190,7 +210,9 @@ final class PlaybackSession {
     private func noted(_ entry: PlayRequest.Entry) -> (Failover.Note) -> Void {
         { [library] note in
             switch note {
-            case .lost(let url): library.raceLost(url)
+            case .lost(let url):
+                Self.log.notice("Playing \(entry.item, privacy: .public): the copy from \(url.host() ?? "a file", privacy: .public) didn't load")
+                library.raceLost(url)
             case .refused(let url): Self.log.notice("Playing \(entry.item, privacy: .public): not trying \(url.host() ?? "a copy", privacy: .public), another device's source at this one's own network")
             case .waiting:
                 library.raceLost(entry.url)
@@ -315,8 +337,11 @@ final class PlaybackSession {
               player.currentItem === failing || (failing.status == .failed && !player.items().contains(failing)) else { return }
         checking = id
         let trouble = failing.status == .failed ? .failed : trouble
-        recovering = Task {
-            defer { if checking == id { checking = nil } }
+        recovering[id] = Task {
+            defer {
+                if checking == id { checking = nil }
+                recovering[id] = nil
+            }
             if await failover.stillServes(entry.url, trouble) { return }
             guard !closed, !failingOver, entries[id] != nil else { return }
             await failOver(failing, entry)
@@ -404,7 +429,8 @@ final class PlaybackSession {
         current?.invalidate()
         status?.invalidate()
         watch?.stop()
-        recovering?.cancel()
+        preparing?.cancel()
+        for task in recovering.values { task.cancel() }
         if player.rate != 0 { stopped() }
         player.pause()
     }
