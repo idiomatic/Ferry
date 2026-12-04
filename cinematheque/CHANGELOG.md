@@ -5,6 +5,7 @@ All notable changes to Cinematheque are recorded here.
 ## Unreleased
 
 * `sync` says a device that failed in words on stderr, not by its error's name on stdout, and exits 1 if `sync URL`'s device failed, or every device.
+* A video asked to download on the Mac with no copy left on any source says so under Downloads, and what to do (delete its download, or wait for its source to come back), not "Downloading failed: no such key".
 * Covers and copies' checks no longer follow a server's redirect to another address.
 * Saving a server's sheet in Settings › Sources with its address typed differently no longer removes the source; moving a server to an address another source has is refused, saying so, rather than overwriting that source's settings and, if the new address couldn't be reached, removing it.
 * Closing the player while it loads stops loading there, so copy racing no longer puts the item's remaining copies' servers last; and closing cancels every copy's failing over under way, not only the last begun.

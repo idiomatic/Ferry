@@ -434,11 +434,19 @@ extension Library {
             if let result, result.no_room > 0 {
                 reportNoRoom(result.no_room)
             } else if let result, result.failed > 0, let error = result.error {
-                report(.download, "Downloading failed: \(Self.reason(error)).")
+                report(.download, Self.downloadFailure(error))
             } else {
                 report(.download, failure.map { "Downloading failed: \(Self.reason($0))." })
             }
         }
+    }
+
+    /// Why downloading failed, in words, and what to do: a video wanted by
+    /// hand with no copy anywhere (Freight's planner's `NoSuchKey`) needs
+    /// its source back or its download deleted, as nothing else brings it.
+    nonisolated static func downloadFailure(_ failure: Failure) -> String {
+        guard failure.error == FERRY_ERROR_NO_SUCH_KEY else { return "Downloading failed: \(reason(failure))." }
+        return "A video you asked to download has no copy left to download from: delete its download, or wait for its source to come back."
     }
 
     /// Says how many files are left for want of room.
