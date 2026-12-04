@@ -311,8 +311,10 @@ private struct ItemRow: View {
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .contextMenu {
-            DownloadMenuItems(key: "\(detail.key)/\(item.key)", items: [item], title: detail.key)
-            Divider()
+            if DownloadMenuItems.shows([item], title: detail.key, library) {
+                DownloadMenuItems(key: "\(detail.key)/\(item.key)", items: [item], title: detail.key)
+                Divider()
+            }
             Button(item.watched ? "Mark as Unwatched" : "Mark as Watched") {
                 let key = "\(detail.key)/\(item.key)"
                 if item.watched { library.markUnwatched([key]) } else { library.markWatched([key]) }
@@ -584,19 +586,30 @@ private struct DownloadMark: View {
 }
 
 /// A download, in a context menu (a row's, or a movie's tile's): `key`,
-/// downloading `items` of the title `title`.
+/// downloading `items` of the title `title`; only what can act now, as a
+/// context menu hides the rest.
 struct DownloadMenuItems: View {
     let key: String
     let items: [TitleDetail.Item]
     let title: String
     @Environment(Library.self) private var library
 
+    /// Whether it has any item, so a divider after it is wanted.
+    static func shows(_ items: [TitleDetail.Item], title: String, _ library: Library) -> Bool {
+        !library.places(items).isEmpty || downloaded(items, title: title, library) || library.offersDownload(items)
+    }
+
+    /// Whether every item's downloaded, so Delete Download is offered.
+    private static func downloaded(_ items: [TitleDetail.Item], title: String, _ library: Library) -> Bool {
+        items.map { "\(title)/\($0.key)" }.allSatisfy(library.isDownloaded)
+    }
+
     var body: some View {
         // Every place that holds it, flat, under what opening it does.
         PlaceItems(items: items)
-        Divider()
-        let keys = items.map { "\(title)/\($0.key)" }
-        if keys.allSatisfy(library.isDownloaded) {
+        let downloaded = Self.downloaded(items, title: title, library)
+        if !library.places(items).isEmpty, downloaded || library.offersDownload(items) { Divider() }
+        if downloaded {
             Button(library.onlyCopies(key) > 0 ? "Delete Only Copy…" : "Delete Download") { library.deleteDownload(key) }
         } else {
             // A quality waiting is canceled where it was chosen.
@@ -611,7 +624,9 @@ struct DownloadMenuItems: View {
 /// the space available. One whose copies are all unavailable (a drive
 /// unplugged) may still be chosen, to come when it's back, as a clock says.
 /// One chosen and still coming is, in its place, its Cancel; choosing
-/// another (one that's there) takes its place.
+/// another (one that's there) takes its place. One in this Mac's own
+/// folders isn't offered, as a context menu hides what it can't do; none
+/// at all, nothing shows.
 struct DownloadSection: View {
     let key: String
     let items: [TitleDetail.Item]
@@ -619,8 +634,9 @@ struct DownloadSection: View {
 
     var body: some View {
         let space = library.availableForDownloads
+        if library.offersDownload(items) {
         Section("Download") {
-            ForEach(QualityChoice.labels(items), id: \.self) { label in
+            ForEach(QualityChoice.labels(items).filter { !library.onDisk(items, quality: $0) }, id: \.self) { label in
                 let qualities = items.compactMap { $0.qualities.first { $0.label == label } }
                 let size = qualities.reduce(0) { $0 + ($1.copies.first?.size ?? 0) }
                 let short = qualities.first?.short ?? label
@@ -630,10 +646,7 @@ struct DownloadSection: View {
                 // Every copy unavailable (a drive unplugged): still chosen,
                 // to come when it's back, as said.
                 let away = qualities.allSatisfy { $0.copies.allSatisfy(\.unavailable) } ? qualities.first?.copies.first.map { library.sourceName($0.source) } : nil
-                if onDisk(label) {
-                    Button("\(short) — on this Mac", systemImage: "checkmark.circle") {}
-                        .disabled(true)
-                } else if library.wantedQualities(key).contains(label) {
+                if library.wantedQualities(key).contains(label) {
                     Button("Cancel \(short) Download" + (away.map { " (waiting for \($0))" } ?? ""), systemImage: "xmark.circle") {
                         library.removeDownload(key)
                     }
@@ -644,20 +657,27 @@ struct DownloadSection: View {
                     }
                 }
             }
-            // Said, not offered: a menu shows text as a dimmed item; not
-            // with nothing to download.
-            if let space, !QualityChoice.labels(items).allSatisfy(onDisk) {
+            // Said, not offered: a menu shows text as a dimmed item.
+            if let space {
                 Text("Available — \(bytes(space))")
             }
         }
         .labelStyle(.titleAndIcon)
+        }
     }
+}
 
+extension Library {
     /// Whether every item of a quality is in this Mac's own folders, on its
     /// own disks: nothing to download (the core plans none).
-    private func onDisk(_ label: String) -> Bool {
+    func onDisk(_ items: [TitleDetail.Item], quality label: String) -> Bool {
         let qualities = items.compactMap { $0.qualities.first { $0.label == label } }
-        return qualities.count == items.count && qualities.allSatisfy { $0.copies.contains(where: library.onDisk) }
+        return qualities.count == items.count && qualities.allSatisfy { $0.copies.contains(where: onDisk) }
+    }
+
+    /// Whether any quality of `items` has something to download.
+    func offersDownload(_ items: [TitleDetail.Item]) -> Bool {
+        !QualityChoice.labels(items).allSatisfy { onDisk(items, quality: $0) }
     }
 }
 

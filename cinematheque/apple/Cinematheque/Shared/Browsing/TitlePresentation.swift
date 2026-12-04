@@ -481,7 +481,7 @@ struct ListToggles: View {
         ForEach(library.myLists) { list in
             Toggle(list.name, isOn: Binding(get: { list.titles.contains(key) }, set: { $0 ? library.addToList(key, list.id) : library.removeFromList(key, list.id) }))
         }
-        Divider()
+        if !library.myLists.isEmpty { Divider() }
         Button("New List…") { library.listPrompt = .init(kind: .create(adding: [key])) }
     }
 }

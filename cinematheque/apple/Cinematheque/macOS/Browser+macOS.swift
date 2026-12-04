@@ -153,7 +153,7 @@ struct Browser: View {
                                 ListDownloadActions(list: list)
                                 // Another member's is theirs to change.
                                 if list.isMine {
-                                    Divider()
+                                    if ListDownloadActions.acts(list, library) { Divider() }
                                     Button("Rename") { renaming = list.id }
                                     ListActions(list: list)
                                 }
@@ -302,13 +302,15 @@ struct Browser: View {
 
     /// Downloaded's: a list of what this Mac keeps ("Downloads on
     /// firefly"), made or brought up to date, then shown, so it can be
-    /// downloaded again should the app be deleted.
-    private var listDownloadsButton: some View {
-        let exists = library.myLists.contains { $0.name == library.downloadsListName }
-        return Button(exists ? "Update “\(library.downloadsListName)”" : "New List from Downloads", systemImage: "list.star") {
-            if let id = library.listDownloads() { shelf = .list(id) }
+    /// downloaded again should the app be deleted; only with something
+    /// downloaded.
+    @ViewBuilder private var listDownloadsButton: some View {
+        if !library.downloadedTiles.isEmpty {
+            let exists = library.myLists.contains { $0.name == library.downloadsListName }
+            Button(exists ? "Update “\(library.downloadsListName)”" : "New List from Downloads", systemImage: "list.star") {
+                if let id = library.listDownloads() { shelf = .list(id) }
+            }
         }
-        .disabled(library.downloadedTiles.isEmpty)
     }
 
     /// Whether the sidebar has a shelf: its own, or a list there is.
@@ -432,17 +434,26 @@ private struct Inspecting<Inspector: View>: ViewModifier {
 }
 
 /// A list's movies and seasons, downloaded to this Mac, or their downloads
-/// deleted (and those coming canceled), each disabled with nothing to do.
+/// deleted (and those coming canceled), each only with something to do, as
+/// a context menu hides what it can't do.
 struct ListDownloadActions: View {
     let list: UserList
     @Environment(Library.self) private var library
 
+    /// Whether either has something to do.
+    static func acts(_ list: UserList, _ library: Library) -> Bool {
+        let keys = library.downloadKeys(list)
+        return !keys.allSatisfy(library.isWanted) || !library.downloading(keys).isEmpty
+    }
+
     var body: some View {
         let keys = library.downloadKeys(list)
-        Button("Download All", systemImage: "arrow.down.circle") { library.downloadAll(keys) }
-            .disabled(keys.allSatisfy(library.isWanted))
-        Button("Delete Downloads", systemImage: "trash") { library.deleteDownloads(of: list) }
-            .disabled(library.downloading(keys).isEmpty)
+        if !keys.allSatisfy(library.isWanted) {
+            Button("Download All", systemImage: "arrow.down.circle") { library.downloadAll(keys) }
+        }
+        if !library.downloading(keys).isEmpty {
+            Button("Delete Downloads", systemImage: "trash") { library.deleteDownloads(of: list) }
+        }
     }
 }
 /// The window a view is in, once it's in one.

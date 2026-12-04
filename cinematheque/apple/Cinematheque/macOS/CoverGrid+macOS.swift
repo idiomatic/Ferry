@@ -696,7 +696,8 @@ struct CoverGrid: View {
     private func titleMenu(_ tile: Tile) -> some View {
         // A movie's download (the version Play plays), as an episode's is
         // in its row's.
-        if tile.season == nil, let detail = library.detail(tile.key), let target = detail.downloadTarget {
+        if tile.season == nil, let detail = library.detail(tile.key), let target = detail.downloadTarget,
+           DownloadMenuItems.shows(target.items, title: tile.key, library) {
             DownloadMenuItems(key: target.key, items: target.items, title: tile.key)
             Divider()
         }
