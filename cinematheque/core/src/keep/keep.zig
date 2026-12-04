@@ -443,13 +443,16 @@ pub fn remove(io: Io, arena: std.mem.Allocator, db: *Db, writer: ?*Io.Mutex, key
 /// What's kept, planned now, for Freight's fetcher: wanted, and kept
 /// series' next episodes, but items done with (`finishedWith`), each item
 /// once; and this device's downloads done with. A download in neither
-/// stays as it is.
+/// stays as it is. A wanted item's file with no copy fails the reconcile
+/// (`Plan.missing`, `NoSuchKey`), as the person asked for it; a next
+/// episode's doesn't, as it's only what may be watched next.
 pub fn planNow(db: *Db, arena: std.mem.Allocator) !download.Plan {
     const s = try download.settings(freightOf(db), arena) orelse return error.NoDownloads;
     const done = try finishedWith(db, arena, s.source);
     var p = try planner(db, arena);
     for (done) |h| try p.leave(arena, itemOf(h.key));
     try p.keepWanted(arena);
+    const wanted_missing = p.missing;
     const v: *Video = @ptrCast(@alignCast(p.items.context));
     for (try nexts.all(db, arena)) |n| {
         const d = try v.detail(arena, n.group) orelse continue;
@@ -462,6 +465,7 @@ pub fn planNow(db: *Db, arena: std.mem.Allocator) !download.Plan {
             });
         }
     }
+    p.missing = wanted_missing;
     return p.plan(done);
 }
 
@@ -563,6 +567,38 @@ test "reconciling keeps what's wanted and the next episodes, and deletes watched
     try nexts.set(fx.c, arena, "t/s/firefly/-", .all);
     _ = try remove(io, arena, fx.c, null, "t/s/firefly/-/e/s01");
     try std.testing.expectEqual(0, (try nexts.all(fx.c, arena)).len);
+}
+
+test "a wanted item with no copy to fetch fails; a next episode with none doesn't" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const fx = try Fixture.open(std.testing.io);
+    defer fx.close();
+    const r = fx.replica();
+    const nas = try video.addSource(fx.c, "http://127.0.0.1:1/", .{});
+    const nas_field = try std.fmt.allocPrint(arena, sources_.copy_field ++ "{s}", .{&nas});
+    try r.write(2, "t/m/alien/1979", "name", "Alien");
+    try r.write(2, "t/s/firefly/-", "name", "Firefly");
+    // The second episode's only copy is on a path unfit to fetch to.
+    try r.write(2, "t/m/alien/1979/v/-/r/-", nas_field, "Alien (1979).mp4\t1000\t1");
+    try r.write(2, "t/s/firefly/-/e/s01e01/r/-", nas_field, "Firefly/S01E01.mp4\t1001\t1");
+    try r.write(2, "t/s/firefly/-/e/s01e02/r/-", nas_field, ".hidden/S01E02.mp4\t1002\t1");
+    const downloads = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    try download.configure(freightOf(fx.c), arena, downloads, "http://hal.local:8008/downloads/");
+    try nexts.set(fx.c, arena, "t/s/firefly/-", .{ .next = 2 });
+
+    var p = try planNow(fx.c, arena);
+    try std.testing.expectEqual(0, p.missing);
+    try std.testing.expectEqual(1, p.files.len);
+    // Alien wanted, then its only copy moved to such a path.
+    try want(fx.c, arena, "t/m/alien/1979", "");
+    try r.write(3, "t/m/alien/1979/v/-/r/-", nas_field, ".hidden/Alien (1979).mp4\t1000\t1");
+    p = try planNow(fx.c, arena);
+    try std.testing.expectEqual(1, p.missing);
+    try std.testing.expectEqual(1, p.files.len);
 }
 
 test "with no quality given, an item lacking the commonest comes in the nearest lower" {
