@@ -16,6 +16,15 @@ struct PlayRequest: Codable, Hashable, Identifiable {
         /// for when none of them loads: the race picks the fastest copy,
         /// never another quality.
         var contenders = 1
+
+        /// The same item from `url`, one of `copies`, the rest its
+        /// alternates.
+        func copy(_ url: URL, of copies: [URL]) -> Entry {
+            var entry = self
+            entry.url = url
+            entry.alternates = copies.filter { $0 != url }
+            return entry
+        }
     }
 
     /// What plays first, and where in it.

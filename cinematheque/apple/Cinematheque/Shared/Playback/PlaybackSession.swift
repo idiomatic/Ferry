@@ -1,4 +1,5 @@
 import AVFoundation
+import FreightKit
 import os
 
 /// Plays a request's queue straight from sources, one item after
@@ -7,7 +8,8 @@ import os
 /// where it's paused, and where it's closed, so stopping within the first
 /// 10 seconds deletes it (the core's rule); and marking each item watched
 /// at its end. A copy that fails, loading or mid-play, gives way to the
-/// item's next. The players wrap it in their platforms' views.
+/// item's next (FreightKit's `Failover`). The players wrap it in their
+/// platforms' views.
 @MainActor
 final class PlaybackSession {
     /// The whole queue up front: it goes on to the next item at each one's
@@ -38,10 +40,11 @@ final class PlaybackSession {
     private var current: NSKeyValueObservation?
     private var status: NSKeyValueObservation?
     /// What tells of a copy failing mid-play: its item's failing, its
-    /// errors, and stalls (`watchCopies`).
-    private var itemStatus: NSKeyValueObservation?
-    private var failures: [NSObjectProtocol] = []
-    private var stall: Task<Void, Never>?
+    /// errors, and stalls.
+    private var watch: CopyWatch?
+    private let failover = Failover()
+    /// A copy giving way to another mid-play, canceled as it closes.
+    private var recovering: Task<Void, Never>?
     /// While a copy gives way to another mid-play (`failOver`), the
     /// pause and change of item that brings aren't the person's.
     private var failingOver = false
@@ -118,39 +121,53 @@ final class PlaybackSession {
     }
 
     /// Puts the copy of `playerItem`'s item whose server answers first
-    /// (copy racing, `Library.race`) in its place, if that's another copy; returns
-    /// the one to play.
+    /// (copy racing, `Library.race`) in its place, if that's another copy;
+    /// returns the one to play.
     private func prefer(_ playerItem: AVPlayerItem) async -> AVPlayerItem {
         // A download plays from its file, with nothing to race.
-        guard var entry = entries[ObjectIdentifier(playerItem)], entry.contenders > 1, !entry.url.isFileURL else { return playerItem }
+        guard let entry = entries[ObjectIdentifier(playerItem)], entry.contenders > 1, !entry.url.isFileURL else { return playerItem }
         // Only the chosen quality's copies race; the rest follow, in order.
-        let all = [entry.url] + entry.alternates
-        let ordered = await library.race(Array(all.prefix(entry.contenders))) + all.dropFirst(entry.contenders)
+        let ordered = await Failover.ordered([entry.url] + entry.alternates, racing: entry.contenders, race: library.race)
         // The race took a while: the item may have played or been dropped.
         guard !closed, let first = ordered.first, entries[ObjectIdentifier(playerItem)] != nil, player.items().contains(playerItem) else { return playerItem }
-        entry.alternates = Array(ordered.dropFirst())
+        let chosen = entry.copy(first, of: ordered)
         guard first != entry.url else {
-            entries[ObjectIdentifier(playerItem)] = entry
+            entries[ObjectIdentifier(playerItem)] = chosen
             return playerItem
         }
-        entry.url = first
-        return replace(playerItem, with: entry)
+        return replace(playerItem, with: chosen)
     }
 
     /// Waits for `playerItem` to load. If it fails (its source asleep,
     /// say, or its drive unplugged), puts the item's next copy in its place,
     /// until one loads or none is left; returns the one that loaded, if any.
     private func loaded(_ playerItem: AVPlayerItem) async -> AVPlayerItem? {
+        guard let entry = entries[ObjectIdentifier(playerItem)] else { return nil }
         var trying = playerItem
-        while true {
-            while trying.status == .unknown, !closed { try? await Task.sleep(for: .milliseconds(20)) }
-            if closed { return nil }
-            if trying.status == .readyToPlay { return trying }
-            guard var entry = entries[ObjectIdentifier(trying)] else { return nil }
-            library.raceLost(entry.url)
-            guard !entry.alternates.isEmpty else { return nil }
-            entry.url = entry.alternates.removeFirst()
-            trying = replace(trying, with: entry)
+        let copies = [entry.url] + entry.alternates
+        let url = await failover.start(copies, load: { url in
+            if trying !== playerItem || url != entry.url { trying = replace(trying, with: entry.copy(url, of: copies)) }
+            return await ready(trying)
+        }, note: noted(entry))
+        return url == nil || closed ? nil : trying
+    }
+
+    /// Waits for `playerItem` to load or fail; whether it's ready to play.
+    private func ready(_ playerItem: AVPlayerItem) async -> Bool {
+        while playerItem.status == .unknown, !closed { try? await Task.sleep(for: .milliseconds(20)) }
+        return playerItem.status == .readyToPlay && !closed
+    }
+
+    /// Logs what failing over did, and tells copy racing of a copy lost.
+    private func noted(_ entry: PlayRequest.Entry) -> (Failover.Note) -> Void {
+        { [library] note in
+            switch note {
+            case .lost(let url): library.raceLost(url)
+            case .refused(let url): Self.log.notice("Playing \(entry.item, privacy: .public): not trying \(url.host() ?? "a copy", privacy: .public), another device's source at this one's own network")
+            case .waiting:
+                library.raceLost(entry.url)
+                Self.log.notice("Playing \(entry.item, privacy: .public): no copy answers; checking every 5 seconds")
+            }
         }
     }
 
@@ -210,7 +227,7 @@ final class PlaybackSession {
                 self.item = entry.item
                 self.onItem?(entry)
                 // A queued item that doesn't load fails over as it fails
-                // (`watchCopies`).
+                // (`troubled`).
                 self.noteStreaming()
             }
         }
@@ -233,7 +250,6 @@ final class PlaybackSession {
             Task { @MainActor in
                 guard let self, !self.closed else { return }
                 if status == .playing { self.started = true }
-                self.watchStall(status)
                 guard !self.failingOver else { return }
                 if status != .paused { self.meantToPlay = true }
                 // Paused by the person, not by its copy failing.
@@ -244,7 +260,11 @@ final class PlaybackSession {
                 self.noteStreaming()
             }
         }
-        watchCopies()
+        // Mid-play, a copy that stops serving (its file deleted, its drive
+        // unplugged, its source gone or not sharing) gives way to the
+        // item's first copy that answers, as its item fails, logs an
+        // error, or stalls.
+        watch = CopyWatch(player) { [weak self] item, trouble in self?.troubled(item, trouble) }
         ended = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             let id = (note.object as AnyObject?).map(ObjectIdentifier.init)
             MainActor.assumeIsolated {
@@ -255,72 +275,32 @@ final class PlaybackSession {
         }
     }
 
-    /// Mid-play, a copy that stops serving (its file deleted, its drive
-    /// unplugged, its source gone or not sharing) gives way to the item's
-    /// first copy that answers (`failOver`), as its item fails, logs an
-    /// error, or stalls.
-    private func watchCopies() {
-        itemStatus = player.observe(\.currentItem?.status, options: [.new]) { [weak self] player, _ in
-            guard let failing = player.currentItem, failing.status == .failed else { return }
-            // The item itself: the player may drop a failed one before the
-            // main actor looks.
-            Task { @MainActor in await self?.failOver(failing) }
-        }
-        let center = NotificationCenter.default
-        failures = [AVPlayerItem.failedToPlayToEndTimeNotification, AVPlayerItem.newErrorLogEntryNotification].map { name in
-            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
-                guard let failing = note.object as? AVPlayerItem else { return }
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    Task { await self.failOver(failing) }
-                }
-            }
-        }
-    }
-
-    /// A stall has its copy checked every 5 seconds while it lasts
-    /// (`stallChecks` counting them); a copy that still answers is given
-    /// the first 5 seconds, then reloaded, as the player doesn't retry
-    /// one that came back (a Mac sharing again) by itself.
-    private func watchStall(_ status: AVPlayer.TimeControlStatus) {
-        guard status == .waitingToPlayAtSpecifiedRate, player.reasonForWaitingToPlay != .noItemToPlay else {
-            stall?.cancel()
-            stall = nil
-            stallChecks = 0
-            return
-        }
-        guard stall == nil else { return }
-        stall = Task { [weak self] in
-            while true {
-                try? await Task.sleep(for: .seconds(5))
-                guard !Task.isCancelled, let session = self, let playing = session.player.currentItem else { return }
-                session.stallChecks += 1
-                await session.failOver(playing)
-            }
-        }
-    }
-
     /// The item whose copy is being checked, so its signals check it once.
     private var checking: ObjectIdentifier?
-    /// How many times the stall under way has been checked.
-    private var stallChecks = 0
+
+    /// Checks `failing`'s copy, troubled so, and fails it over unless it
+    /// still serves (`Failover.stillServes`), if it's still the item
+    /// playing: still queued, or dropped by the player as it failed.
+    private func troubled(_ failing: AVPlayerItem, _ trouble: CopyTrouble) {
+        let id = ObjectIdentifier(failing)
+        guard !closed, !failingOver, checking != id, let entry = entries[id],
+              player.currentItem === failing || (failing.status == .failed && !player.items().contains(failing)) else { return }
+        checking = id
+        let trouble = failing.status == .failed ? .failed : trouble
+        recovering = Task {
+            defer { if checking == id { checking = nil } }
+            if await failover.stillServes(entry.url, trouble) { return }
+            guard !closed, !failingOver, entries[id] != nil else { return }
+            await failOver(failing, entry)
+        }
+    }
 
     /// Puts a fresh player item of `failing`'s item in its place, from
-    /// where it was, playing on if it was meant to: of the item's first copy
-    /// that answers (`answers`) and loads, its own first, the others in
-    /// order, checked every 5 seconds while none does (sources asleep, a
-    /// Mac not sharing), until one does or it's closed. Unless its copy
-    /// still answers within a stall's first check, merely slow.
-    private func failOver(_ failing: AVPlayerItem) async {
-        let id = ObjectIdentifier(failing)
-        guard !closed, !failingOver, checking != id, let entry = entries[id] else { return }
-        // Not one it's done with: still queued, or dropped by the player
-        // as it failed.
-        guard player.currentItem === failing || (failing.status == .failed && !player.items().contains(failing)) else { return }
-        checking = id
-        defer { if checking == id { checking = nil } }
-        if failing.status != .failed, stallChecks < 2, await Self.answers(entry.url) { return }
-        guard !closed, !failingOver, entries[id] != nil else { return }
+    /// where it was, playing on if it was meant to, of the item's first
+    /// copy that answers and loads, its own first, the others in order,
+    /// checked every 5 seconds while none does, until one does or it's
+    /// closed; but leaving if it hadn't begun (`Failover.failOver`).
+    private func failOver(_ failing: AVPlayerItem, _ entry: PlayRequest.Entry) async {
         failingOver = true
         defer { failingOver = false }
         let at = failing.currentTime()
@@ -328,53 +308,27 @@ final class PlaybackSession {
         let copies = [entry.url] + entry.alternates
         Self.log.notice("Playing \(entry.item, privacy: .public): the copy from \(entry.url.host() ?? "a file", privacy: .public) stopped at \(Int(at.seconds))s; trying its copies (\(copies.count))")
         var trying = failing
-        var waiting = false
-        while !closed {
-            for url in copies where !closed {
-                guard await Self.answers(url), !closed else { continue }
-                var next = entry
-                next.url = url
-                next.alternates = copies.filter { $0 != url }
-                trying = replace(trying, with: next)
-                while trying.status == .unknown, !closed { try? await Task.sleep(for: .milliseconds(20)) }
-                guard trying.status == .readyToPlay, !closed else {
-                    library.raceLost(url)
-                    continue
-                }
-                if at.isNumeric, at.seconds > 0 {
-                    await player.seek(to: at, toleranceBefore: .zero, toleranceAfter: .zero)
-                }
-                Self.log.notice("Playing \(entry.item, privacy: .public) on from \(url.host() ?? "a file", privacy: .public)")
-                if resume { player.play() }
-                return
+        let begun = at.isNumeric && at.seconds >= Failover.begun
+        let outcome = await failover.failOver(copies, begun: begun, load: { url in
+            trying = replace(trying, with: entry.copy(url, of: copies))
+            guard await ready(trying) else { return false }
+            if at.isNumeric, at.seconds > 0 {
+                await player.seek(to: at, toleranceBefore: .zero, toleranceAfter: .zero)
             }
-            if !waiting {
-                waiting = true
-                library.raceLost(entry.url)
-                // Not waited on before it's begun: nothing of it was seen.
-                guard at.isNumeric, at.seconds >= 1 else {
-                    Self.log.notice("Playing \(entry.item, privacy: .public): no copy answers before it began; leaving")
-                    library.say("Couldn't play \(entry.title): none of its copies could be reached.")
-                    onGaveUp?()
-                    return
-                }
-                Self.log.notice("Playing \(entry.item, privacy: .public): no copy answers; checking every 5 seconds")
-            }
-            try? await Task.sleep(for: .seconds(5))
+            return true
+        }, note: noted(entry))
+        switch outcome {
+        case .playing(let url):
+            Self.log.notice("Playing \(entry.item, privacy: .public) on from \(url.host() ?? "a file", privacy: .public)")
+            if resume { player.play() }
+        case .gaveUp:
+            library.raceLost(entry.url)
+            Self.log.notice("Playing \(entry.item, privacy: .public): no copy answers before it began; leaving")
+            library.say("Couldn't play \(entry.title): none of its copies could be reached.")
+            onGaveUp?()
+        case .canceled:
+            break
         }
-    }
-
-    /// Whether `url`'s copy is still there: a file, or a server answering
-    /// a 1-byte range read within 5 seconds.
-    private static func answers(_ url: URL) async -> Bool {
-        if url.isFileURL { return FileManager.default.fileExists(atPath: url.path) }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
-        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        guard let (bytes, response) = try? await URLSession.shared.bytes(for: request) else { return false }
-        // Only its headers are wanted.
-        bytes.task.cancel()
-        // A server without ranges couldn't play it either.
-        return (response as? HTTPURLResponse)?.statusCode == 206
     }
 
     /// Takes the sound from where it is to `volume` (1, full; 0, silent)
@@ -421,9 +375,8 @@ final class PlaybackSession {
         if let ended { NotificationCenter.default.removeObserver(ended) }
         current?.invalidate()
         status?.invalidate()
-        itemStatus?.invalidate()
-        failures.forEach(NotificationCenter.default.removeObserver)
-        stall?.cancel()
+        watch?.stop()
+        recovering?.cancel()
         if player.rate != 0 { stopped() }
         player.pause()
     }
