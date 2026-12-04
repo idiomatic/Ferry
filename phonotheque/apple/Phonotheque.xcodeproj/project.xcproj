@@ -14,8 +14,7 @@
     {
       "kind": "local",
       "path": "../../ferry/apple/FerryKit",
-    },
-    {
+    }, {
       "kind": "local",
       "path": "../../freight/apple/FreightKit",
     },
@@ -90,8 +89,7 @@
           "package": "FerryKit",
           "product-name": "FerryKit",
           "build-phase": { "build-phase": "frameworks" },
-        },
-        {
+        }, {
           "package": "FreightKit",
           "product-name": "FreightKit",
           "build-phase": { "build-phase": "frameworks" },
