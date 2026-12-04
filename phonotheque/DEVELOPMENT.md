@@ -49,6 +49,17 @@ Each records its steps and results in `docs/spikes/`, its conclusions moving int
   * **Chapter headings in its language:** [ChapterSurvey.swift](apple/Phonotheque/Transcripts/ChapterSurvey.swift)'s words ("Chapter", "Part", "Prologue", spoken numbers) are English's; others' to add a language at a time, the survey off (saying why) for a language without them.
   * **Unresolved:** whether a book's language may change by track (a foreword in English), and whether segments and transcripts made in a wrong language are thrown away when it's set (their cache entries and file then by language).
 
+## Storefront
+
+For [the storefront](storefront/README.md), `idiomatic/Phonotheque`, made with its stubs, README, and license, but nothing released:
+
+* **The first release:** the monorepo pushed (the stubs call its workflows on its `main`); build.zig.zon's version set to Version.xcconfig's (0.1.0 and 0.1), [build.zig](build.zig) defaulting to the `.zon`'s as released and `check` holding Version.xcconfig to it, as Cinematheque's do; CHANGELOG.md's Unreleased renamed `## 0.1`; then the tag `phonotheque-v0.1`.
+* **The iPhone app's distribution:** TestFlight or the App Store, needing a team's signing, which CI hasn't; until then it's built from source.
+* **The Mac app's signing:** ad hoc, so Gatekeeper refuses it downloaded until it's signed with a Developer ID and notarized, as Cinematheque plans too.
+* **Social preview:** 1280×640, from a hero screenshot with the app's name over it, uploaded by hand in the repository's settings, as Cinematheque's is.
+* **Screenshots** of the Mac and iPhone apps on a mock library of generated audiobooks, in `docs/screenshots`, shown in the README by URL, as Cinematheque's are.
+* **Issue templates and badges,** as [Cinematheque's](../cinematheque/DEVELOPMENT.md#storefront).
+
 ## Future
 
 * **Web client:** shelves, a book's page, and its player (`<audio>`, Media Session), served by the command-line app; AIFF only where Safari plays it.

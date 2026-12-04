@@ -23,18 +23,11 @@ When each routine task was last done, for which part, and the commit it looked a
 
 The monorepo's own, from the code review and security audit of its builds and CI of 2026-12-03 (since `e287964`), by severity.
 
-* **Medium: the release version reaches shell scripts unchecked:** [cinematheque-release.yml:63](.github/workflows/cinematheque-release.yml:63) (and 109, 137, 144, 176, 204) pastes `steps.version.outputs.version` and `.tag`, from a dispatch input or a tag name, into `run:` scripts, in the release job with `contents: write`. Refuse anything but `^[0-9]+\.[0-9]+(\.[0-9]+)?$`, and pass outputs through `env:`.
-* **Medium: tag pushes likely get no CI run:** [ferry.yml:9](.github/workflows/ferry.yml:9), [freight.yml:8](.github/workflows/freight.yml:8), [cinematheque.yml:10](.github/workflows/cinematheque.yml:10), [check.yml:10](.github/workflows/check.yml:10) filter pushes by `paths` alone, and a release commit is Markdown alone (inferred from GitHub's behavior). Add `branches` and `tags`, or test in the release's build jobs.
-* **Low: the storefront job's write token is readable by what it runs:** [cinematheque-storefront.yml:25](.github/workflows/cinematheque-storefront.yml:25) checks out with `persist-credentials` before running the monorepo's code; set it false.
+* **Medium: tag pushes likely get no CI run:** [ferry.yml:9](.github/workflows/ferry.yml:9), [freight.yml:8](.github/workflows/freight.yml:8), [cinematheque.yml:10](.github/workflows/cinematheque.yml:10), [phonotheque.yml:10](.github/workflows/phonotheque.yml:10), [check.yml:10](.github/workflows/check.yml:10) filter pushes by `paths` alone, and a release commit is Markdown alone (inferred from GitHub's behavior). Add `branches` and `tags`, or test in the release's build jobs.
 * **Low: the layers check skips Cinematheque's command-line app:** [tools/layers.zig:36](tools/layers.zig:36) walks only the parts it lists, so `cinematheque/cli/src` passes unchecked; fail on a `src/` with no entry.
 * **Low: the layers scanner reads strings for imports:** [tools/layers.zig:207](tools/layers.zig:207); tokenize instead.
 * **Low: the layers tool's doc misstates its exit codes:** [tools/layers.zig:5](tools/layers.zig:5) says 0 or 1; a usage error is 2.
-* **Low: the root build's header comment is stale:** [build.zig:7](build.zig:7) misses the layers tool's tests.
 * **Low: macOS end-to-end failures never fail CI:** [cinematheque.yml:103](.github/workflows/cinematheque.yml:103)'s `continue-on-error` covers all of test.sh, which now skips discovery itself.
-
-## Releases
-
-* **Storefronts for every app:** Phonotheque's, as Cinematheque's is ([cinematheque/storefront](cinematheque/storefront/README.md)), the reusable workflows generalized by the app's directory once there are two.
 
 ## History
 
