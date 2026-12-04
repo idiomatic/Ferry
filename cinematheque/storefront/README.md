@@ -6,7 +6,7 @@ Cinematheque is developed here, in the monorepo, but people find, download, and 
 
 | File | Made by |
 |---|---|
-| `README.md` | [readme.zig](readme.zig), from [../README.md](../README.md): every relative link (inline or a reference definition, but in code) made absolute, into this repository (images by their raw URLs, so GitHub shows them; one climbing past its root failing), and a line under the title saying where it's developed |
+| `README.md` | the monorepo's [storefront-readme.zig](../../tools/storefront-readme.zig), shared with [Phonotheque's](../../phonotheque/storefront/README.md) (`zig run tools/storefront-readme.zig -- cinematheque cinematheque/README.md OUT idiomatic/Ferry main`), from [../README.md](../README.md): every relative link (inline or a reference definition, but in code) made absolute, into this repository (images by their raw URLs, so GitHub shows them; one climbing past its root failing), and a line under the title saying where it's developed |
 | `LICENSE` | copied from the monorepo's [LICENSE](../../LICENSE) |
 | `.github/workflows/release.yml` | [workflows/release.yml](workflows/release.yml), copied by hand |
 | `.github/workflows/storefront.yml` | [workflows/storefront.yml](workflows/storefront.yml), copied by hand |
@@ -18,7 +18,7 @@ The two workflows are stubs: each calls a reusable workflow of this repository's
 
 * **Builds and tests** run here, in the monorepo's [cinematheque.yml](../../.github/workflows/cinematheque.yml), as Cinematheque, Freight, or Ferry changes; the storefront runs none of its own, having no code.
 * **The README and license** are brought up to date daily, or at once by hand (`gh workflow run storefront -R idiomatic/Cinematheque`), committed only if changed.
-* **Releases:** a tag here, `cinematheque-v0.2` on a commit whose [build.zig.zon](../build.zig.zon) says 0.2.0 (a zero patch dropped) and whose [CHANGELOG.md](../CHANGELOG.md) has a `## 0.2` section, is released there as `v0.2` within a day, or at once by hand (`gh workflow run release -R idiomatic/Cinematheque -f version=0.2`): the command-line app for macOS and Linux, and the Mac app, each with its checksum, the changelog's section its notes. The release, and the token making it, are the storefront's; the code is checked out from this public repository, needing no secret.
+* **Releases:** a tag here, `cinematheque-v0.2` on a commit whose [build.zig.zon](../build.zig.zon) says 0.2.0 (a zero patch dropped), whose [Version.xcconfig](../apple/Version.xcconfig) says 0.2, and whose [CHANGELOG.md](../CHANGELOG.md) has a `## 0.2` section, is released there as `v0.2` within a day, or at once by hand (`gh workflow run release -R idiomatic/Cinematheque -f version=0.2`): the command-line app for macOS and Linux, and the Mac app, each with its checksum, the changelog's section its notes. The checks and notes are the monorepo's [release-check.sh](../../tools/release-check.sh), which refuses a version but digits and dots. The release, and the token making it, are the storefront's; the code is checked out from this public repository, needing no secret.
 * **Pull, not push:** the storefront fetches from here, so the monorepo holds no token for it. Its cost: up to a day's delay unless run by hand, and GitHub stops a repository's schedules after 60 days without a commit, which a release or a README change resets; a run by hand restarts them.
 
 ## Marketing

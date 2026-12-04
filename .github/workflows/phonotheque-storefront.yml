@@ -1,0 +1,53 @@
+# Brings Phonotheque's storefront (the repository calling this, see
+# phonotheque/storefront/README.md) up to date with this repository's
+# main: its README, made from phonotheque/README.md with every link into
+# this repository by tools/storefront-readme.zig, and the license. Called,
+# not run here; commits only when something changed, never its workflows
+# (which a workflow's token can't change). No checkout keeps the token, so
+# the monorepo's code runs without it; only the push uses it.
+name: Phonotheque storefront
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  storefront:
+    name: README and license
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          path: storefront
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: idiomatic/Ferry
+          path: monorepo
+          persist-credentials: false
+      # The monorepo's pinned Zig (.github/actions/zig).
+      - uses: ./monorepo/.github/actions/zig
+      - name: Make them
+        run: |
+          zig run monorepo/tools/storefront-readme.zig -- \
+            phonotheque monorepo/phonotheque/README.md storefront/README.md idiomatic/Ferry main
+          cp monorepo/LICENSE storefront/LICENSE
+      - name: Commit what changed
+        working-directory: storefront
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add README.md LICENSE
+          if git diff --cached --quiet; then
+            echo "Already up to date."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "README and license as of idiomatic/Ferry@$(git -C ../monorepo rev-parse --short=12 HEAD)"
+          # gh as git's credential helper, reading the token as it pushes.
+          gh auth setup-git
+          git push -q

@@ -1,15 +1,15 @@
 # Builds and tests Cinematheque: its core and command-line app (and its
 # end-to-end test) on macOS and Linux (Ubuntu on x86_64 and aarch64;
-# Alpine, Fedora, and Debian on x86_64, as containers), its storefront's
+# Alpine, Fedora, and Debian on x86_64, as containers), the storefronts'
 # README maker, and its Apple app for macOS and the tvOS and iOS
 # simulators, as it, Freight, or Ferry changes (not documentation alone).
 name: Cinematheque
 
 on:
   push:
-    paths: ["cinematheque/**", "freight/**", "ferry/**", ".github/workflows/cinematheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
+    paths: ["cinematheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", ".github/workflows/cinematheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
   pull_request:
-    paths: ["cinematheque/**", "freight/**", "ferry/**", ".github/workflows/cinematheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
+    paths: ["cinematheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", ".github/workflows/cinematheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
 
 permissions:
   contents: read
@@ -84,8 +84,8 @@ jobs:
           # All of history and tags, for the build's `git describe`.
           fetch-depth: 0
       - uses: ./.github/actions/zig
-      - name: The storefront's README maker
-        run: zig test cinematheque/storefront/readme.zig
+      - name: The storefronts' README maker
+        run: zig test tools/storefront-readme.zig
       - name: Tests (the core's, its C interface's, and the command-line app's)
         working-directory: cinematheque
         run: zig build test

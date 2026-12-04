@@ -1,17 +1,21 @@
-//! Cinematheque's README as its storefront repository shows it: every
-//! relative link made absolute, into the monorepo at a ref (images by
-//! their raw URLs, so GitHub shows them; the rest by their pages), and a
-//! line under the title saying where it's developed.
+//! An app's README as its storefront repository shows it (each app's
+//! storefront/README.md says what that holds): every relative link made
+//! absolute, into the monorepo at a ref (images by their raw URLs, so
+//! GitHub shows them; the rest by their pages), and a line under the title
+//! saying where it's developed.
 //!
-//!   zig run readme.zig -- README.md OUT REPOSITORY REF
+//!   zig run tools/storefront-readme.zig -- PART README OUT REPOSITORY REF
 //!
-//! REPOSITORY is the monorepo's `owner/name`, REF a branch or tag; links
-//! are read relative to `cinematheque/`, as the README sits there.
+//! PART is the app's directory in the monorepo (`cinematheque`), where its
+//! README sits, so links are read relative to it; REPOSITORY the
+//! monorepo's `owner/name`; REF a branch or tag. Exits 0 on success, 1 on
+//! a failure (a link climbing past the repository's root), and 2 on a
+//! usage error.
 
 const std = @import("std");
 const Io = std.Io;
 
-const part = "cinematheque/";
+const usage = "usage: storefront-readme PART README OUT REPOSITORY REF\n";
 
 pub fn main(init: std.process.Init) !u8 {
     const io = init.io;
@@ -19,13 +23,13 @@ pub fn main(init: std.process.Init) !u8 {
     const args = try init.minimal.args.toSlice(arena);
     var buffer: [256]u8 = undefined;
     var stderr = Io.File.stderr().writer(io, &buffer);
-    if (args.len != 5) {
-        try stderr.interface.writeAll("usage: readme README OUT REPOSITORY REF\n");
+    if (args.len != 6 or !validPart(args[1])) {
+        try stderr.interface.writeAll(usage);
         try stderr.interface.flush();
         return 2;
     }
-    const text = try Io.Dir.cwd().readFileAlloc(io, args[1], arena, .limited(1 << 20));
-    const out = storefront(arena, text, .{ .repository = args[3], .ref = args[4] }) catch |err| switch (err) {
+    const text = try Io.Dir.cwd().readFileAlloc(io, args[2], arena, .limited(1 << 20));
+    const out = storefront(arena, text, .{ .part = args[1], .repository = args[4], .ref = args[5] }) catch |err| switch (err) {
         error.PastRoot => {
             try stderr.interface.writeAll("readme: a link climbs past the repository's root\n");
             try stderr.interface.flush();
@@ -33,11 +37,19 @@ pub fn main(init: std.process.Init) !u8 {
         },
         else => return err,
     };
-    try Io.Dir.cwd().writeFile(io, .{ .sub_path = args[2], .data = out });
+    try Io.Dir.cwd().writeFile(io, .{ .sub_path = args[3], .data = out });
     return 0;
 }
 
+/// A part's directory: one name, at the monorepo's top.
+fn validPart(name: []const u8) bool {
+    if (name.len == 0 or std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) return false;
+    return std.mem.indexOfAny(u8, name, "/\\") == null;
+}
+
 pub const Where = struct {
+    /// The app's directory in the monorepo (`cinematheque`), its README's.
+    part: []const u8,
     repository: []const u8,
     ref: []const u8,
 };
@@ -77,7 +89,7 @@ pub fn storefront(arena: std.mem.Allocator, text: []const u8, where: Where) ![]c
         }
         if (!noted and std.mem.startsWith(u8, line, "# ")) {
             try out.appendSlice(arena, line);
-            try out.print(arena, "\n\n<sub>Developed in [{s}](https://github.com/{s}/tree/{s}/cinematheque), beside Ferry, which it's built on; this repository holds its releases.</sub>", .{ where.repository, where.repository, where.ref });
+            try out.print(arena, "\n\n<sub>Developed in [{s}](https://github.com/{s}/tree/{s}/{s}), beside Ferry, which it's built on; this repository holds its releases.</sub>", .{ where.repository, where.repository, where.ref, where.part });
             noted = true;
             continue;
         }
@@ -188,7 +200,7 @@ fn absolute(arena: std.mem.Allocator, target: []const u8, where: Where) ![]const
     if (target.len == 0 or target[0] == '#' or target[0] == '/') return target;
     if (std.mem.indexOf(u8, target, "://") != null or std.mem.startsWith(u8, target, "mailto:")) return target;
     const hash = std.mem.indexOfScalar(u8, target, '#') orelse target.len;
-    const resolved = try resolve(arena, target[0..hash]);
+    const resolved = try resolve(arena, where.part, target[0..hash]);
     const path = try std.mem.replaceOwned(u8, arena, resolved, " ", "%20");
     return if (image(path))
         std.fmt.allocPrint(arena, "https://raw.githubusercontent.com/{s}/{s}/{s}{s}", .{ where.repository, where.ref, path, target[hash..] })
@@ -196,12 +208,11 @@ fn absolute(arena: std.mem.Allocator, target: []const u8, where: Where) ![]const
         std.fmt.allocPrint(arena, "https://github.com/{s}/blob/{s}/{s}{s}", .{ where.repository, where.ref, path, target[hash..] });
 }
 
-/// `cinematheque/` joined with a relative path, `.` and `..` resolved; a
-/// `..` past the repository's root, `PastRoot`.
-fn resolve(arena: std.mem.Allocator, relative: []const u8) ![]const u8 {
+/// The part's directory joined with a relative path, `.` and `..`
+/// resolved; a `..` past the repository's root, `PastRoot`.
+fn resolve(arena: std.mem.Allocator, part: []const u8, relative: []const u8) ![]const u8 {
     var segments: std.ArrayList([]const u8) = .empty;
-    var parts = std.mem.splitScalar(u8, part[0 .. part.len - 1], '/');
-    while (parts.next()) |s| try segments.append(arena, s);
+    try segments.append(arena, part);
     var rest = std.mem.splitScalar(u8, relative, '/');
     while (rest.next()) |s| {
         if (s.len == 0 or std.mem.eql(u8, s, ".")) continue;
@@ -225,7 +236,7 @@ test "links into the monorepo, images raw" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const where: Where = .{ .repository = "idiomatic/Ferry", .ref = "cinematheque-v0.2" };
+    const where: Where = .{ .part = "cinematheque", .repository = "idiomatic/Ferry", .ref = "cinematheque-v0.2" };
     const out = try storefront(arena,
         \\# Cinematheque
         \\
@@ -248,7 +259,7 @@ test "reference definitions and bracketed paths, but not code" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const where: Where = .{ .repository = "idiomatic/Ferry", .ref = "main" };
+    const where: Where = .{ .part = "cinematheque", .repository = "idiomatic/Ferry", .ref = "main" };
     const out = try storefront(arena,
         \\See [the guide][guide], [notes](<docs/My Notes.md>), and `[x](docs/a.md)` or `` `[y](b.md)` ``.
         \\
@@ -283,8 +294,28 @@ test "a path past the repository's root fails" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const where: Where = .{ .repository = "idiomatic/Ferry", .ref = "main" };
+    const where: Where = .{ .part = "cinematheque", .repository = "idiomatic/Ferry", .ref = "main" };
     try std.testing.expectEqualStrings("[up](https://github.com/idiomatic/Ferry/blob/main/AGENTS.md)", try storefront(arena, "[up](../AGENTS.md)", where));
     try std.testing.expectError(error.PastRoot, storefront(arena, "[up](../../AGENTS.md)", where));
     try std.testing.expectError(error.PastRoot, storefront(arena, "[up]: ../../../x.md", where));
+}
+
+test "any part's README, and only a part's name" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const where: Where = .{ .part = "phonotheque", .repository = "idiomatic/Ferry", .ref = "main" };
+    try std.testing.expectEqualStrings(
+        \\# Phonotheque
+        \\
+        \\<sub>Developed in [idiomatic/Ferry](https://github.com/idiomatic/Ferry/tree/main/phonotheque), beside Ferry, which it's built on; this repository holds its releases.</sub>
+        \\
+        \\[AGENTS.md](https://github.com/idiomatic/Ferry/blob/main/phonotheque/AGENTS.md), [LICENSE](https://github.com/idiomatic/Ferry/blob/main/LICENSE)
+    , try storefront(arena,
+        \\# Phonotheque
+        \\
+        \\[AGENTS.md](AGENTS.md), [LICENSE](../LICENSE)
+    , where));
+    try std.testing.expect(validPart("phonotheque"));
+    for ([_][]const u8{ "", ".", "..", "a/b", "/x", "a\\b" }) |bad| try std.testing.expect(!validPart(bad));
 }

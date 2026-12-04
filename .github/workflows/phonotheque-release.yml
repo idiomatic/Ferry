@@ -1,0 +1,224 @@
+# Releases Phonotheque from a tag of this repository (`phonotheque-v0.1`)
+# into the repository calling it, Phonotheque's storefront
+# (phonotheque/storefront/README.md), as its release `v0.1`: the
+# command-line app for macOS and Linux, and the Mac app, each with its
+# checksum, with the version's section of phonotheque/CHANGELOG.md as its
+# notes. Called, not run here: the release, and the token making it, are
+# the caller's. The version, from a dispatch input or a tag's name, is
+# refused unless it's digits and dots, and reaches scripts only through
+# `env:`; no checkout keeps the token.
+name: Phonotheque release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version to release (0.1); empty for the newest tagged and not yet released
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  # This repository, where the tags and code are; the caller is where the
+  # release goes.
+  MONOREPO: idiomatic/Ferry
+
+jobs:
+  check:
+    name: Find the tag and check the notes
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: The version, else the newest tagged and not yet released
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.version }}
+          CALLER: ${{ github.repository }}
+        run: |
+          version=$WANTED
+          if [ -z "$version" ]; then
+            released=$(gh release list --repo "$CALLER" --json tagName --jq '.[].tagName')
+            version=$(git ls-remote --tags --refs "https://github.com/$MONOREPO" 'phonotheque-v*' \
+              | sed 's|.*refs/tags/phonotheque-v||' | grep -E '^[0-9]+\.[0-9]+(\.[0-9]+)?$' | sort -V | tail -1)
+            if [ -z "$version" ] || printf '%s\n' "$released" | grep -qx "v$version"; then
+              echo "Nothing to release."
+              exit 0
+            fi
+          fi
+          if ! printf '%s\n' "$version" | grep -qE '^[0-9]+\.[0-9]+(\.[0-9]+)?$' || [ "$(printf '%s\n' "$version" | wc -l)" -ne 1 ]; then
+            echo "::error::not a version (MAJOR.MINOR or MAJOR.MINOR.PATCH)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=phonotheque-v$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: steps.version.outputs.version != ''
+        with:
+          repository: ${{ env.MONOREPO }}
+          ref: ${{ steps.version.outputs.tag }}
+          persist-credentials: false
+      # The tag's build.zig.zon and Version.xcconfig say the version, and
+      # its changelog has its section, which is the release's notes.
+      - name: The version's checks and notes
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: tools/release-check.sh phonotheque "$VERSION" > notes.md
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.version.outputs.version != ''
+        with:
+          name: notes
+          path: notes.md
+
+  cli-linux:
+    name: Command-line app (Linux, ${{ matrix.arch }})
+    needs: check
+    if: needs.check.outputs.version != ''
+    strategy:
+      matrix:
+        include:
+          # Native runners, as it links the system's SQLite and Avahi.
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: ${{ env.MONOREPO }}
+          ref: ${{ needs.check.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      # The tag's own pinned Zig (.github/actions/zig).
+      - uses: ./.github/actions/zig
+      - name: Install SQLite and Avahi
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-dev libavahi-compat-libdnssd-dev
+      # ReleaseSafe, never ReleaseFast (see ferry/AGENTS.md's
+      # Implementation); the version given, as build.zig gives none of its
+      # own yet.
+      - name: Build
+        working-directory: phonotheque
+        run: |
+          zig build --release=safe -Dversion="$VERSION"
+          zig-out/bin/phonotheque --version
+      - name: Package
+        run: |
+          name="phonotheque-$VERSION-linux-$ARCH"
+          mkdir -p "dist/$name"
+          cp phonotheque/zig-out/bin/phonotheque LICENSE "dist/$name/"
+          tar -czf "dist/$name.tar.gz" -C dist "$name"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cli-linux-${{ matrix.arch }}
+          path: dist/*.tar.gz
+
+  cli-macos:
+    name: Command-line app (macOS)
+    needs: check
+    if: needs.check.outputs.version != ''
+    runs-on: xcode-27
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: ${{ env.MONOREPO }}
+          ref: ${{ needs.check.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      # The tag's own pinned Zig (.github/actions/zig).
+      - uses: ./.github/actions/zig
+      # Each architecture for macOS 15, the apps' minimum (a native build
+      # would require the runner's), against the SDK's SQLite.
+      - name: Build and package
+        run: |
+          sdk=$(xcrun --sdk macosx --show-sdk-path)
+          for arch in aarch64 x86_64; do
+            name="phonotheque-$VERSION-macos-$arch"
+            (cd phonotheque && zig build --release=safe -Dversion="$VERSION" -Dtarget="$arch-macos.15.0" --sysroot "$sdk" --search-prefix /usr --prefix "../dist/$name")
+            cp LICENSE "dist/$name/"
+            mv "dist/$name/bin/phonotheque" "dist/$name/"
+            rmdir "dist/$name/bin"
+            tar -czf "dist/$name.tar.gz" -C dist "$name"
+          done
+          "dist/phonotheque-$VERSION-macos-aarch64/phonotheque" --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cli-macos
+          path: dist/*.tar.gz
+
+  mac-app:
+    name: Mac app
+    needs: check
+    if: needs.check.outputs.version != ''
+    runs-on: xcode-27
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: ${{ env.MONOREPO }}
+          ref: ${{ needs.check.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      # The tag's own pinned Zig (.github/actions/zig).
+      - uses: ./.github/actions/zig
+      - name: Put Zig where the build phase finds it
+        run: sudo mkdir -p /usr/local/bin && sudo ln -sf "$(command -v zig)" /usr/local/bin/zig
+      # Release, universal, signed ad hoc (phonotheque/apple/Signing.xcconfig).
+      - name: Build
+        run: >
+          xcodebuild -project phonotheque/apple/Phonotheque.xcodeproj -scheme Phonotheque
+          -configuration Release -destination 'generic/platform=macOS'
+          -derivedDataPath build/DerivedData build
+      - name: Package
+        run: |
+          mkdir -p dist
+          app=build/DerivedData/Build/Products/Release/Phonotheque.app
+          codesign --verify --verbose "$app"
+          ditto -c -k --keepParent "$app" "dist/Phonotheque-$VERSION-macos.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mac-app
+          path: dist/*.zip
+
+  release:
+    name: GitHub release
+    needs: [check, cli-linux, cli-macos, mac-app]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: artifacts
+      - name: Checksums
+        run: |
+          mkdir dist
+          find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' \) -exec mv {} dist/ \;
+          cd dist
+          for file in *; do sha256sum "$file" > "$file.sha256"; done
+      # Tagged `v0.1` in the caller, at its newest commit, as its tag
+      # names the release there; the code's is this repository's tag.
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CALLER: ${{ github.repository }}
+        run: >
+          gh release create "v$VERSION" dist/*
+          --repo "$CALLER"
+          --title "Phonotheque $VERSION"
+          --notes-file artifacts/notes/notes.md

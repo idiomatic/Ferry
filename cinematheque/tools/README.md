@@ -8,7 +8,7 @@ Scripts that work alongside Cinematheque, outside the apps.
 
 ## Release notes
 
-[release-notes.sh](release-notes.sh) prints a version's section of [CHANGELOG.md](../CHANGELOG.md) (`tools/release-notes.sh 0.1`), failing if there's none, for the [release workflow](../../.github/workflows/cinematheque-release.yml)'s notes.
+The monorepo's [release-check.sh](../../tools/release-check.sh), shared with Phonotheque, checks a version against [build.zig.zon](../build.zig.zon) and [Version.xcconfig](../apple/Version.xcconfig) and prints its section of [CHANGELOG.md](../CHANGELOG.md) (`tools/release-check.sh cinematheque 0.1`, from the monorepo's top), failing, saying why, if any disagrees or there's no section, for the [release workflow](../../.github/workflows/cinematheque-release.yml)'s notes.
 
 ## A mock library
 
