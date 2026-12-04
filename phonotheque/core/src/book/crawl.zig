@@ -95,6 +95,10 @@ fn skipped(path: []const u8, skips: []const []const u8) bool {
     return false;
 }
 
+/// What a source's copies held as its last crawl filed them, by path: each
+/// one's key, size, and time.
+const Known = std.StringHashMapUnmanaged(struct { key: []const u8, size: ?u64, mtime: []const u8 });
+
 const Job = struct {
     path: []const u8,
     size: u64,
@@ -148,7 +152,7 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
     // What this source's copies hold now, by path: its key, if its file is
     // as it was.
     const held_field = try std.mem.concat(arena, u8, &.{ sources.copy_field, &source.id });
-    var known: std.StringHashMapUnmanaged(struct { key: []const u8, size: ?u64, mtime: []const u8 }) = .empty;
+    var known: Known = .empty;
     for (try db.scanAll(arena, "", &.{held_field})) |e| for (e.fields) |f| {
         const c = sources.copyIn(f.name, f.value) orelse continue;
         try known.put(arena, c.copy.path, .{ .key = e.key, .size = c.copy.size, .mtime = c.copy.mtime });
@@ -189,6 +193,8 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
     // The books and tracks read besides (`Reading.also`), described whole.
     var refreshed_books: std.StringArrayHashMapUnmanaged(void) = .empty;
     var refreshed_tracks: std.StringArrayHashMapUnmanaged(void) = .empty;
+    // The books given a cover embedded in the track that described them.
+    var embedded: std.StringHashMapUnmanaged(void) = .empty;
     // When this crawl described the covers it found, so a cover read
     // again from a file that looks unchanged is fetched afresh.
     const stamp = db.now();
@@ -219,13 +225,17 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
         try book_of_dir.put(arena, dirOf(j.path), k.book);
         try describeTrack(arena, &writes, k, t, h);
         const gop = try described.getOrPut(arena, k.book);
-        if (!gop.found_existing) try describeBook(arena, &writes, k.book, t, h, &source.id, j.path, stamp);
+        if (!gop.found_existing) {
+            try describeBook(arena, &writes, k.book, t, h, &source.id, j.path, stamp);
+            if (t.cover != null) try embedded.put(arena, k.book, {});
+        }
         if (options.reading == .also and options.reading.readsAnyway(j.path)) {
             try refreshed_books.put(arena, k.book, {});
             try refreshed_tracks.put(arena, k.track, {});
         }
     }
     stats.failures = failures.items;
+    try coverSidecars(db, arena, &writes, &source.id, listing.files, skips, &book_of_dir, &known, &embedded, &refreshed_books, stamp);
     // What they no longer say, emptied (a field is emptied, never deleted).
     try emptyUnwritten(arena, &writes, refreshed_books.keys(), &book_fields);
     try emptyUnwritten(arena, &writes, refreshed_tracks.keys(), &track_fields);
@@ -379,6 +389,100 @@ fn dirOf(path: []const u8) []const u8 {
 
 fn unparsed(arena: std.mem.Allocator, path: []const u8) ![]const u8 {
     return std.mem.concat(arena, u8, &.{ "x/", path });
+}
+
+/// The names a sidecar cover takes, best first: `cover` before `folder`
+/// (MusicBrainz Picard writes `cover.jpg`, Windows Media Player
+/// `folder.jpg`, and foobar2000 reads both); JPEG before PNG. Any case.
+const sidecar_names = [_][]const u8{ "cover.jpg", "cover.jpeg", "cover.png", "folder.jpg", "folder.jpeg", "folder.png" };
+
+/// The largest sidecar taken, as no more is read to show it (FreightKit's
+/// `ArtCache.largest`).
+const sidecar_largest = 32 << 20;
+
+/// Its place among `sidecar_names`, if `path` names a sidecar cover.
+fn sidecarRank(path: []const u8) ?usize {
+    const base = std.fs.path.basenamePosix(path);
+    for (sidecar_names, 0..) |n, i| if (std.ascii.eqlIgnoreCase(base, n)) return i;
+    return null;
+}
+
+/// A book's `art` as written: its source, path, offset, length, and stamp.
+const Art = struct {
+    source: []const u8,
+    path: []const u8,
+    length: u64,
+
+    fn parse(value: []const u8) ?Art {
+        var parts = std.mem.splitScalar(u8, value, '\t');
+        const source = parts.next() orelse return null;
+        const path = parts.next() orelse return null;
+        _ = parts.next() orelse return null;
+        const length = std.fmt.parseInt(u64, parts.next() orelse return null, 10) catch return null;
+        return .{ .source = source, .path = path, .length = length };
+    }
+};
+
+/// Covers by sidecar, for the books in this source given none embedded by
+/// the track that described them now: a book's best sidecar beside its
+/// tracks (`sidecar_names`), as its listing gives it, the whole file its
+/// range. One this source's sidecar gave is replaced as that file changes
+/// (its size or time), another's taken, or emptied once none is; one
+/// embedded, or another source's, stays. A book refreshed (`refreshed`) had
+/// its cover emptied, so takes its sidecar afresh.
+fn coverSidecars(
+    db: *Collection,
+    arena: std.mem.Allocator,
+    writes: *std.ArrayList(Write),
+    source_id: []const u8,
+    files: []const sources.File,
+    skips: []const []const u8,
+    book_of_dir: *const std.StringHashMapUnmanaged([]const u8),
+    known: *const Known,
+    embedded: *const std.StringHashMapUnmanaged(void),
+    refreshed: *const std.StringArrayHashMapUnmanaged(void),
+    stamp: u64,
+) !void {
+    if (book_of_dir.count() == 0) return;
+    // Each book's best sidecar, by rank, then path.
+    var best: std.StringHashMapUnmanaged(sources.File) = .empty;
+    for (files) |f| {
+        const rank = sidecarRank(f.path) orelse continue;
+        if (skipped(f.path, skips) or f.size == 0 or f.size > sidecar_largest) continue;
+        const book = book_of_dir.get(dirOf(f.path)) orelse continue;
+        const gop = try best.getOrPut(arena, book);
+        if (gop.found_existing) {
+            const was = sidecarRank(gop.value_ptr.path).?;
+            if (rank > was or (rank == was and !std.mem.lessThan(u8, f.path, gop.value_ptr.path))) continue;
+        }
+        gop.value_ptr.* = f;
+    }
+    var books: std.StringArrayHashMapUnmanaged(void) = .empty;
+    var it = book_of_dir.valueIterator();
+    while (it.next()) |b| try books.put(arena, b.*, {});
+    for (books.keys()) |book| {
+        if (embedded.contains(book)) continue;
+        const now = best.get(book);
+        const was: ?Art = if (refreshed.contains(book)) null else was: {
+            for (try db.getFields(arena, book)) |f| if (std.mem.eql(u8, f.name, "art")) break :was Art.parse(f.value);
+            break :was null;
+        };
+        if (was) |w| {
+            // Embedded, or another source's: it stays.
+            if (sidecarRank(w.path) == null or !std.mem.eql(u8, w.source, source_id)) continue;
+            if (now) |n| {
+                const held = known.get(n.path);
+                const same = std.mem.eql(u8, w.path, n.path) and w.length == n.size and
+                    held != null and held.?.size == n.size and std.mem.eql(u8, held.?.mtime, n.mtime);
+                if (same) continue;
+            }
+        }
+        const n = now orelse {
+            if (was != null) try writes.append(arena, .{ .key = book, .field = "art", .value = "" });
+            continue;
+        };
+        try writes.append(arena, .{ .key = book, .field = "art", .value = try std.fmt.allocPrint(arena, "{s}\t{s}\t0\t{d}\t{d}", .{ source_id, n.path, n.size, stamp }) });
+    }
 }
 
 fn describeTrack(arena: std.mem.Allocator, writes: *std.ArrayList(Write), k: keys.Keys, t: Track, h: keys.Hints) !void {
@@ -552,7 +656,7 @@ test "a transcript is its book's: beside its tracks, else by its folder's name a
 
 /// An M4B of one track of *Wool*, as Music tags one, padded with a `free`
 /// atom to 4,096 bytes, so a retagging keeps its size.
-fn testTrack(ar: std.mem.Allocator, title: []const u8, narrator: []const u8, series: ?[]const u8, cover: []const u8) ![]u8 {
+fn testTrack(ar: std.mem.Allocator, title: []const u8, narrator: []const u8, series: ?[]const u8, cover: ?[]const u8) ![]u8 {
     const W = struct {
         fn atom(a: std.mem.Allocator, kind: *const [4]u8, body: []const u8) ![]u8 {
             var size: [4]u8 = undefined;
@@ -570,7 +674,7 @@ fn testTrack(ar: std.mem.Allocator, title: []const u8, narrator: []const u8, ser
         try W.item(ar, "\xa9wrt", 1, narrator),
         try W.item(ar, "trkn", 0, &.{ 0, 0, 0, 1, 0, 1, 0, 0 }),
         if (series) |s| try W.item(ar, "\xa9mvn", 1, s) else "",
-        try W.item(ar, "covr", 13, cover),
+        if (cover) |c| try W.item(ar, "covr", 13, c) else "",
     });
     const udta = try W.atom(ar, "udta", try W.atom(ar, "meta", try std.mem.concat(ar, u8, &.{ &.{ 0, 0, 0, 0 }, try W.atom(ar, "ilst", items) })));
     var mdhd: [24]u8 = @splat(0);
@@ -720,4 +824,145 @@ test "a book held by a device's downloads alone is unheld; by this device's own 
     try std.testing.expectEqual(Refreshable.out_of_reach, try refreshable(db, arena, book));
     try sources.recordServed(db, arena, "http://hal.local:57260/");
     try std.testing.expectEqual(Refreshable.reachable, try refreshable(db, arena, book));
+}
+
+/// A served folder holding *Wool*'s first track, crawled as a source.
+const SidecarFixture = struct {
+    io: Io,
+    arena: std.mem.Allocator,
+    db: *Collection,
+    served: *freight.testkit.Served,
+    client: *std.http.Client,
+    source: Source,
+    /// The folder's time, set forward as files come and go, as a listing
+    /// tells a folder changed by its time, to the second.
+    second: i64 = 1_800_000_000,
+
+    const dir = "Audiobooks/Hugh Howey/Wool";
+    const book = "a/hugh-howey/wool";
+
+    /// Writes a file, its time and its folder's new, as a track's retagging
+    /// keeps its size.
+    fn put(f: *SidecarFixture, name: []const u8, data: []const u8) !void {
+        const path = try std.mem.concat(f.arena, u8, &.{ dir, "/", name });
+        try f.served.tmp.dir.writeFile(f.io, .{ .sub_path = path, .data = data });
+        try f.touch();
+        try f.served.tmp.dir.setTimestamps(f.io, path, .{ .modify_timestamp = .{ .new = f.time() } });
+    }
+
+    fn remove(f: *SidecarFixture, name: []const u8) !void {
+        try f.served.tmp.dir.deleteFile(f.io, try std.mem.concat(f.arena, u8, &.{ dir, "/", name }));
+        try f.touch();
+    }
+
+    fn touch(f: *SidecarFixture) !void {
+        f.second += 1;
+        try f.served.tmp.dir.setTimestamps(f.io, dir, .{ .modify_timestamp = .{ .new = f.time() } });
+    }
+
+    fn time(f: *const SidecarFixture) Io.Timestamp {
+        return .fromNanoseconds(@as(i96, f.second) * std.time.ns_per_s);
+    }
+
+    fn crawl(f: *SidecarFixture) !void {
+        _ = try crawlSource(f.db, f.io, f.arena, f.client, f.source, .{});
+    }
+
+    /// The book's cover's path, offset, and length, "" for none.
+    fn cover(f: *SidecarFixture) ![]const u8 {
+        const art = try testField(f.db, f.arena, book, "art");
+        if (art.len == 0) return "";
+        var parts = std.mem.splitScalar(u8, art, '\t');
+        try std.testing.expectEqualStrings(&f.source.id, parts.next().?);
+        return std.fmt.allocPrint(f.arena, "{s} {s} {s}", .{ parts.next().?, parts.next().?, parts.next().? });
+    }
+};
+
+test "a book's cover: embedded, else a sidecar beside its tracks (cover before folder, any case), as its folder's listing says now" {
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const app = @import("../app/app.zig");
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    defer suite.close();
+    const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
+    defer db.close();
+    const served = try freight.testkit.Served.start(arena, "Audiobooks");
+    defer served.stop();
+    var client: std.http.Client = .{ .allocator = std.testing.allocator, .io = io };
+    defer client.deinit();
+    try served.tmp.dir.createDirPath(io, SidecarFixture.dir);
+    _ = try sources.addSource(app.freight(db), arena, served.url, &.{});
+    var f: SidecarFixture = .{ .io = io, .arena = arena, .db = db, .served = served, .client = &client, .source = (try sources.sources(app.freight(db), arena))[0] };
+
+    // No embedded image, and none beside it: no cover.
+    try f.put("01 Silo.m4b", try testTrack(arena, "Silo", "Minnie Goode", null, null));
+    try f.crawl();
+    try std.testing.expectEqualStrings("", try f.cover());
+
+    // A folder image added: taken on the next crawl, the whole file.
+    try f.put("FOLDER.JPG", "\xff\xd8\xff\xe0folder");
+    try f.crawl();
+    try std.testing.expectEqualStrings("Hugh Howey/Wool/FOLDER.JPG 0 10", try f.cover());
+    // Unchanged, it's left as it was, its stamp too.
+    const art = try testField(db, arena, SidecarFixture.book, "art");
+    try f.touch();
+    try f.crawl();
+    try std.testing.expectEqualStrings(art, try testField(db, arena, SidecarFixture.book, "art"));
+
+    // A cover image is better than a folder's, in any case; JPEG's before
+    // PNG's.
+    try f.put("Cover.png", "\x89PNG\r\n\x1a\ncover png");
+    try f.crawl();
+    try std.testing.expectEqualStrings("Hugh Howey/Wool/Cover.png 0 17", try f.cover());
+    try f.put("cover.JPG", "\xff\xd8\xff\xe0cover");
+    try f.crawl();
+    try std.testing.expectEqualStrings("Hugh Howey/Wool/cover.JPG 0 9", try f.cover());
+
+    // Changed, it's described again.
+    try f.put("cover.JPG", "\xff\xd8\xff\xe0another cover");
+    try f.crawl();
+    try std.testing.expectEqualStrings("Hugh Howey/Wool/cover.JPG 0 17", try f.cover());
+
+    // Refreshed, it's taken afresh: a new stamp.
+    const before = try testField(db, arena, SidecarFixture.book, "art");
+    _ = try refreshBook(db, io, arena, &client, SidecarFixture.book, null);
+    const after = try testField(db, arena, SidecarFixture.book, "art");
+    try std.testing.expectEqualStrings("Hugh Howey/Wool/cover.JPG 0 17", try f.cover());
+    try std.testing.expect(!std.mem.eql(u8, before, after));
+
+    // Removed, the next best; none left, no cover.
+    try f.remove("cover.JPG");
+    try f.remove("Cover.png");
+    try f.crawl();
+    try std.testing.expectEqualStrings("Hugh Howey/Wool/FOLDER.JPG 0 10", try f.cover());
+    try f.remove("FOLDER.JPG");
+    try f.crawl();
+    try std.testing.expectEqualStrings("", try f.cover());
+
+    // An embedded image wins over a sidecar beside it.
+    try f.put("cover.jpg", "\xff\xd8\xff\xe0cover");
+    try f.crawl();
+    try std.testing.expectEqualStrings("Hugh Howey/Wool/cover.jpg 0 9", try f.cover());
+    try f.put("01 Silo.m4b", try testTrack(arena, "Silo", "Minnie Goode", null, "\xff\xd8\xff\xe0embedded"));
+    try f.crawl();
+    try std.testing.expect(std.mem.startsWith(u8, try f.cover(), "Hugh Howey/Wool/01 Silo.m4b "));
+    // And stays, its sidecar changed, as its track's read no more.
+    try f.put("cover.jpg", "\xff\xd8\xff\xe0another cover");
+    try f.crawl();
+    try std.testing.expect(std.mem.startsWith(u8, try f.cover(), "Hugh Howey/Wool/01 Silo.m4b "));
+}
+
+test "a sidecar's names: cover before folder, JPEG before PNG, any case; nothing else" {
+    try std.testing.expectEqual(@as(?usize, 0), sidecarRank("A/B/Cover.JPG"));
+    try std.testing.expect(sidecarRank("A/cover.png").? < sidecarRank("A/folder.jpg").?);
+    try std.testing.expect(sidecarRank("A/folder.jpeg").? < sidecarRank("A/folder.png").?);
+    try std.testing.expect(sidecarRank("A/back cover.jpg") == null);
+    try std.testing.expect(sidecarRank("A/cover.gif") == null);
+    try std.testing.expect(sidecarRank("A/01 Silo.m4b") == null);
 }
