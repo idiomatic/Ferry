@@ -1,8 +1,11 @@
-//! The command-line app; see usage.txt for its commands.
+//! The command-line app: Ferry's command-line frame (`ferry.cli`) with
+//! Ferry's and Freight's commands, and Cinematheque's own (titles,
+//! progress, placeholders, serving its web client, carrying to another
+//! library); `cinematheque -h` lists them all.
 
 const std = @import("std");
-const Io = std.Io;
 const core = @import("core");
+const fcli = core.ferry_cli;
 const commands = @import("commands.zig");
 const network = @import("network.zig");
 const web = @import("web/web.zig");
@@ -10,291 +13,93 @@ const web = @import("web/web.zig");
 /// Which app this is, as `/version` says (see the core's version.zig).
 pub const app_name = "command-line app";
 
-/// What every command acts with: this device's data directory, and where
-/// to print.
-pub const App = struct {
-    io: Io,
-    gpa: std.mem.Allocator,
-    arena: std.mem.Allocator,
-    /// Its data directory as given (`--data`); else Ferry's suite finds it
-    /// (`CINEMATHEQUE_DATA`, else the platform's).
-    data_dir: ?[]const u8,
-    out: *Io.Writer,
-    environ: *const std.process.Environ.Map,
-    /// Ferry's suite and collection of the library, opened as a command
-    /// first needs them (`suite`, `db`), closed as it ends (`close`).
-    opened: ?*core.ferry_api.Suite = null,
-    collection: ?*core.ferry_api.Collection = null,
+pub const Context = fcli.Context;
+pub const Command = fcli.Command;
 
-    /// Ferry's suite of this device.
-    pub fn suite(p: *App) !*core.ferry_api.Suite {
-        if (p.opened) |s| return s;
-        p.opened = try web.openSuite(p.io, p.gpa, p.data_dir);
-        return p.opened.?;
-    }
+/// Freight's commands, with video's words, sources' settings, crawl, and
+/// downloads.
+const freight = core.freight_cli.Commands(.{
+    .app = core.app.freight_app,
+    .words = .{ .item = "TITLE", .variant = "quality" },
+    .settings = .{
+        .options = &.{ "--quality", "--skip" },
+        .synopsis = "[--quality NAME] [--skip PREFIX]",
+        .help =
+        \\add a source: the quality of its files,
+        \\                               if known; else (or if empty) by path, the
+        \\                               nearest of each file's name and its
+        \\                               folders that says one (TV/1080p/SHOW/
+        \\                               EPISODE.mkv); and the prefix of names to
+        \\                               skip (default none)
+        ,
+        .given = commands.sourceSettings,
+        .shown = commands.sourceShown,
+    },
+    .crawl = commands.crawl,
+    .refreshed = commands.refreshed,
+    .downloads = .{ .want = commands.downloadWant, .remove = commands.downloadRemove, .wants = core.keep.wants },
+});
 
-    /// Ferry's collection of the library, for this command.
-    pub fn db(p: *App) !*core.ferry_api.Collection {
-        if (p.collection) |c| return c;
-        const s = try p.suite();
-        const libraries = try s.libraries(p.arena);
-        if (libraries.len == 0) return error.NoLibrary;
-        p.collection = try core.ferry_api.Collection.open(s, libraries[0].id);
-        // This device's download records of a build before, as they are now.
-        try core.keep.convertRecords(p.collection.?, p.arena);
-        return p.collection.?;
-    }
-
-    /// The library's ID, in hex.
-    pub fn library(p: *App) ![]const u8 {
-        return (try p.db()).library;
-    }
-
-    /// Closes the collection, as leaving the library takes it.
-    pub fn closeCollection(p: *App) void {
-        if (p.collection) |c| c.close();
-        p.collection = null;
-    }
-
-    pub fn close(p: *App) void {
-        p.closeCollection();
-        if (p.opened) |s| s.close();
-        p.opened = null;
-    }
-
-    /// This device's person's ID, and the device's, in hex.
-    pub fn person(p: *App) ![]const u8 {
-        return (try (try p.suite()).status(p.arena)).person;
-    }
-
-    pub fn device(p: *App) ![]const u8 {
-        return (try (try p.suite()).status(p.arena)).device;
-    }
-
-    /// Whether this device is in a library yet.
-    pub fn inLibrary(p: *App) !bool {
-        return (try (try p.suite()).libraries(p.arena)).len > 0;
-    }
-
-    pub fn now(p: *const App) u64 {
-        return @intCast(Io.Timestamp.now(p.io, .real).toMilliseconds());
-    }
+const app: fcli.App = .{
+    .name = "cinematheque",
+    .head = @embedFile("usage.txt"),
+    .commands = &.{
+        fcli.commands.person,
+        fcli.commands.library,
+        freight.library,
+        fcli.commands.member,
+        fcli.commands.device,
+        freight.source,
+        commands.title,
+        commands.progress,
+        commands.want,
+        freight.download,
+        freight.crawl,
+        fcli.commands.sync,
+        network.serve,
+        freight.refresh,
+        commands.exportTo,
+        commands.importFrom,
+    },
+    .aliases = &.{
+        .{ .word = "ls", .noun = "title", .verb = "list" },
+        .{ .word = "show", .noun = "title", .verb = "show" },
+    },
+    .version = version,
+    .open = web.openSuite,
+    // This device's download records of a build before, as they are now.
+    .opened = core.keep.convertRecords,
+    .explain = &.{ explainOwn, core.freight_cli.explain },
+    .device_removed = &.{freight.deviceRemoved},
+    .library_lines = &.{freight.libraryLine},
 };
 
-/// A command line: its words, and its options (`--name value`, or flags,
-/// `--name`, with an empty value).
-pub const Args = struct {
-    words: []const []const u8,
-    options: std.StringArrayHashMapUnmanaged([]const u8) = .empty,
-    /// Whether the words began as `ls` or `show`, which stand for `title
-    /// list` and `title show`.
-    shortcut: bool = false,
-
-    const flags = [_][]const u8{ "--leave", "--watched", "--unwatched", "--help", "--no-web", "--permissive", "--version", "--full" };
-
-    fn parse(arena: std.mem.Allocator, argv: []const []const u8) !Args {
-        var words: std.ArrayList([]const u8) = .empty;
-        var a: Args = .{ .words = &.{} };
-        var i: usize = 0;
-        while (i < argv.len) : (i += 1) {
-            const arg = argv[i];
-            if (std.mem.eql(u8, arg, "-h")) {
-                try a.options.put(arena, "--help", "");
-            } else if (!std.mem.startsWith(u8, arg, "--")) {
-                try words.append(arena, arg);
-            } else if (for (flags) |f| {
-                if (std.mem.eql(u8, f, arg)) break true;
-            } else false) {
-                try a.options.put(arena, arg, "");
-            } else {
-                i += 1;
-                if (i == argv.len) return error.Usage;
-                try a.options.put(arena, arg, argv[i]);
-            }
-        }
-        // Shortcuts.
-        if (words.items.len > 0 and (std.mem.eql(u8, words.items[0], "ls") or std.mem.eql(u8, words.items[0], "show"))) {
-            const verb = if (words.items[0][0] == 'l') "list" else "show";
-            words.items[0] = "title";
-            try words.insert(arena, 1, verb);
-            a.shortcut = true;
-        }
-        a.words = words.items;
-        return a;
-    }
-
-    pub fn get(a: *const Args, name: []const u8) ?[]const u8 {
-        return a.options.get(name);
-    }
-
-    pub fn has(a: *const Args, name: []const u8) bool {
-        return a.options.contains(name);
-    }
-
-    /// Fails unless every option given is among `allowed` (or `--data`).
-    pub fn only(a: *const Args, allowed: []const []const u8) !void {
-        for (a.options.keys()) |k| {
-            if (std.mem.eql(u8, k, "--data")) continue;
-            for (allowed) |o| {
-                if (std.mem.eql(u8, o, k)) break;
-            } else return error.Usage;
-        }
-    }
-
-    /// How many options the command was given, besides `--data`.
-    pub fn count(a: *const Args) usize {
-        return a.options.count() - @intFromBool(a.has("--data"));
-    }
-
-    pub fn port(a: *const Args) !?u16 {
-        return if (a.get("--port")) |v| std.fmt.parseInt(u16, v, 10) catch error.Usage else null;
-    }
-
-    /// An option's positive whole number, or `default`; anything else isn't
-    /// a command line.
-    pub fn number(a: *const Args, name: []const u8, default: usize) !usize {
-        const n = if (a.get(name)) |v| std.fmt.parseInt(usize, v, 10) catch return error.Usage else default;
-        return if (n == 0) error.Usage else n;
-    }
-};
-
-/// A command's words after its noun and verb, and its options; each noun's
-/// function returns `error.Usage` for a command line that isn't one.
-pub const Command = struct {
-    verb: []const u8,
-    rest: []const []const u8,
-    args: *const Args,
-
-    /// Whether this is `verb` with `arity` words after it, and options only
-    /// among `options`.
-    pub fn is(c: Command, verb: []const u8, arity: usize, options: []const []const u8) bool {
-        return std.mem.eql(u8, c.verb, verb) and c.rest.len == arity and if (c.args.only(options)) |_| true else |_| false;
-    }
-};
-
-const Noun = struct {
-    name: []const u8,
-    run: *const fn (*App, Command) anyerror!void,
-};
-
-const nouns = [_]Noun{
-    .{ .name = "person", .run = commands.person },
-    .{ .name = "library", .run = commands.library },
-    .{ .name = "member", .run = commands.member },
-    .{ .name = "source", .run = commands.source },
-    .{ .name = "title", .run = commands.title },
-    .{ .name = "progress", .run = commands.progress },
-    .{ .name = "want", .run = commands.want },
-    .{ .name = "device", .run = commands.device },
-};
-
-/// Actions on the whole app: single words, with arguments but no verb.
-const actions = [_]Noun{
-    .{ .name = "crawl", .run = commands.crawl },
-    .{ .name = "sync", .run = network.sync },
-    .{ .name = "serve", .run = network.serve },
-    .{ .name = "refresh", .run = commands.refresh },
-    .{ .name = "export", .run = commands.exportTo },
-    .{ .name = "import", .run = commands.importFrom },
-};
-
-/// Runs the command line; a failure is said in words, on stderr, with no
-/// trace (an expected error isn't a crash), and exits with status 1.
 pub fn main(init: std.process.Init) void {
-    run(init) catch |err| {
-        var buffer: [512]u8 = undefined;
-        var stderr = Io.File.stderr().writer(init.io, &buffer);
-        stderr.interface.print("error: {s}\n", .{explain(err)}) catch {};
-        stderr.interface.flush() catch {};
-        std.process.exit(1);
-    };
+    fcli.main(&app, init);
 }
 
-/// What went wrong, as a person would put it, naming what to do where
-/// there's something to do; else the error's name.
+fn version(arena: std.mem.Allocator) anyerror![]const u8 {
+    const v = core.version.info();
+    return std.fmt.allocPrint(arena, "cinematheque {s} ({s}, {s}, Zig {s})", .{ v.version, v.revision, v.mode, v.zig });
+}
+
+/// What went wrong, in words: Cinematheque's, Freight's, then Ferry's,
+/// else the error's name.
 pub fn explain(err: anyerror) []const u8 {
+    return explainOwn(err) orelse core.freight_cli.explain(err) orelse fcli.commands.explain(err) orelse @errorName(err);
+}
+
+/// What Cinematheque's errors mean; null for one not its own.
+fn explainOwn(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.NoLibrary => "this device has no library: create one (library create), or join one (library join)",
-        error.LibraryExists => "this device already has a library (library leave forgets it)",
-        error.NoHome => "HOME isn't set, so give a data directory with --data",
         error.NoSuchTitle => "there's no such title (title list shows them)",
-        error.NoSuchSource => "there's no such source (source list shows them)",
         error.NoSuchList => "there's no such list of yours (want list shows those with placeholders; give one by name or ID)",
         error.NoSuchPlaceholder => "that list has no such placeholder (want list shows their keys)",
         error.BadPlaceholder => "a placeholder needs a name with a letter or digit in it, and a note of one line",
-        error.BadKey => "that isn't a key (64 hex digits)",
-        error.WrongCode => "that isn't the code the new device shows",
-        error.Closed, error.TooManyWrongCodes => "pairing stopped after too many wrong codes: offer again, for a new code",
-        error.NoneOffering => "no new device nearby is offering a code: give its URL after the code",
-        error.SeveralOffering => "several new devices nearby are offering codes: give the one's URL after the code",
-        error.NotAMember => "that device's library doesn't have this person as a member",
-        error.WrongLibrary => "that device is in another library",
-        error.Removed => "this device was removed from the library: library leave, then join again as a new device",
-        error.ThisDevice => "that's this device",
-        error.NoOneReached => "none of the library's other devices could be reached, so they wouldn't hear this one left: try again while one is on (nothing's been forgotten)",
-        error.NotYourDevice => "that isn't one of this person's devices (device list shows them)",
-        error.Unreachable => "it couldn't be reached: nothing answered there in time, or no device by that name was found",
-        error.Protocol => "that device speaks another protocol: update whichever is older",
-        error.UnknownLibrary => "that device isn't in this library",
-        error.Busy => "another long operation is using the library: try again once it's done",
-        error.AddressInUse => "that port is taken: choose another with --port",
-        error.ConnectionRefused => "nothing answered there (is it running?)",
-        error.ConnectionTimedOut, error.Timeout => "it didn't answer in time",
-        error.UnknownHostName, error.NameServerFailure, error.TemporaryNameServerFailure => "no device or server by that name was found",
-        error.NetworkUnreachable => "it can't be reached from this network",
-        error.HostUnreachable => "it can't be reached (on macOS, Terminal may need Local Network access, in System Settings > Privacy & Security)",
-        error.AccessDenied => "permission denied",
-        error.NotFound => "the server has nothing at that address",
-        error.Stale => "its clock and this one's are more than ten minutes apart",
-        error.WrongRecipient => "another device answered at its address",
-        error.Refused => "that device refused (is it up to date? devices sync only with others as new)",
-        error.PathTaken => "another file is already where it would go, so it's left alone",
-        error.BadAddress => "that isn't a web address (http:// or https://, with a host)",
-        error.TooMany => "the server lists far more than any library holds",
-        error.TooDeep => "the server's folders nest too deeply",
-        error.OwnNetwork => "it points at this device's own network, and another device added it",
-        error.SourceFailed => "a source couldn't be crawled, as said above",
         error.UnknownQualitySetting => "a newer device set its quality: update this one",
-        else => @errorName(err),
+        else => null,
     };
 }
-
-/// Standard output, its control characters (but newlines and tabs) as `?`:
-/// names come from files and other devices, and one with an escape
-/// sequence could otherwise act on the terminal.
-const Filtered = struct {
-    inner: *Io.Writer,
-    interface: Io.Writer,
-
-    fn init(inner: *Io.Writer, buffer: []u8) Filtered {
-        return .{ .inner = inner, .interface = .{ .vtable = &.{ .drain = drain, .flush = flush }, .buffer = buffer } };
-    }
-
-    fn put(f: *Filtered, bytes: []const u8) Io.Writer.Error!void {
-        for (bytes) |c| try f.inner.writeByte(if ((c < 0x20 and c != '\n' and c != '\t') or c == 0x7f) '?' else c);
-    }
-
-    fn drain(w: *Io.Writer, data: []const []const u8, splat: usize) Io.Writer.Error!usize {
-        const f: *Filtered = @alignCast(@fieldParentPtr("interface", w));
-        try f.put(w.buffered());
-        w.end = 0;
-        var n: usize = 0;
-        for (data[0 .. data.len - 1]) |d| {
-            try f.put(d);
-            n += d.len;
-        }
-        const last = data[data.len - 1];
-        for (0..splat) |_| try f.put(last);
-        return n + last.len * splat;
-    }
-
-    fn flush(w: *Io.Writer) Io.Writer.Error!void {
-        const f: *Filtered = @alignCast(@fieldParentPtr("interface", w));
-        try f.put(w.buffered());
-        w.end = 0;
-        try f.inner.flush();
-    }
-};
 
 test {
     // The app's other files' tests, run from here.
@@ -303,100 +108,10 @@ test {
     _ = web;
 }
 
-test "control characters are shown as ?" {
-    var out: Io.Writer.Allocating = .init(std.testing.allocator);
-    defer out.deinit();
-    var buffer: [4]u8 = undefined;
-    var f: Filtered = .init(&out.writer, &buffer);
-    try f.interface.print("Alien\x1b[2J (1979)\t1080p\n", .{});
-    try f.interface.flush();
-    try std.testing.expectEqualStrings("Alien?[2J (1979)\t1080p\n", out.written());
-}
-
-fn run(init: std.process.Init) !void {
-    // Connecting as Ferry does, around Zig 0.17.1's panic on an interrupted
-    // connect in Debug builds (Ferry's ferry/net/connecting.zig).
-    const io = core.connecting.of(init.io);
-    const arena = init.arena.allocator();
-    const argv = try init.minimal.args.toSlice(arena);
-    var buffer: [8192]u8 = undefined;
-    var stdout = Io.File.stdout().writer(io, &buffer);
-    var filtered_buffer: [1024]u8 = undefined;
-    var filtered: Filtered = .init(&stdout.interface, &filtered_buffer);
-    const out = &filtered.interface;
-    defer out.flush() catch {};
-
-    const args = Args.parse(arena, argv[1..]) catch usage(out, null);
-    const w = args.words;
-    // Help: `-h` or `--help`, on its own or for a noun or action. (A noun
-    // alone isn't a command line: its usage, exiting 2, below.)
-    if (args.has("--help")) {
-        // A shortcut's help is its command's alone.
-        const topic = if (w.len == 0) null else if (args.shortcut) try std.fmt.allocPrint(arena, "{s} {s}", .{ w[0], w[1] }) else w[0];
-        return help(out, topic);
-    }
-    if (args.has("--version")) {
-        const v = core.version.info();
-        return out.print("cinematheque {s} ({s}, {s}, Zig {s})\n", .{ v.version, v.revision, v.mode, v.zig });
-    }
-    if (w.len == 0) usage(out, null);
-    const action = find(&actions, w[0]);
-    const found = if (action) |a| a else find(&nouns, w[0]) orelse usage(out, null);
-    if (action == null and w.len == 1) usage(out, w[0]);
-
-    var app: App = .{
-        .io = io,
-        .gpa = init.gpa,
-        .arena = arena,
-        .data_dir = args.get("--data"),
-        .out = out,
-        .environ = init.environ_map,
-    };
-    const command: Command = if (action != null)
-        .{ .verb = "", .rest = w[1..], .args = &args }
-    else
-        .{ .verb = w[1], .rest = w[2..], .args = &args };
-    defer app.close();
-    found.run(&app, command) catch |err| switch (err) {
-        error.Usage => usage(out, w[0]),
-        else => return err,
-    };
-}
-
-fn find(list: []const Noun, name: []const u8) ?Noun {
-    for (list) |n| {
-        if (std.mem.eql(u8, n.name, name)) return n;
-    }
-    return null;
-}
-
-const usage_text = @embedFile("usage.txt");
-
-/// Prints the usage of `topic`'s commands (a noun's, or an action's), or
-/// all of it if there are none.
-fn help(out: *Io.Writer, topic: ?[]const u8) !void {
-    defer out.flush() catch {};
-    const t = topic orelse return out.print("{s}\n", .{usage_text});
-    var showing = false;
-    var shown = false;
-    var lines = std.mem.splitScalar(u8, usage_text, '\n');
-    while (lines.next()) |line| {
-        // A command's first line is indented two spaces, and its
-        // description's continuation lines more.
-        if (std.mem.startsWith(u8, line, "  ") and line.len > 2 and line[2] != ' ') {
-            const command = line[2..];
-            showing = std.mem.startsWith(u8, command, t) and (command.len == t.len or command[t.len] == ' ');
-        } else if (!std.mem.startsWith(u8, line, "   ")) showing = false;
-        if (!showing) continue;
-        try out.print("{s}\n", .{line});
-        shown = true;
-    }
-    if (!shown) return out.print("{s}\n", .{usage_text});
-    try out.print("\nRun cinematheque -h for every command.\n", .{});
-}
-
-/// Shows help for a command line that isn't one, and exits with status 2.
-fn usage(out: *Io.Writer, topic: ?[]const u8) noreturn {
-    help(out, topic) catch {};
-    std.process.exit(2);
+test "Cinematheque's usage: every command, Ferry's and Freight's among its own" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const text = try fcli.usageText(&app, arena_state.allocator());
+    for ([_][]const u8{ "  person pair CODE [URL]", "  library set --crawl EVERY", "  source add URL [--quality NAME] [--skip PREFIX]", "  title show TITLE", "  want add LIST NAME", "  download want TITLE [--quality QUALITY]", "  crawl [SOURCE]", "  serve [--port PORT]", "  import FILE" }) |line|
+        try std.testing.expect(std.mem.indexOf(u8, text, line) != null);
 }

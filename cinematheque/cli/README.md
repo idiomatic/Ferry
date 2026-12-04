@@ -36,7 +36,7 @@ Created on first use, at the [default](../AGENTS.md#identity-and-membership) unl
 
 ## Commands
 
-[usage.txt](src/usage.txt) is the full help, built into the binary (`-h`, or `cinematheque source -h` for one noun's). Options are named and may come anywhere. IDs are 64 hexadecimal digits; titles and items are keys as `ls` and `show` print them (`t/s/firefly/-/e/s01e01`); a source is its ID or URL. A failure prints `error:` and what to do, e.g., `error: this device has no library: create one (library create), or join one (library join)`.
+`cinematheque -h` is the full help, built into the binary from [usage.txt](src/usage.txt) (its head) and each command's usage (`cinematheque source -h` for one noun's). The commands about people, devices, the library, sources, crawling, downloads, and syncing are [Ferry's](../../ferry/AGENTS.md#command-line) and [Freight's](../../freight/AGENTS.md#command-line), shared with Phonotheque's command-line app; titles, progress, placeholders, serving, and carrying are Cinematheque's. Options are named and may come anywhere. IDs are 64 hexadecimal digits; titles and items are keys as `ls` and `show` print them (`t/s/firefly/-/e/s01e01`); a source is its ID or URL. A failure prints `error:` and what to do on stderr, exiting 1, e.g., `error: this device has no library: create one (library create), or join one (library join)`; a command line that isn't one prints its command's usage on stderr, exiting 2.
 
 ### People, members, and devices
 
@@ -66,6 +66,8 @@ Without `--quality`, each file's quality is read from its name and folders: `Vid
 
 `source show` lists unavailable folders (`unavailable     /archive0001, since 3 days ago`); `source remove SOURCE --unavailable DIR` drops their copies at once.
 
+`source list` prints each source's ID, URL, settings, copies, and last crawl here. `source move SOURCE URL` moves a server: the new address is crawled, and the old removed only once that reached it.
+
 ### Titles and progress
 
 ```sh
@@ -85,6 +87,19 @@ cinematheque want add "Coming Soon" "Silo" --season 3 --note "Apple TV"
 ```
 
 `want list` prints them tab-separated (list, key, name, note); `want remove LIST KEY` takes one off by key (`t/s/silo/-#3`).
+
+### Downloads
+
+A title, a season, or an episode kept on this device, in a quality or as players choose:
+
+```sh
+cinematheque download folder ~/Movies/Cinematheque
+cinematheque download want t/s/firefly/-/e/s01 --quality 1080p
+cinematheque download list
+cinematheque download remove t/s/firefly/-/e/s01
+```
+
+`download list` prints the folder, free space, what's wanted, and what's held (each an only copy or not). The command line records what's wanted but doesn't fetch it yet ([Freight's DEVELOPMENT.md](../../freight/DEVELOPMENT.md)).
 
 ### Syncing and serving
 
@@ -180,9 +195,9 @@ Plain HTML, CSS, and JavaScript embedded in the app, no framework; what it must 
 
 ## Code
 
-* [main.zig](src/main.zig): the command line. `Args` parses words and options (an option not among the flags takes the next word) and expands `ls` and `show`. `Command.is` matches a verb, its arity, and its options. Nouns and actions are tables of functions; `help` prints a part of the embedded [usage.txt](src/usage.txt). The `App` every command acts with holds the data directory given, Ferry's suite and collection, opened as a command first needs them, and the output; it turns `error.Usage` into help and status 2, and every other error into words.
-* [commands.zig](src/commands.zig): the state nouns, a function each, through Ferry's suite and collection; sending pairing codes (`pairWith`, finding the one device offering nearby); and `crawl` and `refresh`.
-* [network.zig](src/network.zig): `serve`, the web client and media on their port and the library to devices on Ferry's; `sync`, with the device given or every one found or added, as `syncEvery` does for `refresh`; `device`'s addresses; and `offerPairing`, offering through Ferry's suite until taken or closed by wrong codes.
+* [main.zig](src/main.zig): the command line, on Ferry's frame (`ferry.cli`): its commands in usage's order, Ferry's, Freight's (made by `freight.cli.Commands` with video's words, sources' settings, crawl, and downloads), and its own; the `ls` and `show` aliases; its version; and its errors' words.
+* [commands.zig](src/commands.zig): Cinematheque's nouns (`title`, `progress`, `want`) and `export` and `import`, a function each with its usage; and what Freight's commands ask of it: sources' quality and skip (`sourceSettings`, `sourceShown`), crawling and describing (`crawl`, `refreshed`), and downloads (`downloadWant`, `downloadRemove`).
+* [network.zig](src/network.zig): `serve`, the web client and media on their port and the library to devices on Ferry's.
 * [web/web.zig](src/web/web.zig): the web client's server: its embedded page; which browser acts as this device (`local`); Ferry's suite opened per request (`ferry`), and the one serving devices (`reserve`); syncing a second after a change; and the API.
 * [web/setup.zig](src/web/setup.zig): setup (creating, or offering to join through Ferry's suite), Settings' API, leaving, and `keepRefreshed`, running Refresh Library on a task of its own.
 * [web/page/](src/web/page): the page (its `favicon.ico` drawn by [draw-icons.swift](../apple/draw-icons.swift)), as classic scripts sharing one scope: [settings.js](src/web/page/settings.js) (setup, the refusal of a browser elsewhere, and Settings), [app.js](src/web/page/app.js) (shelves, title pages, downloads, and playing), and [route.js](src/web/page/route.js) (addresses, and starting the app past setup).

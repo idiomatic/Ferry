@@ -40,6 +40,10 @@ pub const race = @import("freight").race;
 pub const reach = @import("freight").reach;
 pub const download = @import("freight").download;
 pub const volumes = @import("freight").volumes;
+/// Ferry's command-line frame and commands, and Freight's commands, which
+/// the command-line app registers beside its own.
+pub const ferry_cli = @import("ferry").cli;
+pub const freight_cli = @import("freight").cli;
 
 test {
     _ = app;

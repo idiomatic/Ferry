@@ -43,6 +43,10 @@ pub const testkit = @import("testkit.zig");
 /// kept before each, which `ferry_free` frees whole, and C's arguments taken
 /// as Zig's (its errors are told by `ferry_set_error`).
 pub const cresult = @import("api/cresult.zig");
+/// A command-line app's frame (its command line parsed, its commands run,
+/// usage, and failures in words) and Ferry's commands, for an app's own
+/// command line to register beside its own.
+pub const cli = @import("cli/cli.zig");
 
 test {
     _ = @import("app/app.zig");
@@ -57,6 +61,7 @@ test {
     _ = @import("app/suite_name.zig");
     _ = @import("app/sample.zig");
     _ = @import("api/cresult.zig");
+    _ = @import("cli/cli.zig");
     _ = @import("library/keys.zig");
     _ = @import("library/migrate.zig");
     _ = @import("replica/common_dir.zig");

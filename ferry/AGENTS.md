@@ -50,6 +50,7 @@ Ferry's words, every app's, in code, docs, and interfaces alike; a content type 
   * `build`, an app's build as its build stamped it ([build.zig](build.zig)'s `stamp`, by [stamp.zig](tools/stamp.zig)), in a stamp object of its own exporting its version and revision (its newest tag of the prefix the app gives, `git describe --tags --match`, as a repository holds several parts' tags) as C strings, so a commit recompiles that alone, and as a session's version answers it;
   * `sample` and `testkit`, for tests (`testkit.internals` reaching past the API);
   * `cresult`, for an app's own C interface beside Ferry's, as Ferry's and Freight's use it: results made and freed by `ferry_free`, errors numbered as the header's (`Code`, `codeOf`) and told by `ferry_set_error`, and C's arguments and strings taken and given.
+  * `cli`, an app's command line: its frame and Ferry's commands ([Command line](#command-line)).
 
   Its files by layer:
   * [app](src/app/app.zig): an app, its strings, content types, owned keys, service type, suite name, and IDs, and the sample tests use.
@@ -57,8 +58,9 @@ Ferry's words, every app's, in code, docs, and interfaces alike; a content type 
   * [library](src/library/store.zig): a device's store, the split's migration, keys (lists' among them, as admission takes them), names, lists, models, paired browsers, pairing's code and secrets, and signed requests.
   * [net](src/net/sync.zig): sync and its sessions, discovery, hosting and serving, requests to other hosts and their deadlines, Ferry's routes, libraries in common, links, pairing, URLs (percent-encoding, origins, and what lies within one), and the web's checks.
   * [api](src/api/api.zig): the API in Zig (a suite and a collection, each in a file of its own) and in C ([capi.zig](src/api/capi.zig)), results, and progress.
+  * [cli](src/cli/cli.zig): an app's command line, on the API: its frame, and Ferry's commands ([commands.zig](src/cli/commands.zig)).
 
-  **Layers:** a file imports its own layer's and lower ones', app, replica, library, net, then api, lowest first, with three leaves lowest ([cancel.zig](src/net/cancel.zig), [keys.zig](src/library/keys.zig), and [progress.zig](src/api/progress.zig)); [root.zig](src/root.zig) and [testkit.zig](src/testkit.zig) outside them, as [tools/layers.zig](../tools/layers.zig) declares and `zig build check` enforces, with no known exception.
+  **Layers:** a file imports its own layer's and lower ones', app, replica, library, net, api, then cli, lowest first, with three leaves lowest ([cancel.zig](src/net/cancel.zig), [keys.zig](src/library/keys.zig), and [progress.zig](src/api/progress.zig)); [root.zig](src/root.zig) and [testkit.zig](src/testkit.zig) outside them, as [tools/layers.zig](../tools/layers.zig) declares and `zig build check` enforces, with no known exception.
 * **Freight** ([its AGENTS.md](../freight/AGENTS.md)): module `freight`, beside Ferry, on its API alone.
 * **FerryKit** ([apple/FerryKit](apple/FerryKit/README.md)): the Swift package every Apple app on Ferry shares, as [FerryKit](#ferrykit) says; it declares no type named `Ferry`.
 
@@ -114,6 +116,17 @@ Ferry's words, every app's, in code, docs, and interfaces alike; a content type 
   * **Members' writes:** admitted only from a member's device not removed, owned keys from their owner alone, each within [CONTRACT.md](CONTRACT.md#data)'s limits (a value 4 MiB, a batch 1,024 writes and 16 MiB of keys', fields', and values' bytes, a batch past it refusing the whole sync, and 32 MiB of batches held back until their devices' certificates come, so a device pulling from a stranger holds little; this device's own transactions signed as several batches within them); what another app of the suite leaves in the common directory, as from the network. **Limit:** a batch over 16 MiB that an older build signed (only a private list or a migration of very large values could have, the API capping apps' at 16 MiB) is refused, failing every sync carrying it, rather than skipped, as one is unlikely to exist.
   * **Browsers:** none reaches Ferry's port; a front-end's requests pass the web's checks (a host no other site can take, no change from another site's page nor without Ferry's request header, a browser on this device or paired as its person's).
 * **Unresolved:** what members are trusted with, and devices beyond the LAN ([DEVELOPMENT.md](DEVELOPMENT.md#open)).
+
+## Command line
+
+An app's command-line app, on the API ([cli.zig](src/cli/cli.zig), `ferry.cli`), naming no app or content type: the app gives its name, usage's head, version, how its suite opens, and its commands (`App`), Ferry's and Freight's among its own, and Ferry's commands call its hooks.
+
+* **Frame:** `NOUN VERB [ARGUMENTS]` or an action's one word (`Noun`, `Kind`), options named and anywhere (`--name value`, or a flag a command declares), `--data DIR` for every command, an option given twice kept twice (`Args.all`); aliases standing for a noun's verb (`ls`). Several commands of one name (Ferry's `library` and Freight's) are tried in order, until one takes the command line. A `Context` opens the suite and the library's collection as a command first needs them (the app's `opened` run then), closing them as it ends.
+* **Usage:** the app's head, then each command's usage, in the order registered. `-h` or `--help` prints it on stdout, a noun's, an action's, or an alias's alone if given, exiting 0; `--version`, the app's line.
+* **Exit status** (`Status`): 0 on success; 2 for a command line that isn't one (an unknown word, a noun alone, a verb, an arity, or an option a command doesn't take, an option's value missing or ill formed), its noun's usage on stderr, else all of it; 1 on failure, `error:` and what went wrong in words on stderr (the app's words, then Freight's, then Ferry's, else the error's name), never a trace. A failure of one of several (a source, a device) is said on stderr as it comes (`Context.warn`), the rest going on.
+* **Output:** standard output and error show control characters but newlines and tabs as `?` (`Filtered`), as names come from files and other devices.
+* **Ferry's commands** ([commands.zig](src/cli/commands.zig)): `person show`, `person set --name NAME`, `person pair [CODE [URL]]`; `library show` (ID, creator, member count, digest, then the app's lines), `library create [NAME]` (`LibraryExists` for a second), `library join`, `library leave` (as Forget This Device); `member list` (ID, name, `you`), `member pair CODE [URL]`, `member remove PERSON`; `device list` (this person's, then devices nearby and addresses added), `device add URL`, `device forget URL`, `device remove DEVICE` (then the app's hooks), `device set [DEVICE] --name NAME`; and `sync [URL]`. A pairing offer prints its code and its port, for `pair CODE URL`, and names itself by the computer's host name, its first label (`hostName`). IDs given are 64 hex digits, else `BadKey`.
+* **Tests:** a fake app on the sample app ([tests.zig](src/cli/tests.zig)): parsing, help, usage errors exiting 2 with their synopsis on stderr, and Ferry's commands' output and failures.
 
 ## C interface
 

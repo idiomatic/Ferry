@@ -1,61 +1,42 @@
-//! The app on the network: serving, syncing, and the devices it finds or
-//! is given.
+//! Serving: the web client and media on their port, and the library to
+//! devices on Ferry's.
 
 const std = @import("std");
 const Io = std.Io;
 const core = @import("core");
-const main = @import("main.zig");
-const App = main.App;
+const fcli = core.ferry_cli;
+const App = fcli.Context;
 const web = @import("web/web.zig");
 const setup = @import("web/setup.zig");
-const Command = main.Command;
+const Command = fcli.Command;
+
+pub const serve: fcli.Noun = .{ .name = "serve", .kind = .action, .run = serveRun, .flags = &.{ "--no-web", "--permissive" }, .usage =
+    \\  serve [--port PORT] [--media DIR] [--no-web] [--permissive]
+    \\                               serve media (at /media/) on the port given,
+    \\                               else on 8008 or, if that's taken, any free
+    \\                               port, and answer other devices' syncs on
+    \\                               another, any free one, as it prints, found
+    \\                               nearby; and a web client at the root (unless
+    \\                               --no-web), which sets up a library if
+    \\                               there's none, browses and plays as this
+    \\                               person, changes settings, and saves files
+    \\                               to the browser's computer, for a browser on
+    \\                               this computer alone (--permissive: every
+    \\                               browser that reaches it)
+    \\
+};
 
 /// The port devices serve on by default.
 const default_port = 8008;
 /// Where `serve --media` serves its directory.
 pub const media_prefix = "media";
 
-/// Devices found nearby (listening for 2 seconds), and addresses added.
-pub fn listNearby(p: *App) !void {
-    for (try (try p.suite()).nearby(p.arena)) |n| {
-        if (n.added) {
-            try p.out.print("{s}  added\n", .{n.url});
-        } else if (n.relation == .offering) {
-            try p.out.print("{s}  offering to pair  {s}\n", .{ n.url, n.device orelse "?" });
-        } else try p.out.print("{s}  nearby  {s}\n", .{ n.url, n.device orelse "?" });
-    }
-}
-
-/// Adds the address of a device that can't be found nearby.
-pub fn addAddress(p: *App, target: []const u8) !void {
-    try p.out.print("added {s}\n", .{try (try p.db()).addDeviceAddress(p.arena, target)});
-}
-
-/// Forgets an address added.
-pub fn forgetAddress(p: *App, target: []const u8) !void {
-    try p.out.print("forgot {s}\n", .{try (try p.db()).forgetDeviceAddress(p.arena, target)});
-}
-
-/// `sync [URL]`: syncs with a device, or with every device found or added.
-pub fn sync(p: *App, c: Command) !void {
-    if (c.rest.len > 1) return error.Usage;
-    try c.args.only(&.{});
-    const db = try p.db();
-    if (c.rest.len == 1) return printSynced(p, &.{try db.syncWith(p.arena, c.rest[0])});
-    try printSynced(p, try db.sync(p.arena));
-}
-
-/// Syncs with every device of this library found or added.
-pub fn syncEvery(p: *App) !void {
-    try printSynced(p, try (try p.db()).sync(p.arena));
-}
-
 /// `serve [--port PORT] [--media DIR] [--no-web] [--permissive]`: serves
 /// the web client (unless `--no-web`) and the media on `PORT`, or on
 /// `default_port` if none, falling back to any free port if that's taken;
 /// and the library to devices on Ferry's port, any free one, advertised
 /// there. With the web client, a library can be made or joined from it.
-pub fn serve(p: *App, c: Command) !void {
+fn serveRun(p: *App, c: Command) anyerror!void {
     if (c.rest.len > 0) return error.Usage;
     try c.args.only(&.{ "--port", "--media", "--no-web", "--permissive" });
     const browsing = !c.args.has("--no-web");
@@ -75,7 +56,7 @@ pub fn serve(p: *App, c: Command) !void {
     }
     const own = try (try p.suite()).status(p.arena);
     const library = if (in_library) (try (try p.suite()).libraries(p.arena))[0].id else "";
-    const name = try advertisedName(p);
+    const name = try fcli.commands.hostName(p);
     // Closed, as the web client opens its own as it changes.
     p.close();
     var long = std.heap.ArenaAllocator.init(p.gpa);
@@ -150,66 +131,4 @@ pub fn serve(p: *App, c: Command) !void {
     }
     try p.out.flush();
     try host.wait();
-}
-
-/// Offers this device to be added to a library, through Ferry's suite: as
-/// another of a member's devices, or a new member's, as the member's device
-/// decides; waits until it's paired, or closed by too many wrong codes.
-pub fn offerPairing(p: *App) !void {
-    const suite = try p.suite();
-    const offered = suite.pairOffer(p.arena, try advertisedName(p), core.model.this(p.io, p.arena) orelse "") catch |err| return if (err == error.PersonExists) error.LibraryExists else err;
-    defer suite.pairStop();
-    try p.out.print("on a member's device, add this one with the code {s}: as theirs (person pair), or as a new person's (member pair)\n", .{offered.offering});
-    // For a device that can't find this one nearby, as `pair CODE URL`.
-    try p.out.print("listening for it on port {d}, at /pair\n", .{suite.pairPort().?});
-    try p.out.flush();
-    while (true) {
-        try p.io.sleep(.fromSeconds(1), .awake);
-        switch (try suite.pairState(p.arena)) {
-            .offering, .idle => {},
-            .paired => {
-                const status = (try suite.libraries(p.arena))[0];
-                try p.out.print("paired: this device acts as person {s}, in the library {s}\n", .{ try p.person(), status.id });
-                return;
-            },
-            .closed => return error.TooManyWrongCodes,
-        }
-    }
-}
-
-/// The name a device offering to pair advertises: the computer's, as the
-/// system gives it (not `$HOST`, which shells don't export and launchd
-/// doesn't set), its first label alone, as mDNS answers to it with
-/// `.local` (a DHCP server can make it `firefly.localdomain`, a name other
-/// computers can't look up, and that changes as networks do); else its
-/// service name.
-fn advertisedName(p: *App) ![]const u8 {
-    var buffer: [std.posix.HOST_NAME_MAX + 1]u8 = undefined;
-    if (std.c.gethostname(&buffer, buffer.len) == 0) {
-        const name = std.mem.sliceTo(&buffer, 0);
-        const label = name[0 .. std.mem.indexOfScalar(u8, name, '.') orelse name.len];
-        if (label.len > 0) return p.arena.dupe(u8, label);
-    }
-    return serviceName(p);
-}
-
-fn serviceName(p: *App) ![]const u8 {
-    return (try (try p.suite()).status(p.arena)).instance;
-}
-
-/// How each sync went, a line per device.
-fn printSynced(p: *App, results: []const core.ferry_api.Synced) !void {
-    if (results.len == 0) try p.out.print("no devices of this library found or added\n", .{});
-    for (results) |s| {
-        if (s.failure) |err| {
-            try p.out.print("{s}: {t}\n", .{ s.url, err });
-            if (err == error.Removed) try p.out.print("this device was removed from the library; `library leave`, then pair again\n", .{});
-            continue;
-        }
-        const n = s.counts;
-        try p.out.print("{s}: {d} operations ({d} new, {d} lost, {d} known, {d} rejected, {d} refused) in {d} batches, {d:.1} KB; {d} pushed; {d} ms\n", .{
-            s.url,                                  n.received, n.won, n.lost, n.known, n.rejected, n.refused, n.batches,
-            @as(f64, @floatFromInt(n.bytes)) / 1e3, s.sent,     s.ms,
-        });
-    }
 }

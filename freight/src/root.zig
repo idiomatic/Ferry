@@ -24,6 +24,9 @@ pub const url = @import("url.zig");
 pub const folders = @import("folders.zig");
 pub const testkit = @import("testkit.zig");
 pub const api = @import("api.zig");
+/// Freight's commands, on Ferry's command-line frame (`ferry.cli`), for an
+/// app's command line to register beside its own.
+pub const cli = @import("cli/commands.zig");
 /// What an app gives Freight (its device scheme), and Freight over a
 /// collection with it.
 pub const App = @import("app.zig").App;
@@ -68,5 +71,6 @@ test {
     _ = url;
     _ = folders;
     _ = api;
+    _ = cli;
     _ = @import("app.zig");
 }

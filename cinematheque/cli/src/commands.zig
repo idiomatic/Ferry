@@ -1,219 +1,70 @@
-//! The app's state commands, a function per noun, and crawling.
+//! Cinematheque's own commands, a noun's each (titles, progress,
+//! placeholders) and carrying to another library; and what Freight's
+//! commands ask of it: sources' settings, crawling and describing, and
+//! downloads.
 
 const std = @import("std");
 const video = @import("core").video;
 const Io = std.Io;
 const core = @import("core");
 const lib = core.sources;
-const main = @import("main.zig");
-const network = @import("network.zig");
-const web = @import("web/web.zig");
+const fcli = core.ferry_cli;
+const Shown = core.freight_cli.Shown;
 /// Freight over a collection, as Cinematheque gives it.
 const freightOf = core.app.freight;
-const App = main.App;
-const Command = main.Command;
+const App = fcli.Context;
+const Command = fcli.Command;
+const Noun = fcli.Noun;
 
-pub fn person(app: *App, c: Command) !void {
-    if (c.is("show", 0, &.{})) {
-        try app.out.print("{s}\n", .{try app.person()});
-    } else if (c.is("pair", 0, &.{})) {
-        try network.offerPairing(app);
-    } else if (c.is("pair", 1, &.{}) or c.is("pair", 2, &.{})) {
-        _ = try pairWith(app, c, .own);
-    } else if (c.is("set", 0, &.{"--name"}) and c.args.get("--name") != null) {
-        // The name everyone in the library sees this person by.
-        try (try app.suite()).namePerson(try app.person(), c.args.get("--name").?);
-        try app.out.print("named this person {s}\n", .{c.args.get("--name").?});
-    } else return error.Usage;
-}
+pub const title: Noun = .{ .name = "title", .kind = .noun, .run = titleRun, .usage =
+    \\  title list [TEXT]            list titles, or those whose names hold
+    \\                               the text (shortcut: ls)
+    \\  title show TITLE             show a title: its episodes or versions,
+    \\                               and where each quality is
+    \\                               (shortcut: show)
+    \\
+};
 
-/// Whom a new device pairs as: another of this person's devices, or a new
-/// person's, added as a member.
-const Pairing = enum { own, new_person };
+pub const progress: Noun = .{ .name = "progress", .kind = .noun, .run = progressRun, .flags = &.{ "--watched", "--unwatched" }, .usage =
+    \\  progress list [TITLE]        list this person's progress
+    \\  progress set ITEM POSITION DURATION
+    \\                               record how far this person has played, in
+    \\                               seconds
+    \\  progress set ITEM --watched | --unwatched
+    \\                               mark an item watched, or not
+    \\  progress remove ITEM         forget this person's progress in an item
+    \\
+};
 
-/// Pairs the new device showing the code `c.rest[0]` (found nearby, or at
-/// `c.rest[1]`), as `kind` makes it, and names it as it advertised itself;
-/// returns its person's ID.
-fn pairWith(app: *App, c: Command, kind: Pairing) ![]const u8 {
-    const suite = try app.suite();
-    const new: Offering = if (c.rest.len == 2) .{ .url = c.rest[1], .name = null } else try offering(app);
-    const paired = switch (kind) {
-        .own => try suite.pairOwnDevice(app.arena, new.url, c.rest[0]),
-        .new_person => try suite.pairNewPerson(app.arena, try app.library(), new.url, c.rest[0]),
-    };
-    if (new.name) |name| if (name.len > 0) try suite.nameDevice(paired.device, name);
-    try app.out.print("paired {s}\n", .{new.url});
-    return paired.person;
-}
+pub const want: Noun = .{ .name = "want", .kind = .noun, .run = wantRun, .usage =
+    \\  want list                    list placeholders on this person's lists
+    \\                               (titles not in the library yet): the list,
+    \\                               key, name, and note, tab-separated
+    \\  want add LIST NAME [--year YEAR] [--season SEASON] [--note NOTE]
+    \\                               put a title not in the library yet on a
+    \\                               list (by name or ID), as a placeholder its
+    \\                               file takes the place of when it comes: a
+    \\                               movie, or with --season a series' season
+    \\  want remove LIST KEY         take a placeholder off a list, by its key
+    \\
+};
 
-const Offering = struct { url: []const u8, name: ?[]const u8 };
+pub const exportTo: Noun = .{ .name = "export", .kind = .action, .run = exportRun, .usage =
+    \\  export FILE                  write this person's progress, watched marks,
+    \\                               and lists, and the library's sources on
+    \\                               servers, to FILE (JSON), to carry to another
+    \\                               library
+    \\
+};
 
-/// The one new device nearby offering to pair.
-fn offering(app: *App) !Offering {
-    var found: ?Offering = null;
-    for (try (try app.suite()).nearby(app.arena)) |n| {
-        if (n.relation != .offering) continue;
-        if (found != null) return error.SeveralOffering;
-        found = .{ .url = n.url, .name = n.device };
-    }
-    return found orelse error.NoneOffering;
-}
+pub const importFrom: Noun = .{ .name = "import", .kind = .action, .run = importRun, .usage =
+    \\  import FILE                  read an export into this library: progress
+    \\                               and marks, lists (made or found by name),
+    \\                               and sources not here yet
+    \\
+};
 
-pub fn library(app: *App, c: Command) !void {
-    if (c.is("show", 0, &.{})) {
-        const db = try app.db();
-        const status = try db.status(app.arena);
-        try app.out.print("library  {s}\ncreator  {s}\nmembers  {d}\ndigest   {s}\n", .{
-            status.library,
-            status.creator,
-            (try (try app.suite()).members(app.arena, status.library)).len,
-            try db.digest(app.arena),
-        });
-        if (try lib.crawlEvery(db, app.arena)) |hours|
-            try app.out.print("crawl    every {d} hours\n", .{hours})
-        else
-            try app.out.print("crawl    manually\n", .{});
-    } else if (c.is("set", 0, &.{"--crawl"}) and c.args.get("--crawl") != null) {
-        // How often refreshes not asked for look in the sources: hours, or
-        // only when asked.
-        const every = c.args.get("--crawl").?;
-        const hours: u64 = if (std.mem.eql(u8, every, "manually")) 0 else std.fmt.parseInt(u64, every, 10) catch return error.Usage;
-        if (hours != 0 and hours != 1 and hours != 3 and hours != 24 and hours != 168) return error.Usage;
-        const db = try app.db();
-        try lib.setCrawlEvery(db, hours);
-        if (hours == 0) try app.out.print("sources are crawled only when asked\n", .{}) else try app.out.print("sources are crawled every {d} hours\n", .{hours});
-    } else if (c.is("join", 0, &.{})) {
-        try network.offerPairing(app);
-    } else if (c.is("create", 0, &.{})) {
-        const id = (try app.suite()).createLibrary(app.arena, "") catch |err| return if (err == error.TooMany) error.LibraryExists else err;
-        try app.out.print("created library {s}\n", .{id});
-    } else if (c.is("leave", 0, &.{})) {
-        // As the apps' Leave This Library does: this device removed and
-        // synced, so another device takes the removal, then the library
-        // and this device's identity forgotten, to pair again as a new
-        // device; with no one else in it, or once removed, only forgotten.
-        app.closeCollection();
-        try (try app.suite()).forgetIdentity();
-        try app.out.print("left the library; this device will pair again as a new one\n", .{});
-    } else return error.Usage;
-}
-
-/// A person's or device's ID, given in hex: checked, as Ferry takes it.
-fn keyOf(text: []const u8) ![]const u8 {
-    return web.checkKey(text);
-}
-
-pub fn member(app: *App, c: Command) !void {
-    if (c.is("list", 0, &.{})) {
-        for (try (try app.suite()).members(app.arena, try app.library())) |m| {
-            try app.out.print("{s}", .{m.id});
-            if (m.you) try app.out.print("  you", .{});
-            try app.out.print("\n", .{});
-        }
-    } else if (c.is("pair", 1, &.{}) or c.is("pair", 2, &.{})) {
-        const joining = try pairWith(app, c, .new_person);
-        try app.out.print("added {s}\n", .{joining});
-    } else if (c.is("remove", 1, &.{})) {
-        try (try app.suite()).removeMember(try app.library(), try keyOf(c.rest[0]));
-        try app.out.print("removed {s}\n", .{c.rest[0]});
-    } else return error.Usage;
-}
-
-/// This person's devices, by name; removing one cuts it off, its downloads
-/// forgotten with it.
-pub fn device(app: *App, c: Command) !void {
-    if (c.is("list", 0, &.{})) {
-        for (try (try app.suite()).devices(app.arena, try app.library())) |d|
-            try app.out.print("{s}  {s}{s}\n", .{ d.id, d.name orelse "(unnamed)", if (d.you) "  this device" else "" });
-        try network.listNearby(app);
-    } else if (c.is("add", 1, &.{})) {
-        try network.addAddress(app, c.rest[0]);
-    } else if (c.is("forget", 1, &.{})) {
-        try network.forgetAddress(app, c.rest[0]);
-    } else if (c.is("remove", 1, &.{})) {
-        const key = try keyOf(c.rest[0]);
-        try (try app.suite()).removeDevice(try app.library(), key);
-        // Its downloads too, as no one would serve them again.
-        try core.freight_api.forgetDevice(freightOf(try app.db()), key);
-        try app.out.print("removed {s}\n", .{c.rest[0]});
-    } else if ((c.is("set", 0, &.{"--name"}) or c.is("set", 1, &.{"--name"})) and c.args.get("--name") != null) {
-        // The name everyone in the library sees one of this person's
-        // devices by: this one, unless another is given.
-        const which = if (c.rest.len == 1) try keyOf(c.rest[0]) else try app.device();
-        const mine = for (try (try app.suite()).devices(app.arena, try app.library())) |d| {
-            if (std.mem.eql(u8, d.id, which)) break true;
-        } else false;
-        if (!mine) return error.NotYourDevice;
-        try (try app.suite()).nameDevice(which, c.args.get("--name").?);
-        try app.out.print("named {s} {s}\n", .{ which, c.args.get("--name").? });
-    } else return error.Usage;
-}
-
-/// A source's quality setting, as listed: by path, or a name.
-fn qualitySetting(arena: std.mem.Allocator, layout: video.Layout) ![]const u8 {
-    return switch (layout.quality) {
-        .path => "by path",
-        .named => |n| std.fmt.allocPrint(arena, "\"{s}\"", .{n}),
-        .unknown => "set by a newer version",
-    };
-}
-
-/// Where a source's quality comes from, as `--quality` says: a name, or by
-/// path if empty; null if it says nothing.
-fn qualityFrom(c: Command) ?video.QualityFrom {
-    const n = c.args.get("--quality") orelse return null;
-    return if (n.len > 0) .{ .named = n } else .path;
-}
-
-pub fn source(app: *App, c: Command) !void {
-    const settings = &.{ "--quality", "--skip" };
-    if (c.is("list", 0, &.{})) {
-        const db = try app.db();
-        for (try lib.sources(freightOf(db), app.arena)) |rp|
-            try app.out.print("{s}  {s}  quality: {s}, skip: \"{s}\"\n", .{ rp.id, rp.url, try qualitySetting(app.arena, video.layoutOf(rp)), video.layoutOf(rp).skip });
-    } else if (c.is("show", 1, &.{})) {
-        const db = try app.db();
-        const rp = try lib.findSource(freightOf(db), app.arena, c.rest[0]);
-        try app.out.print("source     {s}\nurl        {s}\nquality    {s}\nskip       \"{s}\"\ncopies     {d}\n", .{
-            rp.id, rp.url, try qualitySetting(app.arena, video.layoutOf(rp)), video.layoutOf(rp).skip, try lib.countCopies(db, app.arena, rp),
-        });
-        // How this device's last crawl of it went, as Phonotheque's says.
-        if (try lib.lastCrawl(db, app.arena, rp.id)) |last| switch (last.outcome) {
-            .crawled, .away => try app.out.print("last       {t}\n", .{last.outcome}),
-            .failed => |f| try app.out.print("last       failed ({t}: {s})\n", .{ f.err, f.cause }),
-            .declined => |d| try app.out.print("last       declined ({s})\n", .{d.cause}),
-        };
-        for (try lib.unavailableDirs(db, app.arena, &rp.id)) |a|
-            try app.out.print("unavailable     /{s}, since {d} days ago\n", .{ a.dir, (app.now() -| a.since_ms) / (24 * 60 * 60 * 1000) });
-    } else if (c.is("add", 1, settings)) {
-        const db = try app.db();
-        var typed: std.ArrayList(u8) = .empty;
-        try core.url.escape(app.arena, &typed, c.rest[0]);
-        if (!std.mem.endsWith(u8, typed.items, "/")) try typed.append(app.arena, '/');
-        var layout: video.Layout = .{};
-        if (qualityFrom(c)) |q| layout.quality = q;
-        if (c.args.get("--skip")) |v| layout.skip = v;
-        try app.out.print("added source {s}\n", .{try video.addSource(db, typed.items, layout)});
-    } else if (c.is("set", 1, settings) and c.args.count() > 0) {
-        const db = try app.db();
-        var rp = try lib.findSource(freightOf(db), app.arena, c.rest[0]);
-        if (qualityFrom(c)) |q| rp = try video.setQualityFrom(db, app.arena, c.rest[0], q);
-        if (c.args.get("--skip")) |v| rp = try video.setSkip(db, app.arena, c.rest[0], v);
-        try app.out.print("{s}  quality: {s}, skip: \"{s}\"; crawl to apply\n", .{ rp.id, try qualitySetting(app.arena, video.layoutOf(rp)), video.layoutOf(rp).skip });
-    } else if (c.is("remove", 1, &.{"--unavailable"}) and c.args.get("--unavailable") != null) {
-        const db = try app.db();
-        const rp = try lib.findSource(freightOf(db), app.arena, c.rest[0]);
-        const dir = c.args.get("--unavailable").?;
-        const n = try lib.removeUnavailable(db, app.arena, rp, dir);
-        try app.out.print("removed /{s}'s {d} copies\n", .{ std.mem.trim(u8, dir, "/"), n });
-    } else if (c.is("remove", 1, &.{})) {
-        const db = try app.db();
-        const n = try lib.removeSource(freightOf(db), app.arena, c.rest[0]);
-        try app.out.print("removed {s} and its {d} copies\n", .{ c.rest[0], n });
-    } else return error.Usage;
-}
-
-pub fn title(app: *App, c: Command) !void {
+fn titleRun(app: *App, c: Command) anyerror!void {
     const out = app.out;
     if (c.is("list", 0, &.{}) or c.is("list", 1, &.{})) {
         const db = try app.db();
@@ -264,7 +115,7 @@ pub fn title(app: *App, c: Command) !void {
     } else return error.Usage;
 }
 
-pub fn progress(app: *App, c: Command) !void {
+fn progressRun(app: *App, c: Command) anyerror!void {
     const watched = c.args.has("--watched");
     if (c.is("list", 0, &.{}) or c.is("list", 1, &.{})) {
         const db = try app.db();
@@ -305,7 +156,7 @@ test "seconds given, in milliseconds, or not a command line" {
 /// Placeholders, titles not in the library yet, on this person's lists
 /// (see core's lists.zig): listed, added (a movie, or with `--season` a
 /// series' season), and removed, by their keys as `want list` prints them.
-pub fn want(app: *App, c: Command) !void {
+fn wantRun(app: *App, c: Command) anyerror!void {
     if (c.is("list", 0, &.{})) {
         const db = try app.db();
         for (try core.titles.listsOf(db, app.arena)) |l| {
@@ -350,41 +201,80 @@ fn printProgress(out: *Io.Writer, head: core.titles.Progress) !void {
     if (head.position_ms > 0) try out.print("  at {d}:{d:0>2} of {d}:{d:0>2}", .{ head.position_ms / 60000, head.position_ms / 1000 % 60, head.duration_ms / 60000, head.duration_ms / 1000 % 60 });
 }
 
-/// `crawl [SOURCE] [--workers WORKERS] [--full]`: crawls every source, or
-/// one; with `--full`, listing every directory afresh.
-pub fn crawl(app: *App, c: Command) !void {
-    if (c.rest.len > 1) return error.Usage;
-    try c.args.only(&.{ "--workers", "--full" });
-    const workers = try c.args.number("--workers", 16);
-    const db = try app.db();
-    const sources = if (c.rest.len == 1) &[_]lib.Source{try lib.findSource(freightOf(db), app.arena, c.rest[0])} else try lib.sources(freightOf(db), app.arena);
-    try crawlAndDescribe(app, db, sources, .{ .workers = workers, .listing = if (c.args.has("--full")) .afresh else .reuse });
+/// A source's settings `source add` or `source set` gives: where its
+/// quality comes from (`--quality`, a name, or by path if empty) and the
+/// prefix to skip; adding, both, as the defaults if not given.
+pub fn sourceSettings(app: *App, c: Command) anyerror![]const lib.Setting {
+    var out: std.ArrayList(lib.Setting) = .empty;
+    const adding = std.mem.eql(u8, c.verb, "add");
+    const quality: ?video.QualityFrom = qualityFrom(c) orelse if (adding) .path else null;
+    if (quality) |q| {
+        const stored = q.fields() orelse return error.InvalidArgument;
+        // Added, `quality-by` only if set, as it always was.
+        for (stored) |f| if (!adding or f.value.len > 0 or !std.mem.eql(u8, f.name, "quality-by")) try out.append(app.arena, f);
+    }
+    const skip: ?[]const u8 = c.args.get("--skip") orelse if (adding) "" else null;
+    if (skip) |v| try out.append(app.arena, .{ .name = "skip", .value = v });
+    return out.items;
 }
 
-/// `refresh [--jitter SECONDS]`: waits a random time up to the jitter (so
-/// devices on timers don't refresh together), syncs, then crawls the
-/// sources no device crawled within the library's interval (`library set
-/// --crawl`), or none if it's manually.
-pub fn refresh(app: *App, c: Command) !void {
-    if (c.rest.len > 0) return error.Usage;
-    try c.args.only(&.{"--jitter"});
-    const jitter = if (c.args.get("--jitter") != null) try c.args.number("--jitter", 1) else 0;
-    if (jitter > 0) {
-        // Within what a wait can be, else not a command line.
-        const span_ms = std.math.mul(u64, jitter, 1000) catch return error.Usage;
-        if (span_ms > std.math.maxInt(i64)) return error.Usage;
-        var n: u64 = undefined;
-        app.io.random(std.mem.asBytes(&n));
-        try app.io.sleep(.fromMilliseconds(@intCast(n % span_ms)), .awake);
-    }
-    // Devices' catalog first, already described, so crawling then finds
-    // little to do, and sources others crawled lately are skipped.
-    try network.syncEvery(app);
+/// A source's quality setting, as listed: by path, or a name.
+fn qualitySetting(arena: std.mem.Allocator, layout: video.Layout) ![]const u8 {
+    return switch (layout.quality) {
+        .path => "by path",
+        .named => |n| std.fmt.allocPrint(arena, "\"{s}\"", .{n}),
+        .unknown => "set by a newer version",
+    };
+}
+
+/// Where a source's quality comes from, as `--quality` says: a name, or by
+/// path if empty; null if it says nothing.
+fn qualityFrom(c: Command) ?video.QualityFrom {
+    const n = c.args.get("--quality") orelse return null;
+    return if (n.len > 0) .{ .named = n } else .path;
+}
+
+/// A source's settings, as listed and shown.
+pub fn sourceShown(arena: std.mem.Allocator, rp: lib.Source) anyerror![]const Shown {
+    const layout = video.layoutOf(rp);
+    return arena.dupe(Shown, &.{
+        .{ .label = "quality", .value = try qualitySetting(arena, layout) },
+        .{ .label = "skip", .value = try std.fmt.allocPrint(arena, "\"{s}\"", .{layout.skip}) },
+    });
+}
+
+/// Freight's crawl, as video's: crawled, then described.
+pub fn crawl(app: *App, sources: []const lib.Source, options: core.freight_cli.Crawl) anyerror!void {
+    try crawlAndDescribe(app, try app.db(), sources, .{
+        .workers = options.workers,
+        .listing = switch (options.listing) {
+            .reuse => .reuse,
+            .afresh => .afresh,
+        },
+        .due = options.due,
+    });
+}
+
+/// As a refresh has crawled: noted, as the players' say when.
+pub fn refreshed(app: *App) anyerror!void {
+    try video.noteRefreshed(try app.db());
+}
+
+/// Wants a title's, season's, or item's files kept, in a quality.
+pub fn downloadWant(app: *App, key: []const u8, quality: []const u8) anyerror!void {
+    core.keep.want(try app.db(), app.arena, key, quality) catch |err| return if (err == error.NotFound) error.NoSuchTitle else err;
+}
+
+/// Stops keeping a title's, season's, or item's files: its downloads
+/// deleted, its wants forgotten; with no downloads folder, its wants alone.
+pub fn downloadRemove(app: *App, key: []const u8) anyerror!usize {
     const db = try app.db();
-    const crawled = crawlAndDescribe(app, db, try lib.sources(freightOf(db), app.arena), .{ .due = try lib.due(db, app.io, app.arena, app.now()) });
-    // Finished, though a source failed (its own last crawl says so).
-    try video.noteRefreshed(db);
-    return crawled;
+    if (try core.download.settings(freightOf(db), app.arena) == null) {
+        try core.keep.wants.unset(db, app.arena, key);
+        for (try core.keep.covered(db, app.arena, key)) |item| try core.keep.wants.unset(db, app.arena, item);
+        return 0;
+    }
+    return core.keep.remove(app.io, app.arena, db, null, key) catch |err| if (err == error.NotFound) error.NoSuchTitle else err;
 }
 
 /// Crawls `sources`, then describes what's new, saying how each went, each
@@ -404,11 +294,7 @@ fn crawlAndDescribe(app: *App, db: *core.ferry_api.Collection, sources: []const 
             } }),
             .failed => |err| {
                 failed = true;
-                try app.out.flush();
-                var buffer: [512]u8 = undefined;
-                var stderr = Io.File.stderr().writer(app.io, &buffer);
-                stderr.interface.print("error: {s}: {s}\n", .{ url, main.explain(err) }) catch {};
-                stderr.interface.flush() catch {};
+                app.warn(url, err);
             },
             .crawled => |s| {
                 const i = s.ingest;
@@ -429,7 +315,7 @@ fn crawlAndDescribe(app: *App, db: *core.ferry_api.Collection, sources: []const 
 
 /// `export FILE`: this person's progress, marks, and lists, and the
 /// library's sources, to carry to another library (core.carry).
-pub fn exportTo(app: *App, c: Command) !void {
+fn exportRun(app: *App, c: Command) anyerror!void {
     if (c.rest.len != 1) return error.Usage;
     try c.args.only(&.{});
     const db = try app.db();
@@ -440,7 +326,7 @@ pub fn exportTo(app: *App, c: Command) !void {
 }
 
 /// `import FILE`: an export read into this library.
-pub fn importFrom(app: *App, c: Command) !void {
+fn importRun(app: *App, c: Command) anyerror!void {
     if (c.rest.len != 1) return error.Usage;
     try c.args.only(&.{});
     const db = try app.db();

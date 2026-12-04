@@ -47,6 +47,7 @@ const parts = [_]Part{
             .{ "library", 2 },
             .{ "net", 3 },
             .{ "api", 4 },
+            .{ "cli", 5 },
         }),
     },
     .{
@@ -70,6 +71,7 @@ const parts = [_]Part{
             .{ "api", 6 },
             .{ "server", 7 },
             .{ "capi", 8 },
+            .{ "cli", 9 },
         }),
     },
     .{

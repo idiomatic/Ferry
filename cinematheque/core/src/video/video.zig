@@ -96,7 +96,7 @@ pub const QualityFrom = union(enum) {
     }
 
     /// Its `quality-by` and `rendition` settings, to store.
-    fn fields(q: QualityFrom) ?[2]sources_.Setting {
+    pub fn fields(q: QualityFrom) ?[2]sources_.Setting {
         return switch (q) {
             .path => .{ .{ .name = "quality-by", .value = "path" }, .{ .name = "rendition", .value = "" } },
             .named => |n| .{ .{ .name = "quality-by", .value = "" }, .{ .name = "rendition", .value = n } },
