@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* FreightKit's Downloads say Delete Download for a row of one download and Delete Downloads for one of several (`DownloadListing.downloads`, one unless a row says; `DownloadWords`' `deleteOne` and `deleteMany`).
 * Fixed: one copy at a key with an unfit path (a hidden segment, say) or size, from any member's device, stopped that item downloading anywhere; such copies are skipped now, and a fit one beside them is fetched.
 * Fixed: `source move` onto an address already a source's overwrote that source's settings, and removed it with its copies, for every device, if the new address couldn't be crawled; it's refused now (`SourceExists`) before anything's written, by `freight_add_moved_source`, which begins a move for apps too.
 * FreightKit's fetches (a copy's probe, covers, files) go through one session (`Fetching`) following a redirect only within its origin, so a server `Reach` allowed can't send them to this device's own network; a player's own redirects remain, a `Limit:`. A file fetched whole (`FileCache`) is canceled once everyone waiting for it is, its partial file deleted; partial files an app quit left behind are deleted as the cache opens, and trimming spares every file used in the last minute, not only the one just fetched, so a reader handed one opens it first.

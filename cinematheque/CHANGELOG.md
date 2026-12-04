@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* The Mac's Settings › Downloads says Delete Download for a movie, Delete Downloads for a season of several episodes.
 * An episode whose file's name ends "(Part 2)", the second of a story told in two episodes, is "Episode 13" to players ("Play Episode 13"), not "Episode 13, Part 2": a part is named as such only beside another of its episode or version.
 * Removing one of your devices asks first, on every platform, saying it comes back only by joining again, as removing someone does.
 * Fixed: this device's own folders' covers could stay refused until the source list next changed, if its sources were read before it knew its own ID.

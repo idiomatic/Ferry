@@ -22,6 +22,13 @@ public protocol DownloadListing: Identifiable where ID == String {
     var onlyCopy: Bool { get }
     /// Whether any file of it is here, to show in Finder.
     var hasFiles: Bool { get }
+    /// How many downloads it is (a season's episodes), so Delete says
+    /// one or many; one unless it says.
+    var downloads: Int { get }
+}
+
+public extension DownloadListing {
+    var downloads: Int { 1 }
 }
 
 /// An app's words for its downloads, as Settings' Downloads says them.
@@ -31,22 +38,43 @@ public struct DownloadWords: Sendable {
     /// What the foot counts, one and many ("video", "videos").
     public var one: String
     public var many: String
-    /// What − and the menu's Delete do ("Delete Downloads").
-    public var delete: String
-    /// −'s help, with none selected and with one.
+    /// What − and the menu's Delete do, for a row of one download and of
+    /// several ("Delete Download", "Delete Downloads").
+    public var deleteOne: String
+    public var deleteMany: String
+    /// −'s help, with none selected, and with a row of one download and of
+    /// several selected.
     public var select: String
-    public var deleteHelp: String
+    public var deleteHelpOne: String
+    public var deleteHelpMany: String
     /// How to download, under Nothing Downloaded, if the list doesn't say.
     public var empty: String?
 
+    /// Words alike for a row of one download and of several, where its
+    /// rows are always one (a book).
     public init(heading: String, one: String, many: String, delete: String, select: String, deleteHelp: String, empty: String? = nil) {
+        self.init(heading: heading, one: one, many: many, deleteOne: delete, deleteMany: delete, select: select, deleteHelpOne: deleteHelp, deleteHelpMany: deleteHelp, empty: empty)
+    }
+
+    public init(heading: String, one: String, many: String, deleteOne: String, deleteMany: String, select: String, deleteHelpOne: String, deleteHelpMany: String, empty: String? = nil) {
         self.heading = heading
         self.one = one
         self.many = many
-        self.delete = delete
+        self.deleteOne = deleteOne
+        self.deleteMany = deleteMany
         self.select = select
-        self.deleteHelp = deleteHelp
+        self.deleteHelpOne = deleteHelpOne
+        self.deleteHelpMany = deleteHelpMany
         self.empty = empty
+    }
+
+    /// Delete's title for a row.
+    func delete(_ row: some DownloadListing) -> String { row.downloads > 1 ? deleteMany : deleteOne }
+
+    /// −'s help for what's selected, if anything.
+    func deleteHelp(_ row: (some DownloadListing)?) -> String {
+        guard let row else { return select }
+        return row.downloads > 1 ? deleteHelpMany : deleteHelpOne
     }
 }
 
@@ -115,7 +143,7 @@ public struct DownloadsPane<Row: DownloadListing, Note: View>: View {
                                         Button(row.hasFiles ? "Show in Finder" : "Show in Finder (nothing downloaded yet)") { show(row) }
                                             .disabled(!row.hasFiles)
                                         Divider()
-                                        Button(row.onlyCopy ? "\(words.delete)…" : words.delete) { delete(row) }
+                                        Button(row.onlyCopy ? "\(words.delete(row))…" : words.delete(row)) { delete(row) }
                                     }
                             }
                         }
@@ -123,7 +151,7 @@ public struct DownloadsPane<Row: DownloadListing, Note: View>: View {
                 } footer: {
                     ListFooter {
                         let selected = rows.first { $0.id == selection }
-                        FooterButton(title: words.delete, systemImage: "minus", help: selected == nil ? words.select : words.deleteHelp) {
+                        FooterButton(title: selected.map(words.delete) ?? words.deleteMany, systemImage: "minus", help: words.deleteHelp(selected)) {
                             if let selected { delete(selected) }
                         }
                         .disabled(selected == nil)

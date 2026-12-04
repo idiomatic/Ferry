@@ -15,8 +15,9 @@ struct DownloadsSettings: View {
             about: "Downloads play when a server's asleep or out of reach, and on your other devices while Cinematheque is open. They stay until you delete them, but a series' watched episodes go (not with All, nor an only copy), leaving \(ByteCount.string(library.downloads?.floor ?? 0)) free. In another folder, they download again; the old one's files stay.",
             changeFolder: { library.setDownloads(dir: $0) },
             rows: DownloadRow.all(library),
-            words: DownloadWords(heading: "Title", one: "video", many: "videos", delete: "Delete Downloads",
-                                 select: "Select a title to delete its downloads", deleteHelp: "Delete its downloads, and stop downloading it"),
+            words: DownloadWords(heading: "Title", one: "video", many: "videos", deleteOne: "Delete Download", deleteMany: "Delete Downloads",
+                                 select: "Select a title to delete its downloads", deleteHelpOne: "Delete its download, and stop downloading it",
+                                 deleteHelpMany: "Delete its downloads, and stop downloading it"),
             held: library.downloads?.held.count ?? 0,
             used: Int64(library.downloadedBytes),
             free: library.downloads?.free.map(Int64.init),
@@ -124,5 +125,7 @@ extension DownloadRow: DownloadListing {
     var symbol: String { season ? Shelf.series.symbol : Shelf.movies.symbol }
     var onlyCopy: Bool { only > 0 }
     var hasFiles: Bool { !files.isEmpty }
+    /// A movie's one download; a season's, its episodes'.
+    var downloads: Int { season ? episodes : 1 }
 }
 #endif
