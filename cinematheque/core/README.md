@@ -28,7 +28,7 @@ Video, Cinematheque's content type, and its apps' C interface, on [Ferry](../../
 | | [order](src/views/order.zig) | The orders shelves sort in, each tile's place in each |
 | | [views](src/views/views.zig) | What players show: the grid's tiles, a title's detail, and the sources, for the C interface (as structs) and the web client (as JSON) alike |
 | | [json](src/views/json.zig) | JSON with every string valid UTF-8, for the web client |
-| keep | [keep](src/keep/keep.zig) | What video keeps downloaded, as Freight fetches it: a title's, season's, or item's files, series' next episodes, finished ones done with; the sizes and report players show ([keep_tests.zig](src/keep/keep_tests.zig)) |
+| keep | [keep](src/keep/keep.zig) | What video keeps downloaded, as Freight plans and fetches it: which quality's copy is a title's, season's, or item's file, series' next episodes, finished ones done with; Freight's sizes and report as players show them ([keep_tests.zig](src/keep/keep_tests.zig)) |
 | carry | [carry](src/carry/carry.zig) | What a person keeps, exported as JSON and imported into another library (`export`, `import`) |
 | C interface | [capi](src/capi.zig) | The C interface: the library's handle, errors (Ferry's `ferry_set_error`), and struct results (Ferry's `cresult`), its parts in [capi/](src/capi) (membership: the collection closed and opened, and leaving; sources: copy racing; downloads; long operations on their own connections; browsing; and private data), each imported so its exports are kept |
 

@@ -66,9 +66,10 @@ const parts = [_]Part{
             .{ "window", 3 },
             .{ "download", 4 },
             .{ "mp4", 4 },
-            .{ "api", 5 },
-            .{ "server", 6 },
-            .{ "capi", 7 },
+            .{ "keep", 5 },
+            .{ "api", 6 },
+            .{ "server", 7 },
+            .{ "capi", 8 },
         }),
     },
     .{

@@ -86,9 +86,9 @@ fn downloadNext(lib: *Library, arena: std.mem.Allocator, title_key: []const u8, 
     const chosen: ?keep.Choice = switch (try capi.cresult.enumFrom(ChoiceKind, std.math.cast(c_int, choice.kind) orelse return error.InvalidArgument)) {
         .own => return error.InvalidArgument,
         .all => .all,
-        .next => if (choice.count == 0) null else .{ .next = @min(choice.count, 1000) },
+        .next => if (choice.count == 0) null else .{ .next = @min(choice.count, keep.Choice.most) },
     };
-    try keep.setNext(try lib.db(), arena, title_key, chosen);
+    try keep.nexts.set(try lib.db(), arena, title_key, chosen);
     if (lib.fetcher) |f| f.recheck();
 }
 
@@ -122,7 +122,7 @@ fn measureOf(g: c.cq_download_choice, quality: ?[]const u8) !keep.Measure {
         .own => .{ .files = quality },
         .all => .{ .choice = .all },
         // As `Choice.parse` reads a count.
-        .next => if (g.count == 0) error.InvalidArgument else .{ .choice = .{ .next = @min(g.count, 1000) } },
+        .next => if (g.count == 0) error.InvalidArgument else .{ .choice = .{ .next = @min(g.count, keep.Choice.most) } },
     };
 }
 
@@ -151,9 +151,9 @@ fn downloads(lib: *Library, arena: std.mem.Allocator, out: *c.cq_downloads_repor
     const held = try arena.alloc(c.cq_held, r.held.len);
     for (r.held, held) |h, *o| o.* = .{ .item = try z(arena, h.item), .quality = try z(arena, h.quality), .size = h.size, .only = h.only };
     const wanted = try arena.alloc(c.cq_wanted, r.wanted.len);
-    for (r.wanted, wanted) |w, *o| o.* = .{ .key = try z(arena, w.key), .quality = try z(arena, w.quality) };
+    for (r.wanted, wanted) |w, *o| o.* = .{ .key = try z(arena, w.item), .quality = try z(arena, w.variant) };
     const next = try arena.alloc(c.cq_next, r.next.len);
-    for (r.next, next) |n, *o| o.* = .{ .title = try z(arena, n.title), .choice = choiceFor(n.choice) };
+    for (r.next, next) |n, *o| o.* = .{ .title = try z(arena, n.group), .choice = choiceFor(n.choice) };
     const files = try arena.alloc(c.cq_download_file, r.files.len);
     for (r.files, files) |f, *o| {
         // Its item and quality, from its copy's key, as video files it.

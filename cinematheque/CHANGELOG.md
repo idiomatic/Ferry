@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Downloads are planned by Freight's planner, video giving only which quality's copy each item's file is and which it keeps: an item's file now comes from any source but this device's downloads (another device's downloads too) and races only copies of its size; an item whose copies are all away is wanted and counted in sizes (waiting, unsaid, as before), and one with no copy anywhere fails saying so; what's still needed is judged by this device's own records of its downloads.
 * Describing reads MP4s by Freight's reader, shared with Phonotheque: about 2 range requests a file where it took 7 (each fetching 64 KiB, a cover's shape from its first MiB), a file's fetches 16 MiB at most, its atoms 256 a level and 1,024 in all; a `meta` in QuickTime's form (no version and flags) and a 20-byte `mvhd` are read too. Titles, covers, and durations are as before.
 * Playing tries no copy at another device's source at this device's own network (loopback, link-local), as it starts or as a copy fails over, so the player is never handed one; failing over across copies is FreightKit's, shared with Phonotheque.
 * Settings › Sources shows a source this device declined to crawl, as its quality is a newer device's, with a warning and "Not looked through" (why, "a newer device set its quality: update this one", in its help and on its page), on the Mac, iPhone, and Apple TV, not counted among those that couldn't be reached.

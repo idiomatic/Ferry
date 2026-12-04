@@ -14,6 +14,8 @@ pub const download = @import("download.zig");
 pub const window = @import("window.zig");
 /// An MP4's atoms: its length, tracks, items, cover's place, and chapters.
 pub const mp4 = @import("mp4.zig");
+/// What an app keeps downloaded, planned from how its items map to files.
+pub const keep = @import("keep.zig");
 pub const sources = @import("sources.zig");
 pub const server = @import("server.zig");
 pub const access = @import("access.zig");
@@ -59,6 +61,7 @@ test {
     _ = download;
     _ = window;
     _ = mp4;
+    _ = keep;
     _ = sources;
     _ = server;
     _ = access;

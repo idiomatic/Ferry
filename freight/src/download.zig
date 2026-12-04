@@ -609,10 +609,12 @@ pub const Fetching = struct {
 /// What an app keeps downloaded, as it planned it, for the app alone knows
 /// what its items are and which to keep: the files to keep, in order, each
 /// item once; and this device's downloads it's done with, to delete and not
-/// fetch again. A download in neither stays as it is.
+/// fetch again. A download in neither stays as it is. `missing`, files
+/// kept that have no copy to fetch from, each failed (`NoSuchKey`).
 pub const Plan = struct {
     files: []const File,
     done: []const Held = &.{},
+    missing: usize = 0,
 };
 
 /// Brings this device's downloads in line with `plan`, as its app planned
@@ -633,6 +635,10 @@ pub fn reconcile(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, clien
     // Which copies may reach this device's own network, read once.
     const reach = try reach_.Reach.load(freight, arena);
     var out: Reconciled = .{};
+    if (plan.missing > 0) {
+        out.failed += plan.missing;
+        out.@"error" = error.NoSuchKey;
+    }
     try Io.Dir.cwd().createDirPath(io, s.dir);
     var dir = try Io.Dir.cwd().openDir(io, s.dir, .{});
     defer dir.close(io);

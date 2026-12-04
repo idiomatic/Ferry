@@ -1,7 +1,9 @@
-//! What video keeps downloaded, as Freight ([download.zig](../../../../freight/src/download.zig))
-//! fetches it: a title's, season's, or item's files, in the quality most
-//! have; a series' next episodes, as it's watched, or all of them; watched
-//! ones done with; and the sizes and report players show.
+//! What video keeps downloaded, as Freight plans it ([keep.zig](../../../../freight/src/keep.zig))
+//! and fetches it ([download.zig](../../../../freight/src/download.zig)):
+//! a title's, season's, or item's files, in the quality most have; a
+//! series' next episodes, as it's watched, or all of them; and watched ones
+//! done with. Freight keeps the records, plans the files, and sizes and
+//! reports them; video says which files an item's are, and which it keeps.
 
 const std = @import("std");
 const Fixture = @import("../fixture.zig").Fixture;
@@ -10,96 +12,84 @@ const Io = std.Io;
 const sources_ = @import("freight").sources;
 const titles = @import("../video/titles.zig");
 const download = @import("freight").download;
-const url = @import("ferry").net.url;
+const fkeep = @import("freight").keep;
 const video = @import("../video/video.zig");
 const race = @import("freight").race;
 const testkit = @import("freight").testkit;
 /// Freight over a collection, as Cinematheque gives it.
 const freightOf = @import("../app/app.zig").freight;
 
-/// The files of `key`: a title (`t/m/alien/1979`), a season of a series
-/// (`t/s/firefly/-/e/s01`), a version (its parts, if it has no whole
-/// file), or an item (`t/s/firefly/-/e/s01e02`, that file alone). Each
-/// item's file is of `quality` if given (else, as players play it, the
-/// nearest at or below its resolution, else above), else of the quality
-/// most of them have, so a season comes alike.
-pub fn plan(db: *Db, arena: std.mem.Allocator, key: []const u8, quality: ?[]const u8) ![]download.File {
-    const title_end = titles.prefixSegments(key, 4) orelse return error.NotFound;
-    const planner = try Planner.init(db, arena, key[0..title_end]) orelse return error.NotFound;
-    return planner.files(arena, if (title_end < key.len) key[title_end + 1 ..] else "", quality);
-}
+/// Items wanted by hand, each in a quality (`downloads/want/<item>`).
+pub const wants: fkeep.Wants = .{ .prefix = "downloads/want/" };
+/// Series' choices of episodes (`downloads/next/<title>`).
+pub const nexts: fkeep.Nexts = .{ .prefix = "downloads/next/" };
+/// Which of a series' episodes download, as it's watched: the `next` N
+/// after where this person is (and the one in progress), specials aside,
+/// or `all` of them, specials too, kept however they're watched.
+pub const Choice = fkeep.Choice;
+pub const Size = fkeep.Size;
 
-/// One title's files to plan from, read once (its details, and the
-/// sources' URLs), so planning each of a series' episodes doesn't read the
-/// whole series again for each.
-pub const Planner = struct {
-    d: titles.Detail,
-    bases: std.StringHashMapUnmanaged(sources_.Source),
-    /// This device's own folders' sources on its own disks, by ID: what's
-    /// in them is here already, nothing to fetch (`sources.onDisk`).
-    here: std.StringHashMapUnmanaged(void),
+/// Video's items, as Freight plans them: a title's (`t/m/alien/1979`), a
+/// season's (`t/s/firefly/-/e/s01`), a version's (its parts, if it has no
+/// whole file), or an item's (`t/s/firefly/-/e/s01e02`, that file alone)
+/// files, each title read once.
+const Video = struct {
+    db: *Db,
+    details: std.StringHashMapUnmanaged(?titles.Detail) = .empty,
 
-    /// The title `title` (its key), or null if there's none.
-    pub fn init(db: *Db, arena: std.mem.Allocator, title: []const u8) !?Planner {
-        const d = try titles.detail(db, arena, title) orelse return null;
-        // Copies come from anywhere but a device's downloads, which a
-        // player knows it has (and another can't be sure is awake).
-        var bases: std.StringHashMapUnmanaged(sources_.Source) = .empty;
-        for (try sources_.sources(freightOf(db), arena)) |rp| if (!rp.managed and rp.at() != null) try bases.put(arena, try arena.dupe(u8, &rp.id), rp);
-        return .{ .d = d, .bases = bases, .here = try sources_.onDisk(freightOf(db), arena) };
+    fn items(v: *Video) fkeep.Items {
+        return .{ .context = v, .wants = wants, .files = files, .item_of = itemOf, .takes = video.takes };
     }
 
-    /// As `plan`, for `below` the title's key (empty for all of it).
-    pub fn files(planner: Planner, arena: std.mem.Allocator, below: []const u8, quality: ?[]const u8) ![]download.File {
-        return filesOf(arena, planner.d, planner.bases, planner.here, below, quality);
+    /// A title's details, read once.
+    fn detail(v: *Video, arena: std.mem.Allocator, title: []const u8) !?titles.Detail {
+        if (v.details.get(title)) |d| return d;
+        const d = try titles.detail(v.db, arena, title);
+        try v.details.put(arena, try arena.dupe(u8, title), d);
+        return d;
     }
 
-    /// As `ahead`.
-    pub fn ahead(planner: Planner, arena: std.mem.Allocator, choice: Choice) ![]const []const u8 {
-        return aheadIn(arena, planner.d, choice);
+    /// The copies' keys of `key`'s files, each item's of `quality` if given
+    /// (else, as players play it, the nearest at or below its resolution,
+    /// else above), else of the quality most of them have, so a season
+    /// comes alike.
+    fn files(context: *anyopaque, arena: std.mem.Allocator, key: []const u8, quality: []const u8) anyerror![]const []const u8 {
+        const v: *Video = @ptrCast(@alignCast(context));
+        const title_end = titles.prefixSegments(key, 4) orelse return error.NotFound;
+        const d = try v.detail(arena, key[0..title_end]) orelse return error.NotFound;
+        return copiesOf(arena, d, if (title_end < key.len) key[title_end + 1 ..] else "", if (quality.len > 0) quality else null);
     }
 };
 
-/// An item whose planned quality is in one of this device's own folders
-/// (`here`, not unavailable) is left out: it's here already.
-fn filesOf(arena: std.mem.Allocator, d: titles.Detail, bases: std.StringHashMapUnmanaged(sources_.Source), here: std.StringHashMapUnmanaged(void), below: []const u8, quality: ?[]const u8) ![]download.File {
+fn planner(db: *Db, arena: std.mem.Allocator) !fkeep.Planner {
+    const v = try arena.create(Video);
+    v.* = .{ .db = db };
+    return fkeep.Planner.init(freightOf(db), arena, v.items());
+}
+
+/// The files of `key` (see `Video.files`), but those in this device's own
+/// folders, here already.
+pub fn plan(db: *Db, arena: std.mem.Allocator, key: []const u8, quality: ?[]const u8) ![]const download.File {
+    var p = try planner(db, arena);
+    return p.filesOf(arena, key, quality orelse "");
+}
+
+fn copiesOf(arena: std.mem.Allocator, d: titles.Detail, below: []const u8, quality: ?[]const u8) ![]const []const u8 {
     var items: std.ArrayList(titles.Item) = .empty;
     const exact = hasItem(d, below);
     for (d.items.items) |item| if (covers(item.key, below, exact)) try items.append(arena, item);
     if (items.items.len == 0) return error.NotFound;
     const label = quality orelse commonest(items.items);
 
-    var files: std.ArrayList(download.File) = .empty;
+    var out: std.ArrayList([]const u8) = .empty;
     for (items.items) |item| {
         const r = for (item.qualities.items) |r| {
             if (std.mem.eql(u8, r.label, label)) break r;
         } else nearest(item.qualities.items, label) orelse if (quality != null) continue else item.qualities.items[0];
-        if (for (r.copies.items) |h| {
-            if (!h.unavailable and here.contains(h.source)) break true;
-        } else false) continue;
-        var urls: std.ArrayList([]const u8) = .empty;
-        var path: ?[]const u8 = null;
-        var size: u64 = 0;
-        for ([_]bool{ false, true }) |unavailable| for (r.copies.items) |h| {
-            if (h.unavailable != unavailable) continue;
-            const source = bases.get(h.source) orelse continue;
-            if (!download.safe(h.path) or !video.takes(h.path) or h.size > download.max_size) continue;
-            try urls.append(arena, (try source.fileUrl(arena, h.path)) orelse continue);
-            if (path == null) {
-                path = h.path;
-                size = h.size;
-            }
-        };
-        try files.append(arena, .{
-            .key = try titles.copyKey(arena, try std.fmt.allocPrint(arena, "{s}/{s}", .{ d.key, item.key }), r.label),
-            .path = path orelse continue,
-            .size = size,
-            .urls = urls.items,
-        });
+        try out.append(arena, try titles.copyKey(arena, try std.fmt.allocPrint(arena, "{s}/{s}", .{ d.key, item.key }), r.label));
     }
-    return files.items;
+    return out.items;
 }
-
 /// Whether a title has an item of exactly this key (below the title's).
 fn hasItem(d: titles.Detail, below: []const u8) bool {
     for (d.items.items) |item| if (std.mem.eql(u8, item.key, below)) return true;
@@ -156,7 +146,6 @@ fn commonest(items: []const titles.Item) []const u8 {
     return best;
 }
 
-const next_prefix = "downloads/next/";
 /// Wants a title's, season's, or item's files kept (see `plan`), in a
 /// quality (empty for the one most of its items have): each item as of
 /// now, so one deleted by hand isn't fetched again. They stay, watched or
@@ -164,7 +153,7 @@ const next_prefix = "downloads/next/";
 pub fn want(db: *Db, arena: std.mem.Allocator, key: []const u8, quality: []const u8) !void {
     for (try plan(db, arena, key, if (quality.len > 0) quality else null)) |f| {
         const c = titles.copyOf(f.key).?;
-        try setWanted(db, arena, c.item, c.quality);
+        try wants.set(db, arena, c.item, c.quality);
     }
 }
 
@@ -172,19 +161,18 @@ pub fn want(db: *Db, arena: std.mem.Allocator, key: []const u8, quality: []const
 /// (nor all of their series chosen), that another source holds alike: done
 /// with, to delete. The only copy stays.
 pub fn finishedWith(db: *Db, arena: std.mem.Allocator, source: sources_.Source) ![]download.Held {
-    const sources = try sources_.sources(freightOf(db), arena);
-    const unavailable = try sources_.UnavailableDirs.load(db, arena);
+    const only = try fkeep.Only.load(freightOf(db), arena);
     // Series whose every episode is chosen keep them, watched or not.
     var all: std.StringHashMapUnmanaged(void) = .empty;
-    for (try nexts(db, arena)) |n| if (n.choice == .all) try all.put(arena, n.title, {});
+    for (try nexts.all(db, arena)) |n| if (n.choice == .all) try all.put(arena, n.group, {});
     var out: std.ArrayList(download.Held) = .empty;
     for (try download.held(db, arena, source)) |h| {
         const item = (titles.copyOf(h.key) orelse continue).item;
-        if (try isWanted(db, arena, item)) continue;
+        if (try wants.of(db, arena, item) != null) continue;
         if (titles.prefixSegments(item, 4)) |end| if (all.contains(item[0..end])) continue;
         const at = try download.fetchedAt(db, arena, h.key);
         const watched_ms = try watchedAt(db, arena, item) orelse continue;
-        if (watched_ms <= at or !try download.confirmed(db, arena, sources, &unavailable, h)) continue;
+        if (watched_ms <= at or try only.is(db, arena, h.key, h.size)) continue;
         try out.append(arena, h);
     }
     return out.items;
@@ -236,81 +224,6 @@ pub fn convertRecords(db: *Db, arena: std.mem.Allocator) !void {
     }
 }
 
-/// The items wanted by hand, each in a quality, kept in this device's
-/// `local` (`downloads/want/<item>`, its quality).
-pub const Want = struct { key: []const u8, quality: []const u8 };
-const want_prefix = "downloads/want/";
-
-/// Wants an item (its full key) kept, in `quality`, until it's unwanted.
-pub fn setWanted(db: *Db, arena: std.mem.Allocator, item: []const u8, quality: []const u8) !void {
-    try db.setLocal(try std.fmt.allocPrint(arena, "{s}{s}", .{ want_prefix, item }), quality);
-}
-
-/// Whether an item (its full key) is wanted by hand.
-pub fn isWanted(db: *Db, arena: std.mem.Allocator, item: []const u8) !bool {
-    _ = db.getLocal(arena, try std.fmt.allocPrint(arena, "{s}{s}", .{ want_prefix, item })) catch |err| return if (err == error.NoSuchKey) false else err;
-    return true;
-}
-
-pub fn unwant(db: *Db, arena: std.mem.Allocator, item: []const u8) !void {
-    try db.removeLocal(try std.fmt.allocPrint(arena, "{s}{s}", .{ want_prefix, item }));
-}
-
-pub fn wants(db: *Db, arena: std.mem.Allocator) ![]Want {
-    var out: std.ArrayList(Want) = .empty;
-    for ((try db.localKeys(arena, want_prefix, null, std.math.maxInt(u32))).keys) |k|
-        try out.append(arena, .{ .key = k[want_prefix.len..], .quality = db.getLocal(arena, k) catch |err| if (err == error.NoSuchKey) "" else return err });
-    return out.items;
-}
-
-/// Which of a series' episodes download, as it's watched: the `next` N
-/// after where this person is (and the one in progress), specials aside,
-/// or `all` of them, specials too, kept however they're watched. Stored as
-/// the number, or `all`.
-pub const Choice = union(enum) {
-    next: u32,
-    all,
-
-    /// Null for none (empty, `0`, or one that doesn't read).
-    pub fn parse(text: []const u8) ?Choice {
-        if (std.mem.eql(u8, text, "all")) return .all;
-        const n = std.fmt.parseInt(u32, text, 10) catch return null;
-        return if (n == 0) null else .{ .next = @min(n, 1000) };
-    }
-
-    pub fn write(c: Choice, arena: std.mem.Allocator) ![]const u8 {
-        return switch (c) {
-            .next => |n| std.fmt.allocPrint(arena, "{d}", .{n}),
-            .all => "all",
-        };
-    }
-};
-
-pub const Next = struct { title: []const u8, choice: Choice };
-
-/// Chooses which of a series' episodes download (see `Choice`); null, none.
-pub fn setNext(db: *Db, arena: std.mem.Allocator, title: []const u8, choice: ?Choice) !void {
-    const k = try std.fmt.allocPrint(arena, "{s}{s}", .{ next_prefix, title });
-    const c = choice orelse return db.removeLocal(k);
-    try db.setLocal(k, try c.write(arena));
-}
-
-pub fn nexts(db: *Db, arena: std.mem.Allocator) ![]Next {
-    var out: std.ArrayList(Next) = .empty;
-    for ((try db.localKeys(arena, next_prefix, null, std.math.maxInt(u32))).keys) |k| {
-        const c = Choice.parse(db.getLocal(arena, k) catch |err| switch (err) {
-            error.NoSuchKey => continue,
-            else => |e| return e,
-        }) orelse continue;
-        try out.append(arena, .{ .title = k[next_prefix.len..], .choice = c });
-    }
-    return out.items;
-}
-
-/// What downloading comes to: the files' total size, and of it, what isn't
-/// here yet (`needed`), which is what space it would take.
-pub const Size = struct { size: u64 = 0, needed: u64 = 0 };
-
 /// What a size is of: `key`'s `files` (a title's, season's, or item's, in
 /// a quality, else the one most have, as `plan`), or the episodes a
 /// series' `choice` comes to now (each in the quality most of its files
@@ -322,45 +235,29 @@ pub const Measure = union(enum) {
 
 /// The size of what `measure` says of `key`.
 pub fn sizeOf(db: *Db, arena: std.mem.Allocator, key: []const u8, measure: Measure) !Size {
-    return sizeIn(db, arena, try heldHere(db, arena), key, measure);
+    var p = try planner(db, arena);
+    return sizeIn(&p, arena, key, measure);
 }
 
-/// The copies' keys of the files this device's downloads hold.
-fn heldHere(db: *Db, arena: std.mem.Allocator) !std.StringHashMapUnmanaged(void) {
-    var here: std.StringHashMapUnmanaged(void) = .empty;
-    if (try download.settings(freightOf(db), arena)) |s| for (try download.held(db, arena, s.source)) |h| try here.put(arena, h.key, {});
-    return here;
-}
-
-/// As `sizeOf`, given what's held here.
-fn sizeIn(db: *Db, arena: std.mem.Allocator, here: std.StringHashMapUnmanaged(void), key: []const u8, measure: Measure) !Size {
-    var out: Size = .{};
-    const add = struct {
-        fn files(h: std.StringHashMapUnmanaged(void), total: *Size, list: []const download.File) void {
-            for (list) |f| {
-                total.size +|= f.size;
-                if (!h.contains(f.key)) total.needed +|= f.size;
-            }
-        }
-    };
+/// As `sizeOf`, by a planner read once.
+fn sizeIn(p: *fkeep.Planner, arena: std.mem.Allocator, key: []const u8, measure: Measure) !Size {
     const c = switch (measure) {
-        .files => |quality| {
-            const files = plan(db, arena, key, quality) catch |err| switch (err) {
-                error.NotFound => return out,
-                else => |e| return e,
-            };
-            add.files(here, &out, files);
-            return out;
-        },
+        .files => |quality| return p.size(p.filesOf(arena, key, quality orelse "") catch |err| switch (err) {
+            error.NotFound => return .{},
+            else => |e| return e,
+        }),
         .choice => |c| c,
     };
-    const planner = try Planner.init(db, arena, key) orelse return out;
-    for (try planner.ahead(arena, c)) |item| {
-        const files = planner.files(arena, item, null) catch |err| switch (err) {
+    const v: *Video = @ptrCast(@alignCast(p.items.context));
+    var out: Size = .{};
+    for (try aheadIn(arena, try v.detail(arena, key) orelse return out, c)) |item| {
+        const files = p.filesOf(arena, try std.fmt.allocPrint(arena, "{s}/{s}", .{ key, item }), "") catch |err| switch (err) {
             error.NotFound => continue,
             else => |e| return e,
         };
-        add.files(here, &out, files);
+        const s = p.size(files);
+        out.size +|= s.size;
+        out.needed +|= s.needed;
     }
     return out;
 }
@@ -427,27 +324,25 @@ fn episodeCode(key: []const u8) ?[2]u32 {
 /// What downloading would come to, one per measure of `key`, in order.
 pub fn sizesOf(db: *Db, arena: std.mem.Allocator, key: []const u8, measures: []const Measure) ![]Size {
     const out = try arena.alloc(Size, measures.len);
-    const here = try heldHere(db, arena);
-    for (measures, out) |m, *o| o.* = try sizeIn(db, arena, here, key, m);
+    var p = try planner(db, arena);
+    for (measures, out) |m, *o| o.* = try sizeIn(&p, arena, key, m);
     return out;
 }
 
-/// This device's downloads, as players show them: `dir` and `source` (its
-/// ID), as configured (null if not); `held`, the files held (`item`,
-/// `quality`, `size`, and whether it's the `only` copy, no other source holding it
-/// alike); `wanted`; `next`, series whose episodes download as they're
-/// watched (`title`, and `choice`), and
-/// `ahead`, the episodes (full item keys) they come to now; `free` bytes
-/// on its volume, if known, and the `floor` kept free; and, from `live`,
-/// whether reconciling is `running`, with `done_mb` of `total_mb`, the
-/// files its last pass left for want of room (`no_room`), and the file it's
-/// `fetching` (`item`, its `size`, and the bytes `done`).
+/// This device's downloads, as players show them: Freight's report
+/// (`dir`, `source`, the files `held`, `free`, `floor`, its own records'
+/// `files`), each held file's and the one `fetching`'s item and quality;
+/// `wanted`; `next`, series whose episodes download as they're watched
+/// (`title`, and `choice`), and `ahead`, the episodes (full item keys)
+/// they come to now; and, from `live`, whether reconciling is `running`,
+/// with `done_mb` of `total_mb`, and the files its last pass left for want
+/// of room (`no_room`).
 pub const Report = struct {
     dir: ?[]const u8,
     source: ?[]const u8,
     held: []const HeldReport,
-    wanted: []const Want,
-    next: []const NextReport,
+    wanted: []const fkeep.Want,
+    next: []const fkeep.Next,
     ahead: []const []const u8,
     free: ?u64,
     floor: u64,
@@ -461,7 +356,6 @@ pub const Report = struct {
     files: []const download.LocalFile,
 };
 pub const HeldReport = struct { item: []const u8, quality: []const u8, size: u64, only: bool };
-pub const NextReport = struct { title: []const u8, choice: Choice };
 pub const FetchingReport = struct { item: []const u8, done: u64, size: u64 };
 
 /// What reconciling, under way or not, has come to, for `report`.
@@ -474,39 +368,29 @@ pub const Live = struct {
 };
 
 pub fn report(io: Io, db: *Db, arena: std.mem.Allocator, live: Live) !Report {
-    const s = try download.settings(freightOf(db), arena);
-    var list: std.ArrayList(HeldReport) = .empty;
-    if (s) |set| {
-        const all = try sources_.sources(freightOf(db), arena);
-        const unavailable = try sources_.UnavailableDirs.load(db, arena);
-        for (try download.held(db, arena, set.source)) |h|
-            try list.append(arena, .{ .item = itemOf(h.key), .quality = if (titles.copyOf(h.key)) |c| c.quality else "", .size = h.size, .only = !try download.confirmed(db, arena, all, &unavailable, h) });
-    }
+    const r = try fkeep.report(io, freightOf(db), arena, live.fetching);
+    const list = try arena.alloc(HeldReport, r.held.len);
+    for (r.held, list) |h, *o| o.* = .{ .item = itemOf(h.key), .quality = if (titles.copyOf(h.key)) |c| c.quality else "", .size = h.size, .only = h.only };
     // The episodes each series' next ones come to, as of now, by full key.
     var coming: std.ArrayList([]const u8) = .empty;
-    const chosen = try nexts(db, arena);
-    const next = try arena.alloc(NextReport, chosen.len);
-    for (chosen, next) |n, *j| {
-        j.* = .{ .title = n.title, .choice = n.choice };
-        for (try ahead(db, arena, n.title, n.choice)) |item|
-            try coming.append(arena, try std.fmt.allocPrint(arena, "{s}/{s}", .{ n.title, item }));
-    }
-    const fetching = if (live.fetching) |f| try f.get(io, arena) else null;
+    const chosen = try nexts.all(db, arena);
+    for (chosen) |n| for (try ahead(db, arena, n.group, n.choice)) |item|
+        try coming.append(arena, try std.fmt.allocPrint(arena, "{s}/{s}", .{ n.group, item }));
     return .{
-        .dir = if (s) |set| set.dir else null,
-        .source = if (s) |set| try arena.dupe(u8, &set.source.id) else null,
-        .held = list.items,
-        .wanted = try wants(db, arena),
-        .next = next,
+        .dir = r.dir,
+        .source = r.source,
+        .held = list,
+        .wanted = try wants.all(db, arena),
+        .next = chosen,
         .ahead = coming.items,
-        .free = if (s) |set| download.freeBytes(arena, set.dir) else null,
-        .floor = try download.floor(arena, &db.suite.strings),
+        .free = r.free,
+        .floor = r.floor,
         .running = live.running,
         .done_mb = live.done_mb,
         .total_mb = live.total_mb,
         .no_room = live.no_room,
-        .files = try download.localFiles(db, arena),
-        .fetching = if (fetching) |f| .{ .item = itemOf(f.key), .done = f.done, .size = f.size } else null,
+        .files = r.files,
+        .fetching = if (r.fetching) |f| .{ .item = itemOf(f.key), .done = f.done, .size = f.size } else null,
     };
 }
 
@@ -528,85 +412,57 @@ pub fn covered(db: *Db, arena: std.mem.Allocator, key: []const u8) ![]const []co
 /// choice of episodes asks for any of them, sets it to none first, else
 /// reconciling would fetch them again.
 pub fn remove(io: Io, arena: std.mem.Allocator, db: *Db, writer: ?*Io.Mutex, key: []const u8) !usize {
-    const s = try download.settings(freightOf(db), arena) orelse return error.NoDownloads;
-    var dir = try Io.Dir.cwd().openDir(io, s.dir, .{});
-    defer dir.close(io);
+    if (try download.settings(freightOf(db), arena) == null) return error.NoDownloads;
     const title_end = titles.prefixSegments(key, 4) orelse return error.NotFound;
     const below = if (title_end < key.len) key[title_end + 1 ..] else "";
     const exact = if (try titles.detail(db, arena, key[0..title_end])) |d| hasItem(d, below) else false;
-    for (try nexts(db, arena)) |n| {
-        if (!std.mem.eql(u8, n.title, key[0..title_end])) continue;
-        for (try ahead(db, arena, n.title, n.choice)) |item| {
+    for (try nexts.all(db, arena)) |n| {
+        if (!std.mem.eql(u8, n.group, key[0..title_end])) continue;
+        for (try ahead(db, arena, n.group, n.choice)) |item| {
             if (!covers(item, below, exact)) continue;
-            try setNext(db, arena, n.title, null);
+            try nexts.set(db, arena, n.group, null);
             break;
         }
     }
     // Whether `key` covers an item, by its full key.
-    const scope = struct {
+    const Scope = struct {
         title: []const u8,
         below: []const u8,
         exact: bool,
-        fn has(sc: @This(), item: []const u8) bool {
+        fn has(context: *const anyopaque, item: []const u8) bool {
+            const sc: *const @This() = @ptrCast(@alignCast(context));
             const t = sc.title;
             return std.mem.startsWith(u8, item, t) and item.len > t.len and item[t.len] == '/' and covers(item[t.len + 1 ..], sc.below, sc.exact);
         }
-    }{ .title = key[0..title_end], .below = below, .exact = exact };
-    var out: download.Reconciled = .{};
-    for (try download.held(db, arena, s.source)) |h| if (scope.has(itemOf(h.key))) try download.delete(io, arena, dir, db, writer, s.source, h, &out);
-    // Those only its own records know (their shared records gone with a
-    // source), deleted too.
-    for (try download.localFiles(db, arena)) |f| if (scope.has(itemOf(f.key))) {
-        try download.deleteFile(io, dir, f.path);
-        try download.forget(arena, db, f.key);
-        out.deleted += 1;
     };
-    // Wanted but not yet fetched, too.
-    for (try wants(db, arena)) |w| if (scope.has(w.key)) try unwant(db, arena, w.key);
-    return out.deleted;
+    const scope: Scope = .{ .title = key[0..title_end], .below = below, .exact = exact };
+    var v: Video = .{ .db = db };
+    return fkeep.remove(io, arena, freightOf(db), writer, v.items(), .{ .context = &scope, .covers = Scope.has });
 }
 
-/// What's kept, planned now, for Freight's fetcher: the files to
-/// keep, in order, and this device's downloads done with (`finishedWith`);
-/// a download in neither stays as it is.
+/// What's kept, planned now, for Freight's fetcher: wanted, and kept
+/// series' next episodes, but items done with (`finishedWith`), each item
+/// once; and this device's downloads done with. A download in neither
+/// stays as it is.
 pub fn planNow(db: *Db, arena: std.mem.Allocator) !download.Plan {
     const s = try download.settings(freightOf(db), arena) orelse return error.NoDownloads;
     const done = try finishedWith(db, arena, s.source);
-    var keys: std.StringHashMapUnmanaged(void) = .empty;
-    for (done) |h| try keys.put(arena, itemOf(h.key), {});
-    return .{ .files = try keptFiles(db, arena, &keys), .done = done };
-}
-
-/// What's kept: wanted, and kept series' next episodes, but items `done`
-/// with, each item once.
-fn keptFiles(db: *Db, arena: std.mem.Allocator, done: *std.StringHashMapUnmanaged(void)) ![]const download.File {
-    var files: std.ArrayList(download.File) = .empty;
-    for (try wants(db, arena)) |w| {
-        if (done.contains(w.key)) continue;
-        const planned = plan(db, arena, w.key, if (w.quality.len > 0) w.quality else null) catch |err| switch (err) {
-            error.NotFound => continue,
-            else => |e| return e,
-        };
-        for (planned) |f| if (!done.contains(itemOf(f.key))) {
-            try done.put(arena, itemOf(f.key), {});
-            try files.append(arena, f);
-        };
-    }
-    for (try nexts(db, arena)) |k| {
-        const planner = try Planner.init(db, arena, k.title) orelse continue;
-        for (try planner.ahead(arena, k.choice)) |item| {
-            if (done.contains(try std.fmt.allocPrint(arena, "{s}/{s}", .{ k.title, item }))) continue;
-            const planned = planner.files(arena, item, null) catch |err| switch (err) {
+    var p = try planner(db, arena);
+    for (done) |h| try p.leave(arena, itemOf(h.key));
+    try p.keepWanted(arena);
+    const v: *Video = @ptrCast(@alignCast(p.items.context));
+    for (try nexts.all(db, arena)) |n| {
+        const d = try v.detail(arena, n.group) orelse continue;
+        for (try aheadIn(arena, d, n.choice)) |item| {
+            const full = try std.fmt.allocPrint(arena, "{s}/{s}", .{ n.group, item });
+            if (p.has(full)) continue;
+            try p.keep(arena, p.filesOf(arena, full, "") catch |err| switch (err) {
                 error.NotFound => continue,
                 else => |e| return e,
-            };
-            for (planned) |f| {
-                try done.put(arena, itemOf(f.key), {});
-                try files.append(arena, f);
-            }
+            });
         }
     }
-    return files.items;
+    return p.plan(done);
 }
 
 test "reconciling keeps what's wanted and the next episodes, and deletes watched ones download.held elsewhere" {
@@ -643,7 +499,7 @@ test "reconciling keeps what's wanted and the next episodes, and deletes watched
     try r.write(2, "t/m/brazil/1985", "name", "Brazil");
     try r.write(2, "t/m/brazil/1985/v/-/r/-", nas_field, "Brazil (1985).mp4\t1234\t1");
     try want(fx.c, arena, "t/m/brazil/1985", "");
-    try setNext(fx.c, arena, "t/s/firefly/-", .{ .next = 2 });
+    try nexts.set(fx.c, arena, "t/s/firefly/-", .{ .next = 2 });
     // Episode 1 watched: 2 and 3 are next.
     try titles.markWatched(fx.c, keys[1]);
 
@@ -653,7 +509,7 @@ test "reconciling keeps what's wanted and the next episodes, and deletes watched
     try std.testing.expectEqual(3, done.fetched);
     try std.testing.expectEqual(1, done.away);
     try std.testing.expectEqual(0, done.failed);
-    try unwant(fx.c, arena, "t/m/brazil/1985/v/-");
+    try wants.unset(fx.c, arena, "t/m/brazil/1985/v/-");
     const copy = try download.held(fx.c, arena, s.source);
     try std.testing.expectEqual(3, copy.len);
     try std.testing.expectEqualStrings("t/m/alien/1979/v/-", itemOf(copy[0].key));
@@ -686,9 +542,9 @@ test "reconciling keeps what's wanted and the next episodes, and deletes watched
     try std.testing.expectEqual(0, (try finishedWith(fx.c, arena, s.source)).len);
     // A series whose every episode is chosen keeps them, watched or not.
     try titles.markWatched(fx.c, keys[3]);
-    try setNext(fx.c, arena, "t/s/firefly/-", .all);
+    try nexts.set(fx.c, arena, "t/s/firefly/-", .all);
     try std.testing.expectEqual(0, (try finishedWith(fx.c, arena, s.source)).len);
-    try setNext(fx.c, arena, "t/s/firefly/-", .{ .next = 2 });
+    try nexts.set(fx.c, arena, "t/s/firefly/-", .{ .next = 2 });
     try std.testing.expectEqual(1, (try finishedWith(fx.c, arena, s.source)).len);
     // Watched, but the only copy (the NAS lost it): never deleted.
     try r.write(9, try std.fmt.allocPrint(arena, "{s}/r/-", .{keys[3]}), nas_field, "");
@@ -696,17 +552,17 @@ test "reconciling keeps what's wanted and the next episodes, and deletes watched
 
     // Deleted by hand: forgotten. Removed: deleted, and no longer wanted.
     try dir.deleteFile(io, "downloads/Firefly/S01E04.mp4");
-    try setNext(fx.c, arena, "t/s/firefly/-", null);
+    try nexts.set(fx.c, arena, "t/s/firefly/-", null);
     _ = try download.reconcile(io, gpa, arena, &served.client, &memory, freightOf(fx.c), null, 10, try planNow(fx.c, arena), 0, null, null);
     try std.testing.expectEqual(2, (try download.held(fx.c, arena, s.source)).len);
     try std.testing.expectEqual(1, try remove(io, arena, fx.c, null, "t/m/alien/1979"));
-    try std.testing.expectEqual(0, (try wants(fx.c, arena)).len);
+    try std.testing.expectEqual(0, (try wants.all(fx.c, arena)).len);
     try std.testing.expectEqual(1, (try download.held(fx.c, arena, s.source)).len);
     // A season removed whose series' choice asks for it: the choice is
     // stopped, else reconciling would fetch it again.
-    try setNext(fx.c, arena, "t/s/firefly/-", .all);
+    try nexts.set(fx.c, arena, "t/s/firefly/-", .all);
     _ = try remove(io, arena, fx.c, null, "t/s/firefly/-/e/s01");
-    try std.testing.expectEqual(0, (try nexts(fx.c, arena)).len);
+    try std.testing.expectEqual(0, (try nexts.all(fx.c, arena)).len);
 }
 
 test "with no quality given, an item lacking the commonest comes in the nearest lower" {
@@ -798,10 +654,10 @@ test "a series' choice of episodes: the next few, or all" {
     try std.testing.expectEqualStrings("t/s/firefly/-/e/s01e01", (try covered(fx.c, arena, "t/s/firefly/-/e/s01"))[0]);
 
     // Chosen, then none.
-    try setNext(fx.c, arena, "t/s/firefly/-", .all);
-    try std.testing.expectEqual(Choice.all, (try nexts(fx.c, arena))[0].choice);
-    try setNext(fx.c, arena, "t/s/firefly/-", null);
-    try std.testing.expectEqual(0, (try nexts(fx.c, arena)).len);
+    try nexts.set(fx.c, arena, "t/s/firefly/-", .all);
+    try std.testing.expectEqual(Choice.all, (try nexts.all(fx.c, arena))[0].choice);
+    try nexts.set(fx.c, arena, "t/s/firefly/-", null);
+    try std.testing.expectEqual(0, (try nexts.all(fx.c, arena)).len);
 }
 
 test "a build's download records before, by item and quality, are converted to copies' keys, once" {
@@ -821,20 +677,14 @@ test "a build's download records before, by item and quality, are converted to c
     try std.testing.expectEqual(@as(u64, 5000), try download.fetchedAt(fx.c, arena, "t/m/alien/1979/v/-/r/1080p"));
 }
 
-test "fuzz: any series' choice or item key (another device's, or this one's own) reads or is refused" {
+test "fuzz: any episode's key (another device's, or this one's own) reads or is refused" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
-    try std.testing.fuzz({}, fuzzChoice, .{ .corpus = try @import("../fuzz.zig").seeds(arena_state.allocator(), &.{ "all", "3", "1000000", "e/s03e17", "e/s2024e0312/p/1", "e/s00-the-gathering" }) });
+    try std.testing.fuzz({}, fuzzEpisode, .{ .corpus = try @import("../fuzz.zig").seeds(arena_state.allocator(), &.{ "e/s03e17", "e/s2024e0312/p/1", "e/s00-the-gathering" }) });
 }
 
-fn fuzzChoice(_: void, smith: *std.testing.Smith) !void {
+fn fuzzEpisode(_: void, smith: *std.testing.Smith) !void {
     var buf: [256]u8 = undefined;
-    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena_state.deinit();
     const text = @import("../fuzz.zig").bytes(smith, &buf);
-    if (Choice.parse(text)) |c| {
-        if (c == .next) try std.testing.expect(c.next >= 1 and c.next <= 1000);
-        try std.testing.expectEqual(c, Choice.parse(try c.write(arena_state.allocator())).?);
-    }
     _ = episodeCode(text);
 }

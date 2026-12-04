@@ -280,6 +280,7 @@ test "a device's own folder whose device doesn't answer is skipped as away" {
 const race_ = @import("race.zig");
 const reach_ = @import("reach.zig");
 const download_ = @import("download.zig");
+const keep_ = @import("keep.zig");
 
 /// What a fetcher wants downloaded: a copy's key, as its app filed it.
 pub const Wanted = struct {
@@ -478,29 +479,10 @@ pub const Fetcher = struct {
 };
 
 /// The file to fetch for `w`, from the copies at its key but this device's
-/// own downloads: its path and size the first available one's (else the
-/// first's), and the URLs of those of its size, the available first, as a
-/// copy of another size is another file (or its record wrong). Null if it
-/// has none, or its path isn't fit to fetch to.
+/// own downloads (`keep.fileOf`).
 fn fileOf(r: *api.Collection, resolver: *const Resolver, arena: std.mem.Allocator, downloads_source: []const u8, w: Wanted) api.Error!?download_.File {
-    const all = resolver.copies(r, arena, w.key) catch |e| return wrap(e);
-    var chosen: ?Copy = null;
-    for (all) |copy| {
-        if (std.mem.eql(u8, copy.source, downloads_source) or !std.mem.eql(u8, copy.key, w.key)) continue;
-        if (chosen == null or (chosen.?.unavailable and !copy.unavailable)) chosen = copy;
-    }
-    const first = chosen orelse return null;
-    if (!download_.safe(first.path) or first.size > download_.max_size) return null;
-    var urls: std.ArrayList([]const u8) = .empty;
-    var later: std.ArrayList([]const u8) = .empty;
-    for (all) |copy| {
-        if (std.mem.eql(u8, copy.source, downloads_source) or !std.mem.eql(u8, copy.key, w.key)) continue;
-        // One whose source is away now has no URL.
-        if (copy.size != first.size or copy.url.len == 0) continue;
-        try (if (copy.unavailable) &later else &urls).append(arena, copy.url);
-    }
-    try urls.appendSlice(arena, later.items);
-    return .{ .key = w.key, .path = first.path, .size = first.size, .urls = urls.items };
+    const all = resolver.copiesAt(r, arena, w.key) catch |e| return wrap(e);
+    return keep_.fileOf(arena, all, w.key, downloads_source, null) catch |e| wrap(e);
 }
 
 fn now(io: Io) u64 {
@@ -650,22 +632,7 @@ pub const Unavailable = struct {
 pub const SourceOrigin = enum { server, device_folder, downloads };
 
 /// A copy: a file at a source.
-pub const Copy = struct {
-    /// Its key, as its app filed it.
-    key: []const u8,
-    /// Its source's ID.
-    source: []const u8,
-    /// Where it's fetched from now, by a range request or a player.
-    url: []const u8,
-    /// Relative to its source, to show where it is.
-    path: []const u8,
-    size: u64,
-    /// When the file was last modified, as its source's listing said, or
-    /// empty.
-    mtime: []const u8,
-    /// Out of reach for now (its volume ejected), kept till it returns.
-    unavailable: bool,
-};
+pub const Copy = keep_.Copy;
 
 /// A file of a source, as a crawl listed it: its path relative to the
 /// source, size, and time as the listing gave it.
@@ -934,44 +901,7 @@ fn copiesOf(f: Freight, arena: std.mem.Allocator, key: []const u8) ![]const Copy
     return resolver.copies(f.collection, arena, key);
 }
 
-/// What copies are read by, read once for any number of keys: every
-/// source, by ID (a device's own with its token, minted as it's read), and
-/// their unavailable directories.
-const Resolver = struct {
-    by_id: std.StringHashMapUnmanaged(sources_.Source) = .empty,
-    unavailable: sources_.UnavailableDirs,
-
-    fn load(f: Freight, arena: std.mem.Allocator) !Resolver {
-        var r: Resolver = .{ .unavailable = try sources_.UnavailableDirs.load(f.collection, arena) };
-        for (try sources_.sources(f, arena)) |src| try r.by_id.put(arena, try arena.dupe(u8, &src.id), src);
-        return r;
-    }
-
-    /// The copies at `key` and under it, each URL where its source is
-    /// reached now (empty if it can't be).
-    fn copies(r: *const Resolver, c: anytype, arena: std.mem.Allocator, key: []const u8) ![]const Copy {
-        var out: std.ArrayList(Copy) = .empty;
-        const own = try c.getFields(arena, key);
-        const filed = (try c.scan(arena, try std.mem.concat(arena, u8, &.{ key, "/" }), &.{sources_.copy_field}, null, std.math.maxInt(u32))).entries;
-        const all = try arena.alloc(api.Entry, filed.len + 1);
-        all[0] = .{ .key = key, .fields = own };
-        @memcpy(all[1..], filed);
-        for (all) |e| for (e.fields) |f| {
-            const held = sources_.copyIn(f.name, f.value) orelse continue;
-            const src = r.by_id.get(held.source) orelse continue;
-            try out.append(arena, .{
-                .key = e.key,
-                .source = held.source,
-                .url = try src.fileUrl(arena, held.copy.path) orelse "",
-                .path = held.copy.path,
-                .size = held.copy.size orelse 0,
-                .mtime = held.copy.mtime,
-                .unavailable = r.unavailable.has(held.source, f.value),
-            });
-        };
-        return out.items;
-    }
-};
+const Resolver = keep_.Resolver;
 
 /// Every source, as the API gives them.
 fn sourcesOf(f: Freight, arena: std.mem.Allocator) api.Error![]const Source {
