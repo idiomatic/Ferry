@@ -200,6 +200,7 @@ pub fn title(db: *Db, arena: std.mem.Allocator, key: []const u8) !Title {
     const d = try titles.detail(db, arena, key) orelse return error.NoSuchTitle;
     const bases = try sourceBases(db, arena);
     const items = try arena.alloc(ItemJson, d.items.items.len);
+    const parts = try partsOf(arena, d.items.items);
     for (d.items.items, items) |item, *io| {
         const qualities = try arena.alloc(QualityJson, item.qualities.items.len);
         for (item.qualities.items, qualities) |rn, *ro| {
@@ -233,7 +234,13 @@ pub fn title(db: *Db, arena: std.mem.Allocator, key: []const u8) !Title {
         }
         const code = episodeCode(item.key);
         const aired: ?[]const u8 = if (code) |c| if (c.season >= 1000 and c.number != null) try std.fmt.allocPrint(arena, "{d}-{d:0>2}-{d:0>2}", .{ c.season, c.number.? / 100, c.number.? % 100 }) else null else null;
-        const label = try itemLabel(arena, item.key, item.fields, code);
+        // A part named as such only beside another of its whole: an
+        // episode whose file's name ends "(Part 2)", the second of a story
+        // told in two episodes, is "Episode 13", not "Episode 13, Part 2".
+        const label = if ((parts.get(wholeKey(item.key)) orelse 0) > 1)
+            try itemLabel(arena, item.key, item.fields, code)
+        else
+            try wholeLabel(arena, item.key, item.fields, code);
         const own = item.fields.get("title");
         io.* = .{
             .key = item.key,
@@ -295,6 +302,21 @@ fn episodeCode(key: []const u8) ?Code {
 }
 
 const months = [_][]const u8{ "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
+
+/// An item's key without its part: `e/s03e17/p/1` as `e/s03e17`.
+fn wholeKey(key: []const u8) []const u8 {
+    return key[0 .. std.mem.indexOf(u8, key, "/p/") orelse key.len];
+}
+
+/// How many of a title's items each whole (an episode, a version) has.
+fn partsOf(arena: std.mem.Allocator, items: []const titles.Item) !std.StringHashMapUnmanaged(usize) {
+    var counts: std.StringHashMapUnmanaged(usize) = .empty;
+    for (items) |item| {
+        const entry = try counts.getOrPut(arena, wholeKey(item.key));
+        entry.value_ptr.* = if (entry.found_existing) entry.value_ptr.* + 1 else 1;
+    }
+    return counts;
+}
 
 /// What players call an item: "Episode 3", "Special", "March 12", or a
 /// version's name ("Standard", or its edition as written); a part, with
@@ -665,4 +687,28 @@ test "a source's last crawl here, declined, says why in words, as a failure does
     // A reason this build doesn't know, in words, not by its name.
     try @import("freight").crawl.declineSource(fx.c, arena, id, error.SomeNewSetting);
     try std.testing.expectEqualStrings("a newer device set something this one can't read: update this one", (try sources(fx.c, arena))[0].last.?.reason.?);
+}
+
+test "a part is named as such only beside another of its whole" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const fx = try @import("../fixture.zig").Fixture.open(std.testing.io);
+    defer fx.close();
+    const r = fx.replica();
+    // A story told in two episodes, the second's file ending "(Part 2)",
+    // kept as its part 2 (`Archer 413 Sea Tunt (Part 2).m4v`).
+    try r.write(1, "t/s/archer/-", "name", "Archer");
+    try r.write(1, "t/s/archer/-/e/s04e12/r/-", "held:0123456789abcdef", "Archer/Archer 412 Sea Tunt (Part 1).m4v\t1\t-");
+    try r.write(1, "t/s/archer/-/e/s04e13/p/2/r/-", "held:0123456789abcdef", "Archer/Archer 413 Sea Tunt (Part 2).m4v\t1\t-");
+    // An episode in two files.
+    try r.write(1, "t/s/archer/-/e/s04e14/p/1/r/-", "held:0123456789abcdef", "Archer/Archer S04E14 part1.m4v\t1\t-");
+    try r.write(1, "t/s/archer/-/e/s04e14/p/2/r/-", "held:0123456789abcdef", "Archer/Archer S04E14 part2.m4v\t1\t-");
+    const t = try title(fx.c, arena, "t/s/archer/-");
+    var labels: std.StringHashMapUnmanaged([]const u8) = .empty;
+    for (t.items) |it| try labels.put(arena, it.key, it.label);
+    try std.testing.expectEqualStrings("Episode 12", labels.get("e/s04e12").?);
+    try std.testing.expectEqualStrings("Episode 13", labels.get("e/s04e13/p/2").?);
+    try std.testing.expectEqualStrings("Episode 14, Part 1", labels.get("e/s04e14/p/1").?);
+    try std.testing.expectEqualStrings("Episode 14, Part 2", labels.get("e/s04e14/p/2").?);
 }
