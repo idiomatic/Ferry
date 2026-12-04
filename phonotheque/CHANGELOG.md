@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Transcribe Book's status and its bar are on the book's page, under its download, not in its row, so a row's one bar is the place listened to.
 * A book's row shows the player's place as it plays, as its page does, not its place when the list was last read.
 * A transcript's words the speech model was less sure of are highlighted, more as it's less sure, the Mac's tooltip saying how sure; View › Highlight Uncertain Words (the iPhone's Settings) turns it off. What's on screen is transcribed first: Transcribe Book waits its turn, and the tracks it makes serve the book as it plays; and where it's read now comes before chapters skipped, a track left behind dropped as it's transcribed. The Mac's transcript column's edges move with the text as they're dragged. A track being transcribed says which chapters and how far it's got ("Transcribing Chapter 21 to Chapter 24… 40%"); while the spinner says so, the window's subtitle doesn't.
 * The player queues a track only from copies `Reach` allows, checked before any's loaded (a queue player loaded the first copy, and buffered the next tracks, unchecked); finding chapters reads only those too. This device's own folders are reached at the address it serves, not refused as before; a play, pause, seek, or another book during a copy's check is no longer undone by the check failing over; and the source sheet's address typed differently no longer removes the source (FreightKit's).

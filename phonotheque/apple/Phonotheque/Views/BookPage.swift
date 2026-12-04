@@ -35,6 +35,9 @@ struct BookPage: View {
                     ListsMenu(book: book.key)
                 }
                 DownloadRow(book: book, state: book.download, onDisk: book.onDisk, bytes: playable?.bytes, files: playable?.tracks.map(\.url).filter(\.isFileURL) ?? [])
+                #if os(macOS)
+                TranscribingStatus(book: book.key)
+                #endif
                 if let p = playable {
                     Divider()
                     chapters(p)
@@ -136,6 +139,38 @@ private extension BookPage {
             .disabled(!inside)
     }
 }
+
+#if os(macOS)
+/// Where Transcribe Book is with a book: under way (with how far through
+/// the whole book, the track under way's share counted), waiting its turn,
+/// or stopped by a failure; nothing otherwise.
+struct TranscribingStatus: View {
+    @Environment(Model.self) private var model
+    let book: String
+
+    var body: some View {
+        if let status {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(status).font(.callout).foregroundStyle(.secondary)
+                if let t = model.bookTranscriptions?.current, t.key == book, t.total > 0 {
+                    ProgressView(value: (Double(t.done) + Double(t.percent) / 100) / Double(t.total))
+                        .frame(maxWidth: 240)
+                }
+            }
+        }
+    }
+
+    private var status: String? {
+        if let t = model.bookTranscriptions?.current, t.key == book {
+            return t.total > 0 ? "Transcribing track \(min(t.done + 1, t.total)) of \(t.total)…" : "Getting ready to transcribe…"
+        }
+        if let i = (model.bookTranscriptions?.queue ?? []).firstIndex(where: { $0.key == book }) {
+            return i == 0 ? "Waiting to transcribe, next" : "Waiting to transcribe, \(i + 1) in line"
+        }
+        return model.bookTranscriptions?.failures[book].map { "Couldn't transcribe: \($0)" }
+    }
+}
+#endif
 
 /// Play, Resume, or Pause: playing the book, or pausing it while it plays.
 struct PlayBookButton: View {

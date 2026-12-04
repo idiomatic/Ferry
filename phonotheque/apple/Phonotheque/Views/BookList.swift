@@ -85,19 +85,6 @@ struct BookList: View {
             .map { ($0.name, $0.books) }
     }
 
-    #if os(macOS)
-    /// Where Transcribe Book is with a book: under way, waiting its turn,
-    /// or stopped by a failure.
-    private func transcribing(_ b: Book) -> String? {
-        if let t = model.bookTranscriptions?.current, t.key == b.key {
-            return t.total > 0 ? "Transcribing track \(min(t.done + 1, t.total)) of \(t.total)…" : "Getting ready to transcribe…"
-        }
-        if let i = (model.bookTranscriptions?.queue ?? []).firstIndex(where: { $0.key == b.key }) {
-            return i == 0 ? "Waiting to transcribe, next" : "Waiting to transcribe, \(i + 1) in line"
-        }
-        return model.bookTranscriptions?.failures[b.key].map { "Couldn't transcribe: \($0)" }
-    }
-    #endif
 
     private func rows(_ books: [Book]) -> some View {
         ForEach(books) { b in
@@ -125,16 +112,6 @@ struct BookList: View {
                     if b.listening(at: place) {
                         ProgressView(value: Double(place), total: Double(b.durationMs)).controlSize(.mini)
                     }
-                    #if os(macOS)
-                    if let status = transcribing(b) {
-                        Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                    // How far through the whole book, the track under way's
-                    // share counted.
-                    if let t = model.bookTranscriptions?.current, t.key == b.key, t.total > 0 {
-                        ProgressView(value: (Double(t.done) + Double(t.percent) / 100) / Double(t.total)).controlSize(.mini)
-                    }
-                    #endif
                 }
             }
             .tag(b)
