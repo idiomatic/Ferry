@@ -8,9 +8,12 @@
 //!   zig build test-<part>        one part's (`test-cinematheque`)
 //!   zig build check              formatting (this file's and tools/'s too), Ferry and Freight
 //!                                naming no app, each part's imports going down its layers
-//!                                (tools/layers.zig), and every part's own check (its code
-//!                                compiled for every target, emitting nothing)
+//!                                (tools/layers.zig), tools/vm-prompts.zig compiled for
+//!                                macOS on aarch64 and x86_64, and every part's own check
+//!                                (its code compiled for every target, emitting nothing)
 //!   zig build release            every part's build, ReleaseSafe, as releases are
+//!   zig build vm-prompts         tools/vm-prompts.zig for a macOS VM (aarch64), into
+//!                                zig-out/bin/vm-prompts (tools/README.md)
 //!
 //! `-Doptimize` passes on to each. With `-Dapple` (on a Mac), `test` also
 //! runs each part's Swift packages' tests (`<part>/apple/Package.swift`, or
@@ -72,7 +75,24 @@ pub fn build(b: *std.Build) void {
     layers.expectExitCode(0);
     check.dependOn(&layers.step);
 
+    // The VM prompts' tool, for a macOS guest: a Mac's VMs are aarch64, so
+    // it's built for that alone, and checked for x86_64 too.
+    const vm_prompts = b.step("vm-prompts", "Build tools/vm-prompts.zig for a macOS VM (aarch64), into zig-out/bin");
+    vm_prompts.dependOn(&b.addInstallArtifact(vmPrompts(b, .aarch64, optimize orelse .ReleaseSafe), .{}).step);
+    for ([_]std.Target.Cpu.Arch{ .aarch64, .x86_64 }) |arch| check.dependOn(&vmPrompts(b, arch, optimize orelse .Debug).step);
+
     if (apple) appleSteps(b, topsOf(b, parts), test_step) catch |err| std.debug.panic("finding the Apple builds: {t}", .{err});
+}
+
+/// tools/vm-prompts.zig for macOS on `arch`; compiling it emits nothing
+/// unless installed.
+fn vmPrompts(b: *std.Build, arch: std.Target.Cpu.Arch, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
+    return b.addExecutable(.{ .name = "vm-prompts", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/vm-prompts.zig"),
+        .target = b.resolveTargetQuery(.{ .cpu_arch = arch, .os_tag = .macos }),
+        .optimize = optimize,
+        .link_libc = true,
+    }) });
 }
 
 /// Each top-level part's Swift package tested and Xcode projects built, for

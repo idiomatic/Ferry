@@ -1,0 +1,83 @@
+# Tools
+
+The monorepo's own tools, beside the parts': [layers.zig](layers.zig) (each part's layers, for `zig build check`), [storefront-readme.zig](storefront-readme.zig) and [release-check.sh](release-check.sh) (the storefronts' READMEs and releases), and [vm-prompts.zig](vm-prompts.zig), below.
+
+## The agents' macOS layer
+
+Agents check the Mac apps in ephemeral terrarium VMs, and macOS stops them there with privacy prompts nobody answers: macOS has no command to grant them (`tccutil` only resets; the TCC database is SIP-protected; a PPPC profile needs MDM). So a person answers them once, in a VM saved as the layer `ferry-macos`, which agents start from instead of the bare image (`macos-27.2-quiet`).
+
+[vm-prompts.zig](vm-prompts.zig) raises every prompt an agent's commands meet, one at a time. Run by `terrarium exec`, it's terrarium-helper's child, so each prompt names terrarium-helper, as agents' commands' do, and its grant is theirs.
+
+```
+vm-prompts [--timeout SECONDS]
+vm-prompts --help | --version
+```
+
+For each prompt it prints what it's asking for; if no answer comes within 3 seconds (the prompt is up), which button to click, then waits up to SECONDS (default 120) before moving on. A prompt answered after it moved on still counts. It exits 0 when every one is granted, 1 listing on stderr those that aren't, and 2 on a usage error.
+
+| Prompt | Raised by | Click |
+| --- | --- | --- |
+| "terrarium-helper" would like to access files in your Desktop folder. | listing `~/Desktop` | Allow |
+| … your Documents folder. | listing `~/Documents` | Allow |
+| … your Downloads folder. | listing `~/Downloads` | Allow |
+| Allow "terrarium-helper" to access your photo library? | listing `~/Pictures/Photos Library.photoslibrary` | Allow Full Access |
+| Allow "terrarium-helper" to access your music, video activity, and media library in Apple Music? | opening the iTunesLibrary framework's library (`ITLibrary`) | Allow |
+
+What it doesn't raise, found on macOS 27.2:
+
+* **Music, Movies, and Pictures folders:** not protected; listing and writing them (Phonotheque's `~/Music/Phonotheque`) asks nothing.
+* **Removable volumes:** a disk image the helper attaches raises nothing; agents use no others.
+* **Network volumes:** not raised, as agents mount none (they reach the NAS by HTTP alone).
+* **Local Network:** each app's own, raised on its first browse, so only launching the app raises it; terrarium-helper's children (a command-line tool's Bonjour browse or connection) are exempt and ask nothing, so a helper tool can't stand in for an app.
+
+### Making the layer
+
+On the Mac, from the monorepo's top, with the layer not made yet (`terrarium layers` doesn't list `ferry-macos`):
+
+1. Build the tool and the apps' Mac Debug builds:
+
+   ```sh
+   zig build vm-prompts
+   xcodebuild -project cinematheque/apple/Cinematheque.xcodeproj -scheme Cinematheque -destination 'generic/platform=macOS' -derivedDataPath var/vm/cinematheque build CODE_SIGNING_ALLOWED=NO
+   xcodebuild -project phonotheque/apple/Phonotheque.xcodeproj -scheme Phonotheque -destination 'generic/platform=macOS' -derivedDataPath var/vm/phonotheque build CODE_SIGNING_ALLOWED=NO
+   ```
+
+2. Start the VM in a window, saving its work as the layer when the window closes (it prints the VM's ID; 4 GB of memory, no audio):
+
+   ```sh
+   terrarium run macos-27.2-quiet --memory 4096 --save ferry-macos
+   ```
+
+3. In a second Terminal, once the VM's desktop shows, with its ID as `VM`, copy the tool in and run it:
+
+   ```sh
+   terrarium put $VM zig-out/bin/vm-prompts /Users/terra/vm-prompts
+   terrarium exec $VM /Users/terra/vm-prompts
+   ```
+
+   As it prints `Raising the … prompt`, click the button it names in the VM's window, for each of the five above. It ends with `Every prompt is granted.`
+
+4. Copy each app in and open it; in its welcome window, click Join a Library, which browses, raising "Allow "Cinematheque" to find devices on local networks?" (Phonotheque's alike): click Allow, then quit the app (⌘Q), joining nothing:
+
+   ```sh
+   terrarium put $VM var/vm/cinematheque/Build/Products/Debug/Cinematheque.app /Users/terra/Cinematheque.app
+   terrarium exec $VM /usr/bin/open /Users/terra/Cinematheque.app
+   terrarium put $VM var/vm/phonotheque/Build/Products/Debug/Phonotheque.app /Users/terra/Phonotheque.app
+   terrarium exec $VM /usr/bin/open /Users/terra/Phonotheque.app
+   ```
+
+5. Confirm: run the tool again; it raises nothing, printing each `granted` at once, and exits 0:
+
+   ```sh
+   terrarium exec $VM /Users/terra/vm-prompts; echo $?
+   ```
+
+6. Close the VM's window (or shut the guest down) to save the layer; `terrarium layers` lists `ferry-macos` under `macos-27.2-quiet`.
+
+A prompt left unanswered while the tool moved on stays up, those after it queued behind it; answering them in turn still grants each, as a re-run shows.
+
+The Local Network grant follows the app, not its build: on macOS 27.2, a Phonotheque Debug build granted it, then replaced by another (`CODE_SIGNING_ALLOWED=NO`, linker-signed ad hoc, a different cdhash), at the same path and then at another, browsed without asking again; so agents' later builds, copied in anywhere, keep it (inferred to be by bundle identifier; Cinematheque's untested, as alike).
+
+### Using it
+
+Agents start `ferry-macos` if it's there (`terrarium layers`), else `macos-27.2-quiet`, always ephemeral and with 4 GB (`terrarium start ferry-macos --ephemeral --memory 4096`), so the layer stays as it was made. Even so, scratch data stays out of the protected folders (Desktop, Documents, Downloads; a folder of its own under the home directory, or `/tmp`), an agent clicks Allow itself on any prompt that does show (`shot`, then `click`), and keeps each wait under a minute.
