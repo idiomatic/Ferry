@@ -1,4 +1,5 @@
 #if os(macOS)
+import FerryKit
 import SwiftUI
 
 /// What went wrong, along the bottom of a window: what an action just came
@@ -31,95 +32,30 @@ struct ProblemBar: View {
     }
 }
 
-/// Along the bottom of the grid, over it: the shelf's counts, what a long
-/// operation is doing and how far it has come, or what went wrong (as
-/// `ProblemBar` says it). It fades out a few seconds after it last changed,
-/// unless something is running or stays wrong, or the pointer is near it;
-/// floating, so fading moves nothing.
-struct StatusBar: View {
-    let counts: String
-    let hovering: Bool
-    @Environment(Library.self) private var library
-    @Environment(\.controlActiveState) private var state
-    @State private var fresh = true
-
-    static let height: CGFloat = 30
-
-    /// What went wrong, shown here unless another of the app's windows is
-    /// key (Settings, which shows it itself), so it's shown once.
-    private var problem: String? { state == .active ? nil : library.said ?? library.problem }
-
-    // Not the sweep of episodes, asked for and long: it's shown as the
-    // pointer nears, not kept up. What's said briefly goes on its own.
-    private var sticky: Bool { problem != nil || library.activity != nil || hovering }
-    private var visible: Bool { fresh || sticky }
-
-    /// The widest scroll bar's column, which the bar fades out before, so
-    /// the grid's scroll bar, shown always or while scrolling, runs the
-    /// window's height through it; and the fade's own width.
-    private static let scroller = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
-    private static let fade: CGFloat = 24
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: 1)
-            HStack(spacing: 8) {
-                if let problem {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                    Text(problem).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                } else {
-                    // Whole, before the line of exchanges, which shortens instead.
-                    Text(counts).lineLimit(1).fixedSize()
-                }
-                Spacer(minLength: 12)
-                // What runs, else the sweep of episodes beside it.
-                if let activity = library.activity ?? (library.episodeSteps != nil ? "Getting episode details" : nil) {
-                    let steps = library.activity != nil ? library.steps : library.episodeSteps
-                    Text(Self.describe(activity, steps))
-                        .lineLimit(1)
-                        .monospacedDigit()
-                        .layoutPriority(1)
-                    if let p = steps, p.total > 0 {
-                        ProgressView(value: Double(min(p.done, p.total)), total: Double(p.total))
-                            .progressViewStyle(.linear)
-                            .frame(width: 100)
-                    } else {
-                        ProgressView().controlSize(.small)
-                    }
-                }
-            }
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 12)
-            // What it says ends before the fade, whole.
-            .padding(.trailing, Self.fade + Self.scroller)
-            .frame(height: Self.height - 1)
+extension StatusLine {
+    /// The library window's status bar, along the grid's foot (FerryKit's
+    /// `StatusBar`): the shelf's counts, what a long operation is doing and
+    /// how far it has come, or what went wrong (as `ProblemBar` says it,
+    /// unless another of the app's windows is key, Settings, which shows it
+    /// itself, so it's shown once). What runs holds it shown; the sweep of
+    /// episodes, asked for and long, is shown as the pointer nears, not
+    /// kept up.
+    @MainActor static func library(_ library: Library, counts: String, state: ControlActiveState) -> StatusLine {
+        let problem = state == .active ? nil : library.said ?? library.problem
+        var activity: StatusActivity?
+        // What runs, else the sweep of episodes beside it.
+        if let what = library.activity {
+            activity = StatusActivity(describe(what, library.steps), progress: fraction(library.steps))
+        } else if let steps = library.episodeSteps {
+            activity = StatusActivity(describe("Getting episode details", steps), progress: fraction(steps), hold: .onHover)
         }
-        // Its divider and background alone fade out.
-        .background {
-            VStack(spacing: 0) {
-                Divider()
-                Rectangle().fill(.bar)
-            }
-            .mask {
-                HStack(spacing: 0) {
-                    Rectangle()
-                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: Self.fade)
-                    Color.clear.frame(width: Self.scroller)
-                }
-            }
-        }
-        .opacity(visible ? 1 : 0)
-        .allowsHitTesting(visible)
-        .animation(.easeInOut(duration: 0.6), value: visible)
-        // Shown afresh whenever it changes, then faded after a while.
-        .task(id: "\(counts)|\(problem ?? "")|\(sticky)") {
-            fresh = true
-            guard !sticky else { return }
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { fresh = false }
-        }
+        return StatusLine(rest: counts, problem: problem, activity: activity)
+    }
+
+    /// How far, as a bar; nil, a spinner, while there's nothing to count.
+    private static func fraction(_ p: Library.Steps?) -> Double? {
+        guard let p, p.total > 0 else { return nil }
+        return Double(min(p.done, p.total)) / Double(p.total)
     }
 
     /// "Looking in 3 of 6 sources", "Finding covers for 1,200 of 5,000" (covers and

@@ -1,4 +1,5 @@
 #if os(macOS)
+import FerryKit
 import SwiftUI
 
 // The library window: the sidebar beside the grid, the toolbar, and the
@@ -32,8 +33,7 @@ struct Browser: View {
     @State private var columns: NavigationSplitViewVisibility = .all
     /// Each shelf's scroll position, to return to.
     @State private var positions = ScrollMemory()
-    @State private var nearBottom = false
-    @State private var gridHeight: CGFloat = 0
+    @Environment(\.controlActiveState) private var activeState
     @Environment(\.openWindow) private var openWindow
 
     /// What plays in the library's window, filling it.
@@ -64,16 +64,9 @@ struct Browser: View {
             .navigationSplitViewColumnWidth(min: 480, ideal: 640)
             // To the window's edge, faded out before the widest scroll
             // bar's column, so the grid's scroll bar, shown always or
-            // while scrolling, runs the window's height through it.
-            .overlay(alignment: .bottom) {
-                StatusBar(counts: counts, hovering: nearBottom)
-            }
-            // Pointing near the bottom brings back a faded status bar.
-            .onContinuousHover { phase in
-                let near = if case .active(let point) = phase { point.y > gridHeight - StatusBar.height * 1.5 } else { false }
-                if near != nearBottom { nearBottom = near }
-            }
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { _, height in gridHeight = height }
+            // while scrolling, runs the window's height through it;
+            // pointing near the bottom brings it back once faded.
+            .statusBar(.library(library, counts: counts, state: activeState))
     }
 
     /// What the menu bar's commands act on, from the window focused.

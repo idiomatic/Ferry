@@ -1,4 +1,5 @@
 #if os(macOS)
+import FerryKit
 import SwiftUI
 
 // The grid of covers, and its tiles (see Browser+macOS.swift).
