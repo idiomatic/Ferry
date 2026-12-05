@@ -95,8 +95,11 @@ struct TranscriptButton: View {
     @Environment(Model.self) private var model
 
     var body: some View {
+        // Music's Lyrics and Podcasts' Transcript: a quote bubble, filled and
+        // in the accent color while it shows, as a toggle shows it's on.
         Button { model.toggleTranscript() } label: {
-            Image(systemName: model.showingTranscript ? "text.quote" : "text.alignleft")
+            Image(systemName: model.showingTranscript ? "quote.bubble.fill" : "quote.bubble")
+                .foregroundStyle(model.showingTranscript ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
         }
         .disabled(!model.hasTranscript)
         .help(model.transcriptUnavailable ?? "Transcript")

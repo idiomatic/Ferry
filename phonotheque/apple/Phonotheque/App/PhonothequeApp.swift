@@ -50,6 +50,7 @@ struct PhonothequeApp: App {
                     SaveTranscriptItem(model: model)
                 }
                 CommandGroup(after: .sidebar) {
+                    TranscriptCommand(model: model)
                     InspectorCommand()
                     ConfidenceCommand()
                     KeepPlayerOnTopCommand(model: model)
@@ -185,7 +186,16 @@ struct ControlsMenuItems: View {
         Button("Next Chapter") { player?.nextChapter() }
             .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
             .disabled(!loaded)
-        Divider()
+    }
+}
+
+/// View › Show Transcript or Hide Transcript (⌘T): a part of the player's
+/// window shown or hidden, as the View menu shows a sidebar or toolbar. A
+/// view's, so its title follows the model.
+struct TranscriptCommand: View {
+    let model: Model
+
+    var body: some View {
         Button(model.showingTranscript ? "Hide Transcript" : "Show Transcript") { model.toggleTranscript() }
             .keyboardShortcut("t")
             .disabled(!model.hasTranscript)
