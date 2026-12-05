@@ -39,7 +39,7 @@ struct BookPage: View {
                     FinishedToggle(finished: book.finished, words: .init(finished: "Finished", unfinished: "Unfinished")) {
                         if book.finished { model.markUnfinished(book) } else { model.markFinished(book) }
                     }
-                    BookDownload(book: book, state: book.download, onDisk: book.onDisk, bytes: playable?.bytes, deleting: $deleting)
+                    BookDownload(book: book, state: book.download, onDisk: book.onDisk, onlyCopy: book.onlyCopy, bytes: playable?.bytes, deleting: $deleting)
                 }
                 // Full width and prominent, as Cinematheque's; starting over
                 // is choosing the first chapter.
@@ -122,15 +122,16 @@ private extension BookPage {
     }
 
     /// The book's one ⋯, at its details' right edge: its download's items
-    /// (the Mac's Show in Finder, and Delete Download, once it's here); on
+    /// (the Mac's Show in Finder, once it's here); on
     /// the Mac, its transcript's items (Transcribe Book and the rest, Save Transcript…,
     /// each only where it can act); then its chapters' (Find Chapters, Again
     /// once found or set; Use Tracks' Chapters once found or set).
     func moreMenu(_ p: Playable) -> some View {
         let cant = model.cantFindChapters(p)
         return Menu {
-            if BookDownloadItems.shows(book.download) {
-                BookDownloadItems(book: book, state: book.download, files: p.tracks.map(\.url).filter(\.isFileURL), deleting: $deleting)
+            let files = p.tracks.map(\.url).filter(\.isFileURL)
+            if BookDownloadItems.shows(book.download, files: files) {
+                BookDownloadItems(book: book, state: book.download, files: files)
                 Divider()
             }
             #if os(macOS)

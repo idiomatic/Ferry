@@ -1,10 +1,11 @@
 // A book's download on its page, as Cinematheque's inspector has it:
 // FreightKit's round `PageDownload` among its name's marks (an arrow to
 // download, dimmed for a book in this Mac's own folders; a ring as it
-// waits and comes, stopping it; a filled arrow once it's here); what went
-// wrong beneath its details (`BookDownloadProblem`); and in its ⋯ the Mac's
-// Show in Finder (its tracks' files selected) and Delete Download
-// (`BookDownloadItems`). Deleting a book's download, or canceling one
+// waits and comes, stopping it; a filled arrow once it's here, opening
+// Delete Download); what went wrong beneath its details
+// (`BookDownloadProblem`); and in its ⋯ the Mac's Show in Finder (its
+// tracks' files selected; `BookDownloadItems`). Deleting a book's download,
+// or canceling one
 // partly here, asks first only where it holds an only copy
 // (`Book.onlyCopy`), as Settings › Downloads does: anything else downloads
 // again. The page asks, as a menu's items are gone once it closes.
@@ -27,6 +28,10 @@ struct BookDownload: View {
     /// to download (the core plans none), as a value of its own for the
     /// same reason.
     let onDisk: Bool
+    /// Whether its download holds an only copy (`Book.onlyCopy`), asked
+    /// about first, as a value of its own for the same reason: a crawl
+    /// finding its sources' copies gone changes it alone.
+    let onlyCopy: Bool
     /// Its variant's size, as the book's page read it.
     let bytes: Int64?
     /// The book whose download, an only copy, is asked to be deleted.
@@ -36,8 +41,16 @@ struct BookDownload: View {
         if let sharing = model.sharing, sharing.hasLibrary {
             PageDownload(status: status(sharing),
                          download: { sharing.want(book.key) },
-                         cancel: { book.deleteDownload(sharing, asking: $deleting) })
+                         cancel: { delete(sharing) },
+                         delete: DownloadAction(onlyCopy ? "Delete Only Copy…" : "Delete Download") { delete(sharing) })
         }
+    }
+
+    /// Deletes its download, or stops it coming, asking first, by
+    /// `deleting`, if it holds an only copy.
+    private func delete(_ sharing: Sharing) {
+        if onlyCopy { return deleting = book }
+        sharing.unwant(book.key)
     }
 
     private func status(_ sharing: Sharing) -> DownloadStatus {
@@ -67,27 +80,29 @@ struct BookDownloadProblem: View {
 
 /// A book's download's items in its page's ⋯, each only where it can act,
 /// as a context menu's: the Mac's Show in Finder, its tracks' files
-/// selected, and Delete Download, once it's here.
+/// selected, once it's here.
 struct BookDownloadItems: View {
     @Environment(Model.self) private var model
     let book: Book
     let state: DownloadState
     /// Its tracks' files here, as the book's page read them.
     let files: [URL]
-    @Binding var deleting: Book?
 
     /// Whether it has any item, so a divider after it is wanted.
-    static func shows(_ state: DownloadState) -> Bool { state == .held }
+    static func shows(_ state: DownloadState, files: [URL]) -> Bool {
+        #if os(macOS)
+        state == .held && !files.isEmpty
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
-        if state == .held, let sharing = model.sharing, sharing.hasLibrary {
-            #if os(macOS)
-            if !files.isEmpty {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(files) }
-            }
-            #endif
-            Button(book.onlyCopy ? "Delete Only Copy…" : "Delete Download") { book.deleteDownload(sharing, asking: $deleting) }
+        #if os(macOS)
+        if Self.shows(state, files: files), let sharing = model.sharing, sharing.hasLibrary {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(files) }
         }
+        #endif
     }
 }
 

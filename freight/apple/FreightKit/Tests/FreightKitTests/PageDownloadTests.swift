@@ -26,8 +26,10 @@ import Testing
 
     #expect(DownloadFace(.held) == .downloaded)
     #expect(DownloadFace(.held).symbol == "arrow.down.circle.fill")
-    #expect(DownloadFace(.held).help() == "Downloaded")
-    #expect(!DownloadFace(.held).acts)
+    // Here: pressing it offers deleting it.
+    #expect(DownloadFace(.held).help() == "Downloaded (click to delete)")
+    #expect(DownloadFace(.held).accessibilityLabel() == "Downloaded")
+    #expect(DownloadFace(.held).acts)
 
     #expect(DownloadFace(.onDisk).symbol == "arrow.down.circle")
     #expect(DownloadFace(.onDisk).help().hasPrefix("Already on this "))
@@ -57,3 +59,28 @@ import Testing
     #expect(!DownloadStatus.held.isComing)
     #expect(!DownloadStatus.available.isComing)
 }
+
+#if os(macOS)
+// A download control's menu on the Mac: its choices, then its actions,
+// then its note, each group after a divider; a lone action alone; each
+// item running what it says.
+@MainActor @Test func aDownloadMenuGroupsChoicesActionsAndNote() {
+    var ran: [String] = []
+    let (menu, chosen) = DownloadMenu.make([
+        DownloadOption("Nothing", chosen: false) { ran.append("Nothing") },
+        DownloadOption("Next 3 — 338 KB", chosen: true) { ran.append("Next 3") },
+    ], actions: [DownloadAction("Delete Season's Downloads…") { ran.append("Delete") }], note: "Available — 3 GB")
+    #expect(menu.items.map { $0.isSeparatorItem ? "—" : $0.title } == ["Nothing", "Next 3 — 338 KB", "—", "Delete Season's Downloads…", "—", "Available — 3 GB"])
+    #expect(chosen?.title == "Next 3 — 338 KB")
+    #expect(menu.items[3].isEnabled)
+    #expect(!menu.items[5].isEnabled)
+    DownloadMenu.Target.shared.choose(menu.items[3])
+    #expect(ran == ["Delete"])
+
+    let (lone, none) = DownloadMenu.make([], actions: [DownloadAction("Delete Only Copy…") { ran.append("Only") }], note: nil)
+    #expect(lone.items.map(\.title) == ["Delete Only Copy…"])
+    #expect(none == nil)
+    DownloadMenu.Target.shared.choose(lone.items[0])
+    #expect(ran == ["Delete", "Only"])
+}
+#endif

@@ -8,10 +8,10 @@ import SwiftUI
 // in every app: one round control among the marks at its name's trailing
 // edge, saying where it is by its face and acting on it, as the App Store's
 // does: an arrow to download; a ring spinning while it waits, filling as it
-// comes, a square inside to stop it; a filled arrow once it's here. Its size
-// is the details line's, Show in Finder and Delete the page's ⋯ menu's, and
-// what went wrong a line in orange beneath its details (`DownloadProblem`),
-// each the app's to place.
+// comes, a square inside to stop it; a filled arrow once it's here, opening
+// a menu that deletes it. Its size is the details line's, Show in Finder
+// the page's ⋯ menu's, and what went wrong a line in orange beneath its
+// details (`DownloadProblem`), each the app's to place.
 
 /// Where an item's download is.
 public enum DownloadStatus: Equatable, Sendable {
@@ -34,7 +34,8 @@ public enum DownloadFace: Equatable, Sendable {
     case waiting
     /// A ring filling as it comes (0 to 1), a stop square inside: stops.
     case downloading(Double)
-    /// `arrow.down.circle.fill`, in the accent color: a mark.
+    /// `arrow.down.circle.fill`, in the accent color: opens a menu deleting
+    /// it.
     case downloaded
     /// `arrow.down.circle`, dimmed: a mark.
     case onDisk
@@ -66,7 +67,7 @@ public enum DownloadFace: Equatable, Sendable {
         case .download: ["Download", name].compactMap { $0 }.joined(separator: " ")
         case .waiting: "Waiting to Download (click to cancel)"
         case .downloading: "Stop Downloading"
-        case .downloaded: "Downloaded"
+        case .downloaded: "Downloaded (click to delete)"
         case .onDisk: "Already on this \(ThisDevice.kind)"
         }
     }
@@ -76,7 +77,8 @@ public enum DownloadFace: Equatable, Sendable {
         switch self {
         case .waiting: "Waiting to Download"
         case .downloading(let progress): "Downloading, \(progress.formatted(.percent.precision(.fractionLength(0))))"
-        case .download, .downloaded, .onDisk: help(name: name)
+        case .downloaded: "Downloaded"
+        case .download, .onDisk: help(name: name)
         }
     }
 
@@ -95,17 +97,32 @@ public enum DownloadFace: Equatable, Sendable {
     /// Whether pressing it acts.
     public var acts: Bool {
         switch self {
-        case .download, .waiting, .downloading: true
-        case .downloaded, .onDisk: false
+        case .download, .waiting, .downloading, .downloaded: true
+        case .onDisk: false
         }
+    }
+}
+
+/// A command in a download control's menu (Delete Download, say), its
+/// title the app's ("Delete Only Copy…" where it asks first).
+public struct DownloadAction {
+    public let title: String
+    public let run: () -> Void
+
+    public init(_ title: String, run: @escaping () -> Void) {
+        self.title = title
+        self.run = run
     }
 }
 
 /// An item's download, as a round control among its page's marks
 /// (`PageHeading`'s): its face (`DownloadFace`) by its status; pressing it
-/// downloads, cancels what waits, or stops what comes. Orange, `help`
-/// saying why, if what isn't here yet wouldn't fit; `menu`, its context
-/// menu while it can be downloaded (another quality, say).
+/// downloads, cancels what waits, or stops what comes, and once it's here
+/// opens a menu holding `delete` (on the Mac an AppKit menu under the
+/// pointer, as `PageDownloadChooser`'s, so its face is drawn live); without
+/// one (a shelf's coming cover, which never shows it here), a mark. Orange,
+/// `help` saying why, if what isn't here yet wouldn't fit; `menu`, its
+/// context menu while it can be downloaded (another quality, say).
 public struct PageDownload<Menu: View>: View {
     let status: DownloadStatus
     /// Whether what isn't here yet fits in the space for downloads.
@@ -117,16 +134,19 @@ public struct PageDownload<Menu: View>: View {
     let help: String?
     let download: () -> Void
     let cancel: () -> Void
+    let delete: DownloadAction?
     let menu: Menu
 
     public init(status: DownloadStatus, fits: Bool = true, name: String? = nil, help: String? = nil,
-                download: @escaping () -> Void, cancel: @escaping () -> Void, @ViewBuilder menu: () -> Menu) {
+                download: @escaping () -> Void, cancel: @escaping () -> Void, delete: DownloadAction? = nil,
+                @ViewBuilder menu: () -> Menu) {
         self.status = status
         self.fits = fits
         self.name = name
         self.help = help
         self.download = download
         self.cancel = cancel
+        self.delete = delete
         self.menu = menu()
     }
 
@@ -138,11 +158,27 @@ public struct PageDownload<Menu: View>: View {
             DownloadIcon(face: face, fits: fits)
         }
         let said = [face.help(name: name), face == .download ? help : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ": ")
-        if face.acts {
+        switch face {
+        case .download, .waiting, .downloading:
             Button(action: face == .download ? download : cancel) { label }
                 .help(said)
                 .contextMenu { if face == .download { menu } }
-        } else {
+        case .downloaded:
+            if let delete {
+            #if os(macOS)
+                Button { DownloadMenu.popUp([], actions: [delete], note: nil) } label: { label }
+                    .help(said)
+                    .accessibilityHint(delete.title)
+            #else
+                SwiftUI.Menu {
+                    Button(delete.title, role: .destructive, action: delete.run)
+                } label: { label }
+                    .accessibilityHint(delete.title)
+            #endif
+            } else {
+                label.help(face.state)
+            }
+        case .onDisk:
             label.help(said)
         }
     }
@@ -184,8 +220,8 @@ private struct DownloadIcon: View {
 
 extension PageDownload where Menu == EmptyView {
     public init(status: DownloadStatus, fits: Bool = true, name: String? = nil, help: String? = nil,
-                download: @escaping () -> Void, cancel: @escaping () -> Void) {
-        self.init(status: status, fits: fits, name: name, help: help, download: download, cancel: cancel) { EmptyView() }
+                download: @escaping () -> Void, cancel: @escaping () -> Void, delete: DownloadAction? = nil) {
+        self.init(status: status, fits: fits, name: name, help: help, download: download, cancel: cancel, delete: delete) { EmptyView() }
     }
 }
 
@@ -213,18 +249,21 @@ public struct DownloadOption: Identifiable {
 /// A download that's a choice of what to keep (a season's next episodes,
 /// say), not one item: `PageDownload`'s face among the page's marks, but
 /// pressing it, whatever its face, opens its choices as a menu, the one
-/// chosen checked, then `note` (the space available), dimmed, last. Its
-/// help says where it is, then `prompt`.
+/// chosen checked, then after a divider `actions` (Delete Season's
+/// Downloads, say; only those that can act now), then `note` (the space
+/// available), dimmed, last. Its help says where it is, then `prompt`.
 public struct PageDownloadChooser: View {
     let status: DownloadStatus
     let prompt: String
     let options: [DownloadOption]
+    let actions: [DownloadAction]
     let note: String?
 
-    public init(status: DownloadStatus, prompt: String, options: [DownloadOption], note: String? = nil) {
+    public init(status: DownloadStatus, prompt: String, options: [DownloadOption], actions: [DownloadAction] = [], note: String? = nil) {
         self.status = status
         self.prompt = prompt
         self.options = options
+        self.actions = actions
         self.note = note
     }
 
@@ -238,7 +277,7 @@ public struct PageDownloadChooser: View {
         #if os(macOS)
         // A button popping an AppKit menu, as a SwiftUI menu's label on macOS
         // is drawn once as a template image: no ring could spin or fill.
-        Button { ChooserMenu.popUp(options, note: note) } label: { label }
+        Button { DownloadMenu.popUp(options, actions: actions, note: note) } label: { label }
             .help("\(face.state): \(prompt)")
             .accessibilityHint(prompt)
         #else
@@ -247,6 +286,12 @@ public struct PageDownloadChooser: View {
                 if option.separated { Divider() }
                 Button(action: option.choose) {
                     if option.chosen { Label(option.title, systemImage: "checkmark") } else if !option.fits { Label(option.title, systemImage: "exclamationmark.triangle") } else { Text(option.title) }
+                }
+            }
+            if !actions.isEmpty {
+                Divider()
+                ForEach(actions.indices, id: \.self) { i in
+                    Button(actions[i].title, role: .destructive, action: actions[i].run)
                 }
             }
             if let note {
@@ -271,10 +316,17 @@ extension DownloadFace {
 }
 
 #if os(macOS)
-/// A chooser's menu, under the pointer, the one chosen beneath it, as a
-/// pop-up button's.
-@MainActor private enum ChooserMenu {
-    static func popUp(_ options: [DownloadOption], note: String?) {
+/// A download control's menu, under the pointer, the one chosen beneath it,
+/// as a pop-up button's: its choices, then its actions, then its note, each
+/// group after a divider.
+@MainActor enum DownloadMenu {
+    static func popUp(_ options: [DownloadOption], actions: [DownloadAction], note: String?) {
+        let (menu, chosen) = make(options, actions: actions, note: note)
+        menu.popUp(positioning: chosen, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    /// The menu, and its item chosen, if any.
+    static func make(_ options: [DownloadOption], actions: [DownloadAction], note: String?) -> (NSMenu, NSMenuItem?) {
         let menu = NSMenu()
         menu.autoenablesItems = false
         var chosen: NSMenuItem?
@@ -292,13 +344,20 @@ extension DownloadFace {
             if option.chosen { chosen = item }
             menu.addItem(item)
         }
+        if !options.isEmpty, !actions.isEmpty { menu.addItem(.separator()) }
+        for action in actions {
+            let item = NSMenuItem(title: action.title, action: #selector(Target.choose(_:)), keyEquivalent: "")
+            item.target = Target.shared
+            item.representedObject = Choice(action.run)
+            menu.addItem(item)
+        }
         if let note {
             menu.addItem(.separator())
             let item = NSMenuItem(title: note, action: nil, keyEquivalent: "")
             item.isEnabled = false
             menu.addItem(item)
         }
-        menu.popUp(positioning: chosen, at: NSEvent.mouseLocation, in: nil)
+        return (menu, chosen)
     }
 
     /// A choice's action, carried by its item.
