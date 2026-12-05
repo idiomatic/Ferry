@@ -53,6 +53,8 @@ const Library = struct {
     reconcile_again: std.atomic.Value(bool) = .init(false),
     /// Set to stop a crawl under way (`pq_crawl_stop`).
     crawl_stop: std.atomic.Value(bool) = .init(false),
+    /// How far the crawl under way has come (`pq_crawl_progress`).
+    crawl_steps: CrawlSteps = .{},
 
     fn io(lib: *Library) Io {
         return ferry.net.connecting.of(lib.threaded.io());
@@ -61,6 +63,54 @@ const Library = struct {
     /// The main thread's connection.
     fn db(lib: *Library) !*Collection {
         return lib.collection orelse error.NoLibrary;
+    }
+};
+
+/// How far a crawl has come, read from any thread (`pq_crawl_progress`):
+/// the sources looked in, of those to look in, and the one under way's
+/// name as shown, its bytes copied in (cut at a character's edge if longer
+/// than its room); all zero while none runs.
+const CrawlSteps = struct {
+    guard: Io.Mutex = .init,
+    done: usize = 0,
+    total: usize = 0,
+    source: [256]u8 = undefined,
+    source_len: usize = 0,
+
+    fn begin(s: *CrawlSteps, io: Io, total: usize) void {
+        s.guard.lockUncancelable(io);
+        defer s.guard.unlock(io);
+        s.done = 0;
+        s.total = total;
+        s.source_len = 0;
+    }
+
+    /// In `parts` (a source's shown path) now.
+    fn in(s: *CrawlSteps, io: Io, parts: []const []const u8) void {
+        s.guard.lockUncancelable(io);
+        defer s.guard.unlock(io);
+        var n: usize = 0;
+        for (parts, 0..) |part, i| {
+            for ([_][]const u8{ if (i > 0) " \u{203A} " else "", part }) |bytes| {
+                const room = @min(bytes.len, s.source.len - n);
+                @memcpy(s.source[n..][0..room], bytes[0..room]);
+                n += room;
+            }
+        }
+        // Cut at a character's edge.
+        while (n > 0 and !std.unicode.utf8ValidateSlice(s.source[0..n])) n -= 1;
+        s.source_len = n;
+    }
+
+    fn step(s: *CrawlSteps, io: Io) void {
+        s.guard.lockUncancelable(io);
+        defer s.guard.unlock(io);
+        s.done += 1;
+        s.source_len = 0;
+    }
+
+    fn end(s: *CrawlSteps, io: Io) void {
+        s.begin(io, 0);
     }
 };
 
@@ -472,13 +522,20 @@ fn crawl(arena: std.mem.Allocator, out: *c.pq_crawled, lib: *Library) !void {
     // A stop asked before it began (as it synced first) stands; cleared as
     // it ends.
     defer lib.crawl_stop.store(false, .release);
-    for (try sources.sources(app.freight(db), arena)) |s| {
+    const all = try sources.sources(app.freight(db), arena);
+    var crawled: usize = 0;
+    for (all) |s| crawled += @intFromBool(!s.managed);
+    lib.crawl_steps.begin(lib.io(), crawled);
+    defer lib.crawl_steps.end(lib.io());
+    for (all) |s| {
         if (s.managed) continue;
         if (lib.crawl_stop.load(.acquire)) {
             out.stopped = true;
             return;
         }
         out.sources += 1;
+        lib.crawl_steps.in(lib.io(), sources.shownPath(arena, s) catch &.{});
+        defer lib.crawl_steps.step(lib.io());
         // Each source's outcome noted by Freight's crawl (`LastCrawl`),
         // as its Settings show it; away no failure.
         switch (crawl_.crawlOutcome(db, lib.io(), arena, &client, s, .{ .stop = &lib.crawl_stop }) catch |err| {
@@ -531,6 +588,22 @@ export fn pq_refreshable(lib: *Library, key: [*:0]const u8) c_int {
         return -1;
     };
     return @backingInt(r);
+}
+
+/// Any thread: how far the crawl under way has come.
+export fn pq_crawl_progress(lib: *Library) ?*const c.pq_crawl_steps {
+    return cresult.made(c.pq_crawl_steps, crawlProgress, .{lib});
+}
+
+fn crawlProgress(arena: std.mem.Allocator, out: *c.pq_crawl_steps, lib: *Library) !void {
+    const s = &lib.crawl_steps;
+    s.guard.lockUncancelable(lib.io());
+    defer s.guard.unlock(lib.io());
+    out.* = .{
+        .done = s.done,
+        .total = s.total,
+        .source = if (s.source_len > 0) try cresult.z(arena, s.source[0..s.source_len]) else null,
+    };
 }
 
 /// Any thread: stops the crawl under way, each reader finishing the track in

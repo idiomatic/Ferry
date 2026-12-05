@@ -201,6 +201,16 @@ typedef struct {
 } pq_crawled;
 const pq_crawled *pq_crawl(pq_library *lib);
 void pq_crawl_stop(pq_library *lib);
+// Any thread: how far pq_crawl has come: the sources it's looked in, of
+// those it's to look in, and the one it's in, as shown ("nas › Audiobooks",
+// at most 255 bytes, cut at a character's edge; NULL between sources); all
+// zero and NULL while none runs.
+typedef struct {
+    size_t done;
+    size_t total;
+    const char *source;
+} pq_crawl_steps;
+const pq_crawl_steps *pq_crawl_progress(pq_library *lib);
 
 // Long, on a connection of its own: reads a book's tracks again from every
 // source holding them (but devices' downloads), however unchanged their

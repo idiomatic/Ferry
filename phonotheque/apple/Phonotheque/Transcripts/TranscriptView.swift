@@ -5,6 +5,7 @@
 
 #if os(macOS)
 import AppKit
+import FerryKit
 import SwiftUI
 
 struct TranscriptView: NSViewRepresentable {
@@ -27,6 +28,12 @@ struct TranscriptView: NSViewRepresentable {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = true
+        // Room for the status bar over its foot, so the last line scrolls
+        // clear of it; the scroller still the view's height, through the
+        // column the bar leaves it.
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: StatusBar.height, right: 0)
+        scroll.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: -StatusBar.height, right: 0)
         // TextKit 1: its temporary attributes mark a word without editing
         // the text, so its layout never moves; TextKit 2 redraws no
         // rendering attribute, and an edit to mark a word lays its paragraph

@@ -397,6 +397,23 @@ final class Library {
 
     /// Any thread: stops the crawl under way.
     nonisolated static func stopCrawling(_ h: Handle) { pq_crawl_stop(h.pointer) }
+
+    /// How far a long run has come: steps done of a total, and the one
+    /// under way, if it's named (a crawl's source, as shown).
+    struct Steps: Equatable, Sendable {
+        let done: Int
+        let total: Int
+        var under: String? = nil
+    }
+
+    /// Any thread: how far the crawl under way has come; nil while none
+    /// runs.
+    nonisolated static func crawlSteps(_ h: Handle) -> Steps? {
+        guard let r = pq_crawl_progress(h.pointer) else { return nil }
+        defer { pq_free(r) }
+        guard r.pointee.total > 0 else { return nil }
+        return Steps(done: r.pointee.done, total: r.pointee.total, under: r.pointee.source.map { String(cString: $0) })
+    }
 }
 
 /// This device's downloads: where, the space free, each book wanted, and

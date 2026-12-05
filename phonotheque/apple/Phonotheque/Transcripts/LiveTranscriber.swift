@@ -39,7 +39,9 @@ final class LiveTranscriber {
     private var pace = LiveTranscriber.firstPace
     private var loop: Task<Void, Never>?
     private(set) var status = "Getting ready…"
-    var onStatus: ((String) -> Void)?
+    /// Told what it says, and whether that's how far it's come or what
+    /// went wrong.
+    var onStatus: ((String, TranscriptSaying) -> Void)?
     /// Told how much of the track under way it's read, 0 to 1; nil while
     /// there's nothing to measure (fetching it, or none under way).
     var onProgress: ((Double?) -> Void)?
@@ -66,19 +68,19 @@ final class LiveTranscriber {
     private func run() async {
         await loadKept()
         guard let locale = await SpeechModel.english() else {
-            say("This \(ThisDevice.kind) can't transcribe English.")
+            say("This \(ThisDevice.kind) can't transcribe English.", .trouble)
             return
         }
         do {
             try await SpeechModel.install(locale) { say("Getting the speech model…") }
         } catch {
-            say("Couldn't get the speech model: \(error.localizedDescription)")
+            say("Couldn't get the speech model: \(error.localizedDescription)", .trouble)
             return
         }
         while !Task.isCancelled {
             let (next, wait) = plan()
             guard let i = next else {
-                say(failure ?? readyStatus())
+                if let failure { say(failure, .trouble) } else { say(readyStatus()) }
                 try? await Task.sleep(for: .seconds(wait))
                 continue
             }
@@ -131,7 +133,7 @@ final class LiveTranscriber {
                 log("transcribing track \(i + 1): \(error)")
                 let why = "Couldn't transcribe \(what): \(Transcribing.reason(error)). Trying again in \(Int(Self.retrySeconds)) seconds."
                 failure = why
-                say(why)
+                say(why, .trouble)
                 try? await Task.sleep(for: .seconds(2))
             }
         }
@@ -169,10 +171,10 @@ final class LiveTranscriber {
     }
 
     /// Says `s`, if it's news.
-    private func say(_ s: String) {
+    private func say(_ s: String, _ saying: TranscriptSaying = .progress) {
         guard s != status else { return }
         status = s
-        onStatus?(s)
+        onStatus?(s, saying)
     }
 
     /// The tracks kept from before, into the text.

@@ -3,6 +3,9 @@
 // list of them.
 
 import SwiftUI
+#if os(macOS)
+import FerryKit
+#endif
 
 struct BookList: View {
     @Environment(Model.self) private var model
@@ -77,6 +80,11 @@ struct BookList: View {
                 scrollingTo = nil
             }
         }
+        #if os(macOS)
+        // Room for the status bar over its foot, so the last row scrolls
+        // clear of it.
+        .contentMargins(.bottom, StatusBar.height, for: .scrollContent)
+        #endif
         // The window's title: the shelf's or list's.
         .navigationTitle(list?.shown ?? shelf.rawValue)
         #if os(iOS)

@@ -28,6 +28,8 @@ final class BookTranscriptions {
     private(set) var failures: [String: String] = [:]
     /// Told as a book's transcript is written.
     @ObservationIgnored var onWritten: () -> Void = {}
+    /// Told as a book's transcribing stops for a failure, and why.
+    @ObservationIgnored var onFailed: (Book, String) -> Void = { _, _ in }
     @ObservationIgnored private let library: Library
     @ObservationIgnored private var transcriber: AnyObject?
 
@@ -74,7 +76,10 @@ final class BookTranscriptions {
                 current = Progress(key: book.key, name: book.name, done: t.done, total: t.total, percent: t.percent)
                 return
             }
-            if !t.finished { failures[book.key] = t.failure }
+            if !t.finished, let why = t.failure {
+                failures[book.key] = why
+                onFailed(book, why)
+            }
             current = nil
             transcriber = nil
             if t.finished { onWritten() }

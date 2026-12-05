@@ -8,6 +8,12 @@
 import Foundation
 import Observation
 
+/// What a transcript's status says: how far it's come, or what went wrong.
+enum TranscriptSaying {
+    case progress
+    case trouble
+}
+
 @MainActor
 @Observable
 final class OpenTranscript {
@@ -17,6 +23,8 @@ final class OpenTranscript {
     private(set) var text: TranscriptText?
     /// What it's doing, or why it failed; "" when there's nothing to say.
     private(set) var status = ""
+    /// Whether `status` says how far it's come or what went wrong.
+    private(set) var saying = TranscriptSaying.progress
     /// Whether it's being made and has no words yet.
     /// Whether it's being made and the place playing has no words yet:
     /// the track playing not yet transcribed, whatever others are (kept
@@ -73,6 +81,7 @@ final class OpenTranscript {
             default:
                 if makeLive(p, player: player, canTranscribe: canTranscribe) { return }
                 text = TranscriptText(chapters: p.chapters)
+                saying = .trouble
                 if case .failure(let e) = read {
                     status = "Couldn't read this book's transcript: \(Transcript.reason(e))."
                 } else {
@@ -88,8 +97,9 @@ final class OpenTranscript {
         let t = LiveTranscriber(playable: p, player: player)
         // Waiting while the place playing has no words: looked at again as
         // it says anything, or adds a track.
-        t.onStatus = { [weak self] s in
+        t.onStatus = { [weak self] s, saying in
             self?.status = s
+            self?.saying = saying
             self?.said += 1
         }
         t.onTrack = { [weak self] in self?.said += 1 }

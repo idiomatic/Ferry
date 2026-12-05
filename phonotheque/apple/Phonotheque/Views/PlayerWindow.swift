@@ -10,6 +10,7 @@
 #if os(macOS)
 import AppKit
 import AVKit
+import FerryKit
 import SwiftUI
 
 /// The player's window: its panel, made as it's first shown, its size in
@@ -287,7 +288,7 @@ private struct PlayerView: View {
     /// The cover's side, about the height of the titles, bars, and
     /// controls beside it.
     private static let cover: CGFloat = 96
-    /// The transcript's least height, its status line's included.
+    /// The transcript's least height.
     private static let transcriptHeight: CGFloat = 200
 
     var body: some View {
@@ -413,29 +414,31 @@ private struct PlayerView: View {
     }
 
     /// The playing book's transcript: its text, in a column whose width is
-    /// the person's, and its status in a line at the window's foot.
+    /// the person's, and its status in FerryKit's status bar over its foot.
     @ViewBuilder private var transcript: some View {
         if let t = model.transcript, let text = t.text, let player = model.player, t.key == player.playable?.book.key {
-            VStack(spacing: 0) {
-                TranscriptView(text: text, player: player, columnWidth: transcriptColumn, showsConfidence: showsConfidence) { columnEdges = $0 }
-                    .id(t.key)
-                    .waitingForWords(t.waiting, status: t.status, progress: t.progress)
-                    .overlay { TranscriptColumn(width: $transcriptColumn, edges: columnEdges) }
-                    .frame(maxHeight: .infinity)
-                Divider()
-                // Kept while empty, so nothing moves as it comes and goes;
-                // empty while the spinner says it.
-                let status = t.waiting ? "" : t.status
-                Text(status.isEmpty ? " " : status)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .help(status)
-            }
+            TranscriptView(text: text, player: player, columnWidth: transcriptColumn, showsConfidence: showsConfidence) { columnEdges = $0 }
+                .id(t.key)
+                .waitingForWords(t.waiting, status: t.status, progress: t.progress)
+                .overlay { TranscriptColumn(width: $transcriptColumn, edges: columnEdges) }
+                .statusBar(Self.statusLine(t))
+                .frame(maxHeight: .infinity)
         } else {
             ProgressView("Opening the Transcript…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+extension PlayerView {
+    /// What the transcript's status bar says: what went wrong; else how far
+    /// it's made, a track's progress beside it holding the bar shown while
+    /// one's transcribed; nothing while the spinner says it, as words are
+    /// awaited.
+    static func statusLine(_ t: OpenTranscript) -> StatusLine {
+        guard !t.waiting, !t.status.isEmpty else { return StatusLine() }
+        switch t.saying {
+        case .trouble: return StatusLine(problem: t.status)
+        case .progress: return StatusLine(rest: t.status, activity: t.progress.map { StatusActivity("", progress: $0) })
         }
     }
 }

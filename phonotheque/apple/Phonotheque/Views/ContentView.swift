@@ -5,6 +5,7 @@
 import SwiftUI
 #if os(macOS)
 import AppKit
+import FerryKit
 #endif
 
 struct ContentView: View {
@@ -29,6 +30,9 @@ struct ContentView: View {
     /// SwiftUI's Settings window's identifier, so the library's window is
     /// told from it.
     private static let settingsWindow = "com_apple_SwiftUI_Settings_window"
+    /// Whether this window's key, the app's, or neither: what went wrong is
+    /// said in its status bar unless another of the app's windows is key.
+    @Environment(\.controlActiveState) private var activeState
     #endif
 
     var body: some View {
@@ -65,6 +69,10 @@ struct ContentView: View {
             sidebar
         } detail: {
             bookList
+                // Along the books' foot, over them, to the window's edge
+                // but the scroll bar's column; pointing near the bottom
+                // brings it back once faded.
+                .statusBar(.library(model, counts: Shelf.counts(model.opening ? [] : model.books, shelf: shelf, list: shownList, search: search), state: activeState))
                 // One toggle at a time: the books' while the inspector's
                 // hidden, its own while it shows (SwiftUI keeps a hidden
                 // inspector's toolbar items, so each is guarded).

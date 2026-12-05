@@ -40,6 +40,13 @@ final class Sharing {
     /// What an action came to, if it failed, said for a few seconds.
     private(set) var said: String?
     private(set) var crawling = false
+    /// Whether Look for New Books is under way (crawling, too, as
+    /// Refresh Cover and Details is).
+    private(set) var looking = false
+    /// How far the sync under way has come, in devices, and Look for New
+    /// Books' crawl, in sources; read twice a second while each runs.
+    private(set) var syncSteps: Library.Steps?
+    private(set) var crawlSteps: Library.Steps?
     /// When this device last finished looking for new books, and why it
     /// failed for a source, if one did.
     private(set) var crawled: (at: Date, failure: String?)?
@@ -199,7 +206,10 @@ final class Sharing {
         guard hasLibrary else { return }
         lastSync = .now
         let h = library.handle
+        let watch = watching { [weak self] in self?.syncSteps = Library.syncSteps(h) }
         let synced = await Task.detached { Library.sync(h) }.value
+        watch.cancel()
+        syncSteps = nil
         // Logged as it changes, not each minute alike ("no device found"
         // again and again); counts of what came aside, as they change every
         // time something does.
@@ -282,7 +292,11 @@ final class Sharing {
     func refresh() async {
         guard hasLibrary, !crawling else { return }
         crawling = true
-        defer { crawling = false }
+        looking = true
+        defer {
+            crawling = false
+            looking = false
+        }
         await sync()
         let h = library.handle
         // On iOS, held in the background by time asked for, as iOS takes
@@ -294,7 +308,11 @@ final class Sharing {
         let time = UIApplication.shared.beginBackgroundTask(withName: "Look for new books") { Library.stopCrawling(h) }
         defer { UIApplication.shared.endBackgroundTask(time) }
         #endif
-        switch await Task.detached(operation: { Library.crawl(h) }).value {
+        let watch = watching { [weak self] in self?.crawlSteps = Library.crawlSteps(h) }
+        let outcome = await Task.detached(operation: { Library.crawl(h) }).value
+        watch.cancel()
+        crawlSteps = nil
+        switch outcome {
         case .done(let failure):
             crawled = (.now, failure)
             crawlStopped = false
@@ -307,6 +325,17 @@ final class Sharing {
         }
         reread()
         changed?()
+    }
+
+    /// Runs `read` now and twice a second until canceled, as long work
+    /// runs, to say how far it's come.
+    private func watching(_ read: @escaping @MainActor () -> Void) -> Task<Void, Never> {
+        Task {
+            while !Task.isCancelled {
+                read()
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
     }
 
     /// Reads a book's tracks again (Refresh Cover and Details), in turn

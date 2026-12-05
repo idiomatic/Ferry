@@ -219,6 +219,15 @@ extension Library {
         return (received, removed, devices)
     }
 
+    /// Any thread: how far the sync under way has come, in devices; nil
+    /// while none runs.
+    nonisolated static func syncSteps(_ h: Handle) -> Steps? {
+        guard let c = pq_ferry_collection(h.pointer) else { return nil }
+        let s = ferry_steps(c)
+        guard s.phase == FERRY_PHASE_SYNCING else { return nil }
+        return Steps(done: Int(s.done), total: Int(s.total))
+    }
+
     /// A number that changes as another connection commits (a sync's, a
     /// crawl's, a download's), to know when to reread.
     var dataVersion: Int64 { collection.map { Int64(ferry_data_version($0)) } ?? -1 }
