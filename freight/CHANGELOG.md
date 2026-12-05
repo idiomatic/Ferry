@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* Fixed: a download from a copy too slow for its deadline (a mebibyte a minute), or one stalling, lost what had come each time it was given up on, so its `.part` stayed empty, attempt after attempt, and waited for the next pass; what came is kept now, and one cut short further along than it began is resumed after the rest of the pass, again while each attempt brings bytes. A fetch that got nothing leaves no empty `.part`.
 * FreightKit's `PageDownloadChooser`: `PageDownload`'s face for a choice of what to keep (a season's next episodes), pressing it opening the choices as a menu, each with its size, the one chosen checked, one that wouldn't fit warned of, then the space available.
 * FreightKit's `PageDownload`, an item's download on its page in every app: one round control among the marks at its name's end, as the App Store's: an arrow to download, a ring spinning while it waits and filling as it comes (a stop square inside, stopping it), a filled arrow once it's here, a dimmed one for what's already on this Mac, each named in its help; the size, Show in Finder, Delete Download, and problems are the page's to place.
 * FreightKit's Settings lists' context menus leave out what can't act, rather than dimming it with a reason in its title: Downloads' Show in Finder with nothing downloaded yet; Sources' Show in Finder for a folder whose drive isn't there, and Open in Browser for an address that isn't a web one.

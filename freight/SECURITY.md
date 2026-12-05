@@ -20,7 +20,7 @@ Report one privately through GitHub's private vulnerability reporting on [idioma
 | `access.queryToken`, `signedOf`, `mountOf` | A folder's token (`x-ferry-token`, `?ferry=`), then checked by Ferry (`ferry_check_signed`) | Anyone reaching the folders' port | 400 hex digits; within a day | [access.zig: folders' tokens](src/access.zig#L131) |
 | `mp4.read`, through a `Window` | An MP4's atoms' headers, `mvhd`, `mdhd`, `hdlr`, `stsd` and `esds`, `ilst`'s items (freeform ones too), and `chpl` | A source's server (as `INDEX`es), by range; a local file | 256 atoms a level, 1,024 a file; a read 1 MiB, a file's fetches 16 MiB; values 16 KiB, a freeform item 4 KiB, an `esds` 1 KiB; sizes cut at their container's end; chapters' titles UTF-8; each request within a minute | [mp4.zig: any MP4](src/mp4.zig#L743) |
 | `keep.Choice.parse` | A group's choice of items to keep (`all`, or the next N) | This device's own | At most 1,000 next | [keep.zig: a group's choice](src/keep.zig#L647) |
-| `download.rangeStart`, `rangeTotal`, `safe` | A download's `Content-Range`, and a copy's path to fetch to | A source's server; any member's device (paths) | A file a petabyte, a minute to answer and a minute a mebibyte, the free-space floor; nothing hidden along a path | [download.zig: downloads' answers and paths](src/download.zig#L883) |
+| `download.rangeStart`, `rangeTotal`, `safe` | A download's `Content-Range`, and a copy's path to fetch to | A source's server; any member's device (paths) | A file a petabyte, a minute to answer and a minute a mebibyte, the free-space floor; nothing hidden along a path | [download.zig: downloads' answers and paths](src/download.zig#L991) |
 
 ## Not fuzzed here
 

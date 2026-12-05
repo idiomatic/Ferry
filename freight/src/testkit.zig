@@ -36,6 +36,12 @@ pub const Served = struct {
         return open(arena, sub, .{ .context = null, .function = refuseIndex });
     }
 
+    /// As `start`, `before` answering each request first (a server that
+    /// stalls, say), the folder what it leaves.
+    pub fn startWith(arena: std.mem.Allocator, sub: []const u8, before: ferry.net.serve.Handler) !*Served {
+        return open(arena, sub, before);
+    }
+
     /// Serves its folder, `before`, if given, answering first.
     fn open(arena: std.mem.Allocator, sub: []const u8, before: ?ferry.net.serve.Handler) !*Served {
         const io = std.testing.io;
