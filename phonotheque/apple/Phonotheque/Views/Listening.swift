@@ -375,7 +375,7 @@ struct TranscriptColumnEdges: Equatable {
 #if os(macOS)
 /// The transcript's column's edges, dragged to set its width (a
 /// double-click restoring the standard): between 360 points and what
-/// leaves 32-point margins, centered, so dragging either moves both. Each
+/// leaves the least margins, centered, so dragging either moves both. Each
 /// is 20 points wide to grab, out in the margin, its hairline 4 points
 /// outside the text, drawn where the text view says its text is; hovering
 /// or dragging either shows both, a hairline and a grip.
@@ -384,10 +384,12 @@ struct TranscriptColumn: View {
     let edges: TranscriptColumnEdges?
     static let standard: Double = 640
     static let least: Double = 360
-    /// The least margin either side: an edge's grab area (20 points, 4
-    /// outside the text) within it, with 8 to spare, so it's never over the
-    /// text.
-    static let margin: Double = 32
+    /// The least margin either side: 16 points to the text, less the text
+    /// view's 5-point line padding, so the text lines up with the player's
+    /// own 16-point edges (its cover's left, its times' right). An edge's
+    /// grab area lies outside the text, so at the least it runs past the
+    /// window's edge, never over the text.
+    static let margin: Double = 11
     /// How wide an edge is to grab, and how far its hairline is from the
     /// text.
     static let grab: CGFloat = 20

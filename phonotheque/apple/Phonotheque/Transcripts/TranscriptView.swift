@@ -10,8 +10,9 @@ import SwiftUI
 struct TranscriptView: NSViewRepresentable {
     let text: TranscriptText
     let player: Player
-    /// The text's column's width, centered, its margins what's left (16
-    /// points at least).
+    /// The text's column's width, centered, its margins what's left (the
+    /// text 16 points from the view's edges at least: TranscriptColumn's
+    /// `margin`).
     var columnWidth: CGFloat = 640
     /// Whether uncertain words are highlighted.
     var showsConfidence = true
