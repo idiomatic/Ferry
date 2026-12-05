@@ -109,7 +109,7 @@ struct InspectorView: View {
                 Text([facts, SeasonDownload.said(chosen), chosen == .nothing ? nil : size.map { bytes($0.size) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .foregroundStyle(.secondary)
                 Spacer()
-                FactsMenu(items: items)
+                FactsMenu(items: items, title: detail.key)
             }
             if chosen != .nothing, let size, let space = library.availableForDownloads, size.needed > space {
                 DownloadProblem("Not enough space to download: \(bytes(space)) available for downloads")
@@ -119,7 +119,7 @@ struct InspectorView: View {
                 Text([facts, movieSize.map { bytes($0.size) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .foregroundStyle(.secondary)
                 Spacer()
-                FactsMenu(items: items)
+                FactsMenu(items: items, title: detail.key)
             }
             if let target = detail.downloadTarget, let size = movieSize, let space = library.availableForDownloads, size.needed > space,
                !target.items.allSatisfy(library.onDisk), !target.items.map({ "\(detail.key)/\($0.key)" }).contains(where: library.isWanted) {
@@ -471,12 +471,13 @@ private struct MovieDownload: View {
 /// with nothing in it.
 private struct FactsMenu: View {
     let items: [TitleDetail.Item]
+    let title: String
     @Environment(Library.self) private var library
 
     var body: some View {
-        let places = !library.places(items).isEmpty
+        let places = !library.places(items, title: title).isEmpty
         Menu {
-            PlaceItems(items: items)
+            PlaceItems(items: items, title: title)
         } label: {
             Image(systemName: "ellipsis.circle")
         }
@@ -533,7 +534,7 @@ struct DownloadMenuItems: View {
 
     /// Whether it has any item, so a divider after it is wanted.
     static func shows(_ items: [TitleDetail.Item], title: String, _ library: Library) -> Bool {
-        !library.places(items).isEmpty || downloaded(items, title: title, library) || library.offersDownload(items)
+        !library.places(items, title: title).isEmpty || downloaded(items, title: title, library) || library.offersDownload(items)
     }
 
     /// Whether every item's downloaded, so Delete Download is offered.
@@ -543,9 +544,9 @@ struct DownloadMenuItems: View {
 
     var body: some View {
         // Every place that holds it, flat, under what opening it does.
-        PlaceItems(items: items)
+        PlaceItems(items: items, title: title)
         let downloaded = Self.downloaded(items, title: title, library)
-        if !library.places(items).isEmpty, downloaded || library.offersDownload(items) { Divider() }
+        if !library.places(items, title: title).isEmpty, downloaded || library.offersDownload(items) { Divider() }
         if downloaded {
             Button(library.onlyCopies(key) > 0 ? "Delete Only Copy…" : "Delete Download") { library.deleteDownload(key) }
         } else {
@@ -634,10 +635,18 @@ struct Place: Identifiable {
 }
 
 extension Library {
-    func places(_ items: [TitleDetail.Item]) -> [Place] {
+    /// `items` of the title `title`.
+    func places(_ items: [TitleDetail.Item], title: String) -> [Place] {
         var out: [Place] = []
         let copies = items.flatMap { $0.qualities.flatMap(\.copies) }
-        let downloaded = copies.compactMap(Playback.downloaded).compactMap { URL(string: $0.url) }
+        // Its download by this Mac's own records, as it plays and marks
+        // from them (read as a file comes, so here at once), then by the
+        // shared record's copies; each file that's there, once.
+        let keys = Set(items.map { "\(title)/\($0.key)" })
+        let own = downloads.flatMap { d in d.dir.map { dir in d.files.filter { keys.contains($0.item) }.compactMap { URL(fileURLWithPath: dir).within($0.path) } } } ?? []
+        var seen = Set<String>()
+        let downloaded = (own + copies.compactMap(Playback.downloaded).compactMap { URL(string: $0.url) })
+            .filter { FileManager.default.fileExists(atPath: $0.path) && seen.insert($0.standardizedFileURL.path).inserted }
         if !downloaded.isEmpty {
             out.append(.init(id: "download", title: "Download", symbol: "arrow.down.circle", inFinder: true) { NSWorkspace.shared.activateFileViewerSelecting(downloaded) })
         }
@@ -688,10 +697,11 @@ extension Library {
 /// opening them does, so a server's isn't taken for a folder's.
 struct PlaceItems: View {
     let items: [TitleDetail.Item]
+    let title: String
     @Environment(Library.self) private var library
 
     var body: some View {
-        let places = library.places(items)
+        let places = library.places(items, title: title)
         let here = places.filter(\.inFinder)
         let servers = places.filter { !$0.inFinder }
         if !here.isEmpty {

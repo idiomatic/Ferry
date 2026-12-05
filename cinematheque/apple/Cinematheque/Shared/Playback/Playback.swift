@@ -1,4 +1,5 @@
 import Foundation
+import FreightKit
 
 /// What to play: a copy's URL, the item it's a copy of (for its progress),
 /// where to start, and what to play after it (e.g., the rest of a season).
@@ -150,8 +151,7 @@ enum Playback {
 
     /// A copy of this device's downloads, as its file, if it's there.
     static func downloaded(_ copy: TitleDetail.Copy) -> TitleDetail.Copy? {
-        guard let d = downloads, copy.source == d.source, copy.url.hasPrefix(d.base),
-              let path = String(copy.url.dropFirst(d.base.count)).removingPercentEncoding,
+        guard let d = downloads, copy.source == d.source, let path = copyPath(copy.url, under: d.base),
               let file = URL(fileURLWithPath: d.dir).within(path) else { return nil }
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
         return TitleDetail.Copy(url: file.absoluteString, size: copy.size, source: copy.source, unavailable: false)

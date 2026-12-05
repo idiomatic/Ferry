@@ -213,8 +213,7 @@ extension Library {
     /// A copy's file in this device's folder, as its source is reached (the
     /// copy's URL as served now).
     static func file(of copy: TitleDetail.Copy, in folder: Folder, at source: Source) -> URL? {
-        guard let base = source.address, copy.url.hasPrefix(base),
-              let path = String(copy.url.dropFirst(base.count)).removingPercentEncoding else { return nil }
+        guard let base = source.address, let path = copyPath(copy.url, under: base) else { return nil }
         return URL(fileURLWithPath: folder.path).within(path)
     }
 
