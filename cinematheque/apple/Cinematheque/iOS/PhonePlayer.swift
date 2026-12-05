@@ -45,6 +45,8 @@ private struct PhonePlayer: View {
             self.session = session
             curtain.session = session
             session.onGaveUp = leave
+            // Its queue played out, it leaves, rather than spinning over none.
+            session.onFinished = leave
             if await session.begin() {
                 curtain.raise()
             } else {

@@ -212,6 +212,8 @@ final class TVPlayer: NSObject, AVPlayerViewControllerDelegate {
         controller.appliesPreferredDisplayCriteriaAutomatically = false
         session.player.volume = 0
         session.onGaveUp = { [weak self] in self?.leave() }
+        // Its queue played out, it leaves, rather than spinning over none.
+        session.onFinished = { [weak self] in self?.leave() }
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in

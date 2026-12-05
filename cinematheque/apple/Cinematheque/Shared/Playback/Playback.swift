@@ -63,10 +63,20 @@ enum Playback {
         return detail.items.filter { $0.episode?.season == season }
     }
 
+    /// What plays on after a season's `items`: the next season's episodes,
+    /// in the core's order; none after the last season, a special, or a
+    /// movie. Only the next, so a long series' every episode isn't queued
+    /// and raced up front.
+    static func following(_ items: [TitleDetail.Item], in detail: TitleDetail) -> [TitleDetail.Item] {
+        guard let season = items.last?.episode?.season, season != 0,
+              let next = detail.items.compactMap({ $0.episode?.season }).filter({ $0 > season }).min() else { return [] }
+        return detail.items.filter { $0.episode?.season == next }
+    }
+
     /// Plays `items[index]`, where this person left off unless watched, then
-    /// the rest in order.
+    /// the rest in order, then the next season's (`following`).
     static func request(_ detail: TitleDetail, items: [TitleDetail.Item], from index: Int, quality: String? = nil) -> PlayRequest? {
-        let queue = items[index...].compactMap { item -> PlayRequest.Entry? in
+        let queue = (items[index...] + following(items, in: detail)).compactMap { item -> PlayRequest.Entry? in
             let ordered = copies(item, quality: quality, in: detail)
             let urls = ordered.copies.compactMap { URL(string: $0.url) }
             guard let url = urls.first else { return nil }
