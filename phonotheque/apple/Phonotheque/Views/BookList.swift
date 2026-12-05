@@ -153,10 +153,9 @@ struct BookList: View {
 
 #if os(macOS)
 /// A book's row's menu (its secondary click): Play or Resume, its Lists,
-/// Transcribe Book (Again, once it has a transcript; Stop Transcribing
-/// while it's under way; Don't Transcribe while it waits), Save
-/// Transcript…, and Refresh Cover and Details; each only where it can act
-/// now, as a context menu hides what it can't do.
+/// its transcript's items (`TranscriptItems`), and Refresh Cover and
+/// Details; each only where it can act now, as a context menu hides what it
+/// can't do.
 struct BookRowMenu: View {
     @Environment(Model.self) private var model
     let book: Book
@@ -164,10 +163,53 @@ struct BookRowMenu: View {
     var body: some View {
         PlayBookButton(book: book)
         ListsMenu(book: book.key)
-        let transcribing = transcribeItem
-        let saving = model.canSaveTranscript(book)
-        if transcribing != nil || saving { Divider() }
-        switch transcribing {
+        if TranscriptItems.shows(book, model) { Divider() }
+        TranscriptItems(book: book)
+        if model.canRefresh(book) {
+            Divider()
+            Button("Refresh Cover and Details", systemImage: "arrow.clockwise") { model.refresh(book) }
+                .help("Read its tracks' tags and cover again from its sources, though their files look unchanged")
+        }
+    }
+}
+
+/// A book's page's ⋯, at its name's trailing edge beside its marks, as
+/// Music's album page has its ⋯ beside its name: the book's own actions
+/// (`TranscriptItems`), apart from the chapters' ⋯, which is theirs alone.
+/// Only what can act now, as a context menu; with none, dimmed, saying
+/// why.
+struct BookPageMenu: View {
+    @Environment(Model.self) private var model
+    let book: Book
+
+    var body: some View {
+        Menu {
+            TranscriptItems(book: book)
+        } label: {
+            Label("More", systemImage: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .disabled(!TranscriptItems.shows(book, model))
+        .help(TranscriptItems.shows(book, model) ? "More" : "Nothing to do here yet: this \(ThisDevice.kind) can't transcribe, and the book has no transcript to save")
+        .accessibilityLabel("More")
+    }
+}
+
+/// A book's transcript's items: Transcribe Book (Again, once it has a
+/// transcript; Stop Transcribing while it's under way; Don't Transcribe
+/// while it waits), then Save Transcript…; each only where it can act now.
+struct TranscriptItems: View {
+    @Environment(Model.self) private var model
+    let book: Book
+
+    /// Whether it shows any.
+    static func shows(_ book: Book, _ model: Model) -> Bool {
+        item(book, model) != nil || model.canSaveTranscript(book)
+    }
+
+    var body: some View {
+        switch Self.item(book, model) {
         case .stop:
             Button("Stop Transcribing", systemImage: "stop") { model.bookTranscriptions?.stop() }
         case .dontTranscribe:
@@ -179,18 +221,13 @@ struct BookRowMenu: View {
             EmptyView()
         }
         // Save Transcript…, as the File menu's, for this book.
-        if saving { SaveTranscriptButton(model: model, book: book) }
-        if model.canRefresh(book) {
-            Divider()
-            Button("Refresh Cover and Details", systemImage: "arrow.clockwise") { model.refresh(book) }
-                .help("Read its tracks' tags and cover again from its sources, though their files look unchanged")
-        }
+        if model.canSaveTranscript(book) { SaveTranscriptButton(model: model, book: book) }
     }
 
     /// The transcribing item the book's state offers, if any.
-    private enum TranscribeItem { case stop, dontTranscribe, transcribe }
+    private enum Item { case stop, dontTranscribe, transcribe }
 
-    private var transcribeItem: TranscribeItem? {
+    private static func item(_ book: Book, _ model: Model) -> Item? {
         if model.bookTranscriptions?.current?.key == book.key { return .stop }
         if (model.bookTranscriptions?.queue ?? []).contains(where: { $0.key == book.key }) { return .dontTranscribe }
         return model.canTranscribe ? .transcribe : nil

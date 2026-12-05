@@ -1,6 +1,9 @@
-// A book's page: its cover, names, play buttons, and chapters.
+// A book's page: its cover, names, marks, Play, download, and chapters,
+// laid out as Cinematheque's inspector is, on FerryKit's and FreightKit's
+// views (`PageHeading`, `pageCover`, `PageDownload`).
 
 import SwiftUI
+import FerryKit
 
 struct BookPage: View {
     @Environment(Model.self) private var model
@@ -18,35 +21,42 @@ struct BookPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 16) {
                 CoverView(image: cover, name: book.name)
-                    .frame(width: 240, height: 240)
-                Text(book.name).font(.largeTitle.bold())
-                Text("by \(book.authors)").font(.title3)
-                if !book.narrators.isEmpty { Text("read by \(book.narrators)").foregroundStyle(.secondary) }
-                if !book.series.isEmpty { Text("\(book.series) \(book.place)").foregroundStyle(.secondary) }
-                if let p = playable {
-                    Text("\(Encoding.shown(p.encoding)) · \(p.tracks.count) tracks · \(clock(p.durationMs))").font(.callout).foregroundStyle(.secondary)
-                }
-                HStack {
-                    PlayBookButton(book: book)
-                        .keyboardShortcut(.defaultAction)
-                    if book.positionMs > 0 {
-                        Button("Start Over") { model.play(book, from: 0) }
-                    }
+                    .pageCover(aspect: 1)
+                // Its marks at its name's trailing edge, as Cinematheque's
+                // are; the Mac's ⋯, the book's other actions, after them.
+                PageHeading(book.name, lines: [
+                    book.authors.isEmpty ? "" : "by \(book.authors)",
+                    book.narrators.isEmpty ? "" : "read by \(book.narrators)",
+                    book.series.isEmpty ? "" : "\(book.series) \(book.place)",
+                ]) {
                     ListsMenu(book: book.key)
+                    FinishedToggle(finished: book.finished, words: .init(finished: "Finished", unfinished: "Unfinished")) {
+                        if book.finished { model.markUnfinished(book) } else { model.markFinished(book) }
+                    }
+                    #if os(macOS)
+                    BookPageMenu(book: book)
+                    #endif
                 }
-                DownloadRow(book: book, state: book.download, onDisk: book.onDisk, bytes: playable?.bytes, files: playable?.tracks.map(\.url).filter(\.isFileURL) ?? [])
-                #if os(macOS)
-                TranscribingStatus(book: book)
-                #endif
+                // Full width and prominent, as Cinematheque's; starting over
+                // is choosing the first chapter.
+                PlayBookButton(book: book, maxWidth: .infinity)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                BookDownload(book: book, state: book.download, onDisk: book.onDisk, bytes: playable?.bytes, files: playable?.tracks.map(\.url).filter(\.isFileURL) ?? [])
+                if let p = playable {
+                    Text([Encoding.shown(p.encoding), "\(p.tracks.count) \(p.tracks.count == 1 ? "track" : "tracks")", ItemLength.string(ms: p.durationMs)].compactMap { $0 }.joined(separator: " · "))
+                        .foregroundStyle(.secondary)
+                }
                 BookRefreshStatus(book: book.key)
                 if let p = playable {
                     Divider()
                     chapters(p)
                 }
             }
-            .padding(24)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             #if os(macOS)
             .unfocusesOnClick()
@@ -149,40 +159,6 @@ private extension BookPage {
     }
 }
 
-#if os(macOS)
-/// Where Transcribe Book is with a book: under way (with how far through
-/// the whole book, the track under way's share counted), waiting its turn,
-/// or stopped by a failure; else, with no transcript to save, that it has
-/// none, as File › Save Transcript… is off for it; nothing otherwise.
-struct TranscribingStatus: View {
-    @Environment(Model.self) private var model
-    let book: Book
-
-    var body: some View {
-        if let status {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(status).font(.callout).foregroundStyle(.secondary)
-                if let t = model.bookTranscriptions?.current, t.key == book.key, t.total > 0 {
-                    ProgressView(value: (Double(t.done) + Double(t.percent) / 100) / Double(t.total))
-                        .frame(maxWidth: 240)
-                }
-            }
-        }
-    }
-
-    private var status: String? {
-        if let t = model.bookTranscriptions?.current, t.key == book.key {
-            return t.total > 0 ? "Transcribing track \(min(t.done + 1, t.total)) of \(t.total)…" : "Getting ready to transcribe…"
-        }
-        if let i = (model.bookTranscriptions?.queue ?? []).firstIndex(where: { $0.key == book.key }) {
-            return i == 0 ? "Waiting to transcribe, next" : "Waiting to transcribe, \(i + 1) in line"
-        }
-        if let why = model.bookTranscriptions?.failures[book.key] { return "Couldn't transcribe: \(why)" }
-        return model.canSaveTranscript(book) ? nil : "No transcript yet"
-    }
-}
-#endif
-
 /// Where Refresh Cover and Details is with a book: under way, or what
 /// failed, naming the source; nothing otherwise.
 struct BookRefreshStatus: View {
@@ -205,22 +181,28 @@ struct BookRefreshStatus: View {
     }
 }
 
-/// Play, Resume, or Pause: playing the book, or pausing it while it plays.
+/// Play, Resume, or Pause: playing the book, or pausing it while it plays;
+/// its label as wide as `maxWidth` (the page's, its column's).
 struct PlayBookButton: View {
     @Environment(Model.self) private var model
     let book: Book
+    var maxWidth: CGFloat? = nil
 
     var body: some View {
         let playing = model.player?.playing == true && model.player?.playable?.book.key == book.key
-        Button(playing ? "Pause" : book.positionMs > 0 ? "Resume" : "Play", systemImage: playing ? "pause.fill" : "play.fill") {
+        Button {
             if playing { model.player?.toggle() } else { model.play(book) }
+        } label: {
+            Label(playing ? "Pause" : book.positionMs > 0 ? "Resume" : "Play", systemImage: playing ? "pause.fill" : "play.fill")
+                .frame(maxWidth: maxWidth)
         }
     }
 }
 
 /// The lists a book can be put on (this person's, and others'
-/// collaborative ones), each checked while it's on it, the star filled if
-/// it's on any; named Lists whatever it's on, so nothing beside it moves.
+/// collaborative ones), each checked while it's on it, as FerryKit's
+/// `ListsStar`: its star filled yellow if it's on any; named Lists
+/// whatever it's on, so nothing beside it moves.
 struct ListsMenu: View {
     @Environment(Model.self) private var model
     let book: String
@@ -228,7 +210,7 @@ struct ListsMenu: View {
     var body: some View {
         if let sharing = model.sharing, sharing.hasLibrary {
             let lists = sharing.lists.filter(\.editable)
-            Menu {
+            ListsStar(on: sharing.lists.filter { $0.books.contains(book) }.map(\.shown)) {
                 // A toggle each, checked as menus check an item (an image
                 // of a checkmark isn't shown in the Mac's).
                 ForEach(lists) { list in
@@ -241,11 +223,7 @@ struct ListsMenu: View {
                 if lists.isEmpty {
                     Text("No lists yet: the sidebar's Lists makes one.")
                 }
-            } label: {
-                Label("Lists", systemImage: sharing.lists.contains { $0.books.contains(book) } ? "star.fill" : "star")
             }
-            .fixedSize()
-            .tint(.yellow)
         }
     }
 }

@@ -1,3 +1,4 @@
+import FerryKit
 import SwiftUI
 
 /// How a title and its items read, and what to play of them, the same on
@@ -70,12 +71,8 @@ struct RuntimeText: View {
 }
 
 enum Runtime {
-    /// "44m", "1h 49m", or under a minute, "40s".
-    static func format(_ ms: Int) -> String? {
-        guard ms > 0 else { return nil }
-        let units: Set<Duration.UnitsFormatStyle.Unit> = ms < 60_000 ? [.seconds] : [.hours, .minutes]
-        return Duration.milliseconds(ms).formatted(.units(allowed: units, width: .narrow))
-    }
+    /// "44m", "1h 49m", or under a minute, "40s" (FerryKit's `ItemLength`).
+    static func format(_ ms: Int) -> String? { ItemLength.string(ms: Int64(ms)) }
 }
 
 extension Playback {
@@ -200,15 +197,7 @@ struct WatchedToggle: View {
     let toggle: () -> Void
 
     var body: some View {
-        Button(action: toggle) {
-            Label {
-                Text(watched ? "Watched" : "Unwatched")
-            } icon: {
-                Image(systemName: watched ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(watched ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
-            }
-        }
-        .help(watched ? "Mark as unwatched" : "Mark as watched")
+        FinishedToggle(finished: watched, words: .init(finished: "Watched", unfinished: "Unwatched"), toggle: toggle)
     }
 }
 
@@ -445,29 +434,7 @@ struct ListsMenu: View {
     @Environment(Library.self) private var library
 
     var body: some View {
-        let on = library.lists(holding: key)
-        Menu {
-            ListToggles(key: key)
-        } label: {
-            Label {
-                Text("Lists")
-            } icon: {
-                // Its star the tiles' when it's on one.
-                if on.isEmpty {
-                    Image(systemName: "star")
-                } else {
-                    #if os(macOS)
-                    // Colored in the image itself, as a menu's label on
-                    // macOS is drawn as a template, ignoring its style.
-                    Image(nsImage: NSImage(systemSymbolName: "star.fill", accessibilityDescription: nil)!
-                        .withSymbolConfiguration(.init(paletteColors: [.systemYellow]))!)
-                    #else
-                    Image(systemName: "star.fill").foregroundStyle(.yellow)
-                    #endif
-                }
-            }
-        }
-        .help(on.isEmpty ? "Add to a list" : "On " + on.map(\.name).joined(separator: ", "))
+        ListsStar(on: library.lists(holding: key).map(\.name)) { ListToggles(key: key) }
     }
 }
 

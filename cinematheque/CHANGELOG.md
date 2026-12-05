@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* The Mac's inspector shares its layout with Phonotheque's book page: the name in Title bold; a movie's Download shows its progress as it comes (clicking it stops it) and says Downloaded once it's here, the trash only deleting.
 * The Mac's status bar is FerryKit's, shared with Phonotheque, as it was; what it says of what runs shows whole in its tooltip when it's cut short.
 * The Mac's context menus leave out what can't act, rather than dimming it: a list's Download All and Delete Downloads, Downloaded's New List from Downloads, a quality already on this Mac in a download's menu, and Settings' Show in Finder and Open in Browser where they can't.
 * The Mac's Settings › Downloads says Delete Download for a movie, Delete Downloads for a season of several episodes.

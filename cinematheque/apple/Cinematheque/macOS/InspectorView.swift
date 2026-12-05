@@ -16,13 +16,8 @@ struct InspectorView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // No taller than leaves room for the details below it.
-                Color.clear
-                    .aspectRatio(tile.isSeries ? 1 : 2.0 / 3.0, contentMode: .fit)
-                    .overlay { CoverImage(cover: tile.cover, aspect: tile.aspect, title: tile.name, size: .large, fit: tile.isSeries) }
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
-                    .frame(maxHeight: 340)
-                    .frame(maxWidth: .infinity)
+                CoverImage(cover: tile.cover, aspect: tile.aspect, title: tile.name, size: .large, fit: tile.isSeries)
+                    .pageCover(aspect: tile.isSeries ? 1 : 2.0 / 3.0)
                 heading(detail)
                 if let detail {
                     controls(detail)
@@ -50,21 +45,9 @@ struct InspectorView: View {
     /// tile's are, quieter than Play: there, beside Play, their words set
     /// the inspector's least width, which grew beyond the person's say.
     private func heading(_ detail: TitleDetail?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tile.name).font(.title2.weight(.semibold))
-                Text([tile.seasonName, tile.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
+        PageHeading(tile.name, lines: [[tile.seasonName, tile.year.map(String.init)].compactMap { $0 }.joined(separator: " · ")]) {
             if let detail {
-                HStack(spacing: 10) {
-                    Marks(detail: detail, items: Playback.items(detail, season: tile.season), season: tile.season)
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .labelStyle(.iconOnly)
-                .fixedSize()
+                Marks(detail: detail, items: Playback.items(detail, season: tile.season), season: tile.season)
             }
         }
     }
@@ -159,11 +142,7 @@ struct WantedInspectorView: View {
         let tile = Tile(wanted: wanted)
         VStack(alignment: .leading, spacing: 12) {
             // Set as a title's heading is.
-            VStack(alignment: .leading, spacing: 2) {
-                Text(wanted.name).font(.title2.weight(.semibold))
-                Text([tile.seasonName, tile.year.map(String.init), tile.isSeries ? "Series" : "Movie"].compactMap { $0 }.joined(separator: " · "))
-                    .foregroundStyle(.secondary)
-            }
+            PageHeading(wanted.name, lines: [[tile.seasonName, tile.year.map(String.init), tile.isSeries ? "Series" : "Movie"].compactMap { $0 }.joined(separator: " · ")])
             Text("Not in the library yet. It takes this place on its list as it comes, if its file is named as this is.")
                 .foregroundStyle(.secondary)
             if !wanted.note.isEmpty {
@@ -197,28 +176,13 @@ struct SeriesInspectorView: View {
         let seasons = library.seasons(of: series.key)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Color.clear
-                    .aspectRatio(1, contentMode: .fit)
-                    .overlay { CoverImage(cover: series.cover, aspect: series.aspect, title: series.name, size: .large, fit: true) }
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
-                    .frame(maxHeight: 340)
-                    .frame(maxWidth: .infinity)
+                CoverImage(cover: series.cover, aspect: series.aspect, title: series.name, size: .large, fit: true)
+                    .pageCover(aspect: 1)
                 // The whole series' watched mark at its name's line's end, as
                 // a season's marks are: a status that pressing toggles.
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(series.name).font(.title2.weight(.semibold))
-                        Text([Library.seasonsCaption(seasons), series.year.map(String.init)].filter { $0?.isEmpty == false }.compactMap { $0 }.joined(separator: " · "))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
+                PageHeading(series.name, lines: [[Library.seasonsCaption(seasons), series.year.map(String.init)].filter { $0?.isEmpty == false }.compactMap { $0 }.joined(separator: " · ")]) {
                     WatchedToggle(watched: series.watched) { library.markSeriesWatched(series, !series.watched) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    .help(series.watched ? "Mark the series as unwatched" : "Mark the series as watched")
-                    .fixedSize()
+                        .help(series.watched ? "Mark the series as unwatched" : "Mark the series as watched")
                 }
                 if let detail {
                     HStack(spacing: 12) { SeriesPlayButtons(detail: detail, seasons: seasons) { play($0) } }
@@ -389,11 +353,13 @@ private struct DownloadControls: View {
         .tag(Optional(choice))
     }
 
-    /// One row, nothing in it coming or going, as a season's: Download,
-    /// dimmed once it's here or coming; a gauge of how far it's come, its
-    /// place kept while it doesn't come; and the trash button, canceling while it comes,
-    /// deleting once it's here, dimmed while neither. Keeping it is in the
-    /// tile's context menu, as an episode's is in its row's.
+    /// FreightKit's download row: Download with its size (the version Play
+    /// plays, by name if there are several; the quality it comes in,
+    /// dimmed, if not the one picked; orange if what isn't here yet
+    /// wouldn't fit), another quality by Control-click; its progress as it
+    /// comes, stopping it; Downloaded; or Already on this Mac. Then Show in
+    /// Finder and the trash. Keeping it is in the tile's context menu, as
+    /// an episode's is in its row's.
     @ViewBuilder
     private func movieControls(_ target: (key: String, items: [TitleDetail.Item], name: String)) -> some View {
         let key = target.key
@@ -403,66 +369,31 @@ private struct DownloadControls: View {
         let held = keys.allSatisfy(library.isDownloaded)
         let coming = !held && keys.contains(where: library.isWanted)
         let size = sizes[.own]
-        // Of several versions, the one it downloads, by name.
-        let what = detail.items.count > 1 ? "Download \(target.name)" : "Download"
-        HStack {
-            // Its size, all its files', fixed for the quality picked; orange
-            // if what isn't here yet wouldn't fit. Another quality by
-            // Control-click.
-            // The quality it comes in, dimmed, if not the one picked, as the
-            // rows say it.
-            let standIn = target.items.first.flatMap { Playback.standIn($0, for: quality, in: detail) }.map { " (\($0.short))" } ?? ""
-            let sized = size.map { " \(bytes($0.size))" } ?? ""
-            // Its words where they fit, else its symbol and size, the words
-            // as help: a button's title doesn't shrink, so a long one set
-            // the inspector's least width.
-            ViewThatFits(in: .horizontal) {
-                downloadButton(key: key, items: target.items, held: held || here, coming: coming, size: size, help: here ? Self.onDiskHelp : fitHelp(size)) {
-                    Text(what) + Text(standIn).foregroundStyle(.secondary) + Text(sized)
-                }
-                downloadButton(key: key, items: target.items, held: held || here, coming: coming, size: size, help: here ? Self.onDiskHelp : [what + standIn + sized, fitHelp(size)].filter { !$0.isEmpty }.joined(separator: ": ")) {
-                    Text(sized.trimmingCharacters(in: .whitespaces))
-                }
-            }
-            DownloadGauge(value: library.downloadProgress(keys, of: size))
-                .opacity(coming ? 1 : 0)
-            Spacer()
-            showInFinder
-            Button(coming ? "Cancel Download" : "Delete Download", systemImage: "trash") {
-                if coming { library.removeDownload(key) } else { library.deleteDownload(key) }
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .disabled(!held && !coming)
-            .help(held || coming ? Self.deleteHelp(library, key, coming: coming) : Self.nothingHelp)
+        let progress = library.downloadProgress(keys, of: size)
+        let status: DownloadStatus = held ? .held : here ? .onDisk : coming ? .coming(progress: progress, here: size.map { Int64(Double($0.size) * progress) }) : .available
+        // Of several versions, the one it downloads, by name; the quality
+        // it comes in, dimmed, if not the one picked, as the rows say it.
+        let standIn = target.items.first.flatMap { Playback.standIn($0, for: quality, in: detail) }.map { Text("(\($0.short))").foregroundStyle(.secondary) }
+        let named = detail.items.count > 1 ? Text(target.name) : nil
+        let name = named.map { n in standIn.map { n + Text(" ") + $0 } ?? n } ?? standIn
+        PageDownload(status: status, size: size.map { Int64($0.size) }, fits: fits(size),
+                    name: name,
+                    help: fitHelp(size), deleteHelp: Self.deleteHelp(library, key),
+                    reveal: reveal, download: { library.download(key, quality: quality) },
+                    cancel: { library.removeDownload(key) }, delete: { library.deleteDownload(key) }) {
+            DownloadSection(key: key, items: target.items)
+        } revealMenu: {
+            PlaceItems(items: items)
         }
     }
 
-    /// A movie's Download button, `title` beside its symbol, `help` its help:
-    /// orange if what isn't here yet wouldn't fit; another quality by
-    /// Control-click.
-    private func downloadButton(key: String, items: [TitleDetail.Item], held: Bool, coming: Bool, size: Library.DownloadSize?, help: String, title: () -> Text) -> some View {
-        Button { library.download(key, quality: quality) } label: {
-            Label { title() } icon: { Image(systemName: "arrow.down.circle") }
-        }
-        .foregroundStyle(fits(size) ? AnyShapeStyle(.foreground) : AnyShapeStyle(.orange))
-        .buttonStyle(.bordered)
-        .disabled(held || coming)
-        .help(help)
-        // Under a heading, as Show in Finder's places are.
-        .contextMenu { if !held { DownloadSection(key: key, items: items) } }
-    }
-
-    /// Download's help, dimmed, for what's in this Mac's own folders.
-    private static let onDiskHelp = "Already on this Mac, in its folders"
     /// The trash button's help, dimmed: why it can't act.
     private static let nothingHelp = "Nothing downloaded or coming"
 
     /// The movie's trash button's help: what it does, warning of an only
     /// copy.
-    private static func deleteHelp(_ library: Library, _ key: String, coming: Bool) -> String {
-        if coming { return "Stop downloading it" }
-        return library.onlyCopies(key) > 0 ? "The only copy" : "Delete download"
+    private static func deleteHelp(_ library: Library, _ key: String) -> String {
+        library.onlyCopies(key) > 0 ? "Delete the download: the only copy" : "Delete the download"
     }
 
     @ViewBuilder
@@ -523,10 +454,21 @@ private struct DownloadControls: View {
         }
     }
 
-    /// Beside the trash button: Show in Finder, what of it is on this Mac
-    /// (downloaded, or in its folders), else Open in Browser, a server's
-    /// listing of it; dimmed while nothing holds it. Its context menu,
-    /// every place that does.
+    /// Beside the movie's trash button: Show in Finder, what of it is on
+    /// this Mac (downloaded, or in its folders), else Open in Browser, a
+    /// server's listing of it; dimmed while nothing holds it.
+    private var reveal: DownloadReveal {
+        let files = items.compactMap(library.fileHere)
+        let server = library.places(items).first { !$0.inFinder }
+        let browser = files.isEmpty && server != nil
+        return DownloadReveal(title: browser ? "Open in Browser" : "Show in Finder", symbol: browser ? "safari" : "folder", unavailable: "Nothing holds it now",
+                              action: files.isEmpty ? server.map { s in { s.open() } } : { NSWorkspace.shared.activateFileViewerSelecting(files) })
+    }
+
+    /// Beside the season's trash button: Show in Finder, what of it is on
+    /// this Mac (downloaded, or in its folders), else Open in Browser, a
+    /// server's listing of it; dimmed while nothing holds it. Its context
+    /// menu, every place that does.
     private var showInFinder: some View {
         let files = items.compactMap(library.fileHere)
         let server = library.places(items).first { !$0.inFinder }

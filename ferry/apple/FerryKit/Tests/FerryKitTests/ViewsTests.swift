@@ -48,3 +48,13 @@ private let posix = Locale(identifier: "en_US_POSIX")
     // Under a minute, said in words of its own, whatever the locale.
     #expect(old.seenText == "Seen just now")
 }
+
+// ItemLength is Apple's formatter in the person's locale: its tests check
+// what holds in any locale, hours and minutes, not a clock's time.
+@Test func aLengthIsHoursAndMinutesNotAClock() {
+    #expect(ItemLength.string(ms: 0) == nil)
+    let long = ItemLength.string(ms: 40_526_000)!
+    #expect(long.contains("11") && long.contains("15"))
+    #expect(!long.contains(":"))
+    #expect(!ItemLength.string(ms: 2_640_000)!.contains(":"))
+}

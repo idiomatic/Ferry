@@ -230,6 +230,20 @@ final class Model {
         }
     }
 
+    /// Marks a book finished by hand, its place kept.
+    func markFinished(_ book: Book) {
+        do { try library?.markFinished(book.key) } catch { failure = "\(error)" }
+        reload()
+    }
+
+    /// Marks a book unfinished, its place forgotten, so it plays from the
+    /// beginning: the player holding it paused loads it again there.
+    func markUnfinished(_ book: Book) {
+        do { try library?.markUnfinished(book.key) } catch { failure = "\(error)" }
+        if let player, !player.playing, player.playable?.book.key == book.key { load(key: book.key) }
+        reload()
+    }
+
     func play(_ book: Book, from ms: Int64? = nil) {
         guard let player, load(book) else { return }
         if let ms { player.seek(to: ms) }

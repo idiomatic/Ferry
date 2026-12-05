@@ -1,19 +1,20 @@
-// A book's download, in one row whose parts change in place: Download with
-// its size (dimmed, saying so, for a book already in this Mac's own
-// folders, as Cinematheque's inspector does); its progress as it comes,
-// with a button to cancel; or Downloaded, with a button to delete it (and
-// the Mac's to show its files in Finder). Deleting a book's download, or
+// A book's download on its page, FreightKit's `PageDownload`, as
+// Cinematheque's inspector has it: Download with its size (dimmed, Already
+// on this Mac, for a book in this Mac's own folders); its progress as it
+// comes, stopping it; or Downloaded; then the Mac's Show in Finder (its
+// tracks' files selected) and Delete. Deleting a book's download, or
 // canceling one partly here, asks first only where it holds an only copy
 // (`Book.onlyCopy`), as Settings › Downloads does: anything else downloads
 // again.
 
 import SwiftUI
 import FerryKit
+import FreightKit
 #if os(macOS)
 import AppKit
 #endif
 
-struct DownloadRow: View {
+struct BookDownload: View {
     @Environment(Model.self) private var model
     let book: Book
     /// What this device keeps of it, apart from `book`, whose equality is
@@ -33,59 +34,45 @@ struct DownloadRow: View {
 
     var body: some View {
         if let sharing = model.sharing, sharing.hasLibrary {
-            HStack(spacing: 10) {
-                switch state {
-                case .none:
-                    Button { sharing.want(book.key) } label: {
-                        Label(bytes.map { "Download · \(ByteCount.string($0))" } ?? "Download", systemImage: "arrow.down.circle")
-                    }
-                    .disabled(onDisk)
-                    .help(onDisk ? "Already on this \(ThisDevice.kind), in its folders" : "")
-                    if onDisk {
-                        Text("Already on this \(ThisDevice.kind)").font(.caption).foregroundStyle(.secondary)
-                    }
-                case .wanted:
-                    let w = sharing.downloads?.of(book.key)
-                    let done = coming(w, sharing.downloads)
-                    Image(systemName: "arrow.down.circle").foregroundStyle(.blue)
-                    VStack(alignment: .leading, spacing: 2) {
-                        ProgressView(value: Double(done), total: Double(max(1, w?.bytes ?? bytes ?? 1)))
-                            .frame(maxWidth: 220)
-                        Group {
-                            if let failure = sharing.downloadFailure, done < (w?.bytes ?? 1) {
-                                Text("Couldn't download: \(failure)").foregroundStyle(.orange)
-                            } else if sharing.noRoom, done == 0 {
-                                Text("Not enough space: downloads leave \(ByteCount.string(Platform.floorBytes)) free")
-                                    .foregroundStyle(.orange)
-                            } else {
-                                Text(w.map { "\(ByteCount.string(done)) of \(ByteCount.string($0.bytes))" } ?? "Waiting to download")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .font(.caption).monospacedDigit()
-                    }
-                    Button { delete(sharing) } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.borderless)
-                        .help("Stop downloading")
-                case .held:
-                    Label(bytes.map { "Downloaded · \(ByteCount.string($0))" } ?? "Downloaded", systemImage: "arrow.down.circle.fill")
-                        .foregroundStyle(.blue)
-                    #if os(macOS)
-                    Button { NSWorkspace.shared.activateFileViewerSelecting(files) } label: { Image(systemName: "folder") }
-                        .buttonStyle(.borderless)
-                        .disabled(files.isEmpty)
-                        .help(files.isEmpty ? "Its files are being looked for" : "Show in Finder")
-                        .accessibilityLabel("Show in Finder")
-                    #endif
-                    Button { delete(sharing) } label: { Image(systemName: "trash") }
-                        .buttonStyle(.borderless)
-                        .help("Delete the download")
-                }
-            }
-            .confirming($deleting, title: { "Delete the Download of “\($0.name)”?" },
-                        message: { "\($0.name) is only on this \(ThisDevice.kind): deleting its download loses it for good." },
-                        action: "Delete Download") { sharing.unwant($0.key) }
+            let w = state == .wanted ? sharing.downloads?.of(book.key) : nil
+            let done = coming(w, sharing.downloads)
+            let total = w?.bytes ?? bytes
+            PageDownload(status: status(done: done, total: total, known: w != nil), size: total,
+                         problem: state == .wanted ? problem(sharing, done: done, total: w?.bytes) : nil,
+                         deleteHelp: book.onlyCopy ? "Delete the download: the only copy" : "Delete the download",
+                         reveal: reveal,
+                         download: { sharing.want(book.key) },
+                         cancel: { delete(sharing) },
+                         delete: { delete(sharing) })
+                .confirming($deleting, title: { "Delete the Download of “\($0.name)”?" },
+                            message: { "\($0.name) is only on this \(ThisDevice.kind): deleting its download loses it for good." },
+                            action: "Delete Download") { sharing.unwant($0.key) }
         }
+    }
+
+    private func status(done: Int64, total: Int64?, known: Bool) -> DownloadStatus {
+        switch state {
+        case .none: onDisk ? .onDisk : .available
+        case .wanted: .coming(progress: Double(done) / Double(max(1, total ?? 1)), here: known ? done : nil)
+        case .held: .held
+        }
+    }
+
+    /// Why it isn't coming, if it isn't: a failure, or no room.
+    private func problem(_ sharing: Sharing, done: Int64, total: Int64?) -> String? {
+        if let failure = sharing.downloadFailure, done < (total ?? 1) { return "Couldn't download: \(failure)" }
+        if sharing.noRoom, done == 0 { return "Not enough space: downloads leave \(ByteCount.string(Platform.floorBytes)) free" }
+        return nil
+    }
+
+    /// The Mac's Show in Finder, its tracks' files selected.
+    private var reveal: DownloadReveal? {
+        #if os(macOS)
+        DownloadReveal(unavailable: state == .held ? "Its files are being looked for" : "Nothing downloaded",
+                       action: state == .held && !files.isEmpty ? { NSWorkspace.shared.activateFileViewerSelecting(files) } : nil)
+        #else
+        nil
+        #endif
     }
 
     /// Deletes its download, or stops it coming, asking first if it holds
