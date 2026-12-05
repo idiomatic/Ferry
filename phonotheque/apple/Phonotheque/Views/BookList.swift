@@ -173,29 +173,6 @@ struct BookRowMenu: View {
     }
 }
 
-/// A book's page's ⋯, at its name's trailing edge beside its marks, as
-/// Music's album page has its ⋯ beside its name: the book's own actions
-/// (`TranscriptItems`), apart from the chapters' ⋯, which is theirs alone.
-/// Only what can act now, as a context menu; with none, dimmed, saying
-/// why.
-struct BookPageMenu: View {
-    @Environment(Model.self) private var model
-    let book: Book
-
-    var body: some View {
-        Menu {
-            TranscriptItems(book: book)
-        } label: {
-            Label("More", systemImage: "ellipsis.circle")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .disabled(!TranscriptItems.shows(book, model))
-        .help(TranscriptItems.shows(book, model) ? "More" : "Nothing to do here yet: this \(ThisDevice.kind) can't transcribe, and the book has no transcript to save")
-        .accessibilityLabel("More")
-    }
-}
-
 /// A book's transcript's items: Transcribe Book (Again, once it has a
 /// transcript; Stop Transcribing while it's under way; Don't Transcribe
 /// while it waits), then Save Transcript…; each only where it can act now.

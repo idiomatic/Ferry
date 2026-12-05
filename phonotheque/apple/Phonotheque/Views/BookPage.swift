@@ -25,7 +25,7 @@ struct BookPage: View {
                 CoverView(image: cover, name: book.name)
                     .pageCover(aspect: 1)
                 // Its marks at its name's trailing edge, as Cinematheque's
-                // are; the Mac's ⋯, the book's other actions, after them.
+                // are.
                 PageHeading(book.name, lines: [
                     book.authors.isEmpty ? "" : "by \(book.authors)",
                     book.narrators.isEmpty ? "" : "read by \(book.narrators)",
@@ -35,9 +35,6 @@ struct BookPage: View {
                     FinishedToggle(finished: book.finished, words: .init(finished: "Finished", unfinished: "Unfinished")) {
                         if book.finished { model.markUnfinished(book) } else { model.markFinished(book) }
                     }
-                    #if os(macOS)
-                    BookPageMenu(book: book)
-                    #endif
                 }
                 // Full width and prominent, as Cinematheque's; starting over
                 // is choosing the first chapter.
@@ -47,8 +44,14 @@ struct BookPage: View {
                     .keyboardShortcut(.defaultAction)
                 BookDownload(book: book, state: book.download, onDisk: book.onDisk, bytes: playable?.bytes, files: playable?.tracks.map(\.url).filter(\.isFileURL) ?? [])
                 if let p = playable {
-                    Text([Encoding.shown(p.encoding), "\(p.tracks.count) \(p.tracks.count == 1 ? "track" : "tracks")", ItemLength.string(ms: p.durationMs)].compactMap { $0 }.joined(separator: " · "))
-                        .foregroundStyle(.secondary)
+                    // What it is, and at its right edge its one ⋯: the book's
+                    // other actions, its transcript's and its chapters'.
+                    HStack {
+                        Text([Encoding.shown(p.encoding), "\(p.tracks.count) \(p.tracks.count == 1 ? "track" : "tracks")", ItemLength.string(ms: p.durationMs)].compactMap { $0 }.joined(separator: " · "))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        moreMenu(p)
+                    }
                 }
                 BookRefreshStatus(book: book.key)
                 if let p = playable {
@@ -82,7 +85,6 @@ private extension BookPage {
             // Its options by it, then what finding them says; the times'
             // switch at the end, over their column.
             Text("Chapters").font(.headline)
-            chaptersMenu(p)
             chaptersNote(p)
             Spacer()
             Button(chapterLengths ? "Length" : "Start") { chapterLengths.toggle() }
@@ -108,11 +110,19 @@ private extension BookPage {
         }
     }
 
-    /// The chapters' options, by their heading: Find Chapters (Again,
-    /// once found or set), and Use Tracks' Chapters once found or set.
-    func chaptersMenu(_ p: Playable) -> some View {
+    /// The book's one ⋯, at its details' right edge: on the Mac, its
+    /// transcript's items (Transcribe Book and the rest, Save Transcript…,
+    /// each only where it can act); then its chapters' (Find Chapters, Again
+    /// once found or set; Use Tracks' Chapters once found or set).
+    func moreMenu(_ p: Playable) -> some View {
         let cant = model.cantFindChapters(p)
         return Menu {
+            #if os(macOS)
+            if TranscriptItems.shows(book, model) {
+                TranscriptItems(book: book)
+                Divider()
+            }
+            #endif
             Button(p.chaptersBy == .tracks ? "Find Chapters" : "Find Chapters Again") { model.findChapters(p) }
                 .disabled(cant != nil)
                 .help(cant ?? "Find its chapters by what its tracks say first")
@@ -127,8 +137,8 @@ private extension BookPage {
         .menuIndicator(.hidden)
         .fixedSize()
         .foregroundStyle(.secondary)
-        .help("Chapters")
-        .accessibilityLabel("Chapters' Options")
+        .help("More")
+        .accessibilityLabel("More")
     }
 
     /// What finding chapters says, after the menu: a survey's progress, or
