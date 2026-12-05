@@ -58,3 +58,10 @@ private let posix = Locale(identifier: "en_US_POSIX")
     #expect(!long.contains(":"))
     #expect(!ItemLength.string(ms: 2_640_000)!.contains(":"))
 }
+
+@Test func aPageCoverFitsItsWidthAndHeight() {
+    #expect(PageCover.size(aspect: 1, width: 268) == CGSize(width: 268, height: 268))
+    #expect(PageCover.size(aspect: 1, width: 500) == CGSize(width: 340, height: 340))
+    #expect(PageCover.size(aspect: 2.0 / 3.0, width: 300).height == 340)
+    #expect(PageCover.size(aspect: 1, width: -10) == .zero)
+}

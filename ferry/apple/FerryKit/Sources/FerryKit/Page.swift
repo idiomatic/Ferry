@@ -125,22 +125,91 @@ public struct FinishedToggle: View {
 
 extension View {
     /// An item's cover on its page, of `aspect` (width over height): as
-    /// wide as its column allows, at most `PageCover.height` tall,
-    /// centered, rounded and shadowed.
+    /// wide as its page allows (`pageCoverWidth(inset:)`), at most
+    /// `PageCover.height` tall, centered, rounded and shadowed.
     public func pageCover(aspect: CGFloat) -> some View {
-        Color.clear
-            .aspectRatio(aspect, contentMode: .fit)
-            .overlay { self }
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
-            .frame(maxHeight: PageCover.height)
-            .frame(maxWidth: .infinity)
+        modifier(PageCoverFrame(aspect: aspect))
+    }
+
+    /// On a page's scroll view: its covers sized from the scroll view's own
+    /// width, less `inset` (its content's padding, both sides together)
+    /// and a scroller's width, whether one shows or not. Sized from the
+    /// column the scroller leaves instead, a cover would shrink as the
+    /// scroller appears, the content shorten until nothing scrolls, the
+    /// scroller hide, and the cover grow again, flipping with each redraw.
+    public func pageCoverWidth(inset: CGFloat) -> some View {
+        modifier(PageCoverWidth(inset: inset))
     }
 }
 
 public enum PageCover {
     /// The tallest a page's cover is, leaving room for what's below it.
     public static let height: CGFloat = 340
+
+    /// What a page leaves for a vertical scroller, shown or not: a
+    /// regular legacy scroller's width on the Mac (overlay scrollers take
+    /// none, but the person may choose Always); none elsewhere.
+    public static var scroller: CGFloat {
+        #if os(macOS)
+        NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+        #else
+        0
+        #endif
+    }
+
+    /// A cover's size, of `aspect`, in `width`: as wide as it, at most
+    /// `height` tall.
+    public static func size(aspect: CGFloat, width: CGFloat) -> CGSize {
+        let h = max(0, min(height, width / aspect))
+        return CGSize(width: h * aspect, height: h)
+    }
+}
+
+private struct PageCoverWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
+extension EnvironmentValues {
+    /// The width a page's cover may take, set by `pageCoverWidth(inset:)`;
+    /// nil, unset, its column's.
+    var pageCoverWidth: CGFloat? {
+        get { self[PageCoverWidthKey.self] }
+        set { self[PageCoverWidthKey.self] = newValue }
+    }
+}
+
+private struct PageCoverWidth: ViewModifier {
+    let inset: CGFloat
+    @State private var width: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.pageCoverWidth, width.map { $0 - inset - PageCover.scroller })
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+private struct PageCoverFrame: ViewModifier {
+    let aspect: CGFloat
+    @Environment(\.pageCoverWidth) private var available
+
+    func body(content: Content) -> some View {
+        let cover = Color.clear
+            .aspectRatio(aspect, contentMode: .fit)
+            .overlay { content }
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
+        if let available {
+            let size = PageCover.size(aspect: aspect, width: available)
+            cover
+                .frame(width: size.width, height: size.height)
+                .frame(maxWidth: .infinity)
+        } else {
+            cover
+                .frame(maxHeight: PageCover.height)
+                .frame(maxWidth: .infinity)
+        }
+    }
 }
 
 /// An item's length, in hours and minutes ("11h 15m", "44m"), not a

@@ -33,6 +33,7 @@ struct InspectorView: View {
             }
             .padding(16)
         }
+        .pageCoverWidth(inset: 32)
         .task(id: library.detailsRevision) {
             // Replaced only if it differs, so what shows it (an open menu) isn't
             // redrawn by a change elsewhere.
@@ -270,6 +271,7 @@ struct SeriesInspectorView: View {
             }
             .padding(16)
         }
+        .pageCoverWidth(inset: 32)
         .task(id: library.detailsRevision) {
             let read = await library.loadDetail(series.key)
             if !Task.isCancelled, read != detail { detail = read }

@@ -97,7 +97,6 @@ From the code review, security audit, and documentation audit of 2026-12-03 (the
 
 ### Low
 
-* **A book's page flips its width:** where its content just fits, the scroller's showing narrows the page, its cover (as wide as the column) shrinks until nothing scrolls, the scroller hides, and the cover grows again, each click or redraw flipping it, so what's under the pointer moves; seen in a VM while checking the download's ring (2026-12-04). Cinematheque's inspector lays out alike (unseen there).
 * **The speed menu's two steps:** the player's speed menu holds a Speed submenu rather than the speeds themselves (its `Picker` not `.inline`, as the chapters menu's is), seen in a VM while checking the player window (2026-12-04).
 * **A library window not key, once:** in a VM, after View › Keep Player on Top was turned on and TextEdit came forward and back, the library window drew as not key though Phonotheque was in front, until it was clicked; not seen again (2026-12-04, unexplained).
 * **The live transcriber looks while hidden:** [LiveTranscriber.swift](apple/Phonotheque/Transcripts/LiveTranscriber.swift) looks every 5 to 10 seconds (no longer every second) while the transcript's closed or paused; stop it while hidden, or wait on the player.

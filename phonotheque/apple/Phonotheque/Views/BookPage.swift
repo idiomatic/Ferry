@@ -72,6 +72,9 @@ struct BookPage: View {
             .unfocusesOnClick()
             #endif
         }
+        // The cover sized from the page's whole width, not what a scroller
+        // leaves, so it can't flip.
+        .pageCoverWidth(inset: 32)
         .confirmingDeletingDownload($deleting, model)
         .task(id: "\(book.key) \(book.download) \(model.chaptersChanged) \(model.covers?.art(book.key) ?? "")") {
             let cached = model.covers?.cached(book.key)
