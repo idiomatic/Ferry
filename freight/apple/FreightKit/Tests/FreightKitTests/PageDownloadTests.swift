@@ -33,3 +33,15 @@ import Testing
     #expect(DownloadFace(.onDisk).help().hasPrefix("Already on this "))
     #expect(!DownloadFace(.onDisk).acts)
 }
+
+// A chooser's face says where it is, whatever pressing it does (open its
+// choices), VoiceOver adding how far it's come.
+@MainActor @Test func aChoosersFaceSaysWhereItIs() {
+    #expect(DownloadFace(.available).state == "Not Downloaded")
+    #expect(DownloadFace(.available).chooserLabel == "Not Downloaded")
+    #expect(DownloadFace(.coming(progress: 0, here: nil)).chooserLabel == "Waiting to Download")
+    #expect(DownloadFace(.coming(progress: 0.4, here: 400)).state == "Downloading")
+    #expect(DownloadFace(.coming(progress: 0.4, here: 400)).chooserLabel == "Downloading, \(0.4.formatted(.percent.precision(.fractionLength(0))))")
+    #expect(DownloadFace(.held).chooserLabel == "Downloaded")
+    #expect(DownloadFace(.onDisk).state.hasPrefix("Already on this "))
+}

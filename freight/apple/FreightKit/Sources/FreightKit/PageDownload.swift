@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import FerryKit
 import SwiftUI
 
@@ -77,6 +80,18 @@ public enum DownloadFace: Equatable, Sendable {
         }
     }
 
+    /// Where it is, in words, for a chooser's help (`PageDownloadChooser`),
+    /// whose pressing always opens its choices.
+    @MainActor public var state: String {
+        switch self {
+        case .download: "Not Downloaded"
+        case .waiting: "Waiting to Download"
+        case .downloading: "Downloading"
+        case .downloaded: "Downloaded"
+        case .onDisk: "Already on this \(ThisDevice.kind)"
+        }
+    }
+
     /// Whether pressing it acts.
     public var acts: Bool {
         switch self {
@@ -120,7 +135,7 @@ public struct PageDownload<Menu: View>: View {
         let label = Label {
             Text(face.accessibilityLabel(name: name))
         } icon: {
-            icon(face)
+            DownloadIcon(face: face, fits: fits)
         }
         let said = [face.help(name: name), face == .download ? help : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ": ")
         if face.acts {
@@ -131,10 +146,15 @@ public struct PageDownload<Menu: View>: View {
             label.help(said)
         }
     }
+}
 
-    /// Its face, a symbol's size whatever it shows, so the marks beside
-    /// it don't move as it changes.
-    @ViewBuilder private func icon(_ face: DownloadFace) -> some View {
+/// A download control's face, a symbol's size whatever it shows, so the
+/// marks beside it don't move as it changes.
+private struct DownloadIcon: View {
+    let face: DownloadFace
+    let fits: Bool
+
+    var body: some View {
         switch face {
         case .download:
             Image(systemName: "arrow.down.circle")
@@ -168,6 +188,131 @@ extension PageDownload where Menu == EmptyView {
         self.init(status: status, fits: fits, name: name, help: help, download: download, cancel: cancel) { EmptyView() }
     }
 }
+
+/// A choice in a `PageDownloadChooser`'s menu: its title (with its size),
+/// checked if it's the one chosen, a warning symbol if what it doesn't
+/// have here yet wouldn't fit (menus can't be colored).
+public struct DownloadOption: Identifiable {
+    public let title: String
+    public let chosen: Bool
+    public let fits: Bool
+    /// Whether a divider comes before it, starting a group.
+    public let separated: Bool
+    public let choose: () -> Void
+    public var id: String { title }
+
+    public init(_ title: String, chosen: Bool, fits: Bool = true, separated: Bool = false, choose: @escaping () -> Void) {
+        self.title = title
+        self.chosen = chosen
+        self.fits = fits
+        self.separated = separated
+        self.choose = choose
+    }
+}
+
+/// A download that's a choice of what to keep (a season's next episodes,
+/// say), not one item: `PageDownload`'s face among the page's marks, but
+/// pressing it, whatever its face, opens its choices as a menu, the one
+/// chosen checked, then `note` (the space available), dimmed, last. Its
+/// help says where it is, then `prompt`.
+public struct PageDownloadChooser: View {
+    let status: DownloadStatus
+    let prompt: String
+    let options: [DownloadOption]
+    let note: String?
+
+    public init(status: DownloadStatus, prompt: String, options: [DownloadOption], note: String? = nil) {
+        self.status = status
+        self.prompt = prompt
+        self.options = options
+        self.note = note
+    }
+
+    public var body: some View {
+        let face = DownloadFace(status)
+        let label = Label {
+            Text(face.chooserLabel)
+        } icon: {
+            DownloadIcon(face: face, fits: true)
+        }
+        #if os(macOS)
+        // A button popping an AppKit menu, as a SwiftUI menu's label on macOS
+        // is drawn once as a template image: no ring could spin or fill.
+        Button { ChooserMenu.popUp(options, note: note) } label: { label }
+            .help("\(face.state): \(prompt)")
+            .accessibilityHint(prompt)
+        #else
+        Menu {
+            ForEach(options) { option in
+                if option.separated { Divider() }
+                Button(action: option.choose) {
+                    if option.chosen { Label(option.title, systemImage: "checkmark") } else if !option.fits { Label(option.title, systemImage: "exclamationmark.triangle") } else { Text(option.title) }
+                }
+            }
+            if let note {
+                Divider()
+                Text(note)
+            }
+        } label: { label }
+            .accessibilityHint(prompt)
+        #endif
+    }
+}
+
+extension DownloadFace {
+    /// What VoiceOver says of a chooser: how far it's come while it comes,
+    /// else where it is.
+    @MainActor var chooserLabel: String {
+        switch self {
+        case .waiting, .downloading: accessibilityLabel()
+        case .download, .downloaded, .onDisk: state
+        }
+    }
+}
+
+#if os(macOS)
+/// A chooser's menu, under the pointer, the one chosen beneath it, as a
+/// pop-up button's.
+@MainActor private enum ChooserMenu {
+    static func popUp(_ options: [DownloadOption], note: String?) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        var chosen: NSMenuItem?
+        for option in options {
+            if option.separated { menu.addItem(.separator()) }
+            let item = NSMenuItem(title: option.title, action: #selector(Target.choose(_:)), keyEquivalent: "")
+            item.target = Target.shared
+            item.representedObject = Choice(option.choose)
+            item.state = option.chosen ? .on : .off
+            if !option.fits {
+                item.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Wouldn't fit")
+                // Else hidden, from macOS 27.
+                if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
+            }
+            if option.chosen { chosen = item }
+            menu.addItem(item)
+        }
+        if let note {
+            menu.addItem(.separator())
+            let item = NSMenuItem(title: note, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: chosen, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    /// A choice's action, carried by its item.
+    @MainActor final class Choice: NSObject {
+        let run: () -> Void
+        init(_ run: @escaping () -> Void) { self.run = run }
+    }
+
+    @MainActor final class Target: NSObject {
+        static let shared = Target()
+        @objc func choose(_ item: NSMenuItem) { (item.representedObject as? Choice)?.run() }
+    }
+}
+#endif
 
 /// A download's ring, as large as where it's put (a hidden symbol's frame,
 /// so it lines up with symbols beside it): filling as it comes, in the

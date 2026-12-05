@@ -210,20 +210,6 @@ extension Library {
         UserDefaults.standard.set(try? JSONEncoder().encode(folders), forKey: foldersKey)
     }
 
-    /// An item's file in one of this device's folders (of any quality), as
-    /// the last crawl found it. Whether it's worth downloading all the same
-    /// (a share mounted from a NAS, or from this Mac) is a person's call.
-    func folderFile(_ item: TitleDetail.Item) -> URL? {
-        for copy in item.qualities.flatMap(\.copies) where !copy.unavailable {
-            // A folder not there now (a share unmounted), though no crawl has
-            // noticed yet, holds nothing to show.
-            guard let source = sources.first(where: { $0.id == copy.source }), let folder = folder(of: source),
-                  !unavailableFolders.contains(folder.prefix), let file = Self.file(of: copy, in: folder, at: source) else { continue }
-            return file
-        }
-        return nil
-    }
-
     /// A copy's file in this device's folder, as its source is reached (the
     /// copy's URL as served now).
     static func file(of copy: TitleDetail.Copy, in folder: Folder, at source: Source) -> URL? {
@@ -253,12 +239,6 @@ extension Library {
         guard !copy.unavailable, let source = sources.first(where: { $0.id == copy.source }), let folder = folder(of: source),
               !unavailableFolders.contains(folder.prefix) else { return false }
         return (try? URL(fileURLWithPath: folder.path).resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal == true
-    }
-
-    /// An item's file on this device: downloaded (the one that plays, as a
-    /// download plays first), else in one of its folders.
-    func fileHere(_ item: TitleDetail.Item) -> URL? {
-        item.qualities.flatMap(\.copies).lazy.compactMap(Playback.downloaded).first.flatMap { URL(string: $0.url) } ?? folderFile(item)
     }
 
     /// A source's name as a person knows it: a folder of this Mac's by its

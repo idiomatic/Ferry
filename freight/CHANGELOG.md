@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* FreightKit's `PageDownloadChooser`: `PageDownload`'s face for a choice of what to keep (a season's next episodes), pressing it opening the choices as a menu, each with its size, the one chosen checked, one that wouldn't fit warned of, then the space available.
 * FreightKit's `PageDownload`, an item's download on its page in every app: one round control among the marks at its name's end, as the App Store's: an arrow to download, a ring spinning while it waits and filling as it comes (a stop square inside, stopping it), a filled arrow once it's here, a dimmed one for what's already on this Mac, each named in its help; the size, Show in Finder, Delete Download, and problems are the page's to place.
 * FreightKit's Settings lists' context menus leave out what can't act, rather than dimming it with a reason in its title: Downloads' Show in Finder with nothing downloaded yet; Sources' Show in Finder for a folder whose drive isn't there, and Open in Browser for an address that isn't a web one.
 * FreightKit's Downloads say Delete Download for a row of one download and Delete Downloads for one of several (`DownloadListing.downloads`, one unless a row says; `DownloadWords`' `deleteOne` and `deleteMany`).

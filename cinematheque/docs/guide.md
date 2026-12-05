@@ -165,13 +165,13 @@ Where a source's files are all one quality though nothing says so (everything on
 
 On a Mac, download what you'll watch away from home, or keep on hand when the network is slow:
 
-* **Movies:** the Download button says its size.
-* **Series:** a season's Download menu chooses which episodes the Mac keeps as you watch: the Next one or few, or All.
+* **Movies:** the download arrow beside the title's star downloads it; its size ends the details line.
+* **Series:** a season's download arrow opens a menu choosing which episodes the Mac keeps as you watch: the Next one or few, or All. The details line says what's chosen.
 * **Where:** `~/Movies/Cinematheque`, unless Settings › Downloads says otherwise.
 * **Space:** each choice gives its size and the space available for downloads: what's free, less the 20 GB Cinematheque always leaves free. It warns when a choice wouldn't fit.
 * **While something streams,** downloads wait, so as not to slow it.
 * **Sharing:** your downloads are a source like any other, so your other devices play from them while the app runs.
-* **What stays:** what you download yourself stays until you delete it, with the trash button beside the Download controls, which asks first if it's the only copy.
+* **What stays:** what you download yourself stays until you delete it, with Delete Download (a season's, Delete Season's Downloads) in the ⋯ at the end of the details line, which asks first if it's the only copy.
 * **What goes:** a series' episodes you've watched are deleted (unless you chose All), but only if a source still holds the same file, never the only copy.
 
 ## Sharing a library
