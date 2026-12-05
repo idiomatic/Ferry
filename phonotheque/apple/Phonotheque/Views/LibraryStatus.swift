@@ -54,7 +54,8 @@ extension StatusLine {
             let line = waiting == 0 ? "" : waiting == 1 ? ", 1 more book waiting" : ", \(waiting) more books waiting"
             guard t.total > 0 else { return StatusActivity("Getting ready to transcribe \(t.name)\(line)…") }
             let progress = (Double(t.done) + Double(t.percent) / 100) / Double(t.total)
-            return StatusActivity("Transcribing \(t.name), track \(min(t.done + 1, t.total)) of \(t.total)\(line)…", progress: progress)
+            // How far, its gauge's alone, not in words.
+            return StatusActivity("Transcribing \(t.name)\(line)…", progress: progress)
         }
         if let d = sharing.downloads, let f = d.fetching, let w = d.of(f.book) {
             let name = model.books.first { $0.key == f.book }?.name ?? "a book"
