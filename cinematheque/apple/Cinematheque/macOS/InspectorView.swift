@@ -415,13 +415,13 @@ private struct SeasonDownload: View {
         }
     }
 
-    /// A choice, as the facts say it; Nothing, unsaid.
+    /// A choice, as the facts say it, as the menu does, short enough that
+    /// they fit on one line at the inspector's least width ("Next 3");
+    /// Nothing, unsaid.
     static func said(_ choice: Library.DownloadChoice) -> String? {
         switch choice {
         case .own, .next(0): nil
-        case .next(1): "Downloading the next episode"
-        case .next(let n): "Downloading the next \(n)"
-        case .all: "Downloading all"
+        default: title(choice)
         }
     }
 }
