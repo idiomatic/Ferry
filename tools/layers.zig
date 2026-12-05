@@ -100,6 +100,7 @@ const parts = parts: {
                 .{ "app", 0 },
                 .{ "audio", 1 },
                 .{ "book/keys", 2 },
+                .{ "book/progress", 2 },
                 .{ "book/views", 3 },
                 .{ "book/crawl", 4 },
                 .{ "book/keep", 4 },

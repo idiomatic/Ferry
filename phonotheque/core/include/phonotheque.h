@@ -79,6 +79,9 @@ typedef struct {
     // When this person's place in it was last written (wall ms), as it was
     // last played; 0 if never.
     int64_t played_ms;
+    // This person's finished it: its last 30 seconds reached, or marked so
+    // by hand (`pq_mark_finished`).
+    bool finished;
     pq_download_state download;
     // Some file this device holds of it is held by no other source alike
     // (Freight's confirmed copy), so deleting its download loses it.
@@ -164,8 +167,14 @@ typedef struct {
 // Where a book's cover is; NULL, as NoSuchKey, if it has none reachable.
 const pq_cover *pq_cover_of(pq_library *lib, const char *book_key);
 
-// Records this person's place in a book, as of its variant's length.
+// Records this person's place in a book, as of its variant's length;
+// finished, too, once in its last 30 seconds.
 int pq_set_position(pq_library *lib, const char *book_key, int64_t position_ms, int64_t duration_ms);
+
+// Marks a book finished by this person, by hand, its place kept; or
+// unfinished, its place forgotten too, so it plays from the beginning.
+int pq_mark_finished(pq_library *lib, const char *book_key);
+int pq_mark_unfinished(pq_library *lib, const char *book_key);
 
 // This device's own values, never synced (Ferry's local values), as the
 // transcript it makes as a book plays is kept: bytes by key, at most 4 MiB.

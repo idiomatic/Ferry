@@ -40,6 +40,9 @@ struct Book: Identifiable, Hashable {
     /// When this person's place in it was last written, as it was last
     /// played (wall ms; 0 if never).
     let playedMs: Int64
+    /// This person's finished it: its last 30 seconds reached, or marked
+    /// so by hand.
+    let finished: Bool
     let download: DownloadState
     /// Some file this device holds of it is the only copy anywhere, so
     /// deleting its download loses it.
@@ -63,6 +66,7 @@ struct Book: Identifiable, Hashable {
         durationMs = b.duration_ms
         positionMs = b.position_ms
         playedMs = b.played_ms
+        finished = b.finished
         download = DownloadState(b.download)
         onlyCopy = b.only_copy
         onDisk = b.on_disk
@@ -90,11 +94,11 @@ struct Book: Identifiable, Hashable {
         return o == .orderedSame ? a.authors.localizedStandardCompare(b.authors) == .orderedAscending : o == .orderedAscending
     }
 
-    /// Begun and not finished: finished in its last 30 seconds.
+    /// Begun and not finished: finished in its last 30 seconds, or by hand.
     var listening: Bool { listening(at: positionMs) }
 
     /// Whether a place in it is one being listened to: begun, not finished.
-    func listening(at ms: Int64) -> Bool { ms > 0 && durationMs > 0 && ms < durationMs - Self.finishingMs }
+    func listening(at ms: Int64) -> Bool { !finished && ms > 0 && durationMs > 0 && ms < durationMs - Self.finishingMs }
     /// The end a place within finishes a book.
     static let finishingMs: Int64 = 30_000
 }
@@ -329,6 +333,17 @@ final class Library {
         if pq_set_position(lib, key, positionMs, durationMs) != 0 {
             NSLog("saving the place in %@: %@", key, CoreError().name)
         }
+    }
+
+    /// Marks a book finished, by hand, its place kept.
+    func markFinished(_ key: String) throws {
+        if pq_mark_finished(lib, key) != 0 { throw CoreError() }
+    }
+
+    /// Marks a book unfinished, its place forgotten, so it plays from the
+    /// beginning.
+    func markUnfinished(_ key: String) throws {
+        if pq_mark_unfinished(lib, key) != 0 { throw CoreError() }
     }
 
     // Downloads.

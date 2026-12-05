@@ -21,6 +21,7 @@ const views = @import("book/views.zig");
 const crawl_ = @import("book/crawl.zig");
 const keep = @import("book/keep.zig");
 const keys = @import("book/keys.zig");
+const progress_ = @import("book/progress.zig");
 
 comptime {
     _ = @import("ferry_c");
@@ -304,7 +305,7 @@ fn onlyCopies(arena: std.mem.Allocator, db: *Collection, here: *const freight.ke
 }
 
 fn bookOf(arena: std.mem.Allocator, db: *Collection, b: views.Book, wanted: ?[]const u8, here: *const freight.keep.Here, on_disk: *const keep.OnDisk) !c.pq_book {
-    const place = try placeOf(arena, db, b.key);
+    const place = try progress_.of(db, arena, b.key);
     const plays = keep.variantOf(b, wanted);
     return .{
         .key = try cresult.z(arena, b.key),
@@ -319,21 +320,12 @@ fn bookOf(arena: std.mem.Allocator, db: *Collection, b: views.Book, wanted: ?[]c
         .duration_ms = if (plays) |v| @intCast(v.duration_ms) else -1,
         .position_ms = if (place.ms) |p| @intCast(p) else -1,
         .played_ms = place.written_ms,
+        .finished = place.finished,
         .download = @backingInt(keep.stateOf(b, wanted, here, on_disk)),
         .only_copy = false,
         .on_disk = if (plays) |v| keep.whollyOnDisk(v, on_disk) else false,
         .transcript = b.transcript,
     };
-}
-
-/// This person's place in a book, in ms (progress is
-/// `<position>\t<duration>`), and when it was written, as it was last
-/// played (0 if never).
-fn placeOf(arena: std.mem.Allocator, db: *Collection, key: []const u8) !struct { ms: ?u64, written_ms: i64 } {
-    const p = try db.progress(arena, key);
-    const place = p.place orelse return .{ .ms = null, .written_ms = 0 };
-    const tab = std.mem.indexOfScalar(u8, place, '\t') orelse place.len;
-    return .{ .ms = std.fmt.parseInt(u64, place[0..tab], 10) catch null, .written_ms = p.written_ms };
 }
 
 export fn pq_playable_book(lib: *Library, key: [*:0]const u8) ?*const c.pq_playable {
@@ -475,13 +467,27 @@ fn localKeys(arena: std.mem.Allocator, out: *c.pq_keys, lib: *Library, prefix: [
 }
 
 export fn pq_set_position(lib: *Library, key: [*:0]const u8, position_ms: i64, duration_ms: i64) c_int {
-    var buf: [48]u8 = undefined;
-    const place = std.fmt.bufPrint(&buf, "{d}\t{d}", .{ @max(0, position_ms), @max(0, duration_ms) }) catch unreachable;
-    return status(setProgress, .{ lib, std.mem.span(key), place });
+    return status(setPosition, .{ lib, std.mem.span(key), @as(u64, @intCast(@max(0, position_ms))), @as(u64, @intCast(@max(0, duration_ms))) });
 }
 
-fn setProgress(lib: *Library, key: []const u8, place: []const u8) !void {
-    try (try lib.db()).setProgress(key, place);
+fn setPosition(lib: *Library, key: []const u8, position_ms: u64, duration_ms: u64) !void {
+    try progress_.set(try lib.db(), key, position_ms, duration_ms);
+}
+
+export fn pq_mark_finished(lib: *Library, key: [*:0]const u8) c_int {
+    return status(markFinished, .{ lib, std.mem.span(key) });
+}
+
+fn markFinished(lib: *Library, key: []const u8) !void {
+    try progress_.markFinished(try lib.db(), key);
+}
+
+export fn pq_mark_unfinished(lib: *Library, key: [*:0]const u8) c_int {
+    return status(markUnfinished, .{ lib, std.mem.span(key) });
+}
+
+fn markUnfinished(lib: *Library, key: []const u8) !void {
+    try progress_.markUnfinished(try lib.db(), key);
 }
 
 export fn pq_set_chapters(lib: *Library, variant_key: [*:0]const u8, chapters: [*:0]const u8, by: [*:0]const u8) c_int {

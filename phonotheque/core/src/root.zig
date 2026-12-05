@@ -8,6 +8,7 @@ pub const keys = @import("book/keys.zig");
 pub const crawl = @import("book/crawl.zig");
 pub const views = @import("book/views.zig");
 pub const keep = @import("book/keep.zig");
+pub const progress = @import("book/progress.zig");
 
 // Ferry's and Freight's, as the command-line app uses them.
 pub const ferry_api = @import("ferry").api;
@@ -33,4 +34,5 @@ test {
     _ = crawl;
     _ = views;
     _ = keep;
+    _ = progress;
 }
