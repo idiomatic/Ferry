@@ -244,6 +244,16 @@ final class Model {
         reload()
     }
 
+    /// Show in Player: the player's window brought forward with `book`
+    /// loaded at its place, paused (the book loaded before saved and
+    /// stopped); just brought forward if it's loaded already.
+    func showInPlayer(_ book: Book) {
+        guard load(book) else { return }
+        #if os(macOS)
+        playerWindow?.show()
+        #endif
+    }
+
     func play(_ book: Book, from ms: Int64? = nil) {
         guard let player, load(book) else { return }
         if let ms { player.seek(to: ms) }

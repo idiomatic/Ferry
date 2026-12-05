@@ -77,6 +77,7 @@ struct ContentView: View {
                 // hidden, its own while it shows (SwiftUI keeps a hidden
                 // inspector's toolbar items, so each is guarded).
                 .toolbar {
+                    ToolbarItem(placement: .primaryAction) { ShowInPlayerButton() }
                     if !inspecting { ToolbarItem(placement: .primaryAction) { Inspector.toggle($inspecting) } }
                 }
                 .inspector(isPresented: $inspecting) {
@@ -229,6 +230,30 @@ extension View {
             .animation(.easeInOut(duration: TranscriptWaiting.fade), value: waiting)
     }
 }
+
+#if os(macOS)
+/// Show in Player, the library's toolbar's: the player's window brought
+/// forward with the selected book loaded at its place, paused, ready to
+/// play (Window › Player brings it forward as it is); the book loaded
+/// before, saved and stopped. Dimmed with none selected.
+struct ShowInPlayerButton: View {
+    @Environment(Model.self) private var model
+
+    var body: some View {
+        let book = model.selected
+        let loaded = book != nil && model.player?.playable?.book.key == book?.key
+        let other = model.player?.playable.map { $0.book.key != book?.key } ?? false
+        Button("Show in Player", systemImage: "play.rectangle") {
+            if let book { model.showInPlayer(book) }
+        }
+        .disabled(book == nil)
+        .help(book == nil ? "Select a book to show it in the player"
+              : loaded ? "Show the player"
+              : other ? "Load the selected book in the player, paused, stopping “\(model.player?.playable?.book.name ?? "")”"
+              : "Load the selected book in the player, paused")
+    }
+}
+#endif
 
 #if os(macOS)
 /// The book's page as an inspector: whether it shows, kept across launches
