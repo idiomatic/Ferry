@@ -4,7 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
-* FreightKit's `PageDownload`, an item's download on its page in every app: a bordered button saying where it is and acting on it ("Download 7.08 GB", its progress as it comes stopping it, "Downloaded 7.08 GB", "Already on this Mac"), with Show in Finder and Delete by symbol at its right, each with its help.
+* FreightKit's `PageDownload`, an item's download on its page in every app: one round control among the marks at its name's end, as the App Store's: an arrow to download, a ring spinning while it waits and filling as it comes (a stop square inside, stopping it), a filled arrow once it's here, a dimmed one for what's already on this Mac, each named in its help; the size, Show in Finder, Delete Download, and problems are the page's to place.
 * FreightKit's Settings lists' context menus leave out what can't act, rather than dimming it with a reason in its title: Downloads' Show in Finder with nothing downloaded yet; Sources' Show in Finder for a folder whose drive isn't there, and Open in Browser for an address that isn't a web one.
 * FreightKit's Downloads say Delete Download for a row of one download and Delete Downloads for one of several (`DownloadListing.downloads`, one unless a row says; `DownloadWords`' `deleteOne` and `deleteMany`).
 * Fixed: one copy at a key with an unfit path (a hidden segment, say) or size, from any member's device, stopped that item downloading anywhere; such copies are skipped now, and a fit one beside them is fetched.

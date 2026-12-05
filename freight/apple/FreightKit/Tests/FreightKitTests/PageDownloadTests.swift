@@ -1,16 +1,35 @@
-import SwiftUI
 import FerryKit
 import Testing
 @testable import FreightKit
 
-// A page's download button's words, as its help gives them narrowed: one
-// size format, no separator, in either app.
-@MainActor @Test func aDownloadsWordsSayItsState() {
-    let size = ByteCount.string(Int64(7_080_000_000))
-    #expect(PageDownload<EmptyView, EmptyView>.plain(.available, size: 7_080_000_000) == "Download \(size)")
-    #expect(PageDownload<EmptyView, EmptyView>.plain(.held, size: 7_080_000_000) == "Downloaded \(size)")
-    #expect(PageDownload<EmptyView, EmptyView>.plain(.coming(progress: 0, here: nil), size: nil) == "Waiting to Download")
-    #expect(PageDownload<EmptyView, EmptyView>.plain(.coming(progress: 0, here: 0), size: 7_080_000_000) == "Waiting to Download \(size)")
-    #expect(PageDownload<EmptyView, EmptyView>.plain(.coming(progress: 0.5, here: 3_540_000_000), size: 7_080_000_000) == "Downloading \(ByteCount.string(Int64(3_540_000_000))) of \(size)")
-    #expect(PageDownload<EmptyView, EmptyView>.plain(.onDisk, size: 1).hasPrefix("Already on this "))
+// A page's download control's face, by its status: its symbol or ring,
+// what its help says, what VoiceOver says, and whether pressing it acts.
+@MainActor @Test func aDownloadsFaceSaysItsState() {
+    #expect(DownloadFace(.available) == .download)
+    #expect(DownloadFace(.available).symbol == "arrow.down.circle")
+    #expect(DownloadFace(.available).help() == "Download")
+    #expect(DownloadFace(.available).help(name: "Director's Cut") == "Download Director's Cut")
+    #expect(DownloadFace(.available).acts)
+
+    // Nothing come yet: waiting, a spinning ring.
+    #expect(DownloadFace(.coming(progress: 0, here: nil)) == .waiting)
+    #expect(DownloadFace(.coming(progress: 0, here: 0)) == .waiting)
+    #expect(DownloadFace(.coming(progress: 0, here: 0)).symbol == nil)
+    #expect(DownloadFace(.coming(progress: 0, here: 0)).accessibilityLabel() == "Waiting to Download")
+    #expect(DownloadFace(.coming(progress: 0, here: 0)).acts)
+
+    // Coming: a ring filling, its percent VoiceOver's alone.
+    #expect(DownloadFace(.coming(progress: 0.4, here: 400)) == .downloading(0.4))
+    #expect(DownloadFace(.coming(progress: 1.5, here: 400)) == .downloading(1))
+    #expect(DownloadFace(.coming(progress: 0.4, here: 400)).help() == "Stop Downloading")
+    #expect(DownloadFace(.coming(progress: 0.4, here: 400)).accessibilityLabel() == "Downloading, \(0.4.formatted(.percent.precision(.fractionLength(0))))")
+
+    #expect(DownloadFace(.held) == .downloaded)
+    #expect(DownloadFace(.held).symbol == "arrow.down.circle.fill")
+    #expect(DownloadFace(.held).help() == "Downloaded")
+    #expect(!DownloadFace(.held).acts)
+
+    #expect(DownloadFace(.onDisk).symbol == "arrow.down.circle")
+    #expect(DownloadFace(.onDisk).help().hasPrefix("Already on this "))
+    #expect(!DownloadFace(.onDisk).acts)
 }

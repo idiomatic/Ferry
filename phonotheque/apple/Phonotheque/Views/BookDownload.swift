@@ -1,11 +1,13 @@
-// A book's download on its page, FreightKit's `PageDownload`, as
-// Cinematheque's inspector has it: Download with its size (dimmed, Already
-// on this Mac, for a book in this Mac's own folders); its progress as it
-// comes, stopping it; or Downloaded; then the Mac's Show in Finder (its
-// tracks' files selected) and Delete. Deleting a book's download, or
-// canceling one partly here, asks first only where it holds an only copy
+// A book's download on its page, as Cinematheque's inspector has it:
+// FreightKit's round `PageDownload` among its name's marks (an arrow to
+// download, dimmed for a book in this Mac's own folders; a ring as it
+// waits and comes, stopping it; a filled arrow once it's here); what went
+// wrong beneath its details (`BookDownloadProblem`); and in its ⋯ the Mac's
+// Show in Finder (its tracks' files selected) and Delete Download
+// (`BookDownloadItems`). Deleting a book's download, or canceling one
+// partly here, asks first only where it holds an only copy
 // (`Book.onlyCopy`), as Settings › Downloads does: anything else downloads
-// again.
+// again. The page asks, as a menu's items are gone once it closes.
 
 import SwiftUI
 import FerryKit
@@ -27,66 +29,100 @@ struct BookDownload: View {
     let onDisk: Bool
     /// Its variant's size, as the book's page read it.
     let bytes: Int64?
-    /// Its tracks' files here, as the book's page read them.
-    let files: [URL]
     /// The book whose download, an only copy, is asked to be deleted.
-    @State private var deleting: Book?
+    @Binding var deleting: Book?
 
     var body: some View {
         if let sharing = model.sharing, sharing.hasLibrary {
-            let w = state == .wanted ? sharing.downloads?.of(book.key) : nil
-            let done = coming(w, sharing.downloads)
-            let total = w?.bytes ?? bytes
-            PageDownload(status: status(done: done, total: total, known: w != nil), size: total,
-                         problem: state == .wanted ? problem(sharing, done: done, total: w?.bytes) : nil,
-                         deleteHelp: book.onlyCopy ? "Delete the download: the only copy" : "Delete the download",
-                         reveal: reveal,
+            PageDownload(status: status(sharing),
                          download: { sharing.want(book.key) },
-                         cancel: { delete(sharing) },
-                         delete: { delete(sharing) })
-                .confirming($deleting, title: { "Delete the Download of “\($0.name)”?" },
-                            message: { "\($0.name) is only on this \(ThisDevice.kind): deleting its download loses it for good." },
-                            action: "Delete Download") { sharing.unwant($0.key) }
+                         cancel: { book.deleteDownload(sharing, asking: $deleting) })
         }
     }
 
-    private func status(done: Int64, total: Int64?, known: Bool) -> DownloadStatus {
+    private func status(_ sharing: Sharing) -> DownloadStatus {
         switch state {
-        case .none: onDisk ? .onDisk : .available
-        case .wanted: .coming(progress: Double(done) / Double(max(1, total ?? 1)), here: known ? done : nil)
-        case .held: .held
+        case .none: return onDisk ? .onDisk : .available
+        case .wanted:
+            let w = sharing.downloads?.of(book.key)
+            let done = book.downloaded(w, sharing.downloads)
+            return .coming(progress: Double(done) / Double(max(1, w?.bytes ?? bytes ?? 1)), here: w != nil ? done : nil)
+        case .held: return .held
         }
     }
+}
 
-    /// Why it isn't coming, if it isn't: a failure, or no room.
-    private func problem(_ sharing: Sharing, done: Int64, total: Int64?) -> String? {
-        if let failure = sharing.downloadFailure, done < (total ?? 1) { return "Couldn't download: \(failure)" }
-        if sharing.noRoom, done == 0 { return "Not enough space: downloads leave \(ByteCount.string(Platform.floorBytes)) free" }
-        return nil
+/// Why a book's download isn't coming, if it isn't, in orange beneath its
+/// page's details: a failure, or no room.
+struct BookDownloadProblem: View {
+    @Environment(Model.self) private var model
+    let book: Book
+    let state: DownloadState
+
+    var body: some View {
+        if state == .wanted, let sharing = model.sharing, sharing.hasLibrary {
+            let w = sharing.downloads?.of(book.key)
+            let done = book.downloaded(w, sharing.downloads)
+            if let failure = sharing.downloadFailure, done < (w?.bytes ?? 1) {
+                DownloadProblem("Couldn't download: \(failure)")
+            } else if sharing.noRoom, done == 0 {
+                DownloadProblem("Not enough space: downloads leave \(ByteCount.string(Platform.floorBytes)) free")
+            }
+        }
     }
+}
 
-    /// The Mac's Show in Finder, its tracks' files selected.
-    private var reveal: DownloadReveal? {
-        #if os(macOS)
-        DownloadReveal(unavailable: state == .held ? "Its files are being looked for" : "Nothing downloaded",
-                       action: state == .held && !files.isEmpty ? { NSWorkspace.shared.activateFileViewerSelecting(files) } : nil)
-        #else
-        nil
-        #endif
+/// A book's download's items in its page's ⋯, each only where it can act,
+/// as a context menu's: the Mac's Show in Finder, its tracks' files
+/// selected, and Delete Download, once it's here.
+struct BookDownloadItems: View {
+    @Environment(Model.self) private var model
+    let book: Book
+    let state: DownloadState
+    /// Its tracks' files here, as the book's page read them.
+    let files: [URL]
+    @Binding var deleting: Book?
+
+    /// Whether it has any item, so a divider after it is wanted.
+    static func shows(_ state: DownloadState) -> Bool { state == .held }
+
+    var body: some View {
+        if state == .held, let sharing = model.sharing, sharing.hasLibrary {
+            #if os(macOS)
+            if !files.isEmpty {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(files) }
+            }
+            #endif
+            Button(book.onlyCopy ? "Delete Only Copy…" : "Delete Download") { book.deleteDownload(sharing, asking: $deleting) }
+        }
     }
+}
 
-    /// Deletes its download, or stops it coming, asking first if it holds
-    /// an only copy.
-    private func delete(_ sharing: Sharing) {
-        if book.onlyCopy { return deleting = book }
-        sharing.unwant(book.key)
+extension View {
+    /// Confirms deleting the download of `book`, an only copy, while it's
+    /// set.
+    func confirmingDeletingDownload(_ book: Binding<Book?>, _ model: Model) -> some View {
+        confirming(book, title: { "Delete the Download of “\($0.name)”?" },
+                   message: { "\($0.name) is only on this \(ThisDevice.kind): deleting its download loses it for good." },
+                   action: "Delete Download") { model.sharing?.unwant($0.key) }
     }
+}
 
+@MainActor private extension Book {
+    /// Deletes its download, or stops it coming, asking first, by
+    /// `asking`, if it holds an only copy.
+    func deleteDownload(_ sharing: Sharing, asking: Binding<Book?>) {
+        if onlyCopy { return asking.wrappedValue = self }
+        sharing.unwant(key)
+    }
+}
+
+extension Book {
     /// Its bytes here, and those of the track under way, if it's this
     /// book's.
-    private func coming(_ w: Downloads.Wanted?, _ d: Downloads?) -> Int64 {
+    func downloaded(_ w: Downloads.Wanted?, _ d: Downloads?) -> Int64 {
         guard let w else { return 0 }
-        guard let f = d?.fetching, f.book == book.key else { return w.held }
+        guard let f = d?.fetching, f.book == key else { return w.held }
         return min(w.bytes, w.held + f.done)
     }
 }

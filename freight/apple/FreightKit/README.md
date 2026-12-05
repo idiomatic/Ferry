@@ -7,7 +7,7 @@ The Swift package every Apple app on Freight shares, on [FerryKit](../../../ferr
 * [ArtCache.swift](Sources/FreightKit/ArtCache.swift): covers by range request, scaled and kept in memory and on disk.
 * [FileCache.swift](Sources/FreightKit/FileCache.swift): copies fetched whole, kept by their URLs without tokens.
 * [Failover.swift](Sources/FreightKit/Failover.swift): playing an item from its copies (`Failover`: ordered, started, and failed over mid-play from where it was, waiting while none answers, an item not yet begun given up), and `CopyWatch`, telling an AVFoundation player's copy's trouble (failed, erred, stalled). The app keeps its player, saying how to put a copy in it; the tests use fake copies and a fake clock.
-* [PageDownload.swift](Sources/FreightKit/PageDownload.swift): an item's download on its page, a button saying where it is and acting on it, with Show in Finder and Delete.
+* [PageDownload.swift](Sources/FreightKit/PageDownload.swift): an item's download on its page, a round control among its marks (`DownloadFace`, `DownloadRing`, `DownloadProblem`).
 * [Mac](Sources/FreightKit/Mac): [SourcesPane.swift](Sources/FreightKit/Mac/SourcesPane.swift) and its sheet, [DownloadsPane.swift](Sources/FreightKit/Mac/DownloadsPane.swift), and [FolderRow.swift](Sources/FreightKit/Mac/FolderRow.swift) (`FolderRow`, `DownloadGauge`).
 
 It depends on FerryKit by path (`../../../ferry/apple/FerryKit`), each a directory of its own, as SwiftPM names a local package by its directory.

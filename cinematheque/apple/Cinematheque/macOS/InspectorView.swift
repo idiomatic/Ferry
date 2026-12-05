@@ -11,6 +11,9 @@ struct InspectorView: View {
     @Environment(\.play) private var play
     @State private var detail: TitleDetail?
     @State private var quality: String?
+    /// What a movie's download comes to, of the quality picked, as of the
+    /// last change to the library or its downloads.
+    @State private var movieSize: Library.DownloadSize?
 
     var body: some View {
         ScrollView {
@@ -37,17 +40,25 @@ struct InspectorView: View {
             if quality == nil { quality = detail.flatMap { d in Playback.nextItem(d, season: tile.season).flatMap { QualityChoice.best([$0]) } ?? QualityChoice.best(Playback.items(d, season: tile.season)) } }
         }
         .task(id: tile.id) { await library.describeItems(of: tile.key, season: tile.season) }
+        .task(id: "\(library.revision) \(library.downloadedBytes) \(detail?.key ?? "") \(quality ?? "")") {
+            let target = tile.season == nil ? detail?.downloadTarget : nil
+            movieSize = target.flatMap { library.downloadSizes($0.key, choices: [.own], quality: quality)[.own] }
+        }
         // Asked for by deleting an only copy, here or in an episode's menu.
         .confirmsDeletingDownloads()
     }
 
-    /// Its name, and its marks (lists, watched) at the line's end, as a
-    /// tile's are, quieter than Play: there, beside Play, their words set
-    /// the inspector's least width, which grew beyond the person's say.
+    /// Its name, and its marks (lists, watched, and a movie's download) at
+    /// the line's end, as a tile's are, quieter than Play: there, beside
+    /// Play, their words set the inspector's least width, which grew beyond
+    /// the person's say.
     private func heading(_ detail: TitleDetail?) -> some View {
         PageHeading(tile.name, lines: [[tile.seasonName, tile.year.map(String.init)].compactMap { $0 }.joined(separator: " · ")]) {
             if let detail {
                 Marks(detail: detail, items: Playback.items(detail, season: tile.season), season: tile.season)
+                if tile.season == nil, let target = detail.downloadTarget {
+                    MovieDownload(detail: detail, target: target, quality: quality, size: movieSize)
+                }
             }
         }
     }
@@ -63,7 +74,9 @@ struct InspectorView: View {
             if tile.season == nil, let item = items.first, item.inProgress, item.duration > 0 {
                 progress(item, key: "\(detail.key)/\(item.key)")
             }
-            DownloadControls(detail: detail, items: items, season: tile.season, quality: quality)
+            if let season = tile.season {
+                DownloadControls(detail: detail, items: items, season: season)
+            }
         }
     }
 
@@ -77,10 +90,24 @@ struct InspectorView: View {
         }
     }
 
+    /// Its facts; a movie's, its download's size last (what downloading
+    /// fetches, or has), its ⋯ at their right edge, and why it can't
+    /// download beneath.
     @ViewBuilder
     private func metadata(_ detail: TitleDetail) -> some View {
         let facts = detail.facts(season: tile.season)
-        if !facts.isEmpty {
+        if tile.season == nil {
+            HStack {
+                Text([facts, movieSize.map { bytes($0.size) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                MovieMenu(detail: detail, items: Playback.items(detail, season: nil))
+            }
+            if let target = detail.downloadTarget, let size = movieSize, let space = library.availableForDownloads, size.needed > space,
+               !target.items.allSatisfy(library.onDisk), !target.items.map({ "\(detail.key)/\($0.key)" }).contains(where: library.isWanted) {
+                DownloadProblem("Not enough space to download: \(bytes(space)) available for downloads")
+            }
+        } else if !facts.isEmpty {
             Text(facts).foregroundStyle(.secondary)
         }
         if tile.season == nil, let description = detail.summary {
@@ -287,19 +314,17 @@ private struct ItemRow: View {
     }
 }
 
-/// Downloading to this Mac: a movie (see `TitleDetail.downloadTarget`), or for a
-/// season, which of its series' episodes download as it's watched, a
-/// choice that changes only when a person picks another; a gauge of how far
-/// they've come while any comes; and deleting them (which sets the choice to Nothing, if it
-/// asks for any of them).
+/// Downloading a season to this Mac: which of its series' episodes
+/// download as it's watched, a choice that changes only when a person picks
+/// another; a gauge of how far they've come while any comes; and deleting
+/// them (which sets the choice to Nothing, if it asks for any of them).
 private struct DownloadControls: View {
     let detail: TitleDetail
     let items: [TitleDetail.Item]
-    let season: Int?
-    let quality: String?
+    let season: Int
     @Environment(Library.self) private var library
-    /// What each choice (or the movie) would come to, as of the last
-    /// change to the library or its downloads.
+    /// What each choice would come to, as of the last change to the library
+    /// or its downloads.
     @State private var sizes: [Library.DownloadChoice: Library.DownloadSize] = [:]
     /// What the season's episodes asked for come to, for its gauge.
     @State private var requested: Library.DownloadSize?
@@ -307,23 +332,13 @@ private struct DownloadControls: View {
     private static let counts = [1, 3, 10]
 
     var body: some View {
-        Group {
-            if let season {
-                seasonControls(season)
-            } else if let target = detail.downloadTarget {
-                movieControls(target)
-            }
-        }
-        .task(id: "\(library.revision) \(library.downloadedBytes) \(detail.key) \(season ?? -1) \(quality ?? "")") {
-            if season != nil {
+        seasonControls(season)
+            .task(id: "\(library.revision) \(library.downloadedBytes) \(detail.key) \(season)") {
                 sizes = library.downloadSizes(detail.key, choices: Self.counts.map(Library.DownloadChoice.next) + [.all])
                 let asked = items.map { "\(detail.key)/\($0.key)" }.filter(library.isRequested)
                 let each = asked.compactMap { library.downloadSizes($0, choices: [.own])[.own] }
                 requested = .init(size: each.reduce(0) { $0 + $1.size }, needed: each.reduce(0) { $0 + $1.needed })
-            } else if let target = detail.downloadTarget {
-                sizes = library.downloadSizes(target.key, choices: [.own], quality: quality)
             }
-        }
     }
 
     /// Whether what isn't here yet fits in the space available for
@@ -331,13 +346,6 @@ private struct DownloadControls: View {
     private func fits(_ size: Library.DownloadSize?) -> Bool {
         guard let size, let space = library.availableForDownloads else { return true }
         return size.needed <= space
-    }
-
-    /// A warning that what isn't here yet wouldn't fit, saying what would;
-    /// else nothing, as the control says the rest.
-    private func fitHelp(_ size: Library.DownloadSize?) -> String {
-        guard !fits(size), let space = library.availableForDownloads else { return "" }
-        return "More than the \(bytes(space)) available for downloads"
     }
 
     /// A choice in the pop-up, with its size (all its files'), a warning
@@ -353,48 +361,8 @@ private struct DownloadControls: View {
         .tag(Optional(choice))
     }
 
-    /// FreightKit's download row: Download with its size (the version Play
-    /// plays, by name if there are several; the quality it comes in,
-    /// dimmed, if not the one picked; orange if what isn't here yet
-    /// wouldn't fit), another quality by Control-click; its progress as it
-    /// comes, stopping it; Downloaded; or Already on this Mac. Then Show in
-    /// Finder and the trash. Keeping it is in the tile's context menu, as
-    /// an episode's is in its row's.
-    @ViewBuilder
-    private func movieControls(_ target: (key: String, items: [TitleDetail.Item], name: String)) -> some View {
-        let key = target.key
-        let keys = target.items.map { "\(detail.key)/\($0.key)" }
-        // In this Mac's own folders, on its own disks: nothing to download.
-        let here = target.items.allSatisfy(library.onDisk)
-        let held = keys.allSatisfy(library.isDownloaded)
-        let coming = !held && keys.contains(where: library.isWanted)
-        let size = sizes[.own]
-        let progress = library.downloadProgress(keys, of: size)
-        let status: DownloadStatus = held ? .held : here ? .onDisk : coming ? .coming(progress: progress, here: size.map { Int64(Double($0.size) * progress) }) : .available
-        // Of several versions, the one it downloads, by name; the quality
-        // it comes in, dimmed, if not the one picked, as the rows say it.
-        let standIn = target.items.first.flatMap { Playback.standIn($0, for: quality, in: detail) }.map { Text("(\($0.short))").foregroundStyle(.secondary) }
-        let named = detail.items.count > 1 ? Text(target.name) : nil
-        let name = named.map { n in standIn.map { n + Text(" ") + $0 } ?? n } ?? standIn
-        PageDownload(status: status, size: size.map { Int64($0.size) }, fits: fits(size),
-                    name: name,
-                    help: fitHelp(size), deleteHelp: Self.deleteHelp(library, key),
-                    reveal: reveal, download: { library.download(key, quality: quality) },
-                    cancel: { library.removeDownload(key) }, delete: { library.deleteDownload(key) }) {
-            DownloadSection(key: key, items: target.items)
-        } revealMenu: {
-            PlaceItems(items: items)
-        }
-    }
-
     /// The trash button's help, dimmed: why it can't act.
     private static let nothingHelp = "Nothing downloaded or coming"
-
-    /// The movie's trash button's help: what it does, warning of an only
-    /// copy.
-    private static func deleteHelp(_ library: Library, _ key: String) -> String {
-        library.onlyCopies(key) > 0 ? "Delete the download: the only copy" : "Delete the download"
-    }
 
     @ViewBuilder
     private func seasonControls(_ season: Int) -> some View {
@@ -454,17 +422,6 @@ private struct DownloadControls: View {
         }
     }
 
-    /// Beside the movie's trash button: Show in Finder, what of it is on
-    /// this Mac (downloaded, or in its folders), else Open in Browser, a
-    /// server's listing of it; dimmed while nothing holds it.
-    private var reveal: DownloadReveal {
-        let files = items.compactMap(library.fileHere)
-        let server = library.places(items).first { !$0.inFinder }
-        let browser = files.isEmpty && server != nil
-        return DownloadReveal(title: browser ? "Open in Browser" : "Show in Finder", symbol: browser ? "safari" : "folder", unavailable: "Nothing holds it now",
-                              action: files.isEmpty ? server.map { s in { s.open() } } : { NSWorkspace.shared.activateFileViewerSelecting(files) })
-    }
-
     /// Beside the season's trash button: Show in Finder, what of it is on
     /// this Mac (downloaded, or in its folders), else Open in Browser, a
     /// server's listing of it; dimmed while nothing holds it. Its context
@@ -492,6 +449,76 @@ private struct DownloadControls: View {
         case .next(let n): "Next \(n)"
         case .all: "All"
         }
+    }
+}
+
+/// A movie's download (the version Play plays, all its parts; see
+/// `TitleDetail.downloadTarget`), FreightKit's round `PageDownload` among
+/// its name's marks: Download (orange if what isn't here yet wouldn't fit,
+/// its help naming the version and the quality, if not the one picked),
+/// another quality by Control-click; a ring as it waits and comes,
+/// stopping it; Downloaded; or Already on this Mac. Its size is the
+/// details line's; Show in Finder and Delete Download, its ⋯'s
+/// (`MovieMenu`); keeping it, the tile's context menu's.
+private struct MovieDownload: View {
+    let detail: TitleDetail
+    let target: (key: String, items: [TitleDetail.Item], name: String)
+    let quality: String?
+    let size: Library.DownloadSize?
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        let key = target.key
+        let keys = target.items.map { "\(detail.key)/\($0.key)" }
+        // In this Mac's own folders, on its own disks: nothing to download.
+        let here = target.items.allSatisfy(library.onDisk)
+        let held = keys.allSatisfy(library.isDownloaded)
+        let coming = !held && keys.contains(where: library.isWanted)
+        let progress = library.downloadProgress(keys, of: size)
+        let status: DownloadStatus = held ? .held : here ? .onDisk : coming ? .coming(progress: progress, here: size.map { Int64(Double($0.size) * progress) }) : .available
+        // Of several versions, the one it downloads, by name; the quality it
+        // comes in, if not the one picked, as the rows say it.
+        let standIn = target.items.first.flatMap { Playback.standIn($0, for: quality, in: detail) }.map { "(\($0.short))" }
+        let name = [detail.items.count > 1 ? target.name : nil, standIn].compactMap { $0 }.joined(separator: " ")
+        let fits = size.map { s in library.availableForDownloads.map { s.needed <= $0 } ?? true } ?? true
+        PageDownload(status: status, fits: fits, name: name.isEmpty ? nil : name,
+                     help: fits ? nil : library.availableForDownloads.map { "More than the \(bytes($0)) available for downloads" },
+                     download: { library.download(key, quality: quality) }, cancel: { library.removeDownload(key) }) {
+            DownloadSection(key: key, items: target.items)
+        }
+    }
+}
+
+/// A movie's ⋯, at its details' right edge, as Phonotheque's book page has
+/// one: every place that holds it (its download, its folders in Finder, a
+/// server's listing in the browser), then Delete Download once it's here
+/// (Delete Only Copy…, asking first); each only where it can act, as a
+/// context menu's. Dimmed, saying why, with nothing in it.
+private struct MovieMenu: View {
+    let detail: TitleDetail
+    let items: [TitleDetail.Item]
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        let target = detail.downloadTarget
+        let held = target.map { $0.items.map { "\(detail.key)/\($0.key)" }.allSatisfy(library.isDownloaded) } ?? false
+        let places = !library.places(items).isEmpty
+        Menu {
+            PlaceItems(items: items)
+            if let target, held {
+                if places { Divider() }
+                Button(library.onlyCopies(target.key) > 0 ? "Delete Only Copy…" : "Delete Download") { library.deleteDownload(target.key) }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(.secondary)
+        .disabled(!places && !held)
+        .help(!places && !held ? "Nothing holds it now" : "More")
+        .accessibilityLabel("More")
     }
 }
 

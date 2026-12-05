@@ -3,6 +3,7 @@
 // list of them.
 
 import SwiftUI
+import FreightKit
 #if os(macOS)
 import FerryKit
 #endif
@@ -126,10 +127,10 @@ struct BookList: View {
                         if model.sharing?.listed.contains(b.key) == true {
                             Image(systemName: "star.fill").foregroundStyle(.yellow).font(.caption)
                         }
-                        // Downloaded, a blue arrow; hollow while it comes.
+                        // Downloaded, a blue arrow; hollow while it waits,
+                        // a ring filling as it comes, as its page's.
                         if b.download != .none {
-                            Image(systemName: b.download == .held ? "arrow.down.circle.fill" : "arrow.down.circle")
-                                .foregroundStyle(.blue).font(.caption)
+                            DownloadRowMark(book: b, state: b.download)
                         }
                     }
                     Text(b.series.isEmpty ? b.authors : "\(b.authors) · \(b.series) \(b.place)")
@@ -217,3 +218,32 @@ struct TranscriptItems: View {
     }
 }
 #endif
+
+/// A book's row's download mark: a blue arrow once it's here; hollow while
+/// it waits; a ring filling as it comes, as its page's (FreightKit's
+/// `DownloadRing`), a symbol's size.
+private struct DownloadRowMark: View {
+    @Environment(Model.self) private var model
+    let book: Book
+    let state: DownloadState
+
+    var body: some View {
+        let downloads = model.sharing?.downloads
+        let w = state == .wanted ? downloads?.of(book.key) : nil
+        let done = book.downloaded(w, downloads)
+        Group {
+            if let w, done > 0 {
+                let progress = Double(done) / Double(max(1, w.bytes))
+                Image(systemName: "circle").hidden()
+                    .overlay { DownloadRing(progress: progress) }
+                    .accessibilityLabel("Downloading, \(progress.formatted(.percent.precision(.fractionLength(0))))")
+            } else {
+                Image(systemName: state == .held ? "arrow.down.circle.fill" : "arrow.down.circle")
+                    .foregroundStyle(.blue)
+                    .accessibilityLabel(state == .held ? "Downloaded" : "Waiting to Download")
+            }
+        }
+        .font(.caption)
+        .tint(.blue)
+    }
+}

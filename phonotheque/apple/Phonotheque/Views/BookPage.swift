@@ -1,9 +1,11 @@
-// A book's page: its cover, names, marks, Play, download, and chapters,
-// laid out as Cinematheque's inspector is, on FerryKit's and FreightKit's
-// views (`PageHeading`, `pageCover`, `PageDownload`).
+// A book's page: its cover, names, marks (its download's among them), Play,
+// details, and chapters, laid out as Cinematheque's inspector is, on
+// FerryKit's and FreightKit's views (`PageHeading`, `pageCover`,
+// `PageDownload`).
 
 import SwiftUI
 import FerryKit
+import FreightKit
 
 struct BookPage: View {
     @Environment(Model.self) private var model
@@ -15,6 +17,8 @@ struct BookPage: View {
     /// Whether chapters show their lengths, not their starts, across books
     /// and launches.
     @AppStorage("chapterLengths") private var chapterLengths = false
+    /// The book whose download, an only copy, is asked to be deleted.
+    @State private var deleting: Book?
 
     /// The book as last read, its place as saved since it was selected.
     private var book: Book { model.books.first { $0.key == selected.key } ?? selected }
@@ -35,6 +39,7 @@ struct BookPage: View {
                     FinishedToggle(finished: book.finished, words: .init(finished: "Finished", unfinished: "Unfinished")) {
                         if book.finished { model.markUnfinished(book) } else { model.markFinished(book) }
                     }
+                    BookDownload(book: book, state: book.download, onDisk: book.onDisk, bytes: playable?.bytes, deleting: $deleting)
                 }
                 // Full width and prominent, as Cinematheque's; starting over
                 // is choosing the first chapter.
@@ -42,17 +47,19 @@ struct BookPage: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
-                BookDownload(book: book, state: book.download, onDisk: book.onDisk, bytes: playable?.bytes, files: playable?.tracks.map(\.url).filter(\.isFileURL) ?? [])
                 if let p = playable {
-                    // What it is, and at its right edge its one ⋯: the book's
-                    // other actions, its transcript's and its chapters'.
+                    // What it is, its size last (what downloading fetches, or
+                    // has), and at its right edge its one ⋯: the book's other
+                    // actions, its download's, its transcript's, and its
+                    // chapters'.
                     HStack {
-                        Text([Encoding.shown(p.encoding), "\(p.tracks.count) \(p.tracks.count == 1 ? "track" : "tracks")", ItemLength.string(ms: p.durationMs)].compactMap { $0 }.joined(separator: " · "))
+                        Text([Encoding.shown(p.encoding), "\(p.tracks.count) \(p.tracks.count == 1 ? "track" : "tracks")", ItemLength.string(ms: p.durationMs), p.bytes > 0 ? ByteCount.string(p.bytes) : nil].compactMap { $0 }.joined(separator: " · "))
                             .foregroundStyle(.secondary)
                         Spacer()
                         moreMenu(p)
                     }
                 }
+                BookDownloadProblem(book: book, state: book.download)
                 BookRefreshStatus(book: book.key)
                 if let p = playable {
                     Divider()
@@ -65,6 +72,7 @@ struct BookPage: View {
             .unfocusesOnClick()
             #endif
         }
+        .confirmingDeletingDownload($deleting, model)
         .task(id: "\(book.key) \(book.download) \(model.chaptersChanged) \(model.covers?.art(book.key) ?? "")") {
             let cached = model.covers?.cached(book.key)
             if coverOf != book.key || cached != nil {
@@ -110,13 +118,18 @@ private extension BookPage {
         }
     }
 
-    /// The book's one ⋯, at its details' right edge: on the Mac, its
-    /// transcript's items (Transcribe Book and the rest, Save Transcript…,
+    /// The book's one ⋯, at its details' right edge: its download's items
+    /// (the Mac's Show in Finder, and Delete Download, once it's here); on
+    /// the Mac, its transcript's items (Transcribe Book and the rest, Save Transcript…,
     /// each only where it can act); then its chapters' (Find Chapters, Again
     /// once found or set; Use Tracks' Chapters once found or set).
     func moreMenu(_ p: Playable) -> some View {
         let cant = model.cantFindChapters(p)
         return Menu {
+            if BookDownloadItems.shows(book.download) {
+                BookDownloadItems(book: book, state: book.download, files: p.tracks.map(\.url).filter(\.isFileURL), deleting: $deleting)
+                Divider()
+            }
             #if os(macOS)
             if TranscriptItems.shows(book, model) {
                 TranscriptItems(book: book)

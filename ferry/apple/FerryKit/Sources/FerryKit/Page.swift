@@ -6,7 +6,8 @@ import AppKit
 // An item's page (the Mac's inspector, a book's page), alike in every app:
 // its cover centered, its name in Title bold with what names it further in
 // secondary lines beneath, and its marks (the lists star, the finished
-// circle) at the name's trailing edge, quieter than Play.
+// circle, the app's download) at the name's trailing edge, quieter than
+// Play.
 
 /// An item's page's heading: `title`, then `lines` (a year; "by …"),
 /// each in secondary text, and `marks` at the title's trailing edge.
