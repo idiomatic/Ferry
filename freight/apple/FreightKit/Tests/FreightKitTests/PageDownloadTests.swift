@@ -45,3 +45,15 @@ import Testing
     #expect(DownloadFace(.held).chooserLabel == "Downloaded")
     #expect(DownloadFace(.onDisk).state.hasPrefix("Already on this "))
 }
+
+// A shelf's coming cover's status, by bytes: waiting till any's here,
+// then filling; only a coming one dims.
+@MainActor @Test func aComingCoversStatusIsByBytes() {
+    #expect(DownloadFace(.coming(size: 1000, here: 0)) == .waiting)
+    #expect(DownloadFace(.coming(size: 1000, here: 250)) == .downloading(0.25))
+    #expect(DownloadFace(.coming(size: 1000, here: 2000)) == .downloading(1))
+    #expect(DownloadFace(.coming(size: 0, here: 0)) == .waiting)
+    #expect(DownloadStatus.coming(size: 1000, here: 0).isComing)
+    #expect(!DownloadStatus.held.isComing)
+    #expect(!DownloadStatus.available.isComing)
+}
