@@ -19,6 +19,9 @@ struct BookList: View {
     var showList: (String) -> Void = { _ in }
     /// A book to scroll to, by its key, once its row's there; then nil.
     @Binding var scrollingTo: String?
+    /// A coming book whose download, an only copy in part, is asked to be
+    /// stopped, deleting what's here.
+    @State private var deleting: Book?
 
     private var books: [Book] { Self.books(model.books, shelf: shelf, list: list, search: search) }
 
@@ -29,7 +32,10 @@ struct BookList: View {
         }
         // Listening by when last played, latest first; Books and lists by
         // name less its article; the rest as the core orders them (by
-        // author, series, place, and name).
+        // author, series, place, and name). Downloaded holds what's here and
+        // what's coming (wanted: waiting its turn or for room, or under
+        // way), the core's state saying which, from the moment it's asked
+        // for until it's here or stopped; those coming sorted among the rest.
         if let list { return all.filter { list.books.contains($0.key) }.sorted(by: Book.byName) }
         switch shelf {
         case .listening: return all.filter(\.listening).sorted { $0.playedMs > $1.playedMs }
@@ -63,6 +69,7 @@ struct BookList: View {
                 rows(books)
             }
         }
+        .confirmingDeletingDownload($deleting, model)
         .overlay {
             if model.opening {
                 ProgressView("Opening Library…")
@@ -99,6 +106,12 @@ struct BookList: View {
         #endif
     }
 
+    /// Whether a book's download is coming, on Downloaded (not a list
+    /// shown in its place).
+    private func comingOnShelf(_ b: Book) -> Bool {
+        shelf == .downloaded && list == nil && b.download == .wanted
+    }
+
     /// Books by a name, the groups in order by it, or by how it sorts.
     private func grouped(_ by: KeyPath<Book, String>, sortedBy: KeyPath<Book, String>? = nil) -> [(String, [Book])] {
         let sorting = sortedBy ?? by
@@ -112,14 +125,11 @@ struct BookList: View {
     private func rows(_ books: [Book]) -> some View {
         ForEach(books) { b in
             HStack(spacing: 10) {
-                RowCover(covers: model.covers, key: b.key)
-                    // Refresh Cover and Details under way: a spinner over
-                    // its cover, kept as it was until its new one comes.
-                    .overlay {
-                        if model.refreshing.contains(b.key) {
-                            ProgressView().controlSize(.small).help("Reading its cover and details again…")
-                        }
-                    }
+                // On Downloaded, a book coming: its cover dimmed, its
+                // download's ring over it (`BookRowCover`); its mark's
+                // ring beside its name then left out, as this one says it.
+                let coming = comingOnShelf(b)
+                BookRowCover(book: b, coming: coming, deleting: $deleting)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(b.name).lineLimit(2)
@@ -129,7 +139,7 @@ struct BookList: View {
                         }
                         // Downloaded, a blue arrow; hollow while it waits,
                         // a ring filling as it comes, as its page's.
-                        if b.download != .none {
+                        if b.download != .none, !coming {
                             DownloadRowMark(book: b, state: b.download)
                         }
                     }
@@ -218,6 +228,31 @@ struct TranscriptItems: View {
     }
 }
 #endif
+
+/// A book's row's cover: a spinner over it while its cover and details
+/// are read again; `coming` (on Downloaded), dimmed, its download's ring
+/// over it, stopping it, as the Home Screen shows an app coming, reading
+/// how far it's come itself, so its progress redraws it alone.
+private struct BookRowCover: View {
+    @Environment(Model.self) private var model
+    let book: Book
+    let coming: Bool
+    @Binding var deleting: Book?
+
+    var body: some View {
+        RowCover(covers: model.covers, key: book.key)
+            // Refresh Cover and Details under way: a spinner over its
+            // cover, kept as it was until its new one comes.
+            .overlay {
+                if model.refreshing.contains(book.key) {
+                    ProgressView().controlSize(.small).help("Reading its cover and details again…")
+                }
+            }
+            .comingDownload(coming ? book.downloadStatus(.wanted, model.sharing?.downloads) : nil, side: 20) {
+                if let sharing = model.sharing { book.deleteDownload(sharing, asking: $deleting) }
+            }
+    }
+}
 
 /// A book's row's download mark: a blue arrow once it's here; hollow while
 /// it waits; a ring filling as it comes, as its page's (FreightKit's

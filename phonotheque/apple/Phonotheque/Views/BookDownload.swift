@@ -41,14 +41,7 @@ struct BookDownload: View {
     }
 
     private func status(_ sharing: Sharing) -> DownloadStatus {
-        switch state {
-        case .none: return onDisk ? .onDisk : .available
-        case .wanted:
-            let w = sharing.downloads?.of(book.key)
-            let done = book.downloaded(w, sharing.downloads)
-            return .coming(progress: Double(done) / Double(max(1, w?.bytes ?? bytes ?? 1)), here: w != nil ? done : nil)
-        case .held: return .held
-        }
+        state == .none ? (onDisk ? .onDisk : .available) : book.downloadStatus(state, sharing.downloads, bytes: bytes)
     }
 }
 
@@ -108,7 +101,7 @@ extension View {
     }
 }
 
-@MainActor private extension Book {
+@MainActor extension Book {
     /// Deletes its download, or stops it coming, asking first, by
     /// `asking`, if it holds an only copy.
     func deleteDownload(_ sharing: Sharing, asking: Binding<Book?>) {
@@ -118,6 +111,21 @@ extension View {
 }
 
 extension Book {
+    /// Its download's status, as `state` says and `d` has it come: coming,
+    /// by its bytes here of its variant's (`bytes` if `d` hasn't it yet);
+    /// held; or available (one in this device's own folders is the page's
+    /// to say).
+    func downloadStatus(_ state: DownloadState, _ d: Downloads?, bytes: Int64? = nil) -> DownloadStatus {
+        switch state {
+        case .none: return .available
+        case .wanted:
+            let w = d?.of(key)
+            let done = downloaded(w, d)
+            return .coming(progress: Double(done) / Double(max(1, w?.bytes ?? bytes ?? 1)), here: w != nil ? done : nil)
+        case .held: return .held
+        }
+    }
+
     /// Its bytes here, and those of the track under way, if it's this
     /// book's.
     func downloaded(_ w: Downloads.Wanted?, _ d: Downloads?) -> Int64 {
