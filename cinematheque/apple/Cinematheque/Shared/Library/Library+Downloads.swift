@@ -62,6 +62,14 @@ extension Library {
             let done: Int
         }
         let fetching: Fetching?
+        /// A tile coming to the Downloaded shelf: the bytes its items to
+        /// come come to, and those here.
+        struct Coming: Equatable {
+            let size: Int
+            let here: Int
+        }
+        /// The Downloaded shelf's tiles, by ID: nil, held; else coming.
+        let shelf: [String: Coming?]
 
         nonisolated init(_ r: cq_downloads_report) {
             dir = string(r.dir)
@@ -78,6 +86,7 @@ extension Library {
             no_room = Int(r.no_room)
             files = (0..<r.file_count).map { let f = r.files[$0]; return File(item: String(cString: f.item), path: String(cString: f.path), quality: String(cString: f.quality), size: Int(f.size)) }
             fetching = r.fetching.map { Fetching(item: String(cString: $0.pointee.item), size: Int($0.pointee.size), done: Int($0.pointee.done)) }
+            shelf = Dictionary((0..<r.shelf_count).map { let t = r.shelf[$0]; return (String(cString: t.id), t.state == CQ_SHELF_COMING ? Coming(size: Int(t.size), here: Int(t.here)) : nil) }, uniquingKeysWith: { a, _ in a })
         }
     }
 
@@ -113,6 +122,12 @@ extension Library {
         // what's kept without changing what's held.
         let held = Set(((loaded?.held ?? []).map(\.item) + (loaded?.files ?? []).map(\.item)).compactMap { ItemKey($0)?.tile })
         if held != downloadedTiles { downloadedTiles = held }
+        // The Downloaded shelf's, its members apart from what's coming, so
+        // a download's progress redraws its tile alone, not the shelf.
+        let shelf = Set((loaded?.shelf ?? [:]).keys)
+        if shelf != shelfTiles { shelfTiles = shelf }
+        let coming = (loaded?.shelf ?? [:]).compactMapValues { $0 }
+        if coming != comingTiles { comingTiles = coming }
         if let d = downloads, let id = d.source, let dir = d.dir, let source = sources.first(where: { $0.id == id }) {
             Playback.downloads = source.address.map { .init(source: id, base: $0, dir: dir) }
         } else {

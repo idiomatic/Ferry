@@ -11,6 +11,7 @@ const Db = @import("ferry").api.Collection;
 const Io = std.Io;
 const sources_ = @import("freight").sources;
 const titles = @import("../video/titles.zig");
+const tiles = @import("../views/tiles.zig");
 const download = @import("freight").download;
 const fkeep = @import("freight").keep;
 const video = @import("../video/video.zig");
@@ -344,7 +345,7 @@ pub fn sizesOf(db: *Db, arena: std.mem.Allocator, key: []const u8, measures: []c
 /// (`title`, and `choice`), and `ahead`, the episodes (full item keys)
 /// they come to now; and, from `live`, whether reconciling is `running`,
 /// with `done_mb` of `total_mb`, and the files its last pass left for want
-/// of room (`no_room`).
+/// of room (`no_room`); and the Downloaded shelf's tiles (`shelf`).
 pub const Report = struct {
     dir: ?[]const u8,
     source: ?[]const u8,
@@ -362,9 +363,76 @@ pub const Report = struct {
     /// Its downloads by its own records (`LocalFile`), for it to play and
     /// mark from.
     files: []const download.LocalFile,
+    /// The Downloaded shelf's tiles (see `shelfOf`).
+    shelf: []const ShelfTile,
 };
 pub const HeldReport = struct { item: []const u8, quality: []const u8, size: u64, only: bool };
 pub const FetchingReport = struct { item: []const u8, done: u64, size: u64 };
+
+/// A tile on the Downloaded shelf, by its ID (`t/m/alien/1979`,
+/// `t/s/firefly/-#1`): `held`, a file of it here and nothing of it to come;
+/// or `coming`, an item of it asked for here (by hand, or its series' next)
+/// not yet here whole, waiting its turn or for room or under way, `size`
+/// the bytes its items to come come to and `here` those here, the file
+/// under way's part too.
+pub const ShelfTile = struct {
+    id: []const u8,
+    state: ShelfState,
+    size: u64 = 0,
+    here: u64 = 0,
+};
+pub const ShelfState = enum { held, coming };
+
+/// The Downloaded shelf: every tile with a file here (`held`'s, or this
+/// device's own records' `files`), and every one with an item asked for
+/// (`wanted`, `ahead`) not yet here whole (see `ShelfTile`), each once, in
+/// no order (players sort it as any shelf). An item in this device's own
+/// folders, nothing to fetch, or one no title holds any longer, isn't
+/// coming.
+fn shelfOf(db: *Db, arena: std.mem.Allocator, held: []const HeldReport, files: []const download.LocalFile, wanted: []const fkeep.Want, ahead_items: []const []const u8, fetching: ?FetchingReport) ![]const ShelfTile {
+    var out: std.ArrayList(ShelfTile) = .empty;
+    var at: std.StringHashMapUnmanaged(usize) = .empty;
+    const Shelf = struct {
+        fn tile(o: *std.ArrayList(ShelfTile), a: *std.StringHashMapUnmanaged(usize), ar: std.mem.Allocator, item: []const u8) !?*ShelfTile {
+            const id = try tiles.tileId(ar, item) orelse return null;
+            const g = try a.getOrPut(ar, id);
+            if (!g.found_existing) {
+                g.value_ptr.* = o.items.len;
+                try o.append(ar, .{ .id = id, .state = .held });
+            }
+            return &o.items[g.value_ptr.*];
+        }
+    };
+    for (held) |h| _ = try Shelf.tile(&out, &at, arena, h.item);
+    for (files) |f| _ = try Shelf.tile(&out, &at, arena, itemOf(f.key));
+    if (wanted.len == 0 and ahead_items.len == 0) return out.items;
+    // What's asked for, each item once: by hand in its quality, else its
+    // series' next in the one most of its files have, as reconciling does.
+    var planned = try planner(db, arena);
+    const p = &planned.planner;
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    const Asked = struct { item: []const u8, quality: []const u8 };
+    var asked: std.ArrayList(Asked) = .empty;
+    for (wanted) |w| try asked.append(arena, .{ .item = w.item, .quality = w.variant });
+    for (ahead_items) |item| try asked.append(arena, .{ .item = item, .quality = "" });
+    for (asked.items) |a| {
+        if ((try seen.getOrPut(arena, a.item)).found_existing) continue;
+        const s = p.size(p.filesOf(arena, a.item, a.quality) catch |err| switch (err) {
+            error.NotFound => continue,
+            else => |e| return e,
+        });
+        if (s.needed == 0) continue;
+        const t = try Shelf.tile(&out, &at, arena, a.item) orelse continue;
+        t.state = .coming;
+        t.size +|= s.size;
+        var here = s.size - s.needed;
+        if (fetching) |f| if (std.mem.eql(u8, f.item, a.item)) {
+            here +|= f.done;
+        };
+        t.here +|= @min(here, s.size);
+    }
+    return out.items;
+}
 
 /// What reconciling, under way or not, has come to, for `report`.
 pub const Live = struct {
@@ -384,11 +452,13 @@ pub fn report(io: Io, db: *Db, arena: std.mem.Allocator, live: Live) !Report {
     const chosen = try nexts.all(db, arena);
     for (chosen) |n| for (try ahead(db, arena, n.group, n.choice)) |item|
         try coming.append(arena, try std.fmt.allocPrint(arena, "{s}/{s}", .{ n.group, item }));
+    const wanted = try wants.all(db, arena);
+    const fetching: ?FetchingReport = if (r.fetching) |f| .{ .item = itemOf(f.key), .done = f.done, .size = f.size } else null;
     return .{
         .dir = r.dir,
         .source = r.source,
         .held = list,
-        .wanted = try wants.all(db, arena),
+        .wanted = wanted,
         .next = chosen,
         .ahead = coming.items,
         .free = r.free,
@@ -398,7 +468,8 @@ pub fn report(io: Io, db: *Db, arena: std.mem.Allocator, live: Live) !Report {
         .total_mb = live.total_mb,
         .no_room = live.no_room,
         .files = r.files,
-        .fetching = if (r.fetching) |f| .{ .item = itemOf(f.key), .done = f.done, .size = f.size } else null,
+        .fetching = fetching,
+        .shelf = try shelfOf(db, arena, list, r.files, wanted, coming.items, fetching),
     };
 }
 
@@ -576,6 +647,75 @@ test "reconciling keeps what's wanted and the next episodes, and deletes watched
     try nexts.set(fx.c, arena, "t/s/firefly/-", .all);
     _ = try remove(io, arena, fx.c, null, "t/s/firefly/-/e/s01");
     try std.testing.expectEqual(0, (try nexts.all(fx.c, arena)).len);
+}
+
+test "the Downloaded shelf: what's here, and what's asked for from the moment it is, until it's here or removed" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const served = try testkit.Served.start(arena, "nas");
+    defer served.stop();
+    const dir = served.tmp.dir;
+    const paths = [_][]const u8{ "Alien (1979).mp4", "Brazil (1985).mp4", "Firefly/S01E01.mp4", "Firefly/S01E02.mp4" };
+    try dir.createDirPath(io, "nas/Firefly");
+    for (paths) |p| try dir.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(arena, "nas/{s}", .{p}), .data = try arena.alloc(u8, 1000) });
+    const fx = try Fixture.open(std.testing.io);
+    defer fx.close();
+    const r = fx.replica();
+    const nas = try video.addSource(fx.c, served.url, .{});
+    const nas_field = try std.fmt.allocPrint(arena, sources_.copy_field ++ "{s}", .{&nas});
+    const keys = [_][]const u8{ "t/m/alien/1979/v/-", "t/m/brazil/1985/v/-", "t/s/firefly/-/e/s01e01", "t/s/firefly/-/e/s01e02" };
+    try r.write(2, "t/m/alien/1979", "name", "Alien");
+    try r.write(2, "t/m/brazil/1985", "name", "Brazil");
+    try r.write(2, "t/s/firefly/-", "name", "Firefly");
+    for (keys, paths) |k, p| try r.write(2, try std.fmt.allocPrint(arena, "{s}/r/-", .{k}), nas_field, try std.fmt.allocPrint(arena, "{s}\t1000\t1", .{p}));
+    try download.configure(freightOf(fx.c), arena, try std.fmt.allocPrint(arena, "{s}/downloads", .{served.root}), "http://hal.local:8008/downloads/");
+
+    const Shelf = struct {
+        fn of(db: *Db, a: std.mem.Allocator) ![]const ShelfTile {
+            return (try report(std.testing.io, db, a, .{})).shelf;
+        }
+        fn find(shelf: []const ShelfTile, id: []const u8) ?ShelfTile {
+            for (shelf) |t| if (std.mem.eql(u8, t.id, id)) return t;
+            return null;
+        }
+    };
+    try std.testing.expectEqual(0, (try Shelf.of(fx.c, arena)).len);
+    // Asked for, nothing here yet: coming, at once.
+    try want(fx.c, arena, "t/m/alien/1979", "");
+    var shelf = try Shelf.of(fx.c, arena);
+    try std.testing.expectEqual(1, shelf.len);
+    try std.testing.expectEqual(ShelfState.coming, shelf[0].state);
+    try std.testing.expectEqual(1000, shelf[0].size);
+    try std.testing.expectEqual(0, shelf[0].here);
+    // Here: held.
+    var memory: race.Memory = .{};
+    defer memory.deinit(gpa);
+    _ = try download.reconcile(io, gpa, arena, &served.client, &memory, freightOf(fx.c), null, 5, try planNow(fx.c, arena), 0, null, null);
+    shelf = try Shelf.of(fx.c, arena);
+    try std.testing.expectEqual(1, shelf.len);
+    try std.testing.expectEqualStrings("t/m/alien/1979", shelf[0].id);
+    try std.testing.expectEqual(ShelfState.held, shelf[0].state);
+    // Another wanted by hand, and a series' next two, a season's tile.
+    try want(fx.c, arena, "t/m/brazil/1985", "");
+    try nexts.set(fx.c, arena, "t/s/firefly/-", .{ .next = 2 });
+    shelf = try Shelf.of(fx.c, arena);
+    try std.testing.expectEqual(3, shelf.len);
+    try std.testing.expectEqual(ShelfState.held, Shelf.find(shelf, "t/m/alien/1979").?.state);
+    try std.testing.expectEqual(ShelfState.coming, Shelf.find(shelf, "t/m/brazil/1985").?.state);
+    const season = Shelf.find(shelf, "t/s/firefly/-#1").?;
+    try std.testing.expectEqual(ShelfState.coming, season.state);
+    try std.testing.expectEqual(2000, season.size);
+    // Removed before it came: off the shelf.
+    _ = try remove(io, arena, fx.c, null, "t/m/brazil/1985");
+    shelf = try Shelf.of(fx.c, arena);
+    try std.testing.expectEqual(2, shelf.len);
+    try std.testing.expect(Shelf.find(shelf, "t/m/brazil/1985") == null);
+    // The season come whole: held.
+    _ = try download.reconcile(io, gpa, arena, &served.client, &memory, freightOf(fx.c), null, 6, try planNow(fx.c, arena), 0, null, null);
+    try std.testing.expectEqual(ShelfState.held, Shelf.find(try Shelf.of(fx.c, arena), "t/s/firefly/-#1").?.state);
 }
 
 test "a wanted item with no copy to fetch fails; a next episode with none doesn't" {

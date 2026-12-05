@@ -165,6 +165,8 @@ fn downloads(lib: *Library, arena: std.mem.Allocator, out: *c.cq_downloads_repor
         p.* = .{ .item = try z(arena, f.item), .size = f.size, .done = f.done };
         break :blk p;
     } else null;
+    const shelf = try arena.alloc(c.cq_shelf_tile, r.shelf.len);
+    for (r.shelf, shelf) |t, *o| o.* = .{ .id = try z(arena, t.id), .state = shelfStateFor(t.state), .size = t.size, .here = t.here };
     out.* = .{
         .dir = if (r.dir) |d| try z(arena, d) else null,
         .source = if (r.source) |d| try z(arena, d) else null,
@@ -184,6 +186,16 @@ fn downloads(lib: *Library, arena: std.mem.Allocator, out: *c.cq_downloads_repor
         .fetching = fetching,
         .files = files.ptr,
         .file_count = files.len,
+        .shelf = shelf.ptr,
+        .shelf_count = shelf.len,
+    };
+}
+
+/// A shelf tile's state as C has it.
+fn shelfStateFor(state: keep.ShelfState) c.cq_shelf_state {
+    return switch (state) {
+        .held => c.CQ_SHELF_HELD,
+        .coming => c.CQ_SHELF_COMING,
     };
 }
 

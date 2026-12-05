@@ -97,7 +97,8 @@ typedef struct {
 // the volume's free bytes (-1 if unknown) and the floor kept free; and
 // reconciling: whether it's running, with done_mb of total_mb, the files
 // its last pass left for want of room, and the file it's fetching (NULL if
-// none); and its downloads by its own records, to play and mark from.
+// none); its downloads by its own records, to play and mark from; and the
+// Downloaded shelf's tiles.
 typedef struct {
     const char *item;
     const char *quality; // empty for a file of none
@@ -123,6 +124,22 @@ typedef struct {
     unsigned long long size;
     unsigned long long done;
 } cq_fetching;
+// The Downloaded shelf's tiles, by tile ID ("t/m/alien/1979",
+// "t/s/firefly/-#1"), in no order: held, a file of it here and nothing of
+// it to come; or coming, an item of it asked for (by hand, or its series'
+// next) not yet here whole, waiting its turn or for room or under way,
+// size the bytes its items to come come to and here those here, the file
+// under way's part too (both 0 for a held one).
+typedef enum {
+    CQ_SHELF_HELD = 0,
+    CQ_SHELF_COMING = 1,
+} cq_shelf_state;
+typedef struct {
+    const char *id;
+    cq_shelf_state state;
+    unsigned long long size;
+    unsigned long long here;
+} cq_shelf_tile;
 typedef struct {
     const char *dir;
     const char *source;
@@ -140,6 +157,8 @@ typedef struct {
     const cq_fetching *fetching;
     const cq_download_file *files;
     size_t file_count;
+    const cq_shelf_tile *shelf;
+    size_t shelf_count;
 } cq_downloads_report;
 
 // What downloading would come to, per choice, in the order given: the

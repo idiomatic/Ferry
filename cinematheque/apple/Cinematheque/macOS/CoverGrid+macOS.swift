@@ -1,5 +1,6 @@
 #if os(macOS)
 import FerryKit
+import FreightKit
 import SwiftUI
 
 // The grid of covers, and its tiles (see Browser+macOS.swift).
@@ -673,7 +674,7 @@ struct CoverGrid: View {
             HStack(alignment: .top, spacing: Self.gutter) {
                 ForEach(row.tiles) { tile in
                     // Selecting at once, not after the double-click interval.
-                    TileView(tile: tile, aspect: row.aspect, selected: selection == tile.id)
+                    TileView(tile: tile, aspect: row.aspect, selected: selection == tile.id, shelf: shelf)
                         .frame(width: Self.cell)
                         .onTapGesture {
                         selection = tile.id
@@ -796,11 +797,16 @@ struct TileView: View {
     /// either way).
     enum Stands { case itself, series(caption: String) }
     var stands: Stands = .itself
+    /// The shelf it's on, if its tile shows what that shelf says of it:
+    /// Downloaded's, a download coming.
+    var shelf: Shelf? = nil
     @Environment(Library.self) private var library
 
     /// A series' caption, if it stands for one.
     private var caption: String? { if case .series(let caption) = stands { caption } else { nil } }
     private var isSeries: Bool { caption != nil }
+    /// Its download coming, on Downloaded.
+    private var coming: Library.Downloads.Coming? { shelf == .downloaded ? library.comingTiles[tile.id] : nil }
 
     /// Between its cover, name, and year, as `CoverGrid.Rows` counts them.
     static let spacing: CGFloat = 6
@@ -812,9 +818,15 @@ struct TileView: View {
                 .overlay { CoverImage(cover: tile.cover, aspect: tile.aspect, title: isSeries ? tile.name : tile.seasonName ?? tile.name, fit: tile.isSeries) }
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 // Its copies are all on drives that aren't there, or it's a
-                // placeholder, not in the library yet.
-                .opacity(tile.unavailable || tile.isWanted ? 0.4 : 1)
+                // placeholder, not in the library yet (dimmed as one coming
+                // is, but with no ring).
+                .opacity((tile.unavailable || tile.isWanted) && coming == nil ? comingOpacity : 1)
                 .help(tile.isWanted ? "Not in the library yet" : tile.unavailable ? "Unavailable until its drive or share is back" : "")
+                // On Downloaded, coming: dimmed, its download's ring over
+                // it, stopping it, as the Home Screen shows an app coming.
+                .comingDownload(coming.map { .coming(size: Int64($0.size), here: Int64($0.here)) }, side: 28) {
+                    library.deleteDownload(tile.season.map { tile.key + String(format: "/e/s%02d", $0) } ?? tile.key)
+                }
                 .overlay {
                     RoundedRectangle(cornerRadius: 8)
                         .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: selected ? 3 : 1)

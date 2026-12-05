@@ -78,7 +78,9 @@ enum Shelf: Identifiable, Hashable, RawRepresentable {
     /// Its tiles, a series' by season, whose names hold `search`, if any,
     /// in `order` (else its own): Home's are those in progress (movies
     /// partway, seasons begun), as are the Mac's In Progress; Watched's,
-    /// what's watched through.
+    /// what's watched through; Downloaded's, what's here and what's coming,
+    /// as the core decides (`Library.shelfTiles`), those coming sorted
+    /// among the rest by the same order.
     @MainActor func tiles(in library: Library, search: String = "", order: ShelfOrder? = nil) -> [Tile] {
         members(in: library, search: search).ordered(order ?? defaultOrder)
     }
@@ -86,7 +88,7 @@ enum Shelf: Identifiable, Hashable, RawRepresentable {
     /// As `tiles`, in no order (for counting, which needs none).
     @MainActor func members(in library: Library, search: String = "") -> [Tile] {
         #if os(macOS)
-        let downloaded = self == .downloaded ? library.downloadedTiles : []
+        let downloaded = self == .downloaded ? library.shelfTiles : []
         #else
         let downloaded: Set<String> = []
         #endif

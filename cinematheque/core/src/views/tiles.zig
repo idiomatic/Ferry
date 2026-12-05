@@ -212,6 +212,24 @@ fn tileOf(item: []const u8) ?struct { title: []const u8, season: u16 } {
     return .{ .title = title_key, .season = n };
 }
 
+/// An item's tile's ID, as players key tiles: its title's key for a
+/// movie's (`t/m/alien/1979`), else its season's (`t/s/firefly/-#1`,
+/// specials `#0`); null for a key no tile holds.
+pub fn tileId(arena: std.mem.Allocator, item: []const u8) !?[]const u8 {
+    const id = tileOf(item) orelse return null;
+    if (titles.pastTitle(item, "/e/s") == null) return id.title;
+    return try std.fmt.allocPrint(arena, "{s}#{d}", .{ id.title, id.season });
+}
+
+test "an item's tile's ID: a movie's title, an episode's season" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try std.testing.expectEqualStrings("t/m/alien/1979", (try tileId(arena, "t/m/alien/1979/v/-")).?);
+    try std.testing.expectEqualStrings("t/s/firefly/-#1", (try tileId(arena, "t/s/firefly/-/e/s01e02")).?);
+    try std.testing.expectEqualStrings("t/s/firefly/-#0", (try tileId(arena, "t/s/firefly/-/e/s00-pilot")).?);
+}
+
 fn progress(tile: *Tile, items: anytype, heads: anytype, durations: anytype, id: []const u8) void {
     const list = (items.get(id) orelse return).items;
     tile.items = distinctItems(list);

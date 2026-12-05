@@ -424,6 +424,12 @@ final class Library {
     /// The tiles (movies, and seasons) with something downloaded, as of the
     /// last reload.
     var downloadedTiles: Set<String> = []
+    /// The Downloaded shelf's tiles, as the core decides them (the
+    /// report's `shelf`): those with something downloaded, and those with
+    /// something asked for not yet here.
+    var shelfTiles: Set<String> = []
+    /// Of `shelfTiles`, those coming, by ID, with their bytes.
+    var comingTiles: [String: Downloads.Coming] = [:]
     /// Playback sessions streaming (not playing a file), during which no
     /// download begins, so as not to slow them.
     var streams: Set<ObjectIdentifier> = []
@@ -598,6 +604,8 @@ final class Library {
         streams = []
         downloads = nil
         downloadedTiles = []
+        shelfTiles = []
+        comingTiles = [:]
         Playback.downloads = nil
         #endif
         dirty = true
