@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* A transcript's uncertain words aren't highlighted until View › Highlight Uncertain Words (the iPhone's Settings › Transcripts) turns it on; it was on by default.
 * On Downloaded, a book coming is dimmed, as the Home Screen dims an app downloading, with its download's ring over its cover (spinning while it waits, filling as it comes, stopping it when clicked) in place of the mark beside its name; it brightens once it's all here.
 * Transcribe Book's line in the library window's status bar names the book alone ("Transcribing Dune…"), its bar saying how far, no longer which track of how many.
 * A book's row shows a ring filling as its download comes, where it showed a hollow arrow.

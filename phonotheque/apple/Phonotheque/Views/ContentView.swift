@@ -274,7 +274,7 @@ enum Inspector {
 /// View › Highlight Uncertain Words: the transcript's words the speech
 /// model was less sure of, highlighted, or not; checked while they are.
 struct ConfidenceCommand: View {
-    @AppStorage(TranscriptText.showsConfidenceKey) private var showsConfidence = true
+    @AppStorage(TranscriptText.showsConfidenceKey) private var showsConfidence = TranscriptText.showsConfidenceByDefault
 
     var body: some View {
         Toggle("Highlight Uncertain Words", isOn: $showsConfidence)

@@ -292,7 +292,7 @@ private struct SourcesSection: View {
 /// Transcripts: whether words the speech model was less sure of are
 /// highlighted, as the Mac's View › Highlight Uncertain Words.
 private struct TranscriptsSection: View {
-    @AppStorage(TranscriptText.showsConfidenceKey) private var showsConfidence = true
+    @AppStorage(TranscriptText.showsConfidenceKey) private var showsConfidence = TranscriptText.showsConfidenceByDefault
 
     var body: some View {
         Section {

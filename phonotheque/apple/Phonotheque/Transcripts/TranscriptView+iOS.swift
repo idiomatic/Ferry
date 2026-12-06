@@ -13,7 +13,7 @@ struct TranscriptView: UIViewRepresentable {
     let text: TranscriptText
     let player: Player
     /// Whether uncertain words are highlighted.
-    var showsConfidence = true
+    var showsConfidence = TranscriptText.showsConfidenceByDefault
 
     func makeCoordinator() -> Coordinator { Coordinator(text: text, player: player) }
 

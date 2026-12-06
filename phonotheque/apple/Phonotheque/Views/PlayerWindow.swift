@@ -235,7 +235,7 @@ private struct PlayerView: View {
     let window: PlayerWindow
     /// The transcript's column's width, kept on this device.
     @AppStorage("transcriptColumn") private var transcriptColumn = TranscriptColumn.standard
-    @AppStorage(TranscriptText.showsConfidenceKey) private var showsConfidence = true
+    @AppStorage(TranscriptText.showsConfidenceKey) private var showsConfidence = TranscriptText.showsConfidenceByDefault
     /// Where the transcript's text is, as its view says.
     @State private var columnEdges: TranscriptColumnEdges?
     @State private var cover: PlatformImage?

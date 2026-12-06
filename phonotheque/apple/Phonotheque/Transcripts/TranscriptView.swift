@@ -16,7 +16,7 @@ struct TranscriptView: NSViewRepresentable {
     /// `margin`).
     var columnWidth: CGFloat = 640
     /// Whether uncertain words are highlighted.
-    var showsConfidence = true
+    var showsConfidence = TranscriptText.showsConfidenceByDefault
     /// Told where the text's column is in the view, as it's laid out: its
     /// text's left and right, and the width it's centered in (the view's
     /// less its scroller), so its edges are drawn where the text is.

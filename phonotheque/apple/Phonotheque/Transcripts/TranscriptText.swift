@@ -43,11 +43,13 @@ final class TranscriptText {
     /// Whether words the speech model was less sure of are highlighted,
     /// as the person chose (View › Highlight Uncertain Words; the iPhone's
     /// Settings); the text built again as it changes, its place kept.
-    var showsConfidence = true {
+    var showsConfidence = TranscriptText.showsConfidenceByDefault {
         didSet { if showsConfidence != oldValue { restyle() } }
     }
     /// Where that choice is kept, on this device.
     static let showsConfidenceKey = "showsConfidence"
+    /// Uncertain words aren't highlighted until a person turns it on.
+    static let showsConfidenceByDefault = false
 
     init(chapters: [Chapter]) { self.chapters = chapters }
 

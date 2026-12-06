@@ -43,7 +43,7 @@ struct MiniPlayer: View {
 
 struct FullPlayer: View {
     @Environment(Model.self) private var model
-    @AppStorage(TranscriptText.showsConfidenceKey) private var showsConfidence = true
+    @AppStorage(TranscriptText.showsConfidenceKey) private var showsConfidence = TranscriptText.showsConfidenceByDefault
     @Environment(\.dismiss) private var dismiss
     @State private var cover: PlatformImage?
     @State private var share = TranscriptShare.reading
