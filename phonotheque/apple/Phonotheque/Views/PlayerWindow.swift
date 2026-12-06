@@ -2,10 +2,10 @@
 // MiniPlayer is: at its top the cover, the book and the chapter, the
 // book's gauge, the chapter's slider, and the controls, speed, sleep,
 // chapters, the transcript, and AirPlay; below, the transcript, shown or
-// hidden, the window growing to read in as it shows. A panel that doesn't
-// activate the app, so a click on it acts without taking focus from the
-// library or another app; but for its cover, bringing the app forward with
-// the book in the library, and its title bar, with the player key.
+// hidden, the window growing to read in as it shows. An ordinary window: a
+// click on it makes it key and the app active, as on any window, and acts
+// at once (its first click not spent bringing it forward); the menus then
+// act on it.
 
 #if os(macOS)
 import AppKit
@@ -13,7 +13,7 @@ import AVKit
 import FerryKit
 import SwiftUI
 
-/// The player's window: its panel, made as it's first shown, its size in
+/// The player's window: AppKit's, made as it's first shown, its size in
 /// each state (the transcript hidden or shown) kept across launches, and
 /// whether it floats.
 @MainActor
@@ -28,7 +28,7 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
     private static let firstWidth: CGFloat = 440
 
     private weak var model: Model?
-    private var panel: NSPanel?
+    private var window: NSWindow?
     /// The top's height, as its view reports it: the whole window's while
     /// the transcript's hidden.
     private var top: CGFloat = 0
@@ -43,29 +43,28 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
         self.model = model
     }
 
-    var isVisible: Bool { panel?.isVisible == true }
+    var isVisible: Bool { window?.isVisible == true }
 
-    /// Brings it forward, without making it key or activating the app: in
-    /// front of other apps' windows though the app isn't active (as at a
-    /// launch the system didn't activate: a login item's, `open -g`'s, or
-    /// the executable run), where `orderFront` would leave it behind them,
-    /// unseen until the app's activated.
+    /// Brings it forward, key, as a window's shown; the app's left active
+    /// or not as it is (at a launch the system didn't activate, a login
+    /// item's or `open -g`'s, it's in front of the app's windows, behind
+    /// other apps', until the app's activated).
     func show() {
-        (panel ?? make()).orderFrontRegardless()
+        (window ?? make()).makeKeyAndOrderFront(nil)
     }
 
     /// Floats it over other apps' windows, or not.
     func keepOnTop(_ on: Bool) {
-        panel?.isFloatingPanel = on
+        window?.level = on ? .floating : .normal
     }
 
     /// Its title, the book's, and subtitle, the chapter's: kept, as its
-    /// view tells them as it's first laid out, before the panel's made.
+    /// view tells them as it's first laid out, before the window's made.
     func titled(_ title: String, _ subtitle: String) {
         titles = (title, subtitle)
-        guard let panel else { return }
-        if panel.title != title { panel.title = title }
-        if panel.subtitle != subtitle { panel.subtitle = subtitle }
+        guard let window else { return }
+        if window.title != title { window.title = title }
+        if window.subtitle != subtitle { window.subtitle = subtitle }
     }
 
     /// The transcript shown or hidden: the size kept for the state left,
@@ -86,22 +85,23 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
         fit()
     }
 
-    private func make() -> NSPanel {
-        let panel = PlayerPanel(contentRect: NSRect(x: 0, y: 0, width: Self.firstWidth, height: 160),
-                                styleMask: [.titled, .closable, .miniaturizable, .resizable, .nonactivatingPanel],
-                                backing: .buffered, defer: true)
-        // Key only for what needs it (selecting the transcript's text), so
-        // a click on a control leaves focus where it was.
-        panel.becomesKeyOnlyIfNeeded = true
-        // Shown while the app's in the background, as a player is.
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.tabbingMode = .disallowed
-        panel.isFloatingPanel = UserDefaults.standard.bool(forKey: Self.onTopKey)
-        panel.delegate = self
+    private func make() -> NSWindow {
+        let window = LeastTellingWindow(contentRect: NSRect(x: 0, y: 0, width: Self.firstWidth, height: 160),
+                                        styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                                        backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.tabbingMode = .disallowed
+        // No full screen, as Music's MiniPlayer has none: the green button
+        // zooms (windowWillUseStandardFrame).
+        window.collectionBehavior = [.fullScreenNone]
+        // Window › Player stands for it, as Library for the library's,
+        // which isn't listed either.
+        window.isExcludedFromWindowsMenu = true
+        window.level = UserDefaults.standard.bool(forKey: Self.onTopKey) ? .floating : .normal
+        window.delegate = self
         // Fitted to its least as it changes, once the hosting view's done
         // setting it.
-        panel.leastChanged = { [weak self] in DispatchQueue.main.async { self?.fit() } }
+        window.leastChanged = { [weak self] in DispatchQueue.main.async { self?.fit() } }
         if let model {
             let host = PlayerHostingView(rootView: AnyView(PlayerView(window: self).environment(model)))
             // Its least size the content's, at its narrowest (the titles
@@ -111,28 +111,28 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
             // shows), so the window can't be made smaller than what it
             // shows, nor restored so; its size otherwise set here.
             host.sizingOptions = [.minSize]
-            panel.contentView = host
+            window.contentView = host
             transcript = model.showingTranscript
         }
         if let kept = UserDefaults.standard.string(forKey: frameKey).map(NSRectFromString), kept.width > 0 {
-            panel.setFrame(kept, display: false)
+            window.setFrame(kept, display: false)
         } else {
-            panel.setContentSize(transcript ? Self.firstTranscript : NSSize(width: Self.firstWidth, height: max(top, 160)))
-            panel.center()
+            window.setContentSize(transcript ? Self.firstTranscript : NSSize(width: Self.firstWidth, height: max(top, 160)))
+            window.center()
         }
-        self.panel = panel
+        self.window = window
         titled(titles.0, titles.1)
         fit()
-        return panel
+        return window
     }
 
     private var frameKey: String { transcript ? Self.frameKeys.transcript : Self.frameKeys.compact }
 
     /// Its size within the state's least and most, as it is.
     private func fit() {
-        guard let panel, top > 0 else { return }
-        limit(panel)
-        resize(panel, to: panel.contentRect(forFrameRect: panel.frame).size)
+        guard let window, top > 0 else { return }
+        limit(window)
+        resize(window, to: window.contentRect(forFrameRect: window.frame).size)
     }
 
     /// The height kept for the state it's in taken up (the first time, the
@@ -140,49 +140,49 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
     /// hiding the transcript only grows or shrinks it downward, the player
     /// above it unmoved; within its least and most.
     private func restore() {
-        guard let panel, top > 0 else { return }
-        limit(panel)
-        let current = panel.contentRect(forFrameRect: panel.frame).size
-        let kept = UserDefaults.standard.string(forKey: frameKey).map(NSRectFromString).map { panel.contentRect(forFrameRect: $0).size }
+        guard let window, top > 0 else { return }
+        limit(window)
+        let current = window.contentRect(forFrameRect: window.frame).size
+        let kept = UserDefaults.standard.string(forKey: frameKey).map(NSRectFromString).map { window.contentRect(forFrameRect: $0).size }
         let height = kept.flatMap { $0.height > 0 ? $0.height : nil } ?? (transcript ? Self.firstTranscript.height : current.height)
-        resize(panel, to: NSSize(width: current.width, height: height))
+        resize(window, to: NSSize(width: current.width, height: height))
     }
 
     /// Its most size for the state it's in: the transcript hidden, the
     /// top's height alone. Its least is the content's (`sizingOptions`).
-    private func limit(_ panel: NSPanel) {
+    private func limit(_ window: NSWindow) {
         let most = CGFloat.greatestFiniteMagnitude
-        panel.contentMaxSize = NSSize(width: most, height: transcript ? most : top)
+        window.contentMaxSize = NSSize(width: most, height: transcript ? most : top)
     }
 
     /// Its content made `size`, within its least and most, its top edge
     /// kept, unless that puts it past the screen's foot, where it's moved
     /// up, the whole on its screen; kept as the state's.
-    private func resize(_ panel: NSPanel, to size: NSSize) {
+    private func resize(_ window: NSWindow, to size: NSSize) {
         var size = size
         if !transcript { size.height = top }
-        size.width = max(size.width, panel.contentMinSize.width)
-        size.height = max(size.height, panel.contentMinSize.height)
-        let frame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: size))
-        let old = panel.frame
+        size.width = max(size.width, window.contentMinSize.width)
+        size.height = max(size.height, window.contentMinSize.height)
+        let frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        let old = window.frame
         guard abs(frame.width - old.width) >= 1 || abs(frame.height - old.height) >= 1 else { return }
         var new = NSRect(x: old.minX, y: old.maxY - frame.height, width: frame.width, height: frame.height)
-        if let visible = (panel.screen ?? NSScreen.main)?.visibleFrame {
+        if let visible = (window.screen ?? NSScreen.main)?.visibleFrame {
             new.size.width = min(new.width, visible.width)
             new.size.height = min(new.height, visible.height)
             new.origin.x = min(max(new.minX, visible.minX), visible.maxX - new.width)
             new.origin.y = min(max(new.minY, visible.minY), visible.maxY - new.height)
         }
         arranging = true
-        panel.setFrame(new, display: true)
+        window.setFrame(new, display: true)
         arranging = false
         keep()
     }
 
     /// Keeps its frame as the state's it's in.
     private func keep() {
-        guard let panel, top > 0 else { return }
-        UserDefaults.standard.set(NSStringFromRect(panel.frame), forKey: frameKey)
+        guard let window, top > 0 else { return }
+        UserDefaults.standard.set(NSStringFromRect(window.frame), forKey: frameKey)
     }
 
     /// Zoomed (the title bar double-clicked, or the green button's Zoom):
@@ -209,68 +209,22 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
     func windowDidMove(_ notification: Notification) { if !arranging { keep() } }
 }
 
-/// The player's panel, telling as its least size changes: the hosting view
+/// The player's window, telling as its least size changes: the hosting view
 /// sets it once SwiftUI's laid the content out again, after the window's
 /// been resized for the new state (the transcript hidden, its least still
 /// the transcript's), and grows the window to it but never shrinks it.
-///
-/// A click on its title bar (pressed and let go there, the window not
-/// moved: not a drag, nor on its close or minimize button) activates the
-/// app with it key, so the menu bar is the app's; a drag only moves it, and
-/// a double click is the system's (zoom or minimize), as the panel's own
-/// clicks take no focus.
-private final class PlayerPanel: NSPanel {
+private final class LeastTellingWindow: NSWindow {
     var leastChanged: (() -> Void)?
-    /// Where the window was as its title bar was pressed, until let go.
-    private var pressed: NSPoint?
 
     override var contentMinSize: NSSize {
         didSet { if contentMinSize != oldValue { leastChanged?() } }
     }
-
-    override func sendEvent(_ event: NSEvent) {
-        switch event.type {
-        case .leftMouseDown:
-            pressed = event.clickCount == 1 && inTitleBar(event) ? frame.origin : nil
-            super.sendEvent(event)
-            // The title bar's tracking may take the release itself, the
-            // press returning only once it's let go.
-            if NSEvent.pressedMouseButtons & 1 == 0 { released() }
-        case .leftMouseUp:
-            super.sendEvent(event)
-            released()
-        default:
-            super.sendEvent(event)
-        }
-    }
-
-    /// Esc doesn't close it, as it would a panel that's key (as it is once
-    /// its title bar's clicked, or its text selected): it's a player, not a
-    /// dialog.
-    override func cancelOperation(_ sender: Any?) {}
-
-    /// The press let go: a click if the window's where it was.
-    private func released() {
-        guard let origin = pressed else { return }
-        pressed = nil
-        guard frame.origin == origin else { return }
-        NSApp.activate()
-        makeKeyAndOrderFront(nil)
-    }
-
-    /// Whether the event's in the title bar, above the content, and not on
-    /// a control there (its close, minimize, and zoom buttons).
-    private func inTitleBar(_ event: NSEvent) -> Bool {
-        guard event.locationInWindow.y >= contentLayoutRect.maxY else { return false }
-        return !(contentView?.superview?.hitTest(event.locationInWindow) is NSControl)
-    }
 }
 
-/// The player's content: a click acts on its first, the window not made
-/// key for it.
+/// The player's content: a click acts on its first, as a player's controls
+/// do, while it brings the window forward.
 private final class PlayerHostingView: NSHostingView<AnyView> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override var needsPanelToBecomeKey: Bool { false }
 }
 
 /// What the player's window shows: the player at its top, the transcript
@@ -493,7 +447,7 @@ struct LibraryWindowItem: View {
 }
 
 /// The library's window, opened or brought forward from outside a scene's
-/// views (the player's panel, the app's delegate, the model) by choosing
+/// views (the player's window, the app's delegate, the model) by choosing
 /// Window › Library, as only a scene's views can ask SwiftUI to open one.
 @MainActor
 enum LibraryWindow {
@@ -501,6 +455,12 @@ enum LibraryWindow {
     static let title = "Library"
 
     static func open() {
+        // Once the event that asked is done: asked by a click on the
+        // player's cover, the player, key, would otherwise stay in front.
+        DispatchQueue.main.async(execute: choose)
+    }
+
+    private static func choose() {
         NSApp.activate()
         guard let item = NSApp.mainMenu?.items.lazy.compactMap(\.submenu).flatMap(\.items).first(where: { $0.title == title && $0.keyEquivalent == "2" }),
               let menu = item.menu else { return }

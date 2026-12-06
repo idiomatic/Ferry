@@ -151,15 +151,13 @@ struct TranscriptView: NSViewRepresentable {
 }
 
 /// A text view telling which character a click lands on: a click plays,
-/// and a drag or Shift-click selects. In the player's panel, a click acts
-/// on its first and leaves focus where it was; selecting makes the panel
-/// key, so ⌘C copies.
+/// and a drag or Shift-click selects, so ⌘C copies. A click acts on its
+/// first, as the player's controls do, while it brings the window forward.
 final class WordTextView: NSTextView {
     var onClick: ((Int) -> Void)?
     var onWindow: (() -> Void)?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override var needsPanelToBecomeKey: Bool { false }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -181,10 +179,9 @@ final class WordTextView: NSTextView {
         onClick?(characterIndexForInsertion(at: point))
     }
 
-    /// Selects as the text view does, its window made key and this its
-    /// first responder, so the selection's copied.
+    /// Selects as the text view does, this its window's first responder,
+    /// so the selection's copied.
     private func select(_ event: NSEvent) {
-        window?.makeKey()
         window?.makeFirstResponder(self)
         super.mouseDown(with: event)
     }
