@@ -191,7 +191,7 @@ private struct HomeView: View {
             .padding(.vertical, 40)
         }
         .scrollClipDisabled()
-        .defaultFocus($focus, .continueWatching)
+        .defaultFocus($focus, HomeFocus.start(rows))
         // Moved by the person first: theirs to keep.
         .onChange(of: focus) { old, new in
             if old == .firstSection, new != .continueWatching { settled = true }
@@ -202,18 +202,26 @@ private struct HomeView: View {
         .onChange(of: library.tiles.isEmpty) { start(rows) }
     }
 
-    /// Focus on Continue Watching's first, once the rows are read, unless
-    /// it's empty or the person has moved focus.
+    /// Focus where it starts (`HomeFocus.start`), once the rows are read,
+    /// unless the person has moved it.
     private func start(_ rows: [Library.HomeRow]) {
         guard !settled, !library.tiles.isEmpty else { return }
         settled = true
-        if focus != .continueWatching, rows.first?.list == nil { focus = .continueWatching }
+        let start = HomeFocus.start(rows)
+        if focus != start { focus = start }
     }
 }
 
 /// What on Home focus starts on.
 private enum HomeFocus: Hashable {
     case firstSection, continueWatching
+
+    /// Continue Watching's first, if that row is there (it's first, the
+    /// only one of no list); else the first section's button, Movies.
+    static func start(_ rows: [Library.HomeRow]) -> HomeFocus {
+        if let first = rows.first, first.list == nil { return .continueWatching }
+        return .firstSection
+    }
 }
 
 /// The sections' buttons, in a row at the top of the home page: names,

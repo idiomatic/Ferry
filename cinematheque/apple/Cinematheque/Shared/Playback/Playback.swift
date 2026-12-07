@@ -18,6 +18,11 @@ struct PlayRequest: Codable, Hashable, Identifiable {
         /// for when none of them loads: the race picks the fastest copy,
         /// never another quality.
         var contenders = 1
+        /// Its description (an episode's, else its title's), from the
+        /// details it was chosen from, for a player's info panel: so
+        /// describing it reads nothing, as one played on is described on
+        /// the main thread mid-play.
+        var summary: String?
 
         /// The same item from `url`, one of `copies`, the rest its
         /// alternates.
@@ -89,7 +94,7 @@ enum Playback {
         let ordered = copies(item, quality: quality, in: detail)
         let urls = ordered.copies.compactMap { URL(string: $0.url) }
         guard let url = urls.first else { return nil }
-        return .init(url: url, item: "\(detail.key)/\(item.key)", title: name(item, in: detail), alternates: Array(urls.dropFirst()), contenders: max(1, min(ordered.contenders, urls.count)))
+        return .init(url: url, item: "\(detail.key)/\(item.key)", title: name(item, in: detail), alternates: Array(urls.dropFirst()), contenders: max(1, min(ordered.contenders, urls.count)), summary: item.fields["description"] ?? detail.fields["description"])
     }
 
     /// An item's qualities in the order to play them: the chosen one, then

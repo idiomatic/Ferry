@@ -419,14 +419,15 @@ final class TVPlayer: NSObject, AVPlayerViewControllerDelegate {
     }
 
     /// A session for `request`, its items described for the info panel:
-    /// each by its title, description, and its own season's cover, read as
-    /// it's handed to the player.
+    /// each by its title and description, carried in its entry, and its
+    /// own season's cover, read as it's handed to the player: none read
+    /// from the core here, on the main thread.
     @MainActor static func session(_ request: PlayRequest, _ library: Library) -> PlaybackSession {
         let covers = Covers()
         return PlaybackSession(request: request, library: library) { entry in
             await covers.ready(entry, library)
         } prepare: { playerItem, entry in
-            playerItem.externalMetadata = metadata(title: entry.title, description: description(entry, library), artwork: covers.artwork(entry))
+            playerItem.externalMetadata = metadata(title: entry.title, description: entry.summary, artwork: covers.artwork(entry))
         }
     }
 
@@ -460,14 +461,6 @@ final class TVPlayer: NSObject, AVPlayerViewControllerDelegate {
         func artwork(_ entry: PlayRequest.Entry) -> Data? {
             ItemKey(entry.item).flatMap { read[$0.tile] ?? nil }
         }
-    }
-
-    /// An item's description (an episode's, else its title's), as it's
-    /// handed to the player: its title's details are read already, for
-    /// choosing it.
-    private static func description(_ entry: PlayRequest.Entry, _ library: Library) -> String? {
-        guard let key = ItemKey(entry.item), let detail = library.detail(key.title) else { return nil }
-        return detail.items.first { $0.key == key.item }?.fields["description"] ?? detail.fields["description"]
     }
 
     private static func metadata(title: String, description: String?, artwork: Data?) -> [AVMetadataItem] {
