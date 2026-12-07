@@ -180,7 +180,7 @@ How they're built is in [apple/README.md](apple/README.md#in-detail).
 
 * **Data directory:** in the caches, which tvOS may purge; its seeds are kept in the Keychain too (this device only) and put back at launch, so a purge loses only what syncing and crawling rebuild.
 * **Refreshing:** at launch, naming itself if unnamed, sharing, syncing, then crawling.
-* **Home:** a home page, one stack of pages from it, Back retracing them and leaving from it. At the top, the sections' buttons (Movies, Series, Lists, Watched, then Search and Settings as symbols), focus on the first; then Continue Watching, and a row per list under its heading, its link ("Favorites 3 ›"). Rows are carousels, each cover its own shape's width.
+* **Home:** a home page, one stack of pages from it, Back retracing them and leaving from it. Atop, the sections' buttons (Movies, Series, Lists, Watched, then Search and Settings as symbols); then Continue Watching, and a row per list under its heading, its link ("Favorites 3 ›"). Rows are carousels, each cover its own shape's width. Starting focus: Continue Watching's first, else Movies.
 * **Sections:**
   * **Series:** a cover per series, opening a page of its seasons: Start Over and Play or Resume for the season to watch (Play focused first), the series' watched mark, then its seasons in square cells, specials last. A series of one season opens it.
   * **Lists:** every list's row, its heading opening the whole list as a grid, with Rename…, Share… or Stop Sharing, and Delete List… on one's own (naming on the full-screen keyboard); New List last.

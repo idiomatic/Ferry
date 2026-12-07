@@ -166,6 +166,13 @@ private struct ShelfGrid<Footer: View>: View {
 /// progress (movies partway, seasons begun), then each list.
 private struct HomeView: View {
     @Environment(Library.self) private var library
+    /// Where focus starts: Continue Watching's first, as Apple's TV app
+    /// opens on Up Next's, else the first section's button.
+    @FocusState private var focus: HomeFocus?
+    /// Whether the start's settled: the rows read with focus untouched, or
+    /// the person moved it first; never again after, so coming back to Home
+    /// leaves focus where tvOS kept it.
+    @State private var settled = false
 
     var body: some View { Perf.span("HomeView.body") { content } }
 
@@ -174,25 +181,51 @@ private struct HomeView: View {
         let rows = library.homeRows
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 50) {
-                Sections()
+                Sections(focus: $focus)
                 if rows.isEmpty {
                     ContentUnavailableView("Nothing in Progress", systemImage: "play.rectangle", description: Text(Shelf.home.empty))
                         .frame(maxWidth: .infinity)
                 }
-                ForEach(rows) { Row(title: $0.title, tiles: $0.tiles, list: $0.list?.id, shared: $0.list?.isShared ?? false) }
+                ForEach(rows) { Row(title: $0.title, tiles: $0.tiles, list: $0.list?.id, shared: $0.list?.isShared ?? false, focus: $0.list == nil ? $focus : nil) }
             }
             .padding(.vertical, 40)
         }
         .scrollClipDisabled()
+        .defaultFocus($focus, .continueWatching)
+        // Moved by the person first: theirs to keep.
+        .onChange(of: focus) { old, new in
+            if old == .firstSection, new != .continueWatching { settled = true }
+        }
+        // Set on appearing too, as `defaultFocus` alone left it on the
+        // first button; or as the rows are read, off the main thread.
+        .onAppear { start(rows) }
+        .onChange(of: library.tiles.isEmpty) { start(rows) }
     }
+
+    /// Focus on Continue Watching's first, once the rows are read, unless
+    /// it's empty or the person has moved focus.
+    private func start(_ rows: [Library.HomeRow]) {
+        guard !settled, !library.tiles.isEmpty else { return }
+        settled = true
+        if focus != .continueWatching, rows.first?.list == nil { focus = .continueWatching }
+    }
+}
+
+/// What on Home focus starts on.
+private enum HomeFocus: Hashable {
+    case firstSection, continueWatching
 }
 
 /// The sections' buttons, in a row at the top of the home page: names,
 /// but Search's and Settings' symbols, as their tabs had.
 private struct Sections: View {
+    let focus: FocusState<HomeFocus?>.Binding
+
     var body: some View {
         HStack(spacing: 30) {
-            ForEach(Browser.shelves) { NavigationLink($0.title, value: $0) }
+            NavigationLink(Browser.shelves[0].title, value: Browser.shelves[0])
+                .focused(focus, equals: .firstSection)
+            ForEach(Browser.shelves.dropFirst()) { NavigationLink($0.title, value: $0) }
             NavigationLink(value: Browser.Page.search) { Image(systemName: "magnifyingglass").accessibilityLabel("Search") }
             NavigationLink(value: Browser.Page.settings) { Image(systemName: "gearshape").accessibilityLabel("Settings") }
         }
@@ -269,6 +302,8 @@ private struct Row: View {
     var list: String? = nil
     /// A shared list's, its heading marked with people.
     var shared = false
+    /// Continue Watching's, its first cover where Home's focus starts.
+    var focus: FocusState<HomeFocus?>.Binding? = nil
 
     /// The row's name, a shared list's marked with people.
     @ViewBuilder
@@ -312,7 +347,13 @@ private struct Row: View {
             // width, as its shape has it.
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 40) {
-                    ForEach(tiles) { Poster(tile: $0, inRow: true) }
+                    ForEach(tiles) { tile in
+                        if let focus, tile.id == tiles.first?.id {
+                            Poster(tile: tile, inRow: true).focused(focus, equals: .continueWatching)
+                        } else {
+                            Poster(tile: tile, inRow: true)
+                        }
+                    }
                 }
                 .padding(.vertical, 30)
             }
