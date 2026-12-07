@@ -13,8 +13,17 @@ public actor FileCache {
     private let limit: Int64
     private let reach: Reach
     /// Each file being fetched: its fetch, and those waiting for it, by
-    /// their own IDs, the fetch canceled once none is left.
-    private var fetching: [String: (task: Task<URL, Error>, waiters: Set<UUID>)] = [:]
+    /// their own IDs, the fetch canceled once none is left, but kept here
+    /// until it ends, so no other fetch writes its part meanwhile.
+    private var fetching: [String: Fetch] = [:]
+
+    private struct Fetch {
+        let task: Task<URL, Error>
+        var waiters: Set<UUID>
+        /// Its waiters all gone: a new one waits for it to end, and
+        /// fetches again.
+        var canceled = false
+    }
 
     public enum Failure: Error {
         /// Refused by `Reach`: another device's source at this device's
@@ -55,17 +64,25 @@ public actor FileCache {
         }
         let waiter = UUID()
         let task: Task<URL, Error>
-        if let shared = fetching[key] {
+        if let shared = fetching[key], !shared.canceled {
             task = shared.task
             fetching[key]?.waiters.insert(waiter)
         } else {
             let (reach, cap) = (reach, limit / 2)
+            // One canceled, still ending: this one after it, as both would
+            // write one part.
+            let before = fetching[key]?.task
             task = Task { () throws -> URL in
+                if let before {
+                    _ = await before.result
+                    try Task.checkCancellation()
+                    if FileManager.default.fileExists(atPath: local.path) { return local }
+                }
                 guard await reach.allows(url) else { throw Failure.ownNetwork }
                 try await Self.fetch(url, to: local, cap: cap)
                 return local
             }
-            fetching[key] = (task, [waiter])
+            fetching[key] = Fetch(task: task, waiters: [waiter])
         }
         let got: URL
         do {
@@ -84,16 +101,17 @@ public actor FileCache {
         return got
     }
 
-    /// A waiter canceled: the fetch it waited for canceled too, and
-    /// forgotten, once no one else waits for it.
+    /// A waiter canceled: the fetch it waited for canceled too, once no
+    /// one else waits for it, forgotten as it ends (by `done`, as each
+    /// waiter, canceled too, awaits its end).
     private func leave(_ key: String, _ waiter: UUID) {
         guard fetching[key]?.waiters.remove(waiter) != nil, fetching[key]?.waiters.isEmpty == true else { return }
         fetching[key]?.task.cancel()
-        fetching[key] = nil
+        fetching[key]?.canceled = true
     }
 
-    /// A fetch ended: forgotten, if it's still the one for `key`; whether
-    /// it was.
+    /// A fetch ended: forgotten, if it's still the one for `key` (not one
+    /// begun after it, it canceled); whether it was.
     @discardableResult
     private func done(_ key: String, _ task: Task<URL, Error>) -> Bool {
         guard fetching[key]?.task == task else { return false }

@@ -135,6 +135,12 @@ pub fn fetch(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, client: *
 /// tests, so a stalled server's test takes seconds.
 const step_ms: i64 = if (@import("builtin").is_test) 2 * 1000 else 60 * 1000;
 
+/// What an attempt cut short must bring for its file to be tried again in
+/// the same pass: the mebibyte `step_ms` paces, so a pass lasts at most
+/// about a minute a mebibyte fetched, and a couple a file, however a
+/// server trickles.
+const again_bytes = 1 << 20;
+
 /// A body passed on to `out` as it comes (never past `size`, if known,
 /// whatever the server sends), asking `progress` as it goes, and counting
 /// each mebibyte in `beat`, for `deadline.paced` to give each a minute.
@@ -701,9 +707,9 @@ pub fn reconcile(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, clien
         c.done.store(0, .monotonic);
         c.total.store(@intCast(@min(total_mb, std.math.maxInt(u32))), .monotonic);
     }
-    // In order; one cut short further along than it began (a server
-    // stalling, or too slow for its deadline) after the rest, resumed from
-    // its part, again while each attempt brings bytes.
+    // In order; one cut short a mebibyte or more further along than it
+    // began (a server stalling, or too slow for its deadline) after the
+    // rest, resumed from its part, again while each attempt brings one.
     var queue: std.ArrayList(File) = .empty;
     try queue.appendSlice(arena, files);
     var next: usize = 0;
@@ -769,8 +775,11 @@ pub fn reconcile(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, clien
             if (err == error.Unwanted) continue;
             // Stopped for now (as the device leaves): nothing after it.
             if (err == error.Stopped) break;
-            // Further along than it began: resumed after the rest.
-            if ((try sizeAt(io, dir, part_path) orelse 0) > part) {
+            // A mebibyte or more further along than it began: resumed
+            // after the rest. Less (a server trickling), as one bringing
+            // none: its part kept for the next pass, so each attempt again
+            // is paid for by a mebibyte, as `fetchFrom` paces them.
+            if ((try sizeAt(io, dir, part_path) orelse 0) >= part +| again_bytes) {
                 try queue.append(arena, f);
                 end = .again;
                 continue;
@@ -892,11 +901,12 @@ test "fetches a file, resuming a part, and keeps one whole" {
     try std.testing.expectEqual(@as(u64, 1234), (try out.statFile(io, "Hal/Again.smp.part", .{})).size);
 }
 
-/// A server stalling under `/silent/` (a request taken, never answered)
-/// and `/trickle/` (a file's head and its first 1,000 bytes, then nothing,
-/// but a range asked for, a resume, served whole by the folder).
+/// A server stalling under `/silent/` (a request taken, never answered),
+/// `/trickle/` (a file's head and its first mebibyte and 1,000 bytes, then
+/// nothing, but a range asked for, a resume, served whole by the folder),
+/// and `/drip/` (a byte from where it's asked, then nothing, every time).
 const Stalling = struct {
-    const sent = 1000;
+    const sent = again_bytes + 1000;
 
     fn answer(_: ?*anyopaque, io: Io, _: std.mem.Allocator, request: *std.http.Server.Request, _: Io.net.IpAddress) anyerror!bool {
         const target = request.head.target;
@@ -904,12 +914,24 @@ const Stalling = struct {
             try io.sleep(.fromSeconds(600), .awake);
             return error.Timeout;
         }
-        if (!std.mem.startsWith(u8, target, "/trickle/") or request.head.method != .GET) return false;
+        const drip = std.mem.startsWith(u8, target, "/drip/");
+        if (!(drip or std.mem.startsWith(u8, target, "/trickle/")) or request.head.method != .GET) return false;
+        var from: ?u64 = null;
         var headers = request.iterateHeaders();
-        while (headers.next()) |h| if (std.ascii.eqlIgnoreCase(h.name, "range")) return false;
+        while (headers.next()) |h| if (std.ascii.eqlIgnoreCase(h.name, "range")) {
+            const spec = std.mem.trimEnd(u8, h.value["bytes=".len..], "-");
+            from = try std.fmt.parseInt(u64, spec, 10);
+        };
         var buf: [4096]u8 = undefined;
-        var body = try request.respondStreaming(&buf, .{ .content_length = stalled_size });
-        try body.writer.splatByteAll('x', sent);
+        var body = if (!drip) body: {
+            if (from != null) return false;
+            break :body try request.respondStreaming(&buf, .{ .content_length = trickled_size });
+        } else if (from) |start| body: {
+            var range_buf: [64]u8 = undefined;
+            const range = try std.fmt.bufPrint(&range_buf, "bytes {d}-{d}/{d}", .{ start, stalled_size - 1, stalled_size });
+            break :body try request.respondStreaming(&buf, .{ .content_length = stalled_size - start, .respond_options = .{ .status = .partial_content, .extra_headers = &.{.{ .name = "content-range", .value = range }} } });
+        } else try request.respondStreaming(&buf, .{ .content_length = stalled_size });
+        try body.writer.splatByteAll('x', if (drip) 1 else sent);
         try body.writer.flush();
         try body.flush();
         try io.sleep(.fromSeconds(600), .awake);
@@ -918,6 +940,7 @@ const Stalling = struct {
 };
 
 const stalled_size = 100_000;
+const trickled_size = again_bytes + stalled_size;
 
 test "a copy that stalls is given up on within its deadline, the rest fetched, and resumed after them" {
     const io = std.testing.io;
@@ -931,9 +954,11 @@ test "a copy that stalls is given up on within its deadline, the rest fetched, a
     const served = try testkit.Served.startWith(arena, "", .{ .context = null, .function = Stalling.answer });
     defer served.stop();
     const content: [stalled_size]u8 = @splat('x');
+    const trickled = try arena.alloc(u8, trickled_size);
+    @memset(trickled, 'x');
     for ([_][]const u8{ "nas/Hal/01.smp", "nas/Hal/07.smp", "trickle/Hal/08.smp" }) |p| {
         try served.tmp.dir.createDirPath(io, std.fs.path.dirname(p).?);
-        try served.tmp.dir.writeFile(io, .{ .sub_path = p, .data = &content });
+        try served.tmp.dir.writeFile(io, .{ .sub_path = p, .data = if (std.mem.startsWith(u8, p, "trickle/")) trickled else &content });
     }
     // A source of this device's, so its loopback copies are reached.
     _ = try library.addSource(f, arena, served.url, &.{});
@@ -945,9 +970,9 @@ test "a copy that stalls is given up on within its deadline, the rest fetched, a
         }
     }.url;
     const files = [_]File{
-        // Trickles, then stalls: cut short, its first bytes kept, and
-        // resumed once the rest are fetched.
-        .{ .key = "s/hal/08/-", .path = "Hal/08.smp", .size = stalled_size, .urls = &.{try at(arena, served.url, "trickle/Hal/08.smp")} },
+        // Sends a mebibyte and more, then stalls: cut short, its first
+        // bytes kept, and resumed once the rest are fetched.
+        .{ .key = "s/hal/08/-", .path = "Hal/08.smp", .size = trickled_size, .urls = &.{try at(arena, served.url, "trickle/Hal/08.smp")} },
         .{ .key = "s/hal/01/-", .path = "Hal/01.smp", .size = stalled_size, .urls = &.{try at(arena, served.url, "nas/Hal/01.smp")} },
         // Silent alone: away, no part left behind.
         .{ .key = "s/hal/06/-", .path = "Hal/06.smp", .size = stalled_size, .urls = &.{try at(arena, served.url, "silent/Hal/06.smp")} },
@@ -968,11 +993,45 @@ test "a copy that stalls is given up on within its deadline, the rest fetched, a
     var out = try Io.Dir.cwd().openDir(io, downloads, .{});
     defer out.close(io);
     for ([_][]const u8{ "Hal/01.smp", "Hal/07.smp", "Hal/08.smp" }) |p| {
-        const got = try out.readFileAlloc(io, p, arena, .limited(1 << 20));
-        try std.testing.expectEqualSlices(u8, &content, got);
+        const got = try out.readFileAlloc(io, p, arena, .limited(2 << 20));
+        try std.testing.expectEqualSlices(u8, if (std.mem.eql(u8, p, "Hal/08.smp")) trickled else &content, got);
     }
     try std.testing.expectError(error.FileNotFound, out.statFile(io, "Hal/06.smp.part", .{}));
     try std.testing.expectError(error.FileNotFound, out.statFile(io, "Hal/08.smp.part", .{}));
+}
+
+test "a copy that trickles a byte at a time ends its pass at once, its part kept for the next" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var t = try library.Testing.open(arena, io);
+    defer t.close();
+    const f = t.freight();
+    const served = try testkit.Served.startWith(arena, "", .{ .context = null, .function = Stalling.answer });
+    defer served.stop();
+    _ = try library.addSource(f, arena, served.url, &.{});
+    const downloads = try std.fmt.allocPrint(arena, "{s}/downloads", .{served.root});
+    try configure(f, arena, downloads, "http://hal.local:8008/downloads/");
+    const url = try std.fmt.allocPrint(arena, "{s}drip/Hal/09.smp", .{served.url});
+    const files = [_]File{.{ .key = "s/hal/09/-", .path = "Hal/09.smp", .size = stalled_size, .urls = &.{url} }};
+    var memory: race.Memory = .{};
+    defer memory.deinit(gpa);
+    // Each pass one attempt, a byte further along: away till the next,
+    // not tried again for each byte it brings.
+    for (1..3) |pass| {
+        const began = Io.Timestamp.now(io, .awake);
+        const done = try reconcile(io, gpa, arena, &served.client, &memory, f, null, 5, .{ .files = &files }, 0, null, null);
+        try std.testing.expectEqual(0, done.fetched);
+        try std.testing.expectEqual(1, done.away);
+        try std.testing.expect(began.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds() < 2 * step_ms + race.timeout_ms);
+        var out = try Io.Dir.cwd().openDir(io, downloads, .{});
+        defer out.close(io);
+        try std.testing.expectEqual(@as(u64, pass), (try out.statFile(io, "Hal/09.smp.part", .{})).size);
+        memory.deinit(gpa);
+        memory = .{};
+    }
 }
 
 // Fuzz target: what a source answers a download with (`Content-Range`),

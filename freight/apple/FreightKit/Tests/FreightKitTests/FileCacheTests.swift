@@ -73,3 +73,27 @@ private func names(_ dir: URL) -> Set<String> {
     let got = try await cache.file(for: URL(string: "\(small.base)/b.m4b")!)
     #expect((try? Data(contentsOf: got))?.count == 256 << 10)
 }
+
+@Test func aFetchCanceledThenAskedForAgainAtOnceGivesTheFileWhole() async throws {
+    // 16 MiB, then 64 KiB at a time a pause apart, so the first ask is
+    // canceled partway, its fetch still reading what came as the second
+    // comes.
+    let chunks = [Data(repeating: 255, count: 16 << 20)] + (0..<16).map { Data(repeating: UInt8($0), count: 64 << 10) }
+    let server = try await TestServer { _ in TestServer.Answer(chunks: chunks, pause: .milliseconds(20)) }
+    defer { server.stop() }
+    let reach = Reach()
+    reach.update(own: [server.base + "/"])
+    let (name, dir) = scratch()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let cache = FileCache(directory: name, limit: 64 << 20, reach: reach)
+    let url = URL(string: "\(server.base)/a.m4b")!
+    let first = Task { try await cache.file(for: url) }
+    while server.sent == 0 { try await Task.sleep(for: .milliseconds(5)) }
+    first.cancel()
+    // Its leaving heard before asking again.
+    for _ in 0..<8 { await Task.yield() }
+    let got = try await cache.file(for: url)
+    #expect((try? Data(contentsOf: got)) == chunks.reduce(Data(), +))
+    _ = try? await first.value
+    #expect(names(dir) == [got.lastPathComponent])
+}

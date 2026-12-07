@@ -5,6 +5,8 @@ All notable changes to Freight are recorded here.
 ## Unreleased
 
 * Freight's version is 0.1.0, as the apps' first releases carry it; its own tags and releases are still deferred.
+* Fixed: a server trickling a download (a byte an attempt, then stalling) held a pass for as many attempts as the file has bytes, as one was tried again whenever it came any further; it's tried again in the pass only once an attempt brings a mebibyte, else waits for the next, its part kept.
+* Fixed: FreightKit's `FileCache`, a file asked for again as a canceled fetch of it was ending, began a second fetch into the same part, which the first then deleted, so the second failed; it waits for the first to end now, then takes the file or fetches it anew.
 * Fixed: bringing downloads in line wrote each file already here to this device's records again, a commit each time, so an app rereading as its data changes reread everything after each idle run; a record is written only as it changes.
 * FreightKit's `copyPath`: a copy's path in its source from its URL as served, a device's own source's token (`?ferry=`) dropped, so an app finds the file a copy of its own folders or downloads is.
 * Fixed: a download from a copy too slow for its deadline (a mebibyte a minute), or one stalling, lost what had come each time it was given up on, so its `.part` stayed empty, attempt after attempt, and waited for the next pass; what came is kept now, and one cut short further along than it began is resumed after the rest of the pass, again while each attempt brings bytes. A fetch that got nothing leaves no empty `.part`.
