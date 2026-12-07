@@ -235,8 +235,11 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
         }
     }
     stats.failures = failures.items;
-    try coverSidecars(db, arena, &writes, &source.id, listing.files, skips, &book_of_dir, &known, &embedded, &refreshed_books, stamp);
-    // What they no longer say, emptied (a field is emptied, never deleted).
+    var unread: Paths = .empty;
+    for (failures.items) |f| try unread.put(arena, f.path, {});
+    try coverSidecars(db, arena, &writes, &source.id, listing.files, skips, &book_of_dir, &known, &embedded, &refreshed_books, &unread, stamp);
+    // What they no longer say, emptied (a field is emptied, never deleted);
+    // `art` by `coverSidecars`, as only its source's is this crawl's.
     try emptyUnwritten(arena, &writes, refreshed_books.keys(), &book_fields);
     try emptyUnwritten(arena, &writes, refreshed_tracks.keys(), &track_fields);
     stats.refreshed = refreshed_books.keys();
@@ -428,8 +431,11 @@ const Art = struct {
 /// tracks (`sidecar_names`), as its listing gives it, the whole file its
 /// range. One this source's sidecar gave is replaced as that file changes
 /// (its size or time), another's taken, or emptied once none is; one
-/// embedded, or another source's, stays. A book refreshed (`refreshed`) had
-/// its cover emptied, so takes its sidecar afresh.
+/// embedded, or another source's, stays. A book refreshed (`refreshed`)
+/// takes its sidecar afresh (a new stamp), unless its cover is another
+/// source's, which stays, as one embedded in its track that failed to be
+/// read again (`unread`) does; this source's cover it no longer finds,
+/// embedded or beside it, is emptied.
 fn coverSidecars(
     db: *Collection,
     arena: std.mem.Allocator,
@@ -441,6 +447,7 @@ fn coverSidecars(
     known: *const Known,
     embedded: *const std.StringHashMapUnmanaged(void),
     refreshed: *const std.StringArrayHashMapUnmanaged(void),
+    unread: *const Paths,
     stamp: u64,
 ) !void {
     if (book_of_dir.count() == 0) return;
@@ -463,14 +470,20 @@ fn coverSidecars(
     for (books.keys()) |book| {
         if (embedded.contains(book)) continue;
         const now = best.get(book);
-        const was: ?Art = if (refreshed.contains(book)) null else was: {
+        const afresh = refreshed.contains(book);
+        const was: ?Art = was: {
             for (try db.getFields(arena, book)) |f| if (std.mem.eql(u8, f.name, "art")) break :was Art.parse(f.value);
             break :was null;
         };
         if (was) |w| {
-            // Embedded, or another source's: it stays.
-            if (sidecarRank(w.path) == null or !std.mem.eql(u8, w.source, source_id)) continue;
-            if (now) |n| {
+            // Another source's stays.
+            if (!std.mem.eql(u8, w.source, source_id)) continue;
+            // Embedded stays, but as its book's read again found none, its
+            // track read.
+            if (sidecarRank(w.path) == null) {
+                if (!afresh or unread.contains(w.path)) continue;
+            } else if (!afresh and now != null) {
+                const n = now.?;
                 const held = known.get(n.path);
                 const same = std.mem.eql(u8, w.path, n.path) and w.length == n.size and
                     held != null and held.?.size == n.size and std.mem.eql(u8, held.?.mtime, n.mtime);
@@ -499,8 +512,10 @@ fn describeTrack(arena: std.mem.Allocator, writes: *std.ArrayList(Write), k: key
 }
 
 /// The fields a track's reading describes, of its book and of itself; a
-/// variant's `chapters`, found or set by hand, are none of them.
-const book_fields = [_][]const u8{ "name", "authors", "narrators", "series", "place", "year", "genre", "description", "publisher", "art" };
+/// variant's `chapters`, found or set by hand, are none of them; nor is a
+/// book's `art`, which `coverSidecars` empties, as it may be another
+/// source's.
+const book_fields = [_][]const u8{ "name", "authors", "narrators", "series", "place", "year", "genre", "description", "publisher" };
 const track_fields = [_][]const u8{ "title", "duration", "markers" };
 
 /// Empties each of `fields` of each of `of` that `writes` doesn't write.
@@ -657,6 +672,11 @@ test "a transcript is its book's: beside its tracks, else by its folder's name a
 /// An M4B of one track of *Wool*, as Music tags one, padded with a `free`
 /// atom to 4,096 bytes, so a retagging keeps its size.
 fn testTrack(ar: std.mem.Allocator, title: []const u8, narrator: []const u8, series: ?[]const u8, cover: ?[]const u8) ![]u8 {
+    return testTrackNumbered(ar, 1, title, narrator, series, cover);
+}
+
+/// As `testTrack`, its track's number `number` (of 9).
+fn testTrackNumbered(ar: std.mem.Allocator, number: u8, title: []const u8, narrator: []const u8, series: ?[]const u8, cover: ?[]const u8) ![]u8 {
     const W = struct {
         fn atom(a: std.mem.Allocator, kind: *const [4]u8, body: []const u8) ![]u8 {
             var size: [4]u8 = undefined;
@@ -672,7 +692,7 @@ fn testTrack(ar: std.mem.Allocator, title: []const u8, narrator: []const u8, ser
         try W.item(ar, "\xa9ART", 1, "Hugh Howey"),
         try W.item(ar, "\xa9nam", 1, title),
         try W.item(ar, "\xa9wrt", 1, narrator),
-        try W.item(ar, "trkn", 0, &.{ 0, 0, 0, 1, 0, 1, 0, 0 }),
+        try W.item(ar, "trkn", 0, &.{ 0, 0, 0, number, 0, 9, 0, 0 }),
         if (series) |s| try W.item(ar, "\xa9mvn", 1, s) else "",
         if (cover) |c| try W.item(ar, "covr", 13, c) else "",
     });
@@ -956,6 +976,96 @@ test "a book's cover: embedded, else a sidecar beside its tracks (cover before f
     try f.put("cover.jpg", "\xff\xd8\xff\xe0another cover");
     try f.crawl();
     try std.testing.expect(std.mem.startsWith(u8, try f.cover(), "Hugh Howey/Wool/01 Silo.m4b "));
+}
+
+/// A server's failing, as a test sets it: answering every request, or
+/// those for a track, 503.
+const Failing = struct {
+    what: enum { nothing, all, first_track } = .nothing,
+
+    fn handler(f: *Failing) ferry.net.serve.Handler {
+        return .{ .context = f, .function = answer };
+    }
+
+    fn answer(context: ?*anyopaque, _: Io, _: std.mem.Allocator, request: *std.http.Server.Request, _: Io.net.IpAddress) anyerror!bool {
+        const f: *Failing = @ptrCast(@alignCast(context.?));
+        const fails = switch (f.what) {
+            .nothing => false,
+            .all => true,
+            .first_track => std.mem.indexOf(u8, request.head.target, "01%20Silo.m4b") != null or std.mem.indexOf(u8, request.head.target, "01 Silo.m4b") != null,
+        };
+        if (!fails) return false;
+        try request.respond("unavailable\n", .{ .status = .service_unavailable });
+        return true;
+    }
+};
+
+test "a refresh keeps a cover another source gave, or one in a track that failed to be read again; its own source's, gone, it drops" {
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const app = @import("../app/app.zig");
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    defer suite.close();
+    const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
+    defer db.close();
+    var client: std.http.Client = .{ .allocator = std.testing.allocator, .io = io };
+    defer client.deinit();
+    const book = SidecarFixture.book;
+
+    // Two sources hold Wool, the cover beside its tracks in one alone.
+    var failing: Failing = .{};
+    const covering = try freight.testkit.Served.startWith(arena, "Audiobooks", failing.handler());
+    defer covering.stop();
+    const other = try freight.testkit.Served.start(arena, "Audiobooks");
+    defer other.stop();
+    for ([_]*freight.testkit.Served{ covering, other }) |s| {
+        try s.tmp.dir.createDirPath(io, SidecarFixture.dir);
+        _ = try sources.addSource(app.freight(db), arena, s.url, &.{});
+    }
+    const all = try sources.sources(app.freight(db), arena);
+    const by_url = std.mem.eql(u8, all[0].url, covering.url);
+    var a: SidecarFixture = .{ .io = io, .arena = arena, .db = db, .served = covering, .client = &client, .source = all[if (by_url) 0 else 1] };
+    var b: SidecarFixture = .{ .io = io, .arena = arena, .db = db, .served = other, .client = &client, .source = all[if (by_url) 1 else 0] };
+    try a.put("01 Silo.m4b", try testTrack(arena, "Silo", "Minnie Goode", null, null));
+    try a.put("cover.jpg", "\xff\xd8\xff\xe0cover");
+    try b.put("01 Silo.m4b", try testTrack(arena, "Silo", "Minnie Goode", null, null));
+    try a.crawl();
+    try b.crawl();
+    try std.testing.expectEqualStrings("Hugh Howey/Wool/cover.jpg 0 9", try a.cover());
+
+    // Refreshed with the covering source failing: the other's read again
+    // gives none, but the cover stays.
+    failing.what = .all;
+    const r = try refreshBook(db, io, arena, &client, book, null);
+    try std.testing.expectEqual(@as(usize, 2), r.sources);
+    try std.testing.expectEqual(@as(usize, 1), r.failed);
+    try std.testing.expectEqualStrings("Hugh Howey/Wool/cover.jpg 0 9", try a.cover());
+
+    // Refreshed with both: it stays.
+    failing.what = .nothing;
+    try std.testing.expectEqual(@as(usize, 0), (try refreshBook(db, io, arena, &client, book, null)).failed);
+    try std.testing.expectEqualStrings("Hugh Howey/Wool/cover.jpg 0 9", try a.cover());
+
+    // Its sidecar removed, a refresh drops it.
+    try a.remove("cover.jpg");
+    _ = try refreshBook(db, io, arena, &client, book, null);
+    try std.testing.expectEqualStrings("", try testField(db, arena, book, "art"));
+
+    // Embedded in the covering source's first track, a second beside it
+    // with none; refreshed with the first failing to be read, it stays.
+    try a.put("01 Silo.m4b", try testTrack(arena, "Silo", "Minnie Goode", null, "\xff\xd8\xff\xe0embedded"));
+    try a.put("02 Holston.m4b", try testTrackNumbered(arena, 2, "Holston", "Minnie Goode", null, null));
+    try a.crawl();
+    try std.testing.expect(std.mem.startsWith(u8, try a.cover(), "Hugh Howey/Wool/01 Silo.m4b "));
+    failing.what = .first_track;
+    _ = try refreshBook(db, io, arena, &client, book, null);
+    try std.testing.expect(std.mem.startsWith(u8, try a.cover(), "Hugh Howey/Wool/01 Silo.m4b "));
 }
 
 test "a sidecar's names: cover before folder, JPEG before PNG, any case; nothing else" {

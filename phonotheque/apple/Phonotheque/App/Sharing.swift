@@ -51,6 +51,9 @@ final class Sharing {
     /// failed for a source, if one did.
     private(set) var crawled: (at: Date, failure: String?)?
     private(set) var reconciling = false
+    /// Whether a reconcile was asked for while one ran, to run once it's
+    /// done.
+    @ObservationIgnored private var reconcileAgain = false
     /// Whether the last reconcile left files for want of room, and why its
     /// files failed, if any did.
     private(set) var noRoom = false
@@ -94,6 +97,7 @@ final class Sharing {
     /// on the main thread every few seconds as a sync commits.
     func reread() {
         guard !leavingNow else { return }
+        sharingLog.debug("reread")
         hasLibrary = library.hasLibrary
         status = library.status()
         guard hasLibrary else {
@@ -475,22 +479,39 @@ final class Sharing {
     }
 
     /// Brings downloads in line off the main thread, rereading their
-    /// progress each second meanwhile; asked while it runs, it runs again.
+    /// progress each second after its first meanwhile; asked while it runs,
+    /// it runs again once it's done. What's read of the library is read
+    /// again only if it fetched or deleted something, or its progress was
+    /// shown, so a reconcile finding nothing to do (each minute's, idle)
+    /// reads nothing.
     func reconcile() {
         guard hasLibrary else { return }
-        let h = library.handle
-        let task = Task.detached { Library.reconcile(h) }
-        guard !reconciling else { return }
+        guard !reconciling else {
+            reconcileAgain = true
+            return
+        }
         reconciling = true
+        reconcileAgain = false
+        let h = library.handle
         Task {
+            // Whether it read their progress.
             let watch = Task {
+                var watched = false
                 while !Task.isCancelled {
-                    downloads = library.downloads()
                     try? await Task.sleep(for: .seconds(1))
+                    if Task.isCancelled { break }
+                    watched = true
+                    downloads = library.downloads()
                 }
+                return watched
             }
-            let done = await task.value
-            sharingLog.info("reconciled: fetched \(done.fetched), kept \(done.kept), deleted \(done.deleted), failed \(done.failed), no room \(done.noRoom)\(done.busy ? ", busy" : "", privacy: .public)\(done.error.map { ": " + $0 } ?? "", privacy: .public)")
+            let done = await Task.detached { Library.reconcile(h) }.value
+            // Logged as it does something; an idle one's for debugging.
+            if done.fetched + done.deleted + done.failed + done.noRoom > 0 || done.error != nil {
+                sharingLog.info("reconciled: fetched \(done.fetched), kept \(done.kept), deleted \(done.deleted), failed \(done.failed), no room \(done.noRoom)\(done.busy ? ", busy" : "", privacy: .public)\(done.error.map { ": " + $0 } ?? "", privacy: .public)")
+            } else {
+                sharingLog.debug("reconciled: nothing to do")
+            }
             // Why files failed, kept where downloads show until one runs
             // without a failure, as a download stalled says nothing else.
             if !done.busy { downloadFailure = done.failed > 0 ? done.error ?? "failed" : nil }
@@ -498,9 +519,16 @@ final class Sharing {
             // reconcile fits them.
             noRoom = done.busy ? noRoom : done.noRoom > 0
             watch.cancel()
+            let watched = await watch.value
             reconciling = false
-            reread()
-            changed?()
+            if done.fetched > 0 || done.deleted > 0 {
+                reread()
+                changed?()
+            } else if watched || downloads?.running == true {
+                // Its progress shown: shown done.
+                downloads = library.downloads()
+            }
+            if reconcileAgain { reconcileUnlessStopped() }
         }
     }
 

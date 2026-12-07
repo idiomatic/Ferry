@@ -786,7 +786,12 @@ pub fn reconcile(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, clien
         if (fetched == .fetched) out.fetched += 1 else out.kept += 1;
         const at = try std.fmt.allocPrint(arena, "{s}{s}", .{ at_prefix, f.key });
         if (fetched == .fetched or try localValue(db, arena, at) == null) try db.setLocal(at, try std.fmt.allocPrint(arena, "{d}", .{wall_ms}));
-        try db.setLocal(try std.fmt.allocPrint(arena, "{s}{s}", .{ file_prefix, f.key }), try std.fmt.allocPrint(arena, "{s}\t{d}", .{ f.path, f.size }));
+        // Written only as it changes, so a download run finding all here
+        // commits nothing (an app rereads as its data changes).
+        const file_key = try std.fmt.allocPrint(arena, "{s}{s}", .{ file_prefix, f.key });
+        const file_value = try std.fmt.allocPrint(arena, "{s}\t{d}", .{ f.path, f.size });
+        const file_was = try localValue(db, arena, file_key);
+        if (file_was == null or !std.mem.eql(u8, file_was.?, file_value)) try db.setLocal(file_key, file_value);
         const copy = f.key;
         if (fetched == .kept) if (recorded.get(copy)) |h| if (std.mem.eql(u8, h.path, f.path) and h.size == f.size) continue;
         const value = try std.fmt.allocPrint(arena, "{s}\t{d}\t{d}", .{ f.path, f.size, @divTrunc(Io.Timestamp.now(io, .real).toMilliseconds(), 1000) });

@@ -89,9 +89,12 @@ final class Model {
     /// launching, so the player shows it.
     private static let playingKey = "playing"
     #if os(macOS)
-    /// Whether launching loads a book, so the player's window opens, not
-    /// the library's (`open` opens the library's should none load).
-    static var resumesPlayer: Bool { UserDefaults.standard.string(forKey: playingKey) != nil }
+    /// The window launching shows, as the model's made: the player's if a
+    /// book was loaded last time and the library opened, to load it again;
+    /// else the library's, which says why it couldn't open, should it
+    /// not have. `open` shows the library's after all should none load.
+    enum LaunchWindow { case library, player }
+    private(set) var launchWindow: LaunchWindow = .library
     /// The player's window.
     @ObservationIgnored private(set) var playerWindow: PlayerWindow?
     #endif
@@ -164,6 +167,9 @@ final class Model {
             Platform.setDownloadFloor()
             let lib = try Library(dataDir: Platform.dataDir)
             library = lib
+            #if os(macOS)
+            if UserDefaults.standard.string(forKey: Self.playingKey) != nil { launchWindow = .player }
+            #endif
             let player = Player(library: lib)
             self.player = player
             covers = Covers(library: lib)
@@ -196,7 +202,10 @@ final class Model {
             // meanwhile, then what launching restores.
             Task { await open(lib, sharing) }
         } catch {
+            // Said in the library's window (`launchWindow`), its books not
+            // being read.
             failure = "\(error)"
+            opening = false
         }
     }
 
@@ -381,7 +390,7 @@ final class Model {
         }
         // The player's window if a book's loaded; else the library's,
         // which launching left closed if a book was to load.
-        if player?.playable != nil { playerWindow?.show() } else if Self.resumesPlayer { openLibrary() }
+        if player?.playable != nil { playerWindow?.show() } else if launchWindow == .player { openLibrary() }
         #endif
         #if DEBUG
         let env = ProcessInfo.processInfo.environment

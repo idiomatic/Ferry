@@ -5,6 +5,7 @@ All notable changes to Freight are recorded here.
 ## Unreleased
 
 * Freight's version is 0.1.0, as the apps' first releases carry it; its own tags and releases are still deferred.
+* Fixed: bringing downloads in line wrote each file already here to this device's records again, a commit each time, so an app rereading as its data changes reread everything after each idle run; a record is written only as it changes.
 * FreightKit's `copyPath`: a copy's path in its source from its URL as served, a device's own source's token (`?ferry=`) dropped, so an app finds the file a copy of its own folders or downloads is.
 * Fixed: a download from a copy too slow for its deadline (a mebibyte a minute), or one stalling, lost what had come each time it was given up on, so its `.part` stayed empty, attempt after attempt, and waited for the next pass; what came is kept now, and one cut short further along than it began is resumed after the rest of the pass, again while each attempt brings bytes. A fetch that got nothing leaves no empty `.part`.
 * FreightKit's `PageDownloadChooser`: `PageDownload`'s face for a choice of what to keep (a season's next episodes), pressing it opening the choices as a menu, each with its size, the one chosen checked, one that wouldn't fit warned of, then the app's actions (a season's Delete or Cancel), then the space available.

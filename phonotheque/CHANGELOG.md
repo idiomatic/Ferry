@@ -3,7 +3,9 @@
 ## Unreleased
 
 * A place in a book's first 10 seconds isn't kept, as Cinematheque's isn't: going back to the start and pausing plays it from the beginning next time, and an earlier place is forgotten; a finished mark stays.
-* Fixed: a book wanted while its source was away (a NAS asleep at launch, say) wasn't downloaded once the source came back, not even by Look for New Books, until something else was wanted or the app was opened again; downloads are now brought up to date after each sync (every minute) and each Look for New Books, as Cinematheque's are.
+* Fixed: a book wanted while its source was away (a NAS asleep at launch, say) wasn't downloaded once the source came back, not even by Look for New Books, until something else was wanted or the app was opened again; downloads are now brought up to date after each sync (every minute) and each Look for New Books, as Cinematheque's are, the books read again only when that fetched or deleted something, so an idle app does no work each minute.
+* Fixed: Refresh Cover and Details could drop a book's cover that another source gave (its NAS asleep, say), or one embedded in a track that couldn't be read again; a refresh now drops a cover only where the source it came from no longer has it.
+* Fixed: on the Mac, when the library couldn't be opened and a book was loaded last time, no window opened; the library's window opens, saying why.
 * Phonotheque's version is 0.1 everywhere: the command-line app says 0.1 (`--version`), not 0.0.0, and `zig build check` holds the Apple app's Version.xcconfig to build.zig.zon's, as Cinematheque's does.
 * `zig build check` translates the C header for iOS and tvOS (and their simulators) as for macOS, whose headers Zig ships, so it passes on Linux, where it read the host's own headers and failed on x86_64.
 * A transcript's uncertain words aren't highlighted until View › Highlight Uncertain Words (the iPhone's Settings › Transcripts) turns it on; it was on by default.

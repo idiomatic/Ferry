@@ -76,9 +76,9 @@ struct PhonothequeApp: App {
 
     #if os(macOS)
     /// The library's window, one (the player's is PlayerWindow.swift's):
-    /// opened at launch unless a book's to load, whose player's window
-    /// opens instead; Window › Library (⌘2, LibraryWindowItem) opening it
-    /// again.
+    /// opened at launch unless the model's chosen the player's
+    /// (`launchWindow`: a book's to load); Window › Library (⌘2,
+    /// LibraryWindowItem) opening it again.
     private var library: some Scene {
         Window(LibraryWindow.title, id: LibraryWindow.id) {
             root
@@ -89,7 +89,7 @@ struct PhonothequeApp: App {
         // size the library's columns fit, rather than setup's content's own
         // (900 by 450), which the library would then be restored into.
         .defaultSize(width: 1100, height: 700)
-        .defaultLaunchBehavior(Model.resumesPlayer ? .suppressed : .presented)
+        .defaultLaunchBehavior(model.launchWindow == .player ? .suppressed : .presented)
     }
     #else
     private var library: some Scene {

@@ -539,8 +539,11 @@ test "a fetcher brings the downloads folder in line with what's wanted, and race
     try std.testing.expectEqualStrings("s/hal/03-daisy/hq", filed[0].key);
     try std.testing.expectEqual(@as(usize, 2), (try copies(fr, arena, daisy.key)).len);
 
-    // Again: kept. Held: nothing begun.
+    // Again: kept, nothing written, so an app rereading as its data
+    // changes doesn't. Held: nothing begun.
+    const version = try c.dataVersion();
     try std.testing.expectEqual(@as(u64, 1), (try f.download(arena, &.{daisy}, &.{})).kept);
+    try std.testing.expectEqual(version, try c.dataVersion());
     f.hold(true);
     const held = try f.download(arena, &.{ daisy, bicycle }, &.{});
     try std.testing.expectEqual(@as(u64, 1), held.held);
