@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The session every FreightKit fetch from a source goes through (a copy's
 /// probe, a cover, a file): a redirect followed only within the origin
@@ -15,6 +16,49 @@ public enum Fetching {
         configuration.urlCache = nil
         return URLSession(configuration: configuration, delegate: SameOrigin(), delegateQueue: nil)
     }()
+
+    /// A fetch's pace, as Freight's downloads' (`step_ms`): a minute to
+    /// answer, then a minute for each mebibyte after, so a large file goes
+    /// on while bytes come, but a server trickling a byte at a time doesn't
+    /// hold it for days, as `URLSession`'s idle timeout alone would.
+    public static let step: Duration = .seconds(60)
+
+    /// Headway a fetch makes, for `paced` to watch: noted as it's answered
+    /// and as each mebibyte comes.
+    final class Pace: Sendable {
+        private let beats = Atomic<Int>(0)
+
+        /// It answered, or a mebibyte more came.
+        func beat() { beats.add(1, ordering: .relaxed) }
+
+        var count: Int { beats.load(ordering: .relaxed) }
+    }
+
+    /// `body`'s result, it canceled and `URLError(.timedOut)` thrown once
+    /// `step` passes without a beat of its `Pace`.
+    static func paced<T: Sendable>(step: Duration = step, _ body: @escaping @Sendable (Pace) async throws -> T) async throws -> T {
+        let pace = Pace()
+        return try await withThrowingTaskGroup(of: T?.self) { group in
+            group.addTask { try await body(pace) }
+            group.addTask {
+                var seen = pace.count
+                var since = ContinuousClock.now
+                while true {
+                    try await Task.sleep(for: min(step, .milliseconds(250)))
+                    let now = pace.count
+                    if now != seen {
+                        seen = now
+                        since = .now
+                    } else if ContinuousClock.now - since >= step {
+                        throw URLError(.timedOut)
+                    }
+                }
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next(), let value = first else { throw CancellationError() }
+            return value
+        }
+    }
 
     /// Whether `a` and `b` share an origin: scheme, host, and port, a
     /// scheme's own port as none.

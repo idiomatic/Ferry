@@ -134,36 +134,42 @@ public actor FileCache {
     }
 
     /// Fetches `url` to `local` by way of a partial file beside it, deleted
-    /// if the fetch fails, refusing more than `cap` bytes.
-    private static func fetch(_ url: URL, to local: URL, cap: Int64) async throws {
-        let (bytes, response) = try await Fetching.session.bytes(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.refused }
-        if response.expectedContentLength > cap { throw Failure.tooLarge }
+    /// if the fetch fails, refusing more than `cap` bytes; paced, a step
+    /// (`Fetching.step`) to answer and one for each mebibyte after, else
+    /// `URLError(.timedOut)`.
+    static func fetch(_ url: URL, to local: URL, cap: Int64, step: Duration = Fetching.step) async throws {
         let part = local.appendingPathExtension("part")
-        FileManager.default.createFile(atPath: part.path, contents: nil)
-        let out = try FileHandle(forWritingTo: part)
-        var done = false
-        defer {
-            try? out.close()
-            if !done { try? FileManager.default.removeItem(at: part) }
-        }
-        var buffer = Data(capacity: 1 << 20)
-        var total: Int64 = 0
-        for try await byte in bytes {
-            buffer.append(byte)
-            if buffer.count == 1 << 20 {
+        do {
+            try await Fetching.paced(step: step) { pace in
+                let (bytes, response) = try await Fetching.session.bytes(from: url)
+                pace.beat()
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.refused }
+                if response.expectedContentLength > cap { throw Failure.tooLarge }
+                FileManager.default.createFile(atPath: part.path, contents: nil)
+                let out = try FileHandle(forWritingTo: part)
+                defer { try? out.close() }
+                var buffer = Data(capacity: 1 << 20)
+                var total: Int64 = 0
+                for try await byte in bytes {
+                    buffer.append(byte)
+                    if buffer.count == 1 << 20 {
+                        total += Int64(buffer.count)
+                        if total > cap { throw Failure.tooLarge }
+                        try out.write(contentsOf: buffer)
+                        buffer.removeAll(keepingCapacity: true)
+                        pace.beat()
+                    }
+                }
                 total += Int64(buffer.count)
                 if total > cap { throw Failure.tooLarge }
                 try out.write(contentsOf: buffer)
-                buffer.removeAll(keepingCapacity: true)
             }
+        } catch {
+            try? FileManager.default.removeItem(at: part)
+            throw error
         }
-        total += Int64(buffer.count)
-        if total > cap { throw Failure.tooLarge }
-        try out.write(contentsOf: buffer)
         try? FileManager.default.removeItem(at: local)
         try FileManager.default.moveItem(at: part, to: local)
-        done = true
     }
 
     /// The files in `dir`, the least lately used deleted until they hold

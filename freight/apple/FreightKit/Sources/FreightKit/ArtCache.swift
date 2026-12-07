@@ -43,6 +43,10 @@ public actor ArtCache {
     /// The largest cover read: an MP4's are a few hundred kilobytes, and
     /// its range is another device's word.
     public static let largest = 32 << 20
+    /// The most pixels a cover decoded may have (100 megapixels, 400 MB
+    /// decoded): a few kilobytes of PNG can say gigapixels, and decoding
+    /// them would end the app on every launch.
+    static let largestPixels = 100_000_000
     /// How long a cover that failed isn't asked for again.
     static let retry: Duration = .seconds(30)
     /// Covers saved between prunings of the disk, besides the launch's.
@@ -121,21 +125,27 @@ public actor ArtCache {
     /// The cover's bytes, from where `reach` allows alone (a redirect
     /// followed only within its origin, by `Fetching`'s session), and no
     /// more than the cover, whatever a server sends: its address and range
-    /// are other devices' word.
-    static func fetch(_ cover: Cover, session: URLSession, reach: Reach) async -> Data? {
+    /// are other devices' word. Paced as `FileCache`'s fetches are, a step
+    /// (`Fetching.step`) to answer and one for each mebibyte after.
+    static func fetch(_ cover: Cover, session: URLSession, reach: Reach, step: Duration = Fetching.step) async -> Data? {
         guard let range = range(cover), let url = URL(string: cover.url), await reach.allows(url) else { return nil }
-        var request = URLRequest(url: url)
-        request.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range")
-        guard let (bytes, response) = try? await session.bytes(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 206 || cover.offset == 0 else { return nil }
-        var data = Data(capacity: cover.length)
-        do {
+        var asked = URLRequest(url: url)
+        asked.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range")
+        let request = asked
+        let length = cover.length
+        let offset = cover.offset
+        return try? await Fetching.paced(step: step) { pace -> Data? in
+            let (bytes, response) = try await session.bytes(for: request)
+            pace.beat()
+            guard (response as? HTTPURLResponse)?.statusCode == 206 || offset == 0 else { return nil }
+            var data = Data(capacity: length)
             for try await byte in bytes {
                 data.append(byte)
-                if data.count == cover.length { break }
+                if data.count & ((1 << 20) - 1) == 0 { pace.beat() }
+                if data.count == length { break }
             }
-        } catch { return nil }
-        return data.count == cover.length ? data : nil
+            return data.count == length ? data : nil
+        }
     }
 
     /// The bytes a cover names, first to last; none if its range is empty,
@@ -175,9 +185,14 @@ public actor ArtCache {
     }
 
     /// Decodes and scales an image, no larger than `pixels` on its longer
-    /// side.
-    private static func decode(_ data: Data?, _ pixels: Int) -> CGImage? {
-        guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    /// side; none whose header doesn't say its size, or says more than
+    /// `largestPixels`, as ImageIO may decode it whole before scaling it.
+    static func decode(_ data: Data?, _ pixels: Int) -> CGImage? {
+        guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= largestPixels / height else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: pixels,

@@ -81,14 +81,27 @@ pub const Window = struct {
     }
 };
 
+/// The longest one range request of a copy's takes: a server can be slow
+/// to answer, but not that slow.
+pub const request_ms: i64 = 60 * 1000;
+
+/// The longest a copy's file is read for, its requests together, from its
+/// first: a reader needs a few, so a server answering each just within
+/// `request_ms` (up to `max_fetched`'s 256) holds it minutes, not hours.
+/// Past it, `Timeout`, a network failure, so the file's read next time.
+pub const read_ms: i64 = 2 * 60 * 1000;
+
 /// A copy at a URL, fetched by range requests within its scope (`reach`),
-/// each within a minute, as a server can be slow to answer but not that
-/// slow; one ignoring ranges refused (`NoRanges`), rather than downloading
-/// the file.
+/// each within `request_ms`, all within `budget_ms`; one ignoring ranges
+/// refused (`NoRanges`), rather than downloading the file. One a file.
 pub const Http = struct {
     client: *std.http.Client,
     scope: reach.Scope,
     uri: std.Uri,
+    /// The whole read's time (`read_ms`; less in tests).
+    budget_ms: i64 = read_ms,
+    /// When its first request began.
+    began: ?Io.Timestamp = null,
 
     pub fn fetcher(h: *Http) Fetcher {
         return .{ .ctx = h, .fetch = fetch };
@@ -96,7 +109,13 @@ pub const Http = struct {
 
     fn fetch(ctx: *anyopaque, arena: std.mem.Allocator, offset: u64, length: u64) anyerror!Fetched {
         const h: *Http = @ptrCast(@alignCast(ctx));
-        return deadline.within(h.client.io, 60 * 1000, fetchNow, .{ h, arena, offset, length });
+        const io = h.client.io;
+        const now = Io.Timestamp.now(io, .awake);
+        const began = h.began orelse now;
+        h.began = began;
+        const left = h.budget_ms - began.durationTo(now).toMilliseconds();
+        if (left <= 0) return error.Timeout;
+        return deadline.within(io, @min(request_ms, left), fetchNow, .{ h, arena, offset, length });
     }
 
     fn fetchNow(h: *Http, arena: std.mem.Allocator, offset: u64, length: u64) !Fetched {
@@ -174,6 +193,39 @@ test "a window opened without a size learns it from its first fetch" {
     try std.testing.expectEqual(@as(u64, 100), w.size);
     _ = try w.bytes(90, 10);
     try std.testing.expectEqual(@as(u32, 1), w.requests);
+}
+
+test "a copy's read ends once its budget's spent, however each request keeps within its own" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    // Each answer under `/slow/` 150 ms late, well within a request's time.
+    const Slow = struct {
+        fn answer(_: ?*anyopaque, i: Io, _: std.mem.Allocator, request: *std.http.Server.Request, _: Io.net.IpAddress) anyerror!bool {
+            if (std.mem.startsWith(u8, request.head.target, "/slow/")) try i.sleep(.fromMilliseconds(150), .awake);
+            return false;
+        }
+    };
+    const testkit = @import("testkit.zig");
+    const served = try testkit.Served.startWith(arena, "", .{ .context = null, .function = Slow.answer });
+    defer served.stop();
+    const data = try arena.alloc(u8, 1 << 20);
+    @memset(data, 7);
+    try served.tmp.dir.createDirPath(io, "slow");
+    try served.tmp.dir.writeFile(io, .{ .sub_path = "slow/hal.bin", .data = data });
+    var h: Http = .{ .client = &served.client, .scope = .any, .uri = try std.Uri.parse(try std.fmt.allocPrint(arena, "{s}slow/hal.bin", .{served.url})), .budget_ms = 400 };
+    var w: Window = .{ .arena = arena, .fetcher = h.fetcher(), .size = data.len };
+    const began = Io.Timestamp.now(io, .awake);
+    _ = try w.bytes(0, 8);
+    var at: u64 = 0;
+    const failed = while (at < data.len) : (at += 2 * chunk) {
+        _ = w.bytes(at, 8) catch |err| break err;
+    } else return error.NeverTimedOut;
+    try std.testing.expectEqual(error.Timeout, failed);
+    try std.testing.expect(w.requests >= 2 and w.requests <= 4);
+    try std.testing.expect(began.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds() < 1000);
 }
 
 test "no more than max_fetched is fetched of a file" {
