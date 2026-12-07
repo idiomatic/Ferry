@@ -1,7 +1,8 @@
 // Transcribe Book's queue (the Mac's): one book at a time, each to its end
 // (BookTranscriber.swift), others asked meanwhile waiting their turn in the
-// order asked; a failure kept for its book's row until it's asked again,
-// the next going on. A transcript written, its owner's told, to look for
+// order asked; a failure kept, for the library's status bar, until its
+// book's asked again or another book's transcript is written, the next
+// going on. A transcript written, its owner's told, to look for
 // new books, so it's filed.
 
 #if os(macOS)
@@ -21,15 +22,21 @@ final class BookTranscriptions {
         var percent = 0
     }
 
+    /// Why a book's transcribing stopped.
+    struct Failure: Equatable {
+        let key: String
+        let name: String
+        let why: String
+    }
+
     private(set) var current: Progress?
     /// Books waiting their turn, in the order asked.
     private(set) var queue: [Book] = []
-    /// Why a book's transcribing stopped, by key, until it's asked again.
-    private(set) var failures: [String: String] = [:]
+    /// The last book whose transcribing stopped for a failure, and why,
+    /// until it's asked again or another's transcript is written.
+    private(set) var failure: Failure?
     /// Told as a book's transcript is written.
     @ObservationIgnored var onWritten: () -> Void = {}
-    /// Told as a book's transcribing stops for a failure, and why.
-    @ObservationIgnored var onFailed: (Book, String) -> Void = { _, _ in }
     @ObservationIgnored private let library: Library
     @ObservationIgnored private var transcriber: AnyObject?
 
@@ -37,7 +44,7 @@ final class BookTranscriptions {
 
     /// Transcribes `book` now, or once those ahead are done.
     func add(_ book: Book) {
-        failures[book.key] = nil
+        if failure?.key == book.key { failure = nil }
         guard current?.key != book.key, !queue.contains(where: { $0.key == book.key }) else { return }
         if current != nil {
             queue.append(book)
@@ -76,9 +83,10 @@ final class BookTranscriptions {
                 current = Progress(key: book.key, name: book.name, done: t.done, total: t.total, percent: t.percent)
                 return
             }
-            if !t.finished, let why = t.failure {
-                failures[book.key] = why
-                onFailed(book, why)
+            if t.finished {
+                failure = nil
+            } else if let why = t.failure {
+                failure = Failure(key: book.key, name: book.name, why: why)
             }
             current = nil
             transcriber = nil

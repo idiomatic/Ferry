@@ -82,7 +82,6 @@ From the code review, security audit, and documentation audit of 2026-12-03 (the
 
 ### Medium
 
-* **The spec's transcribing status on a page contradicts itself** (code review, 2026-12-07): [AGENTS.md](AGENTS.md#transcripts)'s Made on a Mac promises "Waiting to transcribe, 2 in line" and a failure on its page until asked again, and also that the page and row say nothing of it, as built; a failure now shows 6 seconds in the status bar alone. Fix: drop the page's wording, and keep a failure shown until asked again, or a `Limit:`.
 * **A read failing for now is filed unreadable:** [crawl.zig:167](core/src/book/crawl.zig:167) files every failed read as `x/<path>`, timeouts and `DeviceAway` too, though AGENTS.md keeps the key it had or leaves it unfiled; a flaky crawl takes tracks out of their books. Tell unreadable (`Malformed`, `Truncated`) from unread.
 * **Each crawl leaks its tracks' strings:** [crawl.zig:346](core/src/book/crawl.zig:346)'s `keep` copies tags and descriptions into `smp_allocator`, never freed; the app's process grows by every crawl.
 * **`art` from synced fields names any path:** [capi.zig:362](core/src/capi.zig:362) passes a member's `art` (any source, any path) to the app's cover fetch. Its range is now bounded, checked for overflow, and streamed, and another device's source at this device's own network refused, by FreightKit's `ArtCache` and `Reach` (whose own limit is [Freight's](../freight/AGENTS.md#freightkit)); a cover still may be any file on any source. Take only a held copy of one of the book's tracks.

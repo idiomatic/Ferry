@@ -194,8 +194,6 @@ final class Model {
             // A transcript written: filed as its book's, by looking.
             let transcriptions = BookTranscriptions(library: lib)
             transcriptions.onWritten = { Task { await sharing.refresh() } }
-            // Said in the library's status bar too, as its page may not show.
-            transcriptions.onFailed = { book, why in sharing.say("Couldn't transcribe \(book.name): \(why)") }
             bookTranscriptions = transcriptions
             #endif
             // The books read off the main thread, the shelves saying so

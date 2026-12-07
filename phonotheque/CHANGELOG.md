@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* On the Mac, a Transcribe Book that fails stays in the library window's status bar ("Couldn't transcribe Dune: …") until that book's transcription is asked for again or another book's transcript is written, instead of 6 seconds.
 * A place in a book's first 10 seconds isn't kept, as Cinematheque's isn't: going back to the start and pausing plays it from the beginning next time, and an earlier place is forgotten; a finished mark stays.
 * Fixed: a book wanted while its source was away (a NAS asleep at launch, say) wasn't downloaded once the source came back, not even by Look for New Books, until something else was wanted or the app was opened again; downloads are now brought up to date after each sync (every minute) and each Look for New Books, as Cinematheque's are, the books read again only when that fetched or deleted something, so an idle app does no work each minute.
 * Fixed: Refresh Cover and Details could drop a book's cover that another source gave (its NAS asleep, say), or one embedded in a track that couldn't be read again; a refresh now drops a cover only where the source it came from no longer has it.
