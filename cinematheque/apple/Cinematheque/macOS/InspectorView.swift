@@ -131,7 +131,7 @@ struct InspectorView: View {
         }
     }
 
-    /// A season's episodes, each playing on through the season, or a
+    /// A season's episodes, each playing on through the series, or a
     /// movie's versions (e.g., a director's cut), each alone.
     private func itemList(_ detail: TitleDetail) -> some View {
         let items = Playback.items(detail, season: tile.season)
@@ -139,9 +139,9 @@ struct InspectorView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(episodes ? "Episodes" : "Versions").font(.headline)
                 .padding(.bottom, 6)
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+            ForEach(items) { item in
                 ItemRow(item: item, detail: detail, quality: quality, widest: items.widestRuntime) {
-                    if let request = Playback.request(detail, items: episodes ? items : [item], from: episodes ? index : 0, quality: quality) { play(request) }
+                    if let request = Playback.request(detail, item: item, quality: quality) { play(request) }
                 }
                 Divider()
             }

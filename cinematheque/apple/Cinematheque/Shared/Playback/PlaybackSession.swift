@@ -2,9 +2,10 @@ import AVFoundation
 import FreightKit
 import os
 
-/// Plays a request's queue straight from sources, one item after
-/// another, keeping each item's progress: every 10 seconds of playing (but
-/// not within the first 10, where a resume's seek may not have landed),
+/// Plays a request's item straight from sources, then each episode after
+/// it (`Playback.after`) to the series' last, keeping each item's
+/// progress: every 10 seconds of playing (but not within the first 10,
+/// where a resume's seek may not have landed),
 /// where it's paused, and where it's closed, so stopping within the first
 /// 10 seconds deletes it (the core's rule); and marking each item watched
 /// at its end. A copy that fails, loading or mid-play, gives way to the
@@ -12,23 +13,27 @@ import os
 /// platforms' views.
 @MainActor
 final class PlaybackSession {
-    /// The whole queue up front: it goes on to the next item at each one's
-    /// end by itself.
+    /// The item playing and, once it's chosen and checked, the one after
+    /// it, never more: it goes on to that one at the end by itself, without
+    /// a gap, as it buffers it ahead.
     let player: AVQueuePlayer
     /// Called as each item starts, e.g., for a window's title.
     var onItem: ((PlayRequest.Entry) -> Void)?
-    /// Called once the queue's last item has played to its end.
+    /// Called once an item has played to its end with none after it.
     var onFinished: (() -> Void)?
-    /// Called when an item that hadn't begun (the next in the queue) has
+    /// Called when an item that hadn't begun (the next, queued) has
     /// no copy that answers, said already: the players leave, as Play's
     /// does when nothing loads.
     var onGaveUp: (() -> Void)?
-    /// The queue's last player item.
-    private var last: ObjectIdentifier?
     private let library: Library
+    /// Readies what describing an item takes (its cover), as `init` was
+    /// given, before it's handed to the player.
+    private let ready: (PlayRequest.Entry) async -> Void
     /// Describes each player item, as `init` was given.
     private let describe: (AVPlayerItem, PlayRequest.Entry) -> Void
     private let start: Double
+    /// The quality chosen, for the items after the first.
+    private let quality: String?
     /// Each queued player item's item key and title.
     private var entries: [ObjectIdentifier: PlayRequest.Entry] = [:]
     /// The item playing.
@@ -72,49 +77,109 @@ final class PlaybackSession {
     static let log = Logger(subsystem: "com.rbrian.cinematheque", category: "playback")
 
     /// `prepare` may describe each player item, e.g., with metadata for a
-    /// system player's info panel. Nothing's queued until `prepare`, which
-    /// checks each item's copies first.
-    init(request: PlayRequest, library: Library, prepare: @escaping (AVPlayerItem, PlayRequest.Entry) -> Void = { _, _ in }) {
+    /// system player's info panel, from what `ready` readied for its item
+    /// as it was handed over. Nothing's queued until `prepare` (this
+    /// type's), which checks the item's copies first.
+    init(request: PlayRequest, library: Library, ready: @escaping (PlayRequest.Entry) async -> Void = { _ in }, prepare: @escaping (AVPlayerItem, PlayRequest.Entry) -> Void = { _, _ in }) {
         self.library = library
+        self.ready = ready
         describe = prepare
         start = request.start
+        quality = request.quality
         item = request.first.item
-        requested = [request.first] + request.queue
+        requested = request.first
         player = AVQueuePlayer()
     }
 
-    /// What the request asked to play, in order, queued by `prepare`.
-    private let requested: [PlayRequest.Entry]
+    /// What the request asked to play, queued by `prepare`.
+    private let requested: PlayRequest.Entry
 
-    /// Queues each requested item, each of its copies `Reach` allows alone
-    /// (`Failover.playable`), as a queue player loads its first item and
-    /// buffers the next as soon as they're handed to it: an item with none
-    /// left is left out, and with the first left out, nothing's queued
-    /// (nothing loads, which the players say). Checked at once, so a host
-    /// slow to resolve holds the start up once, not once an item.
+    /// `entry` with only the copies `Reach` allows (`Failover.playable`),
+    /// checked before the player's handed it, as a queue player loads its
+    /// first item and buffers the next as soon as it has them; nil if none
+    /// is left.
+    private func checked(_ entry: PlayRequest.Entry) async -> PlayRequest.Entry? {
+        let copies = [entry.url] + entry.alternates
+        let urls = await failover.playable(copies)
+        for url in copies where !urls.contains(url) { noted(entry)(.refused(url)) }
+        guard let first = urls.first else {
+            Self.log.notice("Playing \(entry.item, privacy: .public): no copy it may play from")
+            return nil
+        }
+        var checked = entry.copy(first, of: urls)
+        // The chosen quality's that are left race.
+        checked.contenders = max(1, copies.prefix(entry.contenders).filter(urls.contains).count)
+        return checked
+    }
+
+    /// Hands the player `entry`, after what it has; returns its item.
+    private func queue(_ entry: PlayRequest.Entry) -> AVPlayerItem {
+        let playerItem = AVPlayerItem(url: entry.url)
+        describe(playerItem, entry)
+        entries[ObjectIdentifier(playerItem)] = entry
+        player.insert(playerItem, after: nil)
+        return playerItem
+    }
+
+    /// Queues the requested item, if it has a copy it may play from; else
+    /// nothing's queued (nothing loads, which the players say).
     private func enqueue() async {
-        let failover = failover
-        let checks = requested.map { entry in Task { await failover.playable([entry.url] + entry.alternates) } }
-        var allowed: [[URL]] = []
-        for check in checks { allowed.append(await check.value) }
+        guard let entry = await checked(requested), !closed else { return }
+        await ready(entry)
         guard !closed else { return }
-        for (entry, urls) in zip(requested, allowed) {
-            let copies = [entry.url] + entry.alternates
-            for url in copies where !urls.contains(url) { noted(entry)(.refused(url)) }
-            guard let first = urls.first else {
-                Self.log.notice("Playing \(entry.item, privacy: .public): no copy it may play from")
-                if entry == requested.first { return }
+        _ = queue(entry)
+    }
+
+    /// What's after the item playing: the item it's for (its full key), and
+    /// whether the one after it is being chosen, is queued, or there's none.
+    private var following: (item: String, next: Next)?
+    private enum Next { case choosing, queued, none }
+    /// Choosing the one after, canceled as it closes.
+    private var choosing: Task<Void, Never>?
+    /// An item ended while the one after it was still being chosen.
+    private var endedEarly = false
+
+    /// As `entry` starts, hands the player the episode after it
+    /// (`Playback.after`), its copies checked (`checked`), described (its
+    /// own season's cover readied, `ready`), and raced, so it plays on at the end without a gap; one with no copy
+    /// it may play from is passed over, as the one after it is tried.
+    private func chooseNext(after entry: PlayRequest.Entry) {
+        guard following?.item != entry.item else { return }
+        following = (entry.item, .choosing)
+        choosing?.cancel()
+        choosing = Task {
+            let next = await playable(after: entry.item)
+            if let next { await ready(next) }
+            guard !Task.isCancelled, !closed, following?.item == entry.item else { return }
+            following = (entry.item, next == nil ? .none : .queued)
+            guard let next else {
+                if endedEarly { onFinished?() }
+                return
+            }
+            let playerItem = queue(next)
+            if endedEarly {
+                // It played out meanwhile: on with this one.
+                endedEarly = false
+                player.play()
+            }
+            _ = await prefer(playerItem)
+        }
+    }
+
+    /// The first item after `item` (its full key) with a copy it may play
+    /// from, of its title's details as they are now; nil if none.
+    private func playable(after item: String) async -> PlayRequest.Entry? {
+        guard let key = ItemKey(item), let detail = await library.loadDetail(key.title) else { return nil }
+        var at = key.item
+        while let next = Playback.after(at, in: detail), !Task.isCancelled, !closed {
+            at = next.key
+            guard let entry = Playback.entry(next, in: detail, quality: quality) else {
+                Self.log.notice("Playing \(detail.key, privacy: .public)/\(at, privacy: .public): no copy; passed over")
                 continue
             }
-            var checked = entry.copy(first, of: urls)
-            // The chosen quality's that are left race.
-            checked.contenders = max(1, copies.prefix(entry.contenders).filter(urls.contains).count)
-            let playerItem = AVPlayerItem(url: checked.url)
-            describe(playerItem, checked)
-            entries[ObjectIdentifier(playerItem)] = checked
-            last = ObjectIdentifier(playerItem)
-            player.insert(playerItem, after: nil)
+            if let checked = await checked(entry) { return checked }
         }
+        return nil
     }
 
     /// Readies the first item, paused, at the request's start (resuming,
@@ -226,10 +291,8 @@ final class PlaybackSession {
     private func replace(_ old: AVPlayerItem, with entry: PlayRequest.Entry) -> AVPlayerItem {
         let replacement = AVPlayerItem(url: entry.url)
         describe(replacement, entry)
-        let id = ObjectIdentifier(old)
-        entries[id] = nil
+        entries[ObjectIdentifier(old)] = nil
         entries[ObjectIdentifier(replacement)] = entry
-        if last == id { last = ObjectIdentifier(replacement) }
         if player.items().contains(old) {
             player.insert(replacement, after: old)
             player.remove(old)
@@ -263,11 +326,7 @@ final class PlaybackSession {
     /// Plays, from where it's readied (`prepare`), keeping progress.
     func play() {
         player.play()
-        // The rest of the queue, each from the copy whose server answers
-        // first, before it comes up.
-        Task {
-            for queued in player.items().dropFirst() where !closed { _ = await prefer(queued) }
-        }
+        if let first = player.currentItem.flatMap({ entries[ObjectIdentifier($0)] }) { chooseNext(after: first) }
         // The observers hop to the main actor by a task, in order, rather
         // than assuming it: AVFoundation may call from another thread.
         current = player.observe(\.currentItem, options: [.new]) { [weak self] player, _ in
@@ -276,6 +335,7 @@ final class PlaybackSession {
                 guard let self, !self.closed, let id, let entry = self.entries[id] else { return }
                 self.item = entry.item
                 self.onItem?(entry)
+                self.chooseNext(after: entry)
                 // A queued item that doesn't load fails over as it fails
                 // (`troubled`).
                 self.noteStreaming()
@@ -320,7 +380,14 @@ final class PlaybackSession {
             MainActor.assumeIsolated {
                 guard let self, let id, let entry = self.entries[id] else { return }
                 self.library.markWatched([entry.item])
-                if id == self.last { self.onFinished?() }
+                // The one after it, if it's still being chosen, plays once
+                // it is; with none, it's finished.
+                guard let following = self.following, following.item == entry.item else { return }
+                switch following.next {
+                case .choosing: self.endedEarly = true
+                case .queued: break
+                case .none: self.onFinished?()
+                }
             }
         }
     }
@@ -430,6 +497,7 @@ final class PlaybackSession {
         status?.invalidate()
         watch?.stop()
         preparing?.cancel()
+        choosing?.cancel()
         for task in recovering.values { task.cancel() }
         if player.rate != 0 { stopped() }
         player.pause()

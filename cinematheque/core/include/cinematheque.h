@@ -275,8 +275,10 @@ typedef struct {
 // its number its month and day, aired its date, else NULL); its label and
 // its name in a list; its fields and qualities; this person's position and
 // duration (ms) and whether it's watched; whether Play plays it (next); a
-// movie's item's version (empty for an episode); and whether it was
-// described from one of its files as that file is now.
+// movie's item's version (empty for an episode); whether it was
+// described from one of its files as that file is now; and the key of the
+// item that plays on after it (its season's next episode, else the next
+// season's first; NULL after the series' last, a special, or a movie's).
 typedef struct {
     const char *key;
     int season;
@@ -294,6 +296,7 @@ typedef struct {
     bool next;
     const char *version;
     bool described;
+    const char *after;
 } cq_item;
 // One title in full: its key, name, year (-1 if none), metadata, covers by
 // field, items in order (each season's episodes by number, specials last; a

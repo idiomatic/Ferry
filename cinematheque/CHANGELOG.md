@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Playing on no longer stops one season past where it began: it goes on through every later season to the series' last episode (not into specials), then the player leaves. Each next episode is chosen as the one before starts and handed to the player ahead, alone, so it begins without a gap; one with no copy this device may play from is passed over. The Apple TV's info panel shows each episode's own season's cover.
 * Fixed: on Linux, a second `serve` started with another, both wanting the web client's port 8008, could fail ("error: Unexpected") rather than taking a free port (Ferry's fix).
 * The Mac's ⋯ on a movie's or season's details, and an item's or tile's context menu, show what's downloaded in Finder again, at once as it comes, and a folder of this Mac's too: a file was looked for with its copy's token in its name, so never found.
 * The Mac's Downloaded shelf shows what's coming from the moment it's asked for (waiting its turn or for room, or under way), not only what's here: its cover dimmed, as the Home Screen dims an app downloading, with its download's ring over it, spinning while it waits and filling as it comes; clicking the ring stops it, taking it off the shelf. It brightens once it's all here.

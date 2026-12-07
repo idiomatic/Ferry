@@ -66,7 +66,8 @@ pub const QualityJson = struct { label: []const u8, name: []const u8, short: []c
 /// special's or dated episode's title alone, else its label); and whether
 /// it's `next`, the one Play plays of its season (or of the movie's
 /// versions): the latest in progress, else the first unwatched after the
-/// last watched, else the first unwatched, else the first.
+/// last watched, else the first unwatched, else the first; and the key of
+/// the one played `after` it (see `markAfter`).
 pub const ItemJson = struct {
     key: []const u8,
     season: ?u16,
@@ -86,6 +87,8 @@ pub const ItemJson = struct {
     /// Whether it was described from one of its files as that file is now
     /// (its `read` field), else players describe it as it's shown.
     described: bool = false,
+    /// The item that plays on after it, if any (`markAfter`).
+    after: ?[]const u8 = null,
 };
 
 /// Whether an item's `read` field (see `art.itemRead`) is one of its
@@ -265,6 +268,7 @@ pub fn title(db: *Db, arena: std.mem.Allocator, key: []const u8) !Title {
     try shortNames(arena, items);
     std.mem.sort(ItemJson, items, {}, inOrder);
     const seasons = try markNext(arena, items);
+    markAfter(items);
     var fields: std.StringArrayHashMapUnmanaged([]const u8) = .empty;
     var covers: std.StringArrayHashMapUnmanaged(CoverJson) = .empty;
     for (d.fields.keys(), d.fields.values()) |k, v| {
@@ -528,6 +532,77 @@ fn markNext(arena: std.mem.Allocator, items: []ItemJson) ![]const u16 {
         start = end;
     }
     return seasons.items;
+}
+
+/// Marks what plays on after each episode, as `ItemJson.after`: the next
+/// in order, its season's next, else the next season's first (past a gap
+/// in seasons' numbers), so a series plays on to its last episode; none
+/// after that, nor after a special (season 0, ordered last) or into one,
+/// nor after a movie's version.
+fn markAfter(items: []ItemJson) void {
+    for (items, 0..) |*item, i| {
+        item.after = null;
+        const season = item.season orelse continue;
+        if (season == 0 or i + 1 == items.len) continue;
+        const next = items[i + 1];
+        if ((next.season orelse 0) == 0) continue;
+        item.after = next.key;
+    }
+}
+
+test "what plays on after each episode, across seasons, to the last" {
+    const blank: ItemJson = .{ .key = "", .season = null, .number = null, .aired = null, .label = "", .name = "", .fields = .{}, .qualities = &.{}, .position = 0, .duration = 0, .watched = false, .next = false };
+    const Ep = struct { key: []const u8, season: ?u16, number: ?u16 };
+    // Seasons 1, 2, and 4 (no 3), a special, out of order.
+    const eps = [_]Ep{
+        .{ .key = "e/s04e01", .season = 4, .number = 1 },
+        .{ .key = "e/s00-pilot", .season = 0, .number = null },
+        .{ .key = "e/s01e02", .season = 1, .number = 2 },
+        .{ .key = "e/s02e01", .season = 2, .number = 1 },
+        .{ .key = "e/s01e01", .season = 1, .number = 1 },
+        .{ .key = "e/s02e02", .season = 2, .number = 2 },
+        .{ .key = "e/s04e02", .season = 4, .number = 2 },
+    };
+    var items: [eps.len]ItemJson = @splat(blank);
+    for (eps, &items) |e, *item| {
+        item.key = e.key;
+        item.season = e.season;
+        item.number = e.number;
+    }
+    std.mem.sort(ItemJson, &items, {}, inOrder);
+    markAfter(&items);
+    const want = [_]struct { []const u8, ?[]const u8 }{
+        .{ "e/s01e01", "e/s01e02" },
+        // A season's last, the next season's first.
+        .{ "e/s01e02", "e/s02e01" },
+        .{ "e/s02e01", "e/s02e02" },
+        // Past the gap: season 4's first.
+        .{ "e/s02e02", "e/s04e01" },
+        .{ "e/s04e01", "e/s04e02" },
+        // The series' last: nothing, not the special after it.
+        .{ "e/s04e02", null },
+        // A special: nothing.
+        .{ "e/s00-pilot", null },
+    };
+    for (want, items) |w, item| {
+        try std.testing.expectEqualStrings(w[0], item.key);
+        if (w[1]) |a| try std.testing.expectEqualStrings(a, item.after.?) else try std.testing.expect(item.after == null);
+    }
+
+    // A movie's versions: nothing after either.
+    var versions = [_]ItemJson{ blank, blank };
+    versions[0].key = "v/-";
+    versions[1].key = "v/extended";
+    markAfter(&versions);
+    try std.testing.expect(versions[0].after == null and versions[1].after == null);
+
+    // A series of specials alone, and one episode alone: nothing.
+    var lone = [_]ItemJson{blank};
+    lone[0].key = "e/s01e01";
+    lone[0].season = 1;
+    lone[0].number = 1;
+    markAfter(&lone);
+    try std.testing.expect(lone[0].after == null);
 }
 
 test "items in order, each season's next, and qualities' heights" {

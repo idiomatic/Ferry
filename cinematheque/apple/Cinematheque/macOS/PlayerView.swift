@@ -20,7 +20,8 @@ extension EnvironmentValues {
 }
 
 /// Playing in the library's window, filling it, over the browser (which
-/// keeps its place): Back, or Escape, or the queue's end, returns to it.
+/// keeps its place): Back, or Escape, or the end of the last it plays on
+/// to, returns to it.
 struct WindowPlayer: View {
     let request: PlayRequest
     let close: () -> Void
@@ -299,8 +300,8 @@ private final class KeyedPlayerView: AVPlayerView {
         return true
     }
 
-    /// Turns captions on, in the languages preferred (the rest of the queue
-    /// too), or off; beeps if the item has none.
+    /// Turns captions on, in the languages preferred (the items it plays
+    /// on to too), or off; beeps if the item has none.
     private func toggleCaptions(_ player: AVPlayer) {
         guard let item = player.currentItem else { return }
         Task { @MainActor in

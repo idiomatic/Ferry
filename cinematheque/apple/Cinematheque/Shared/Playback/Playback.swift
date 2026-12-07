@@ -2,8 +2,9 @@ import Foundation
 import FreightKit
 
 /// What to play: a copy's URL, the item it's a copy of (for its progress),
-/// where to start, and what to play after it (e.g., the rest of a season).
-/// Each comes with the item's other copies, to play if one doesn't load.
+/// where to start, and the quality chosen, in which each episode played on
+/// after it plays (`Playback.after`). Each comes with the item's other
+/// copies, to play if one doesn't load.
 struct PlayRequest: Codable, Hashable, Identifiable {
     struct Entry: Codable, Hashable {
         var url: URL
@@ -31,26 +32,27 @@ struct PlayRequest: Codable, Hashable, Identifiable {
     /// What plays first, and where in it.
     let first: Entry
     let start: Double
-    var queue: [Entry] = []
+    /// The quality chosen, for the episodes played on after the first.
+    var quality: String?
     /// Itself, for presenting a player by it.
     var id: Self { self }
 
     /// The same, from its first item's beginning (Start Over).
-    var fromBeginning: PlayRequest { PlayRequest(first: first, start: 0, queue: queue) }
+    var fromBeginning: PlayRequest { PlayRequest(first: first, start: 0, quality: quality) }
 }
 
-/// What to play next, and the queue after it.
+/// What to play, and what plays on after it.
 enum Playback {
     /// A movie's first item, resuming where this person left off; or a
     /// season's episode in progress (the latest, if more than one), else its
-    /// next unwatched (or its first, if all are watched), with the rest of
-    /// the season queued after it (`fromBeginning` for Start Over). In the
+    /// next unwatched (or its first, if all are watched), playing on after
+    /// it (`after`; `fromBeginning` for Start Over). In the
     /// `quality` chosen, if its items have it, else the one Play plays, so
     /// every way of playing them (a tile's, a series') plays the same.
     static func next(in detail: TitleDetail, season: Int?, quality: String? = nil) -> PlayRequest? {
         let items = items(detail, season: season)
         guard !items.isEmpty else { return nil }
-        return request(detail, items: items, from: nextIndex(items), quality: detail.quality(for: items, chosen: quality))
+        return request(detail, item: items[nextIndex(items)], quality: detail.quality(for: items, chosen: quality))
     }
 
     /// Which of `items` Play plays, as the core marks it (`next`).
@@ -64,28 +66,30 @@ enum Playback {
         return detail.items.filter { $0.episode?.season == season }
     }
 
-    /// What plays on after a season's `items`: the next season's episodes,
-    /// in the core's order; none after the last season, a special, or a
-    /// movie. Only the next, so a long series' every episode isn't queued
-    /// and raced up front.
-    static func following(_ items: [TitleDetail.Item], in detail: TitleDetail) -> [TitleDetail.Item] {
-        guard let season = items.last?.episode?.season, season != 0,
-              let next = detail.items.compactMap({ $0.episode?.season }).filter({ $0 > season }).min() else { return [] }
-        return detail.items.filter { $0.episode?.season == next }
+    /// The episode that plays on after `item` (its key within `detail`):
+    /// its season's next, else the next season's first, to the series'
+    /// last; none after that, a special, or a movie, as the core decides
+    /// (`TitleDetail.Item.after`). Asked by every player as each episode
+    /// starts, so only the next is ever handed to the player ahead.
+    static func after(_ item: String, in detail: TitleDetail) -> TitleDetail.Item? {
+        guard let next = detail.items.first(where: { $0.key == item })?.after else { return nil }
+        return detail.items.first { $0.key == next }
     }
 
-    /// Plays `items[index]`, where this person left off unless watched, then
-    /// the rest in order, then the next season's (`following`).
-    static func request(_ detail: TitleDetail, items: [TitleDetail.Item], from index: Int, quality: String? = nil) -> PlayRequest? {
-        let queue = (items[index...] + following(items, in: detail)).compactMap { item -> PlayRequest.Entry? in
-            let ordered = copies(item, quality: quality, in: detail)
-            let urls = ordered.copies.compactMap { URL(string: $0.url) }
-            guard let url = urls.first else { return nil }
-            return .init(url: url, item: "\(detail.key)/\(item.key)", title: name(item, in: detail), alternates: Array(urls.dropFirst()), contenders: max(1, min(ordered.contenders, urls.count)))
-        }
-        guard let first = queue.first else { return nil }
-        let item = items[index]
-        return PlayRequest(first: first, start: item.watched ? 0 : Double(item.position) / 1000, queue: Array(queue.dropFirst()))
+    /// Plays `item`, where this person left off unless watched, then plays
+    /// on (`after`).
+    static func request(_ detail: TitleDetail, item: TitleDetail.Item, quality: String? = nil) -> PlayRequest? {
+        guard let first = entry(item, in: detail, quality: quality) else { return nil }
+        return PlayRequest(first: first, start: item.watched ? 0 : Double(item.position) / 1000, quality: quality)
+    }
+
+    /// `item`'s copies to play, in `quality` or the nearest it has
+    /// (`copies`); nil if it has none.
+    static func entry(_ item: TitleDetail.Item, in detail: TitleDetail, quality: String?) -> PlayRequest.Entry? {
+        let ordered = copies(item, quality: quality, in: detail)
+        let urls = ordered.copies.compactMap { URL(string: $0.url) }
+        guard let url = urls.first else { return nil }
+        return .init(url: url, item: "\(detail.key)/\(item.key)", title: name(item, in: detail), alternates: Array(urls.dropFirst()), contenders: max(1, min(ordered.contenders, urls.count)))
     }
 
     /// An item's qualities in the order to play them: the chosen one, then

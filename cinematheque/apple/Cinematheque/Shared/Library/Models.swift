@@ -202,6 +202,9 @@ nonisolated struct TitleDetail: Equatable {
         /// Whether it was described from one of its files as that file is
         /// now, as the core decides; else it's described as it's shown.
         let described: Bool?
+        /// The key of the item that plays on after it, as the core
+        /// decides (`Playback.after`).
+        let after: String?
         var id: String { key }
         /// What it holds, hashed as it's read.
         private var digest = 0
@@ -228,6 +231,7 @@ nonisolated struct TitleDetail: Equatable {
             h.combine(next)
             h.combine(version)
             h.combine(described)
+            h.combine(after)
             digest = h.finalize()
         }
     }
@@ -288,6 +292,7 @@ extension TitleDetail.Item {
         next = i.next
         version = String(cString: i.version)
         described = i.described
+        after = string(i.after)
         sign()
     }
 }

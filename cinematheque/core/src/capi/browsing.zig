@@ -98,6 +98,7 @@ fn title(lib: *Library, arena: std.mem.Allocator, out: *c.cq_title_detail, key: 
             .next = item.next,
             .version = try z(arena, item.version),
             .described = item.described,
+            .after = if (item.after) |a| try z(arena, a) else null,
         };
     }
     const fields = try fieldsOf(arena, t.fields);

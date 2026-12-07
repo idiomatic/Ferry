@@ -97,8 +97,7 @@ struct PlaysFullScreen: ViewModifier {
             try? await Task.sleep(for: .seconds(Platform.fade))
         }
         guard !Task.isCancelled else { return abandon() }
-        let artwork = await TVPlayer.artwork(request, library)
-        let session = TVPlayer.session(request, library, artwork: artwork)
+        let session = TVPlayer.session(request, library)
         // Superseded, it stops loading at once.
         await withTaskCancellationHandler {
             await session.prepare()
@@ -212,7 +211,8 @@ final class TVPlayer: NSObject, AVPlayerViewControllerDelegate {
         controller.appliesPreferredDisplayCriteriaAutomatically = false
         session.player.volume = 0
         session.onGaveUp = { [weak self] in self?.leave() }
-        // Its queue played out, it leaves, rather than spinning over none.
+        // Its last episode played out, it leaves, rather than spinning
+        // over none.
         session.onFinished = { [weak self] in self?.leave() }
         let center = NotificationCenter.default
         observers = [
@@ -418,42 +418,56 @@ final class TVPlayer: NSObject, AVPlayerViewControllerDelegate {
         await Self.switched(manager, since: ContinuousClock().now)
     }
 
-    /// A session for `request`, its items described for the info panel.
-    @MainActor static func session(_ request: PlayRequest, _ library: Library, artwork: Data?) -> PlaybackSession {
-        let descriptions = descriptions(request, library)
-        return PlaybackSession(request: request, library: library) { playerItem, entry in
-            playerItem.externalMetadata = metadata(title: entry.title, description: descriptions[entry.item], artwork: artwork)
+    /// A session for `request`, its items described for the info panel:
+    /// each by its title, description, and its own season's cover, read as
+    /// it's handed to the player.
+    @MainActor static func session(_ request: PlayRequest, _ library: Library) -> PlaybackSession {
+        let covers = Covers()
+        return PlaybackSession(request: request, library: library) { entry in
+            await covers.ready(entry, library)
+        } prepare: { playerItem, entry in
+            playerItem.externalMetadata = metadata(title: entry.title, description: description(entry, library), artwork: covers.artwork(entry))
         }
     }
 
-    /// The cover of what's playing (a movie's, or the season's), as JPEG,
-    /// for the info panel and Now Playing, which asks for it; none if it
-    /// takes longer than the page's fade to come (from the cover cache, it
+    /// Each season's cover (else its title's), as JPEG, for the info
+    /// panel and Now Playing, which asks for it: read for each item as
+    /// it's handed to the player, once a season; none for one that takes
+    /// longer than the page's fade to come (from the cover cache, it
     /// doesn't).
-    @MainActor static func artwork(_ request: PlayRequest, _ library: Library) async -> Data? {
-        guard let key = ItemKey(request.first.item),
-              let cover = (library.tiles.first { $0.id == key.tile } ?? library.tiles.first { $0.key == key.title })?.cover else { return nil }
-        return await withTaskGroup(of: Data?.self) { group in
-            group.addTask { await ArtCache.shared.image(cover, .large).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) } }
-            group.addTask { try? await Task.sleep(for: .seconds(Platform.fade)); return nil }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
+    @MainActor final class Covers {
+        private var read: [String: Data?] = [:]
+
+        /// The cover of `entry`'s season (a movie's, its own), as its
+        /// page shows it, else its title's.
+        func ready(_ entry: PlayRequest.Entry, _ library: Library) async {
+            guard let key = ItemKey(entry.item), read[key.tile] == nil else { return }
+            let tile = library.tiles.first { $0.id == key.tile }
+            guard let cover = tile?.cover ?? library.tiles.first(where: { $0.key == key.title && $0.season == nil })?.cover else {
+                read[key.tile] = .some(nil)
+                return
+            }
+            read[key.tile] = await withTaskGroup(of: Data?.self) { group in
+                group.addTask { await ArtCache.shared.image(cover, .large).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.8) } }
+                group.addTask { try? await Task.sleep(for: .seconds(Platform.fade)); return nil }
+                let first = await group.next() ?? nil
+                group.cancelAll()
+                return first
+            }
+        }
+
+        /// What `ready` read for `entry`'s season.
+        func artwork(_ entry: PlayRequest.Entry) -> Data? {
+            ItemKey(entry.item).flatMap { read[$0.tile] ?? nil }
         }
     }
 
-    /// Each queued item's description (an episode's, else its title's).
-    private static func descriptions(_ request: PlayRequest, _ library: Library) -> [String: String] {
-        let first = request.first
-        var out: [String: String] = [:]
-        var details: [String: TitleDetail] = [:]
-        for entry in [first] + request.queue {
-            guard let key = ItemKey(entry.item) else { continue }
-            if details[key.title] == nil { details[key.title] = library.detail(key.title) }
-            let detail = details[key.title]
-            out[entry.item] = detail?.items.first { $0.key == key.item }?.fields["description"] ?? detail?.fields["description"]
-        }
-        return out
+    /// An item's description (an episode's, else its title's), as it's
+    /// handed to the player: its title's details are read already, for
+    /// choosing it.
+    private static func description(_ entry: PlayRequest.Entry, _ library: Library) -> String? {
+        guard let key = ItemKey(entry.item), let detail = library.detail(key.title) else { return nil }
+        return detail.items.first { $0.key == key.item }?.fields["description"] ?? detail.fields["description"]
     }
 
     private static func metadata(title: String, description: String?, artwork: Data?) -> [AVMetadataItem] {

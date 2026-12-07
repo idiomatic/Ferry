@@ -152,7 +152,7 @@ Where a source's files are all one quality though nothing says so (everything on
 ## Watching
 
 * **Browsing:** by cover art: movies, and each series by season. A series' tile shows the season you'd watch next.
-* **Playing** resumes where you left off, on any of your devices. A season plays on from the episode you're partway through, else its next unwatched one, and on into the next season.
+* **Playing** resumes where you left off, on any of your devices. A season plays on from the episode you're partway through, else its next unwatched one, and on through every later season to the series' last episode (specials aside).
 * **Starting over:** Start Over, or stopping within the first 10 seconds, which forgets where you were, so going back to the start sticks.
 * **Covers and descriptions** come from your sources:
   * a `poster.jpg` beside a movie, or a `season01-poster.jpg` beside a series, if you keep them;

@@ -179,15 +179,14 @@ struct TitlePage: View {
         #endif
     }
 
-    /// A season's episodes, each playing on through the season, or a
+    /// A season's episodes, each playing on through the series, or a
     /// movie's versions, each alone, by name.
     private func itemList(_ detail: TitleDetail, items: [TitleDetail.Item], episodes: Bool) -> some View {
         VStack(alignment: .leading, spacing: Self.spacing.items) {
             Text(episodes ? "Episodes" : "Versions").font(.headline)
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+            ForEach(items) { item in
                 Button {
-                    let queue = episodes ? items : [item]
-                    playing = Playback.request(detail, items: queue, from: episodes ? index : 0, quality: detail.quality(for: queue, chosen: quality))
+                    playing = Playback.request(detail, item: item, quality: detail.quality(for: episodes ? items : [item], chosen: quality))
                 } label: {
                     ItemLine(item: item, name: episodes ? nil : item.label, widest: items.widestRuntime)
                         #if os(iOS)
