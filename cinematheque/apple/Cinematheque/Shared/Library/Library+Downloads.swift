@@ -109,8 +109,42 @@ extension Library {
         reloadDownloads()
     }
 
+    /// Reads this Mac's downloads now, on the main thread, as a change made
+    /// here wants them at once (a pop-up's choice shown as chosen).
     func reloadDownloads() {
-        let loaded = read({ cq_downloads($0) }, Downloads.init)
+        downloadReads += 1
+        take(read({ cq_downloads($0) }, Downloads.init))
+    }
+
+    /// Reads this Mac's downloads off the main thread, as each second while
+    /// reconciling and at every apply, as they plan the Downloaded shelf
+    /// (each wanted and next item's files: a long series set to All, a
+    /// thousand reads); taken unless another read began meanwhile. The
+    /// first read at once, as serving and reconciling need its folder.
+    func reloadDownloadsApart() {
+        guard downloads != nil else { return reloadDownloads() }
+        downloadReads += 1
+        let pass = downloadReads
+        Task {
+            let read: Result<Downloads, Failure>? = await apart { handle in
+                guard let r = cq_downloads(handle) else { return .failure(.last()) }
+                defer { ferry_free(r) }
+                return .success(Downloads(r.pointee))
+            }
+            guard let read, pass == downloadReads, hasLibrary else { return }
+            switch read {
+            case .success(let loaded):
+                report(.read, nil)
+                take(loaded)
+            case .failure(let failure):
+                report(.read, "Couldn't read the library: \(Self.reason(failure)).")
+                take(nil)
+            }
+        }
+    }
+
+    /// Takes downloads read, assigning only what differs.
+    private func take(_ loaded: Downloads?) {
         guard loaded != downloads else { return }
         downloads = loaded
         // Said as soon as a pass finds it, as reconciling may go on a while
@@ -211,10 +245,7 @@ extension Library {
     /// season's); placeholders, not in the library, left out.
     func downloadKeys(_ list: UserList) -> [String] {
         let inLibrary = Set(tiles.map(\.id))
-        return list.titles.filter(inLibrary.contains).compactMap { tile in
-            guard let mark = tile.firstIndex(of: "#") else { return tile }
-            return Int(tile[tile.index(after: mark)...]).map { String(tile[..<mark]) + String(format: "/e/s%02d", $0) }
-        }
+        return list.titles.filter(inLibrary.contains).map { ItemKey.download(tile: $0) }
     }
 
     /// Downloads every one of `keys` not wanted already, in one write, each
@@ -274,6 +305,15 @@ extension Library {
         // (by the core). Off the main thread, as it waits its turn to
         // write, which a refresh may hold a while.
         Task { await changeApart { cq_download_remove($0, key) } }
+    }
+
+    /// Stops what's coming of a title's, season's, or item's downloads,
+    /// leaving what's here (a coming tile's ring): those not here whole
+    /// stop being wanted, and its series' choice becomes Nothing if it
+    /// asks for any of them, as choosing Nothing does.
+    func stopDownload(_ key: String) {
+        changeKept { cq_download_stop($0, key) }
+        reconcileSoon()
     }
 
     /// How far an item, or a movie's or season's items, have come (`of`,
@@ -429,7 +469,7 @@ extension Library {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(1))
                     guard !Task.isCancelled else { return }
-                    self.reloadDownloads()
+                    self.reloadDownloadsApart()
                 }
             }
             struct Result {

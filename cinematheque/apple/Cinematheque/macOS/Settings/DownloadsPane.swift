@@ -91,7 +91,7 @@ struct DownloadRow {
         return ids.map { id in
             let title = String(id.split(separator: "#", maxSplits: 1)[0])
             let season = id.contains("#") ? Int(id.split(separator: "#")[1]) : nil
-            let key = season.map { title + String(format: "/e/s%02d", $0) } ?? title
+            let key = ItemKey.download(title: title, season: season)
             let tile = tiles[id]
             let name = tile.map { t in t.seasonName.map { "\(t.name) › \($0)" } ?? t.name } ?? title
             let here = (sizes[id] ?? [:]).values.reduce(0, +)

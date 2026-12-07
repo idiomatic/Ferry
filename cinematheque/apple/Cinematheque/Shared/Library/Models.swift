@@ -146,6 +146,18 @@ nonisolated struct ItemKey {
 
     /// Its tile's ID: its title's key, or its season's (`<title>#<season>`).
     var tile: String { season.map { "\(title)#\($0)" } ?? title }
+
+    /// A movie's or season's key as downloads take it: its title's, or a
+    /// season's `<title>/e/s01` (two digits at least, as episodes' are).
+    static func download(title: String, season: Int?) -> String {
+        season.map { title + String(format: "/e/s%02d", $0) } ?? title
+    }
+
+    /// As `download(title:season:)`, by a tile's ID (`<title>#<season>`).
+    static func download(tile id: String) -> String {
+        guard let mark = id.firstIndex(of: "#") else { return id }
+        return download(title: String(id[..<mark]), season: Int(id[id.index(after: mark)...]))
+    }
 }
 
 /// One title in full: its metadata, covers, items, and where each copy is.

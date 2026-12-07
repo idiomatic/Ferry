@@ -4,6 +4,8 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Fixed: on the Mac's Downloaded shelf, a coming season's ring deleted its episodes already here; it now stops only what's coming (the series' choice becoming Nothing, as choosing Nothing does), leaving what's here.
+* The Mac no longer stalls for a moment each second while downloading a long series: what's downloaded and coming is read off the main thread.
 * Watching is first in the Mac's sidebar, and the web client's, above Movies and Series, as it's where watching resumes.
 * The Apple TV opens with focus on Continue Watching's first title, as Apple's TV app opens on Up Next, rather than on Movies; with nothing to continue, it opens on Movies, and once moved, it's left where it is.
 * Playing on no longer stops one season past where it began: it goes on through every later season to the series' last episode (not into specials), then the player leaves. Each next episode is chosen as the one before starts and handed to the player ahead, alone, so it begins without a gap; one with no copy this device may play from is passed over. The Apple TV's info panel shows each episode's own season's cover.

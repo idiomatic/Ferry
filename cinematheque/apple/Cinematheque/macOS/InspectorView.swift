@@ -388,7 +388,7 @@ private struct SeasonDownload: View {
         let status: DownloadStatus = pending ? .coming(progress: progress, here: sizes.requested.map { Int64(Double($0.size) * progress) })
             : keys.contains(where: library.isDownloaded) ? .held : items.allSatisfy(library.onDisk) ? .onDisk : .available
         let space = library.availableForDownloads
-        let key = detail.key + String(format: "/e/s%02d", season)
+        let key = ItemKey.download(title: detail.key, season: season)
         let whose = season == 0 ? "Specials'" : "Season's"
         let held = keys.contains(where: library.isDownloaded)
         let actions: [DownloadAction] = held ? [DownloadAction("Delete \(whose) Downloads" + (library.onlyCopies(key) > 0 ? "…" : "")) { library.deleteDownload(key) }]

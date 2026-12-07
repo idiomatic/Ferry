@@ -10,11 +10,8 @@ In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 From the code review of 2026-12-07 (since `47da64c`), by severity; each to fix, or to accept as a `Limit:` where it applies.
 
-* **Medium (inferred): the Downloaded shelf builds a planner each second on the main thread:** [keep.zig:393](core/src/keep/keep.zig:393)'s `shelfOf`, from [Library+Downloads.swift:432](apple/Cinematheque/Shared/Library/Library+Downloads.swift:432) each second while reconciling, loads sources, disks, and each wanted and next item's fields: some 1,500 reads a second for a series set to All at Scale's size. Fix: compute the shelf only as wants, choices, or holdings change, progress from fetching alone; or read it off the main thread.
-* **Low: the coming tile's ring deletes what's here:** [CoverGrid+macOS.swift:827](apple/Cinematheque/macOS/CoverGrid+macOS.swift:827) calls `deleteDownload` on the season, so stopping Next 3 deletes an episode already here, unasked, its help saying Stop. Fix: unwant only what's coming and set the choice to Nothing; or say Delete.
 * **Low: `planNow` saves and restores the planner's `missing`:** [keep.zig:535](core/src/keep/keep.zig:535) and `:548` juggle Freight's internals around `filesOf`, which `resolve` ([freight's keep.zig:367](../freight/src/keep.zig:367)) does cleanly. Fix: `resolve` then `keep` for next episodes.
 * **Low: playing on is untested:** [PlaybackSession.swift:147](apple/Cinematheque/Shared/Playback/PlaybackSession.swift:147)'s `chooseNext`, an episode ending while the next is chosen, none after, and unplayables passed over have no test; only the core's `markAfter` does. Fix: a test with a fake library and local items, as Failover's.
-* **Low: the season's key built three times:** `String(format: "/e/s%02d")` in [CoverGrid+macOS.swift:827](apple/Cinematheque/macOS/CoverGrid+macOS.swift:827), [Library+Downloads.swift:216](apple/Cinematheque/Shared/Library/Library+Downloads.swift:216), and InspectorView's `SeasonDownload`. Fix: one helper, or the core's.
 * **Low: Show in Finder's fix untested in the app:** `file(of:in:at:)` and `Playback.downloaded` are covered only through FreightKit's `copyPath` test. Fix: a test of the app's lookup with a token in the URL.
 
 From the code review (since `e287964`) and the security audit (since `32ae7c0`) of 2026-12-03, by severity; each to fix, or to accept as a `Limit:` where it applies.
@@ -35,7 +32,6 @@ From the code review (since `e287964`) and the security audit (since `32ae7c0`) 
 * **Low: `stopServing`'s background task has no expiration handler:** [Library+Sources.swift:426](apple/Cinematheque/Shared/Library/Library+Sources.swift:426).
 * **Low: revealing a download can land on a tile a search hides:** [Browser+macOS.swift:252](apple/Cinematheque/macOS/Browser+macOS.swift:252).
 * **Low: disabled without saying why:** New List from Downloads ([Browser+macOS.swift:311](apple/Cinematheque/macOS/Browser+macOS.swift:311)) and the source sheet's Save (FreightKit's [SourcesPane.swift:223](../freight/apple/FreightKit/Sources/FreightKit/Mac/SourcesPane.swift:223)).
-* **Low: the season key's format written twice:** [Library+Downloads.swift:210](apple/Cinematheque/Shared/Library/Library+Downloads.swift:210) and [DownloadsPane.swift:152](apple/Cinematheque/macOS/Settings/DownloadsPane.swift:152).
 * **Low: `DownloadRow.all` recomputed each redraw:** [DownloadsPane.swift:15](apple/Cinematheque/macOS/Settings/DownloadsPane.swift:15), C calls on the main thread.
 * **Low: a movie just downloaded isn't shown in Finder:** the inspector's detail lists its download's copy only once it's read again, so its ⋯ offers Open in Browser alone for a while after (seen in a VM, 2026-12-04; the Show in Finder button before it did the same, from the same copies).
 * **Low: a misleading comment:** [SettingsList.swift:282](apple/Cinematheque/macOS/Settings/SettingsList.swift:282).

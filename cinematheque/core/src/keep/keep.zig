@@ -388,8 +388,9 @@ pub const ShelfState = enum { held, coming };
 /// (`wanted`, `ahead`) not yet here whole (see `ShelfTile`), each once, in
 /// no order (players sort it as any shelf). An item in this device's own
 /// folders, nothing to fetch, or one no title holds any longer, isn't
-/// coming.
-fn shelfOf(db: *Db, arena: std.mem.Allocator, held: []const HeldReport, files: []const download.LocalFile, wanted: []const fkeep.Want, ahead_items: []const []const u8, fetching: ?FetchingReport) ![]const ShelfTile {
+/// coming. By `planned`, the report's, whose titles' details its `ahead`
+/// read already; null only if nothing's asked for.
+fn shelfOf(planned: ?*Planned, arena: std.mem.Allocator, held: []const HeldReport, files: []const download.LocalFile, wanted: []const fkeep.Want, ahead_items: []const []const u8, fetching: ?FetchingReport) ![]const ShelfTile {
     var out: std.ArrayList(ShelfTile) = .empty;
     var at: std.StringHashMapUnmanaged(usize) = .empty;
     const Shelf = struct {
@@ -408,8 +409,7 @@ fn shelfOf(db: *Db, arena: std.mem.Allocator, held: []const HeldReport, files: [
     if (wanted.len == 0 and ahead_items.len == 0) return out.items;
     // What's asked for, each item once: by hand in its quality, else its
     // series' next in the one most of its files have, as reconciling does.
-    var planned = try planner(db, arena);
-    const p = &planned.planner;
+    const p = &planned.?.planner;
     var seen: std.StringHashMapUnmanaged(void) = .empty;
     const Asked = struct { item: []const u8, quality: []const u8 };
     var asked: std.ArrayList(Asked) = .empty;
@@ -447,12 +447,18 @@ pub fn report(io: Io, db: *Db, arena: std.mem.Allocator, live: Live) !Report {
     const r = try fkeep.report(io, freightOf(db), arena, live.fetching);
     const list = try arena.alloc(HeldReport, r.held.len);
     for (r.held, list) |h, *o| o.* = .{ .item = itemOf(h.key), .quality = if (titles.copyOf(h.key)) |c| c.quality else "", .size = h.size, .only = h.only };
+    const chosen = try nexts.all(db, arena);
+    const wanted = try wants.all(db, arena);
+    // One planner, for the shelf, if anything's asked for; its titles'
+    // details read once, the next episodes' first.
+    var planned: ?Planned = if (chosen.len > 0 or wanted.len > 0) try planner(db, arena) else null;
     // The episodes each series' next ones come to, as of now, by full key.
     var coming: std.ArrayList([]const u8) = .empty;
-    const chosen = try nexts.all(db, arena);
-    for (chosen) |n| for (try ahead(db, arena, n.group, n.choice)) |item|
-        try coming.append(arena, try std.fmt.allocPrint(arena, "{s}/{s}", .{ n.group, item }));
-    const wanted = try wants.all(db, arena);
+    if (planned) |*pl| for (chosen) |n| {
+        const d = try pl.video.detail(arena, n.group) orelse continue;
+        for (try aheadIn(arena, d, n.choice)) |item|
+            try coming.append(arena, try std.fmt.allocPrint(arena, "{s}/{s}", .{ n.group, item }));
+    };
     const fetching: ?FetchingReport = if (r.fetching) |f| .{ .item = itemOf(f.key), .done = f.done, .size = f.size } else null;
     return .{
         .dir = r.dir,
@@ -469,7 +475,7 @@ pub fn report(io: Io, db: *Db, arena: std.mem.Allocator, live: Live) !Report {
         .no_room = live.no_room,
         .files = r.files,
         .fetching = fetching,
-        .shelf = try shelfOf(db, arena, list, r.files, wanted, coming.items, fetching),
+        .shelf = try shelfOf(if (planned) |*pl| pl else null, arena, list, r.files, wanted, coming.items, fetching),
     };
 }
 
@@ -503,20 +509,71 @@ pub fn remove(io: Io, arena: std.mem.Allocator, db: *Db, writer: ?*Io.Mutex, key
             break;
         }
     }
-    // Whether `key` covers an item, by its full key.
-    const Scope = struct {
-        title: []const u8,
-        below: []const u8,
-        exact: bool,
-        fn has(context: *const anyopaque, item: []const u8) bool {
-            const sc: *const @This() = @ptrCast(@alignCast(context));
-            const t = sc.title;
-            return std.mem.startsWith(u8, item, t) and item.len > t.len and item[t.len] == '/' and covers(item[t.len + 1 ..], sc.below, sc.exact);
-        }
-    };
     const scope: Scope = .{ .title = key[0..title_end], .below = below, .exact = exact };
     var v: Video = .{ .db = db };
     return fkeep.remove(io, arena, freightOf(db), writer, v.items(), .{ .context = &scope, .covers = Scope.has });
+}
+
+/// Which items a title's, season's, or item's key covers (`below` its
+/// title's; `exact`, an item's alone), by their full keys.
+const Scope = struct {
+    title: []const u8,
+    below: []const u8,
+    exact: bool,
+
+    fn has(context: *const anyopaque, item: []const u8) bool {
+        const sc: *const Scope = @ptrCast(@alignCast(context));
+        return sc.holds(item);
+    }
+
+    fn holds(sc: *const Scope, item: []const u8) bool {
+        const t = sc.title;
+        return std.mem.startsWith(u8, item, t) and item.len > t.len and item[t.len] == '/' and covers(item[t.len + 1 ..], sc.below, sc.exact);
+    }
+};
+
+/// Stops what's coming of a title's, season's, or item's files, leaving
+/// what's here (a coming tile's ring): forgets wanting each item it covers
+/// not yet here whole, and if its series' choice asks for any such, sets
+/// it to none, as choosing Nothing does. Returns the items stopped (full
+/// keys), for a file under way to stop.
+pub fn stop(db: *Db, arena: std.mem.Allocator, key: []const u8) ![]const []const u8 {
+    const title_end = titles.prefixSegments(key, 4) orelse return error.NotFound;
+    const title = key[0..title_end];
+    var planned = try planner(db, arena);
+    const d = try planned.video.detail(arena, title) orelse return error.NotFound;
+    const below = if (title_end < key.len) key[title_end + 1 ..] else "";
+    const scope: Scope = .{ .title = title, .below = below, .exact = hasItem(d, below) };
+    var out: std.ArrayList([]const u8) = .empty;
+    for (try wants.all(db, arena)) |w| {
+        if (!scope.holds(w.item) or !try isComing(&planned.planner, arena, w.item, w.variant)) continue;
+        try wants.unset(db, arena, w.item);
+        try out.append(arena, w.item);
+    }
+    for (try nexts.all(db, arena)) |n| {
+        if (!std.mem.eql(u8, n.group, title)) continue;
+        var asks = false;
+        for (try aheadIn(arena, d, n.choice)) |item| {
+            const full = try std.fmt.allocPrint(arena, "{s}/{s}", .{ title, item });
+            if (!scope.holds(full) or !try isComing(&planned.planner, arena, full, "")) continue;
+            asks = true;
+            for (out.items) |o| {
+                if (std.mem.eql(u8, o, full)) break;
+            } else try out.append(arena, full);
+        }
+        if (asks) try nexts.set(db, arena, title, null);
+    }
+    return out.items;
+}
+
+/// Whether an item asked for in `quality` (empty: the one most of its
+/// files have) isn't here whole, as the shelf has it coming.
+fn isComing(p: *fkeep.Planner, arena: std.mem.Allocator, item: []const u8, quality: []const u8) !bool {
+    const files = p.filesOf(arena, item, quality) catch |err| switch (err) {
+        error.NotFound => return false,
+        else => |e| return e,
+    };
+    return p.size(files).needed > 0;
 }
 
 /// What's kept, planned now, for Freight's fetcher: wanted, and kept
@@ -716,6 +773,55 @@ test "the Downloaded shelf: what's here, and what's asked for from the moment it
     // The season come whole: held.
     _ = try download.reconcile(io, gpa, arena, &served.client, &memory, freightOf(fx.c), null, 6, try planNow(fx.c, arena), 0, null, null);
     try std.testing.expectEqual(ShelfState.held, Shelf.find(try Shelf.of(fx.c, arena), "t/s/firefly/-#1").?.state);
+}
+
+test "stopping a coming season stops what's coming and leaves what's here" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const served = try testkit.Served.start(arena, "nas");
+    defer served.stop();
+    const dir = served.tmp.dir;
+    const paths = [_][]const u8{ "Firefly/S01E01.mp4", "Firefly/S01E02.mp4", "Firefly/S01E03.mp4" };
+    try dir.createDirPath(io, "nas/Firefly");
+    for (paths) |p| try dir.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(arena, "nas/{s}", .{p}), .data = try arena.alloc(u8, 1000) });
+    const fx = try Fixture.open(std.testing.io);
+    defer fx.close();
+    const r = fx.replica();
+    const nas = try video.addSource(fx.c, served.url, .{});
+    const nas_field = try std.fmt.allocPrint(arena, sources_.copy_field ++ "{s}", .{&nas});
+    const keys = [_][]const u8{ "t/s/firefly/-/e/s01e01", "t/s/firefly/-/e/s01e02", "t/s/firefly/-/e/s01e03" };
+    try r.write(2, "t/s/firefly/-", "name", "Firefly");
+    for (keys, paths) |k, p| try r.write(2, try std.fmt.allocPrint(arena, "{s}/r/-", .{k}), nas_field, try std.fmt.allocPrint(arena, "{s}\t1000\t1", .{p}));
+    try download.configure(freightOf(fx.c), arena, try std.fmt.allocPrint(arena, "{s}/downloads", .{served.root}), "http://hal.local:8008/downloads/");
+
+    // The first episode here, wanted by hand; then the next 3 chosen, and
+    // the third wanted by hand too: the season coming.
+    try want(fx.c, arena, keys[0], "");
+    var memory: race.Memory = .{};
+    defer memory.deinit(gpa);
+    _ = try download.reconcile(io, gpa, arena, &served.client, &memory, freightOf(fx.c), null, 5, try planNow(fx.c, arena), 0, null, null);
+    try nexts.set(fx.c, arena, "t/s/firefly/-", .{ .next = 3 });
+    try want(fx.c, arena, keys[2], "");
+    try std.testing.expectEqual(ShelfState.coming, (try report(io, fx.c, arena, .{})).shelf[0].state);
+
+    // Stopped: the choice none, the third unwanted, the first kept.
+    const stopped = try stop(fx.c, arena, "t/s/firefly/-/e/s01");
+    try std.testing.expectEqual(2, stopped.len);
+    try std.testing.expectEqual(0, (try nexts.all(fx.c, arena)).len);
+    const wanted = try wants.all(fx.c, arena);
+    try std.testing.expectEqual(1, wanted.len);
+    try std.testing.expectEqualStrings(keys[0], wanted[0].item);
+    const shelf = (try report(io, fx.c, arena, .{})).shelf;
+    try std.testing.expectEqual(1, shelf.len);
+    try std.testing.expectEqual(ShelfState.held, shelf[0].state);
+    // Reconciling deletes nothing, and fetches nothing.
+    const done = try download.reconcile(io, gpa, arena, &served.client, &memory, freightOf(fx.c), null, 6, try planNow(fx.c, arena), 0, null, null);
+    try std.testing.expectEqual(0, done.fetched);
+    try std.testing.expectEqual(0, done.deleted);
+    try std.testing.expectEqual(1, (try download.localFiles(fx.c, arena)).len);
 }
 
 test "a wanted item with no copy to fetch fails; a next episode with none doesn't" {

@@ -325,7 +325,7 @@ final class Library {
         // after its sources do.
         Reach.shared.update(own: repos.filter { $0.owner != nil && $0.owner == status?.device }.map(\.reached))
         #if os(macOS)
-        reloadDownloads()
+        reloadDownloadsApart()
         #endif
         // Views of a title's details reread them with it: each apply follows
         // a change in the data (its version moved, or this device wrote), so
@@ -408,6 +408,9 @@ final class Library {
     // Stored for Library+Downloads.swift.
     #if os(macOS)
     var downloads: Downloads?
+    /// Reads of `downloads` begun, so one off the main thread finishing
+    /// after a later one is dropped.
+    @ObservationIgnored var downloadReads = 0
     var reconciling: Task<Void, Never>?
     /// The sweep describing every episode no describing read, after a
     /// refresh (`describeEpisodes`), and how far it's come.

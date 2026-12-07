@@ -384,7 +384,9 @@ long long cq_refreshed(cq_library *library);
 // as it's watched: the next N (CQ_DOWNLOAD_NEXT), whose watched ones go as
 // their space is needed (if another source holds them), or all
 // (CQ_DOWNLOAD_ALL), kept however watched (the next 0 stops); cq_download_remove deletes and stops wanting;
-// cq_downloads is all of it; cq_reconcile fetches and deletes to
+// cq_download_stop stops what's coming, leaving what's here;
+// cq_downloads (any thread, on a connection of its own) is all of it;
+// cq_reconcile fetches and deletes to
 // match, returning at once, busy, if one runs, which then runs again,
 // and cq_reconcile_stop (any thread) stops it, keeping the file under way
 // to resume. Configuring, deleting, and reconciling are long, each on a
@@ -392,6 +394,7 @@ long long cq_refreshed(cq_library *library);
 int cq_downloads_configure(cq_library *library, const char *dir, const char *served_at);
 int cq_download(cq_library *library, const char *key, const char *quality);
 int cq_download_remove(cq_library *library, const char *key);
+int cq_download_stop(cq_library *library, const char *key);
 int cq_download_next(cq_library *library, const char *title_key, cq_download_choice choice);
 // What downloading would come to, per choice in order: a series' (key its
 // title) or key's own files in quality (NULL for the commonest), its total

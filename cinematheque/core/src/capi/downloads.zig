@@ -65,6 +65,22 @@ fn downloadRemove(lib: *Library, arena: std.mem.Allocator, key: []const u8) !voi
     _ = try keep.remove(lib.io(), arena, r, &lib.writer, key);
 }
 
+/// Stops what's coming of a title's, a season's, or an item's files,
+/// leaving what's here: forgets wanting each item not yet here whole, and
+/// sets its series' choice to none if it asks for any such; the file under
+/// way, if it's one of them, stops.
+export fn cq_download_stop(lib: *Library, key: [*:0]const u8) c_int {
+    return status(lib, downloadStop, .{std.mem.span(key)});
+}
+
+fn downloadStop(lib: *Library, arena: std.mem.Allocator, key: []const u8) !void {
+    const stopped = try keep.stop(try lib.db(), arena, key);
+    if (lib.fetcher) |f| {
+        for (stopped) |item| try f.unwant(item);
+        f.recheck();
+    }
+}
+
 /// Any thread: stops reconciling under way (`cq_reconcile`), the file
 /// coming at its next mebibyte (kept, to resume) and none after, as before
 /// leaving the library; the next `cq_reconcile` runs afresh.
@@ -134,19 +150,26 @@ fn choiceFor(choice: keep.Choice) c.cq_download_choice {
     };
 }
 
-/// This device's downloads (see `keep.Report`).
+/// This device's downloads (see `keep.Report`). Any thread, on a
+/// connection of its own, as the apps read it each second while
+/// reconciling, off the main thread (it plans the Downloaded shelf).
 export fn cq_downloads(lib: *Library) ?*const c.cq_downloads_report {
     return capi.made(c.cq_downloads_report, lib, downloads, .{});
 }
 
 fn downloads(lib: *Library, arena: std.mem.Allocator, out: *c.cq_downloads_report) !void {
     const z = capi.z;
-    const r = try keep.report(lib.io(), try lib.db(), arena, .{
+    const db = try connection(lib, arena);
+    defer release(lib, db);
+    // Counted, so closing can't free it as it's read.
+    const fetcher = long.fetcher(lib);
+    defer if (fetcher != null) long.releaseFetcher(lib);
+    const r = try keep.report(lib.io(), db, arena, .{
         .running = lib.reconciling.load(.acquire),
-        .done_mb = if (lib.fetcher) |f| f.done_mb.load(.monotonic) else 0,
-        .total_mb = if (lib.fetcher) |f| f.total_mb.load(.monotonic) else 0,
+        .done_mb = if (fetcher) |f| f.done_mb.load(.monotonic) else 0,
+        .total_mb = if (fetcher) |f| f.total_mb.load(.monotonic) else 0,
         .no_room = lib.no_room.load(.monotonic),
-        .fetching = if (lib.fetcher) |f| &f.fetching else null,
+        .fetching = if (fetcher) |f| &f.fetching else null,
     });
     const held = try arena.alloc(c.cq_held, r.held.len);
     for (r.held, held) |h, *o| o.* = .{ .item = try z(arena, h.item), .quality = try z(arena, h.quality), .size = h.size, .only = h.only };

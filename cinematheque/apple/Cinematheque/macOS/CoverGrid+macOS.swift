@@ -823,9 +823,10 @@ struct TileView: View {
                 .opacity((tile.unavailable || tile.isWanted) && coming == nil ? comingOpacity : 1)
                 .help(tile.isWanted ? "Not in the library yet" : tile.unavailable ? "Unavailable until its drive or share is back" : "")
                 // On Downloaded, coming: dimmed, its download's ring over
-                // it, stopping it, as the Home Screen shows an app coming.
+                // it, stopping what's coming and leaving what's here, as
+                // the Home Screen shows an app coming.
                 .comingDownload(coming.map { .coming(size: Int64($0.size), here: Int64($0.here)) }, side: 28) {
-                    library.deleteDownload(tile.season.map { tile.key + String(format: "/e/s%02d", $0) } ?? tile.key)
+                    library.stopDownload(ItemKey.download(title: tile.key, season: tile.season))
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 8)
