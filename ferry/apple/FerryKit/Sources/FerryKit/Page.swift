@@ -148,8 +148,9 @@ public enum PageCover {
 
     /// What a page leaves for a vertical scroller, shown or not: a
     /// regular legacy scroller's width on the Mac (overlay scrollers take
-    /// none, but the person may choose Always); none elsewhere.
-    public static var scroller: CGFloat {
+    /// none, but the person may choose Always); none elsewhere. AppKit's
+    /// own, so read on the main actor, as views are drawn.
+    @MainActor public static var scroller: CGFloat {
         #if os(macOS)
         NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
         #else
