@@ -308,10 +308,15 @@ test "connecting through Ferry's: a listener's port answers, a closed one refuse
     const port = server.socket.address.getPort();
     const stream = try (try net.IpAddress.parse("127.0.0.1", port)).connect(io, .{ .mode = .stream });
     stream.close(io);
-    var closed = try (try net.IpAddress.parse("127.0.0.1", 0)).listen(io, .{});
-    const gone = closed.socket.address.getPort();
-    closed.deinit(io);
-    try std.testing.expectError(error.ConnectionRefused, (try net.IpAddress.parse("127.0.0.1", gone)).connect(io, .{ .mode = .stream }));
+    // A port nothing listens on, nor can: a socket's own, bound (without
+    // `SO_REUSEADDR`, so no other socket binds it, nor connects from it)
+    // and connected to `server`, so a connection to it finds no listener
+    // and is refused, on Linux and Darwin alike. (A listener's port once it
+    // closes is free for another to take; Darwin drops a connection to a
+    // socket bound but not listening, so it'd time out, not be refused.)
+    const holder = try heldPort(server.socket.address);
+    defer _ = posix.system.close(holder.fd);
+    try std.testing.expectError(error.ConnectionRefused, (try net.IpAddress.parse("127.0.0.1", holder.port)).connect(io, .{ .mode = .stream }));
     // An address nothing answers (TEST-NET-1), canceled: stops at once.
     const Attempt = struct {
         fn run(i: Io) !void {
@@ -332,6 +337,24 @@ test "connecting through Ferry's: a listener's port answers, a closed one refuse
     _ = &other_table;
     const other: Io = .{ .userdata = null, .vtable = &other_table };
     try std.testing.expectEqual(other.vtable, of(other).vtable);
+}
+
+/// For the test above: a socket bound to a loopback port of its own (`bind`
+/// choosing it) and connected to `to`, holding the port; the caller closes
+/// `fd`.
+fn heldPort(to: net.IpAddress) !struct { fd: posix.socket_t, port: u16 } {
+    const rc = posix.system.socket(posix.AF.INET, posix.SOCK.STREAM, posix.IPPROTO.TCP);
+    try std.testing.expectEqual(posix.E.SUCCESS, posix.errno(rc));
+    const fd: posix.socket_t = @intCast(rc);
+    errdefer _ = posix.system.close(fd);
+    var storage: PosixAddress = undefined;
+    _, var len = addressToPosix(&(try net.IpAddress.parse("127.0.0.1", 0)), &storage);
+    try std.testing.expectEqual(posix.E.SUCCESS, posix.errno(posix.system.bind(fd, &storage.any, len)));
+    _, len = addressToPosix(&to, &storage);
+    try std.testing.expectEqual(posix.E.SUCCESS, posix.errno(posix.system.connect(fd, &storage.any, len)));
+    len = @sizeOf(PosixAddress);
+    try std.testing.expectEqual(posix.E.SUCCESS, posix.errno(posix.system.getsockname(fd, &storage.any, &len)));
+    return .{ .fd = fd, .port = addressFromPosix(&storage).getPort() };
 }
 
 /// Shuts `stream` down both ways, best effort, waking a read blocked on it:

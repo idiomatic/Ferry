@@ -618,11 +618,11 @@ test "devices serving keep a session open, each one's changes reaching the other
     try arrives(io, at_hal, "s/2", "Bicycle");
 
     // Then quiet: a sync's own note of when it was changes nothing to tell,
-    // so the link syncs no more until something does.
-    try io.sleep(.fromSeconds(3), .awake);
-    const settled = try seenAt(arena, at_hal);
-    try io.sleep(.fromSeconds(3), .awake);
-    try std.testing.expectEqualStrings(settled, try seenAt(arena, at_hal));
+    // so the link syncs no more until something does. The syncs the last
+    // change set off may still be under way (each side sees a change only
+    // as it looks, each second, then tells the other), longer on a loaded
+    // machine, so quiet is 3 seconds with no sync, within 30.
+    try quiets(io, arena, at_hal, 30, 300);
 
     // Art removed: the link carries nothing more to Art's device.
     try hal.removeMember(hals, (try art.status(arena)).person);
@@ -635,6 +635,25 @@ fn seenAt(arena: std.mem.Allocator, c: *Collection) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
     for ((try c.localKeys(arena, sync_.seen_prefix, null, 100)).keys) |k| try out.print(arena, "{s}={s};", .{ k, try c.getLocal(arena, k) });
     return out.items;
+}
+
+/// Waits for `c`'s syncs to stop: `quiet` tenths of a second with none (as
+/// `seenAt` says), within `tenths`; fails if they go on.
+fn quiets(io: std.Io, arena: std.mem.Allocator, c: *Collection, quiet: usize, tenths: usize) !void {
+    var last = try seenAt(arena, c);
+    var still: usize = 0;
+    for (0..tenths) |_| {
+        try io.sleep(.fromMilliseconds(100), .awake);
+        const now = try seenAt(arena, c);
+        if (std.mem.eql(u8, now, last)) {
+            still += 1;
+            if (still == quiet) return;
+        } else {
+            last = now;
+            still = 0;
+        }
+    }
+    return error.TestUnexpectedResult;
 }
 
 /// Waits up to ten seconds for `key`'s `name` to be `value` at `c`.

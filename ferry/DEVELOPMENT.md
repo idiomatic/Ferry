@@ -17,7 +17,6 @@ From the code review of 2026-12-07 (since `47da64c`), by severity; each to fix, 
 * **Low (inferred): ByteCount's tests take the host's locale:** [ViewsTests.swift:10](apple/FerryKit/Tests/FerryKitTests/ViewsTests.swift:10) expects Latin digits, which a host in Arabic wouldn't give. Fix: a `locale:` on `ByteCount.string`, as `ByteColumn` has, pinned to `en_US_POSIX` in tests.
 * **Low: the listen test checks nothing on macOS:** [serve.zig:250](src/net/serve.zig:250) returns once the second bind fails there, and the fallback at [serve.zig:279](src/net/serve.zig:279) isn't tested for a port refused at listening. Fix: test serving with a fallback while a socket holds the port bound but not listening.
 * **Low (inferred): a slice of a temporary in `syncRun`:** [commands.zig:214](src/cli/commands.zig:214) slices an array literal made in an `if` branch and uses it after. Fix: bind it to a variable first.
-* **Low: the closed-port race is likelier with parts tested at once:** the finding on [connecting.zig:311](src/net/connecting.zig:311) below stands; the review saw one unexplained `zig build test` failure (its output lost) with other reviewers testing beside it, which it may be (inferred).
 
 From the code review and security audit of 2026-12-03 (since `e287964`), by severity; each to fix, or to accept as a `Limit:` where it applies.
 
@@ -29,9 +28,8 @@ From the code review and security audit of 2026-12-03 (since `e287964`), by seve
 * **Low: a push over 1 GiB is refused as `Malformed`:** [sync.zig:386](src/net/sync.zig:386); AGENTS.md says `TooLarge`.
 * **Low: `setEntry` rebuilds every list per entry:** [lists.zig:282](src/library/lists.zig:282) calls `lists()`, merging every collaborative list; merge only the one.
 * **Low: the common directory takes 16 MiB from anyone:** [common_dir.zig:38](src/replica/common_dir.zig:38), though AGENTS.md treats its files "as from the network", where an unknown sender gets 8 MiB.
-* **Low: workaround comments without their bugs' links:** [links.zig:57](src/net/links.zig:57) and [connecting.zig:337](src/net/connecting.zig:337) cite Zig 0.17.1 `Threaded` bugs without links.
-* **Low: a closed port's refusal can race:** [connecting.zig:311](src/net/connecting.zig:311)'s test closes a listener, then expects its port to refuse a connection, but meanwhile another process may listen on it, or the system pick it to connect from (a socket connecting to itself), each rare (on reasoning; 30 full runs, 500 of the test alone, and 40 at once all passed). Holding the port bound doesn't do: macOS drops a SYN to a socket bound but not listening, so the connect times out rather than being refused.
-* **Low: dead code:** [connecting.zig:342](src/net/connecting.zig:342)'s Windows branch; [keys.zig:92](src/library/keys.zig:92)'s unused `value`; [keys.zig:103](src/library/keys.zig:103) repeating `isHex`.
+* **Low: workaround comments without their bugs' links:** [links.zig:57](src/net/links.zig:57) and [connecting.zig:360](src/net/connecting.zig:360) cite Zig 0.17.1 `Threaded` bugs without links.
+* **Low: dead code:** [connecting.zig:366](src/net/connecting.zig:366)'s Windows branch; [keys.zig:92](src/library/keys.zig:92)'s unused `value`; [keys.zig:103](src/library/keys.zig:103) repeating `isHex`.
 
 ## The API
 
