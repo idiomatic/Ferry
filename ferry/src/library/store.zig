@@ -483,7 +483,14 @@ test "the suite's identity: the first app's moved in, another's taken, one diffe
 
     // One with seeds of its own, unlike the suite's: kept, a device apart.
     const art = try Store.open(io, gpa, strings, arena, try Store.path(arena, root, "art"));
-    const apart = try Store.openIn(io, gpa, strings, arena, art.dir, suite);
+    // Its warning expected, kept off stderr, which `zig build` shows as a
+    // failed command even when the tests pass.
+    const apart = quiet: {
+        const level = std.testing.log_level;
+        std.testing.log_level = .err;
+        defer std.testing.log_level = level;
+        break :quiet try Store.openIn(io, gpa, strings, arena, art.dir, suite);
+    };
     try std.testing.expectEqualSlices(u8, &try art.device(), &try apart.device());
     try std.testing.expect(!std.mem.eql(u8, &device, &try apart.device()));
     try Io.Dir.cwd().access(io, try Store.path(arena, art.dir, "identity"), .{});

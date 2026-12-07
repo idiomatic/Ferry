@@ -20,6 +20,7 @@ From the code review and security audit of 2026-12-03 (since `e287964`), by seve
 * **Low: the common directory takes 16 MiB from anyone:** [common_dir.zig:38](src/replica/common_dir.zig:38), though AGENTS.md treats its files "as from the network", where an unknown sender gets 8 MiB.
 * **Low: workaround comments without their bugs' links:** [links.zig:57](src/net/links.zig:57) and [connecting.zig:360](src/net/connecting.zig:360) cite Zig 0.17.1 `Threaded` bugs without links.
 * **Low: dead code:** [connecting.zig:366](src/net/connecting.zig:366)'s Windows branch; [keys.zig:92](src/library/keys.zig:92)'s unused `value`; [keys.zig:103](src/library/keys.zig:103) repeating `isHex`.
+* **Low (inferred): one `zig build test` failure after `227cd97`, its cause unseen:** an agent's first run after that commit seemed to fail, its output cut off; every later run passed, as did 150 runs of Ferry's and the C interface's tests at once beside the other parts' looping (2026-12-07, at `561b7dc`). Each uncached run then printed "failed command:" for passing tests, as [store.zig](src/library/store.zig)'s suite-identity test logged an expected warning, which is likely what was seen (now quiet). If it recurs, keep the whole output: a real failure names its test and error, and the root's `zig build` adds `zig build test in ferry: exited with status N`.
 
 ## The API
 
