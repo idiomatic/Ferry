@@ -9,8 +9,9 @@
 # VERSION is MAJOR.MINOR or MAJOR.MINOR.PATCH in digits, PART/build.zig.zon's
 # version as released is VERSION, PART/apple/Version.xcconfig's
 # MARKETING_VERSION is VERSION, and PART/CHANGELOG.md has a `## VERSION`
-# section that isn't empty. Exits 0 when ready, 1 when not, and 2 on a
-# usage error.
+# section that isn't empty, each file there. Exits 0 when ready, 1 when not
+# (a file missing too), and 2 on a usage error. Tested by
+# tools/release-check-test.zig, in the root's `zig build test`.
 set -eu
 usage="usage: tools/release-check.sh PART VERSION"
 if [ $# -ne 2 ]; then
@@ -29,6 +30,12 @@ if ! printf '%s\n' "$version" | grep -qE '^[0-9]+\.[0-9]+(\.[0-9]+)?$' || [ "$(p
     echo "error: \"$version\" isn't a version (MAJOR.MINOR or MAJOR.MINOR.PATCH)" >&2
     exit 1
 fi
+for file in build.zig.zon apple/Version.xcconfig CHANGELOG.md; do
+    if [ ! -f "$part/$file" ]; then
+        echo "error: $part/$file is missing" >&2
+        exit 1
+    fi
+done
 
 # build.zig.zon's version is semantic (0.2.0); a release's drops a zero
 # patch (0.2), as Cinematheque's build.zig's `released` does.

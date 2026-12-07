@@ -7,9 +7,9 @@ name: Phonotheque
 
 on:
   push:
-    paths: ["phonotheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", ".github/workflows/phonotheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
+    paths: ["phonotheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", "tools/release-check.sh", ".github/workflows/phonotheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
   pull_request:
-    paths: ["phonotheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", ".github/workflows/phonotheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
+    paths: ["phonotheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", "tools/release-check.sh", ".github/workflows/phonotheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
 
 permissions:
   contents: read

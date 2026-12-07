@@ -1,6 +1,6 @@
 # Tools
 
-The monorepo's own tools, beside the parts': [layers.zig](layers.zig) (each part's layers, for `zig build check`), [storefront-readme.zig](storefront-readme.zig) and [release-check.sh](release-check.sh) (the storefronts' READMEs and releases), and [vm-prompts.zig](vm-prompts.zig), below.
+The monorepo's own tools, beside the parts': [layers.zig](layers.zig) (each part's layers, for `zig build check`), [storefront-readme.zig](storefront-readme.zig) and [release-check.sh](release-check.sh) (the storefronts' READMEs and releases; the script tested by [release-check-test.zig](release-check-test.zig) on trees of its own, for `zig build test`), and [vm-prompts.zig](vm-prompts.zig), below.
 
 ## The agents' macOS layer
 

@@ -104,13 +104,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libsqlite3-dev libavahi-compat-libdnssd-dev
-      # ReleaseSafe, never ReleaseFast (see ferry/AGENTS.md's
-      # Implementation); the version given, as build.zig gives none of its
-      # own yet.
+      # ReleaseSafe, never ReleaseFast (see ferry/AGENTS.md's Implementation).
       - name: Build
         working-directory: phonotheque
         run: |
-          zig build --release=safe -Dversion="$VERSION"
+          zig build --release=safe
           zig-out/bin/phonotheque --version
       - name: Package
         run: |
@@ -146,7 +144,7 @@ jobs:
           sdk=$(xcrun --sdk macosx --show-sdk-path)
           for arch in aarch64 x86_64; do
             name="phonotheque-$VERSION-macos-$arch"
-            (cd phonotheque && zig build --release=safe -Dversion="$VERSION" -Dtarget="$arch-macos.15.0" --sysroot "$sdk" --search-prefix /usr --prefix "../dist/$name")
+            (cd phonotheque && zig build --release=safe -Dtarget="$arch-macos.15.0" --sysroot "$sdk" --search-prefix /usr --prefix "../dist/$name")
             cp LICENSE "dist/$name/"
             mv "dist/$name/bin/phonotheque" "dist/$name/"
             rmdir "dist/$name/bin"

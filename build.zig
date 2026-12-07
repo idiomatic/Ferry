@@ -5,6 +5,7 @@
 //!
 //!   zig build                    every part's build
 //!   zig build test               every part's tests, and this file's and tools/'s
+//!                                (release-check.sh's by tools/release-check-test.zig)
 //!   zig build test-<part>        one part's (`test-cinematheque`)
 //!   zig build check              formatting (this file's and tools/'s too), Ferry and Freight
 //!                                naming no app, each part's imports going down its layers
@@ -37,13 +38,24 @@ pub fn build(b: *std.Build) void {
     const apple = b.option(bool, "apple", "Also test Swift packages and build Xcode projects (on a Mac)") orelse false;
     const parts = partsOf(b) catch |err| std.debug.panic("finding the parts: {t}", .{err});
 
-    const test_step = b.step("test", "Run every part's tests, and this file's and tools/'s (the layers check's, the storefronts' README maker's)");
+    const test_step = b.step("test", "Run every part's tests, and this file's and tools/'s (the layers check's, the storefronts' README maker's, release-check.sh's)");
     const own = b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path("build.zig"), .target = b.graph.host }) });
     test_step.dependOn(&b.addRunArtifact(own).step);
     const layers_module = b.createModule(.{ .root_source_file = b.path("tools/layers.zig"), .target = b.graph.host });
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = layers_module })).step);
     const readme_module = b.createModule(.{ .root_source_file = b.path("tools/storefront-readme.zig"), .target = b.graph.host });
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = readme_module })).step);
+    // release-check.sh run on trees of its own; the script an input, so a
+    // change to it runs the test again.
+    const release_check = b.addRunArtifact(b.addExecutable(.{ .name = "release-check-test", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/release-check-test.zig"),
+        .target = b.graph.host,
+    }) }));
+    release_check.setName("test tools/release-check.sh");
+    release_check.addFileArg(b.path("tools/release-check.sh"));
+    _ = release_check.addOutputDirectoryArg("scratch");
+    release_check.expectExitCode(0);
+    test_step.dependOn(&release_check.step);
     const release = b.step("release", "Build every part ReleaseSafe, as releases are");
     for (parts) |part| {
         release.dependOn(&build_in(b, part, &.{"--release=safe"}, null).step);

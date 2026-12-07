@@ -7,9 +7,9 @@ name: Cinematheque
 
 on:
   push:
-    paths: ["cinematheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", ".github/workflows/cinematheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
+    paths: ["cinematheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", "tools/release-check.sh", ".github/workflows/cinematheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
   pull_request:
-    paths: ["cinematheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", ".github/workflows/cinematheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
+    paths: ["cinematheque/**", "freight/**", "ferry/**", "tools/storefront-readme.zig", "tools/release-check.sh", ".github/workflows/cinematheque.yml", ".github/actions/**", "!**/*.md", "!**/docs/**"]
 
 permissions:
   contents: read

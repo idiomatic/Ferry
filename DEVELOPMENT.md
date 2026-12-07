@@ -24,9 +24,6 @@ When each routine task was last done, for which part, and the commit it looked a
 
 From the code review of 2026-12-07 (since `47da64c`), by severity; each to fix, or to accept as a `Limit:` where it applies.
 
-* **Medium: release-check.sh is untested and unwatched:** [tools/release-check.sh](tools/release-check.sh) gates every release and writes its notes, but no test runs it and no workflow's `paths` names it, so a broken edit shows only at a release. Fix: a test on a small temporary tree (good, bad version, mismatch, empty and missing section), run by `zig build test` or the apps' `paths`; or rewrite it in Zig, as storefront-readme.zig was.
-* **Low: release-check.sh exits 2 for a missing file:** [release-check.sh:35](tools/release-check.sh:35) and `:43` exit with sed's 2 (a usage error) when `build.zig.zon` or `Version.xcconfig` is missing. Fix: check each file first, saying which, exiting 1.
-* **Low: a stale comment in Phonotheque's release:** [phonotheque-release.yml:107](.github/workflows/phonotheque-release.yml:107) passes `-Dversion` "as build.zig gives none of its own yet", which it now does. Fix: drop `-Dversion` and the comment, as Cinematheque's release does.
 * **Low (inferred): vm-prompts takes a missing Photos library as granted:** [vm-prompts.zig:153](tools/vm-prompts.zig:153) and `:228` count `.absent` as granted, so a layer made where Photos has no library lacks its grant. Fix: treat it as not granted, saying to open Photos once; or say so in tools/README.md.
 
 The monorepo's own, from the code review and security audit of its builds and CI of 2026-12-03 (since `e287964`), by severity.
