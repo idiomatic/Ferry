@@ -6,6 +6,36 @@ const std = @import("std");
 const replica_ = @import("replica/replica.zig");
 const Replica = replica_.Replica;
 
+/// A service type of this test run's own for `name`'s tests to advertise and
+/// browse for, `_<name><6 hex digits>._tcp`, drawn once a run: test runs at
+/// once (several checkouts', or Ferry's beside Freight's, as the monorepo's
+/// `zig build test` runs them) would otherwise find each other's devices,
+/// syncing or linking where a test counts on quiet. `name` is a letter or
+/// two, so a role's split (`-files`, the longest) fits a service name's 15.
+pub fn serviceType(comptime name: []const u8) [:0]const u8 {
+    comptime std.debug.assert(name.len >= 1 and name.len <= 2);
+    const Drawn = struct {
+        var buf: [1 + name.len + 6 + "._tcp".len:0]u8 = @splat(0);
+    };
+    if (Drawn.buf[0] == 0) {
+        var bytes: [3]u8 = undefined;
+        std.testing.io.random(&bytes);
+        Drawn.buf = ("_" ++ name).* ++ std.fmt.bytesToHex(bytes, .lower) ++ "._tcp".*;
+    }
+    return &Drawn.buf;
+}
+
+test "a test run's service type is well formed, and its own" {
+    const t = serviceType("ft");
+    try std.testing.expectEqual(@as(usize, "_ft000000._tcp".len), t.len);
+    try std.testing.expectEqualStrings(t, serviceType("ft"));
+    try std.testing.expect(@import("app/service.zig").valid(t));
+    const discover = @import("net/discover.zig");
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.expect(@import("app/service.zig").valid(try discover.roleType(arena_state.allocator(), serviceType("fl"), discover.files_role)));
+}
+
 /// A replica in memory of a library person 1 founded, as the device whose
 /// seed is `device`'s bytes (device 1 being the founder's own).
 pub fn replica(device: u8) !Replica {

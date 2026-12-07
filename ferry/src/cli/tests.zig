@@ -7,6 +7,7 @@ const Io = std.Io;
 const api = @import("../api/api.zig");
 const cli = @import("cli.zig");
 const sample = @import("../app/sample.zig").app;
+const testkit = @import("../testkit.zig");
 
 var data_root: []const u8 = "";
 
@@ -14,7 +15,7 @@ fn open(io: Io, gpa: std.mem.Allocator, data_dir: ?[]const u8) anyerror!*api.Sui
     var buffer: [512]u8 = undefined;
     const dir = data_dir orelse data_root;
     const common = try std.fmt.bufPrint(&buffer, "{s}/shared", .{dir});
-    return api.Suite.open(gpa, io, sample, dir, common, "_ferrytest._tcp");
+    return api.Suite.open(gpa, io, sample, dir, common, testkit.serviceType("ft"));
 }
 
 fn version(_: std.mem.Allocator) anyerror![]const u8 {

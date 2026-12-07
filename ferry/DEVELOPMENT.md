@@ -19,6 +19,7 @@ From the code review and security audit of 2026-12-03 (since `e287964`), by seve
 * **Low: `setEntry` rebuilds every list per entry:** [lists.zig:282](src/library/lists.zig:282) calls `lists()`, merging every collaborative list; merge only the one.
 * **Low: the common directory takes 16 MiB from anyone:** [common_dir.zig:38](src/replica/common_dir.zig:38), though AGENTS.md treats its files "as from the network", where an unknown sender gets 8 MiB.
 * **Low: workaround comments without their bugs' links:** [links.zig:57](src/net/links.zig:57) and [connecting.zig:337](src/net/connecting.zig:337) cite Zig 0.17.1 `Threaded` bugs without links.
+* **Low: a closed port's refusal can race:** [connecting.zig:311](src/net/connecting.zig:311)'s test closes a listener, then expects its port to refuse a connection, but meanwhile another process may listen on it, or the system pick it to connect from (a socket connecting to itself), each rare (on reasoning; 30 full runs, 500 of the test alone, and 40 at once all passed). Holding the port bound doesn't do: macOS drops a SYN to a socket bound but not listening, so the connect times out rather than being refused.
 * **Low: dead code:** [connecting.zig:342](src/net/connecting.zig:342)'s Windows branch; [keys.zig:92](src/library/keys.zig:92)'s unused `value`; [keys.zig:103](src/library/keys.zig:103) repeating `isHex`.
 
 ## The API

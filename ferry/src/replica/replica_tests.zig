@@ -826,9 +826,11 @@ test "a private write holds one to a batch's worth of fields" {
 }
 
 test "a connection learns of devices another added" {
-    const path = "/tmp/ferry-keys-test.db";
-    std.Io.Dir.cwd().deleteFile(testing.io, path) catch {};
-    defer std.Io.Dir.cwd().deleteFile(testing.io, path) catch {};
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try std.fmt.allocPrintSentinel(arena_state.allocator(), ".zig-cache/tmp/{s}/r.db", .{tmp.sub_path}, 0);
     const creator = (try personKeyPair(&testkit.strings, @splat(1))).public_key.toBytes();
     var a = try Replica.open(testing.allocator, testing.io, &testkit.strings, path, creator, .from(&testkit.strings, @splat(1)));
     defer a.close();
@@ -840,9 +842,11 @@ test "a connection learns of devices another added" {
 }
 
 test "two connections writing in turn, refreshing first, never reuse a sequence number" {
-    const path = "/tmp/ferry-refresh-test.db";
-    std.Io.Dir.cwd().deleteFile(testing.io, path) catch {};
-    defer std.Io.Dir.cwd().deleteFile(testing.io, path) catch {};
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try std.fmt.allocPrintSentinel(arena_state.allocator(), ".zig-cache/tmp/{s}/r.db", .{tmp.sub_path}, 0);
     const creator = (try personKeyPair(&testkit.strings, @splat(1))).public_key.toBytes();
     var a = try Replica.open(testing.allocator, testing.io, &testkit.strings, path, creator, .from(&testkit.strings, @splat(1)));
     defer a.close();
@@ -859,9 +863,11 @@ test "two connections writing in turn, refreshing first, never reuse a sequence 
 }
 
 test "a device's write after a restart, or a clock step back, doesn't lose to its own earlier one" {
-    const path = "/tmp/ferry-clock-test.db";
-    std.Io.Dir.cwd().deleteFile(testing.io, path) catch {};
-    defer std.Io.Dir.cwd().deleteFile(testing.io, path) catch {};
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try std.fmt.allocPrintSentinel(arena_state.allocator(), ".zig-cache/tmp/{s}/r.db", .{tmp.sub_path}, 0);
     const creator = (try personKeyPair(&testkit.strings, @splat(1))).public_key.toBytes();
     {
         var a = try Replica.open(testing.allocator, testing.io, &testkit.strings, path, creator, .from(&testkit.strings, @splat(1)));

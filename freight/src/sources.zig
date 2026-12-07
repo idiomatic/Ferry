@@ -1023,7 +1023,7 @@ pub const Testing = struct {
         var t: Testing = .{ .tmp = std.testing.tmpDir(.{}), .suite = undefined, .c = undefined };
         errdefer t.tmp.cleanup();
         const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{t.tmp.sub_path});
-        t.suite = try api.Suite.open(std.testing.allocator, io, @import("root.zig").sample_app, dir, try std.fmt.allocPrint(arena, "{s}/shared", .{dir}), "_ferrytest._tcp");
+        t.suite = try api.Suite.open(std.testing.allocator, io, @import("root.zig").sample_app, dir, try std.fmt.allocPrint(arena, "{s}/shared", .{dir}), ferry.testkit.serviceType("ft"));
         errdefer t.suite.close();
         t.c = try api.Collection.open(t.suite, try t.suite.createLibrary(arena, "Home"));
         return t;
@@ -1131,7 +1131,7 @@ test "a source's last crawl here, kept on this device, read back, and gone with 
     t.c.close();
     t.suite.close();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{t.tmp.sub_path});
-    t.suite = try api.Suite.open(std.testing.allocator, std.testing.io, @import("root.zig").sample_app, dir, try std.fmt.allocPrint(arena, "{s}/shared", .{dir}), "_ferrytest._tcp");
+    t.suite = try api.Suite.open(std.testing.allocator, std.testing.io, @import("root.zig").sample_app, dir, try std.fmt.allocPrint(arena, "{s}/shared", .{dir}), ferry.testkit.serviceType("ft"));
     t.c = try api.Collection.open(t.suite, library);
     try std.testing.expect((try lastCrawl(t.c, arena, id)).?.outcome == .away);
     // Removed, it goes.

@@ -1032,7 +1032,7 @@ test "leaving a library with no one else in it tells no one" {
     defer arena_state.deinit();
     var r = try testkit.replica(1);
     defer r.close();
-    try leave(std.testing.io, arena_state.allocator(), &r, "hal-test", "_ferrytest._tcp");
+    try leave(std.testing.io, arena_state.allocator(), &r, "hal-test", testkit.serviceType("ft"));
     try std.testing.expectEqual(@as(?u64, null), try r.revoked(r.device()));
 }
 

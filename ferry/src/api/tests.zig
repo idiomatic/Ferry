@@ -19,6 +19,7 @@ const Suite = @import("suite.zig").Suite;
 const Collection = @import("collection.zig").Collection;
 
 const sample: App = @import("../app/sample.zig").app;
+const testkit = @import("../testkit.zig");
 
 test "opening refuses an app ill formed" {
     var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
@@ -177,7 +178,7 @@ test "a device pairs as another of a person's, and the person names, models, and
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const advertised = "_ferrytest._tcp";
+    const advertised = testkit.serviceType("ft");
     const a = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/a", .{dir}), try std.fmt.allocPrint(arena, "{s}/a-shared", .{dir}), advertised);
     defer a.close();
     const b = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/b", .{dir}), try std.fmt.allocPrint(arena, "{s}/b-shared", .{dir}), advertised);
@@ -309,7 +310,7 @@ test "a suite's two apps on one device share a library's membership: a member ad
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
     const shared = try std.fmt.allocPrint(arena, "{s}/shared", .{dir});
-    const a = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/a", .{dir}), shared, "_ferrytest._tcp");
+    const a = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/a", .{dir}), shared, testkit.serviceType("ft"));
     defer a.close();
     const id = try a.createLibrary(arena, "");
     // The other app: the same device by the suite's identity, and in the
@@ -323,7 +324,7 @@ test "a suite's two apps on one device share a library's membership: a member ad
     other.service_type = "_perihelion._tcp";
     const art: [64]u8 = @splat('a');
     try a.addMember(id, &art);
-    const b = try Suite.open(gpa, io, other, try std.fmt.allocPrint(arena, "{s}/b", .{dir}), shared, "_ferrytest._tcp");
+    const b = try Suite.open(gpa, io, other, try std.fmt.allocPrint(arena, "{s}/b", .{dir}), shared, testkit.serviceType("ft"));
     defer b.close();
     try std.testing.expectEqualStrings((try a.status(arena)).device, (try b.status(arena)).device);
     // Taken in as b opened.
@@ -342,7 +343,7 @@ test "a device in two libraries: joined to another person's, then its own, each 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const advertised = "_ferrytest._tcp";
+    const advertised = testkit.serviceType("ft");
     const hal = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/hal", .{dir}), try std.fmt.allocPrint(arena, "{s}/hal-shared", .{dir}), advertised);
     defer hal.close();
     const art = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/art", .{dir}), try std.fmt.allocPrint(arena, "{s}/art-shared", .{dir}), advertised);
@@ -404,7 +405,7 @@ test "an invitation: a library listing this device's person, found by asking, jo
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const advertised = "_ferrytest._tcp";
+    const advertised = testkit.serviceType("ft");
     const hal = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/hal", .{dir}), try std.fmt.allocPrint(arena, "{s}/hal-shared", .{dir}), advertised);
     defer hal.close();
     const art = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/art", .{dir}), try std.fmt.allocPrint(arena, "{s}/art-shared", .{dir}), advertised);
@@ -482,7 +483,7 @@ test "a browser pairs as this person's through a front-end: a code shown, taken 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const suite = try Suite.open(gpa, io, sample, dir, try std.fmt.allocPrint(arena, "{s}/shared", .{dir}), "_ferrytest._tcp");
+    const suite = try Suite.open(gpa, io, sample, dir, try std.fmt.allocPrint(arena, "{s}/shared", .{dir}), testkit.serviceType("ft"));
     defer suite.close();
     _ = try suite.createLibrary(arena, "");
     try std.testing.expectError(error.WrongCode, suite.pairBrowser("123456"));
@@ -579,7 +580,7 @@ test "devices serving keep a session open, each one's changes reaching the other
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const advertised = "_ferrylinks._tcp";
+    const advertised = testkit.serviceType("fl");
     const hal = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/hal", .{dir}), try std.fmt.allocPrint(arena, "{s}/hal-shared", .{dir}), advertised);
     defer hal.close();
     const art = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/art", .{dir}), try std.fmt.allocPrint(arena, "{s}/art-shared", .{dir}), advertised);

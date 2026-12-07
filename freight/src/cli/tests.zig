@@ -18,7 +18,7 @@ fn open(io: Io, gpa: std.mem.Allocator, data_dir: ?[]const u8) anyerror!*ferry.a
     var buffer: [512]u8 = undefined;
     const dir = data_dir orelse data_root;
     const common = try std.fmt.bufPrint(&buffer, "{s}/shared", .{dir});
-    return ferry.api.Suite.open(gpa, io, @import("../root.zig").sample_app, dir, common, "_ferrytest._tcp");
+    return ferry.api.Suite.open(gpa, io, @import("../root.zig").sample_app, dir, common, ferry.testkit.serviceType("ft"));
 }
 
 fn version(_: std.mem.Allocator) anyerror![]const u8 {
