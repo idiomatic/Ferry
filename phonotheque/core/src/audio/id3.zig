@@ -7,17 +7,23 @@ const Window = @import("freight").window.Window;
 const track_ = @import("track.zig");
 const Track = track_.Track;
 const Marker = track_.Marker;
+const fuzz = @import("../fuzz.zig");
 
 /// The most frames walked in a tag.
 const max_frames = 512;
 
-/// The most of a frame read: a description or a marker list is no longer.
+/// The most of a frame read: a marker list is no longer.
 const max_frame = 256 << 10;
+
+/// The longest text kept (a title, a description, a marker's title), as
+/// Freight's MP4 values (`mp4.max_value`); a longer one is dropped, as
+/// what's kept is synced to every device.
+pub const max_text = @import("freight").mp4.max_value;
 
 /// Reads the tag at `at`, if one is there, into `t`; returns its whole
 /// size (header, frames, and footer), or 0 if there's none.
 pub fn read(w: *Window, t: *Track, at: u64) !u64 {
-    if (w.size - at < 10) return 0;
+    if (at > w.size or w.size - at < 10) return 0;
     const h = try w.bytes(at, 10);
     if (!std.mem.eql(u8, h[0..3], "ID3")) return 0;
     const major = h[3];
@@ -55,7 +61,7 @@ pub fn read(w: *Window, t: *Track, at: u64) !u64 {
     // An extended header, skipped.
     if (flags & 0x40 != 0) {
         const eh = try w.bytes(pos, 4);
-        const n: u64 = if (major == 4) synchsafe(eh[0..4].*) else std.mem.readInt(u32, eh[0..4], .big) + 4;
+        const n: u64 = if (major == 4) synchsafe(eh[0..4].*) else @as(u64, std.mem.readInt(u32, eh[0..4], .big)) + 4;
         pos += n;
     }
     var markers: std.ArrayList(Marker) = .empty;
@@ -151,6 +157,8 @@ fn frame(arena: std.mem.Allocator, t: *Track, markers: *std.ArrayList(Marker), i
         const value = try text(arena, enc, body[desc_end..]);
         if (std.ascii.eqlIgnoreCase(desc, "OverDrive MediaMarkers")) {
             if (markers.items.len == 0) try overdrive(arena, markers, value);
+        } else if (value.len > max_text) {
+            return;
         } else if (std.ascii.eqlIgnoreCase(desc, "SERIES")) {
             t.series = t.series orelse value;
         } else if (std.ascii.eqlIgnoreCase(desc, "SERIES-PART")) {
@@ -164,11 +172,11 @@ fn frame(arena: std.mem.Allocator, t: *Track, markers: *std.ArrayList(Marker), i
         const desc_end = skipString(body, 4, enc) orelse return;
         if (desc_end - 4 > 2) return; // a described comment is some program's
         const value = try text(arena, enc, body[desc_end..]);
-        if (value.len > 0) t.description = t.description orelse value;
+        if (value.len > 0 and value.len <= max_text) t.description = t.description orelse value;
         return;
     }
     const value = try text(arena, body[0], body[1..]);
-    if (value.len == 0) return;
+    if (value.len == 0 or value.len > max_text) return;
     if (eql(u8, &id, "TIT2")) t.title = value;
     if (eql(u8, &id, "TALB")) t.album = value;
     if (eql(u8, &id, "TPE1")) t.artist = value;
@@ -204,7 +212,7 @@ fn chapter(arena: std.mem.Allocator, markers: *std.ArrayList(Marker), body: []co
         if (std.mem.eql(u8, body[pos..][0..4], "TIT2") and len > 0) title = try text(arena, body[pos + 10], body[pos + 11 ..][0 .. len - 1]);
         pos += 10 + len;
     }
-    try markers.append(arena, .{ .ms = start, .title = title });
+    try markers.append(arena, .{ .ms = start, .title = if (title.len > max_text) "" else title });
 }
 
 /// OverDrive's markers: `<Marker><Name>…</Name><Time>m:ss.fff</Time></Marker>`.
@@ -218,7 +226,8 @@ fn overdrive(arena: std.mem.Allocator, markers: *std.ArrayList(Marker), xml: []c
         const name = between(one, "<Name>", "</Name>") orelse continue;
         const time = between(one, "<Time>", "</Time>") orelse continue;
         const ms = clockMs(time) orelse continue;
-        try markers.append(arena, .{ .ms = ms, .title = try unescape(arena, std.mem.trim(u8, name, " \t\r\n")) });
+        const title = try unescape(arena, std.mem.trim(u8, name, " \t\r\n"));
+        try markers.append(arena, .{ .ms = ms, .title = if (title.len > max_text) "" else title });
     }
 }
 
@@ -245,7 +254,8 @@ fn unescape(arena: std.mem.Allocator, s: []const u8) ![]const u8 {
     return out.items;
 }
 
-/// `h:mm:ss.fff`, `m:ss.fff`, or `ss.fff`, in ms.
+/// `h:mm:ss.fff`, `m:ss.fff`, or `ss.fff`, in ms; null for a time that
+/// isn't finite, is negative, or is past `max_clock_ms`.
 pub fn clockMs(s: []const u8) ?u64 {
     var total: f64 = 0;
     var it = std.mem.splitScalar(u8, std.mem.trim(u8, s, " "), ':');
@@ -253,9 +263,15 @@ pub fn clockMs(s: []const u8) ?u64 {
         const v = std.fmt.parseFloat(f64, part) catch return null;
         total = total * 60 + v;
     }
-    if (total < 0) return null;
-    return @intFromFloat(total * 1000 + 0.5);
+    const ms = total * 1000 + 0.5;
+    if (!std.math.isFinite(ms) or total < 0 or ms >= max_clock_ms) return null;
+    return @intFromFloat(ms);
 }
+
+/// The latest marker's time: 2^53 ms (285,000 years), past which an f64
+/// no longer holds each millisecond, and within an i64's, as the C
+/// interface gives times.
+const max_clock_ms: f64 = 1 << 53;
 
 /// A text value in its encoding, as UTF-8, its values (NUL-separated, in
 /// v2.4) joined by "; ", trailing NULs dropped.
@@ -380,4 +396,114 @@ test "a v2.2 tag's series, as iTunes writes an AIFF's" {
     _ = try read(&w, &t, 0);
     try std.testing.expectEqualStrings("The Dark Tower", t.series.?);
     try std.testing.expectEqualStrings("3", t.place.?);
+}
+
+/// A v2.3 frame, for tests.
+fn testFrame(comptime id: *const [4]u8, comptime body: []const u8) []const u8 {
+    var size: [4]u8 = undefined;
+    std.mem.writeInt(u32, &size, body.len, .big);
+    return id ++ size ++ "\x00\x00" ++ body;
+}
+
+/// A v2.3 tag of `frames`, for tests.
+fn testTag(comptime frames: []const u8) []const u8 {
+    const n = frames.len;
+    return "ID3\x03\x00\x00" ++ [4]u8{ (n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f } ++ frames;
+}
+
+const test_overdrive = testTag(testFrame("TXXX", "\x03OverDrive MediaMarkers\x00<Markers><Marker><Name>Q&amp;A</Name><Time>1:02:03.500</Time></Marker></Markers>"));
+const test_chapters = testTag(testFrame("CHAP", "ch0\x00\x00\x00\x00\x00\x00\x00\x03\xe8\xff\xff\xff\xff\xff\xff\xff\xff" ++ testFrame("TIT2", "\x03Opening")) ++
+    testFrame("COMM", "\x03eng\x00A book.") ++ testFrame("TXXX", "\x03SERIES\x00Hal") ++ testFrame("TRCK", "\x032/9"));
+
+test "a marker's time that isn't finite, or is out of range, is no time" {
+    for ([_][]const u8{ "1e30", "inf", "-inf", "nan", "1e30:00", "-1", "9007199254741" }) |s|
+        try std.testing.expectEqual(@as(?u64, null), clockMs(s));
+    try std.testing.expectEqual(@as(?u64, 62_500), clockMs("1:02.5"));
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var markers: std.ArrayList(Marker) = .empty;
+    try overdrive(arena.allocator(), &markers, "<Marker><Name>A</Name><Time>1e30</Time></Marker><Marker><Name>B</Name><Time>0:01</Time></Marker>");
+    try std.testing.expectEqual(@as(usize, 1), markers.items.len);
+    try std.testing.expectEqualStrings("B", markers.items[0].title);
+}
+
+test "an extended header's size near 4 GiB ends the tag's frames" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const tag = comptime "ID3\x03\x00\x40\x00\x00\x00\x0e" ++ "\xff\xff\xff\xfc" ++ testFrame("TIT2", "\x03A");
+    var m: @import("freight").window.Memory = .{ .data = tag };
+    var w = m.window(arena.allocator());
+    var t: Track = .{};
+    _ = try read(&w, &t, 0);
+    try std.testing.expectEqual(@as(?[]const u8, null), t.title);
+}
+
+test "a text of max_text is kept, one byte longer dropped" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const long = @as([max_text + 1]u8, @splat('a'));
+    const tag = comptime testTag(testFrame("TIT2", "\x03" ++ long[0..max_text]) ++ testFrame("TALB", "\x03" ++ long));
+    var m: @import("freight").window.Memory = .{ .data = tag };
+    var w = m.window(arena.allocator());
+    var t: Track = .{};
+    _ = try read(&w, &t, 0);
+    try std.testing.expectEqual(@as(usize, max_text), t.title.?.len);
+    try std.testing.expectEqual(@as(?[]const u8, null), t.album);
+}
+
+test "chapters, a comment, a series, and a track's number" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var m: @import("freight").window.Memory = .{ .data = test_chapters };
+    var w = m.window(arena.allocator());
+    var t: Track = .{};
+    _ = try read(&w, &t, 0);
+    try std.testing.expectEqual(@as(usize, 1), t.markers.len);
+    try std.testing.expectEqualStrings("Opening", t.markers[0].title);
+    try std.testing.expectEqualStrings("A book.", t.description.?);
+    try std.testing.expectEqualStrings("Hal", t.series.?);
+    try std.testing.expectEqual(@as(?u32, 2), t.track);
+}
+
+test "fuzz: any ID3 tag gives a track or an error" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.fuzz({}, fuzzRead, .{ .corpus = try fuzz.seeds(arena.allocator(), &.{
+        test_overdrive,
+        test_chapters,
+        "ID3\x02\x00\x00\x00\x00\x00\x22" ++ "TP1\x00\x00\x0a\x00Andy Weir" ++ "TCM\x00\x00\x08\x00Rosario" ++ "\x00\x00\x00\x00",
+        "ID3\x04\x00\x00\x00\x00\x00\x2f" ++ "APIC\x00\x00\x00\x25\x00\x00\x03image/jpeg\x00\x03Cover (front)\x00" ++ "\xff\xd8\xff\xe0\x00\x10JFIF",
+        "ID3\x03\x00\x00\x00\x00\x00\x3a" ++ "TPE1\x00\x00\x00\x09\x00\x00\x01\xff\xfeM\x00W\x00\x00\x00" ++ "APIC\x00\x00\x00\x1d\x00\x00\x00image/png\x00\x00\x00" ++ "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR",
+    }) });
+}
+
+fn fuzzRead(_: void, smith: *std.testing.Smith) !void {
+    var buf: [16 << 10]u8 = undefined;
+    const data = fuzz.bytes(smith, &buf);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var m: @import("freight").window.Memory = .{ .data = data };
+    var w = fuzz.claimed(smith, &m, arena.allocator());
+    var t: Track = .{};
+    _ = read(&w, &t, 0) catch return;
+    try fuzz.expectBounded(t, w.size);
+}
+
+test "fuzz: any OverDrive markers give markers in range" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.fuzz({}, fuzzOverdrive, .{ .corpus = try fuzz.seeds(arena.allocator(), &.{
+        "<Markers><Marker><Name>How To</Name><Time>0:00.000</Time></Marker><Marker><Name>Q&amp;A &lt;1&gt;</Name><Time>1:02:03.500</Time></Marker></Markers>",
+        "<Marker><Name>A</Name><Time>1e30</Time></Marker><Marker><Name>&quot;B&apos;</Name><Time> 59.9 </Time></Marker>",
+    }) });
+}
+
+fn fuzzOverdrive(_: void, smith: *std.testing.Smith) !void {
+    var buf: [4096]u8 = undefined;
+    const data = fuzz.bytes(smith, &buf);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var markers: std.ArrayList(Marker) = .empty;
+    try overdrive(arena.allocator(), &markers, data);
+    for (markers.items) |mk| try std.testing.expect(mk.ms < 1 << 53 and mk.title.len <= data.len);
 }

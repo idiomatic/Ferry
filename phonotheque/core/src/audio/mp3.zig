@@ -6,6 +6,8 @@ const std = @import("std");
 const Window = @import("freight").window.Window;
 const Track = @import("track.zig").Track;
 const id3 = @import("id3.zig");
+const fuzz = @import("../fuzz.zig");
+const Memory = @import("freight").window.Memory;
 
 pub fn read(w: *Window, t: *Track) !void {
     t.codec = .mp3;
@@ -21,7 +23,7 @@ pub fn read(w: *Window, t: *Track) !void {
     const audio_bytes = w.size - first;
     // Xing or Info, after the side information; VBRI at 36.
     const xing_at = first + 4 + h.sideInfo();
-    if (w.size - xing_at >= 16) {
+    if (xing_at <= w.size and w.size - xing_at >= 16) {
         const x = try w.bytes(xing_at, 16);
         if (std.mem.eql(u8, x[0..4], "Xing") or std.mem.eql(u8, x[0..4], "Info")) {
             const flags = std.mem.readInt(u32, x[4..8], .big);
@@ -52,7 +54,7 @@ pub fn read(w: *Window, t: *Track) !void {
     }
     // A constant rate.
     t.audio_bytes = audio_bytes;
-    t.duration_ms = audio_bytes * 8 / h.kbps;
+    t.duration_ms = (std.math.mul(u64, audio_bytes, 8) catch return error.Malformed) / h.kbps;
 }
 
 const Header = struct {
@@ -107,11 +109,67 @@ test "a constant-rate stream's length from its frames' rate" {
     data[1] = 0xfb;
     data[2] = 0x50;
     data[3] = 0x00;
-    var m: @import("freight").window.Memory = .{ .data = &data };
+    var m: Memory = .{ .data = &data };
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var w = m.window(arena.allocator());
     var t: Track = .{};
     try read(&w, &t);
     try std.testing.expectEqual(@as(?u64, 8000), t.duration_ms);
+}
+
+test "a stream whose only frame is at its end has a length" {
+    // A frame header (MPEG-1 layer III, stereo, so a Xing header would be
+    // 36 bytes past it) four bytes from the end.
+    const data = @as([20]u8, @splat(0)) ++ [_]u8{ 0xff, 0xfb, 0x50, 0x00 };
+    var m: Memory = .{ .data = &data };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var w = m.window(arena.allocator());
+    var t: Track = .{};
+    try read(&w, &t);
+    try std.testing.expectEqual(@as(?u64, 4), t.audio_bytes);
+}
+
+test "a constant-rate stream claiming a size past any length is refused" {
+    var data: [16 << 10]u8 = @splat(0);
+    data[0..4].* = .{ 0xff, 0xfb, 0x50, 0x00 };
+    var m: Memory = .{ .data = &data };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var w = m.window(arena.allocator());
+    w.size = 1 << 62;
+    var t: Track = .{};
+    try std.testing.expectError(error.Malformed, read(&w, &t));
+}
+
+/// An MP3 of a frame and `body` after it, for seeds.
+fn testStream(comptime body: []const u8) []const u8 {
+    return "\xff\xfb\x50\x00" ++ body;
+}
+
+/// Xing, VBRI, a tag before a frame, and MPEG-2's frame.
+const test_seeds = [_][]const u8{
+    testStream(@as([32]u8, @splat(0)) ++ "Xing\x00\x00\x00\x03\x00\x00\x01\x00\x00\x10\x00\x00" ++ @as([64]u8, @splat(0))),
+    testStream(@as([32]u8, @splat(0)) ++ "VBRI\x00\x01\x00\x00\x00\x00\x00\x10\x00\x00\x00\x00\x01\x00" ++ @as([64]u8, @splat(0))),
+    "ID3\x03\x00\x00\x00\x00\x00\x0b" ++ "TIT2\x00\x00\x00\x01\x00\x00\x03" ++ testStream(&@as([200]u8, @splat(0))),
+    "\xff\xf3\xc4\xc0" ++ @as([100]u8, @splat(0)),
+};
+
+test "fuzz: any MP3 gives a track or an error" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.fuzz({}, fuzzRead, .{ .corpus = try fuzz.seeds(arena.allocator(), &test_seeds) });
+}
+
+fn fuzzRead(_: void, smith: *std.testing.Smith) !void {
+    var buf: [16 << 10]u8 = undefined;
+    const data = fuzz.bytes(smith, &buf);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var m: Memory = .{ .data = data };
+    var w = fuzz.claimed(smith, &m, arena.allocator());
+    var t: Track = .{};
+    read(&w, &t) catch return;
+    try fuzz.expectBounded(t, w.size);
 }

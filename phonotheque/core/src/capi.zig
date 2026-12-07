@@ -269,8 +269,8 @@ fn bookOf(arena: std.mem.Allocator, db: *Collection, b: views.Book, wanted: ?[]c
         .series_sort = try cresult.z(arena, views.withoutArticle(b.series)),
         .place = try cresult.z(arena, b.place),
         .art = try cresult.z(arena, b.art),
-        .duration_ms = if (plays) |v| @intCast(v.duration_ms) else -1,
-        .position_ms = if (place.ms) |p| @intCast(p) else -1,
+        .duration_ms = if (plays) |v| int64(v.duration_ms) else -1,
+        .position_ms = if (place.ms) |p| int64(p) else -1,
         .played_ms = place.written_ms,
         .finished = place.finished,
         .download = @backingInt(keep.stateOf(b, wanted, here, on_disk)),
@@ -303,13 +303,13 @@ fn playableBook(arena: std.mem.Allocator, out: *c.pq_playable, lib: *Library, ke
     for (v.tracks) |t| {
         if (!keep.playable(t)) continue;
         const url = try localUrl(arena, lib, settings, here.get(t.key)) orelse try urlOf(arena, db, &by_id, t.key) orelse continue;
-        try tracks.append(arena, .{ .title = try cresult.z(arena, t.title), .url = try cresult.z(arena, url), .start_ms = @intCast(at), .duration_ms = @intCast(t.duration_ms) });
-        at += t.duration_ms;
+        try tracks.append(arena, .{ .title = try cresult.z(arena, t.title), .url = try cresult.z(arena, url), .start_ms = int64(at), .duration_ms = int64(t.duration_ms) });
+        at +|= t.duration_ms;
     }
     const chapters = try arena.alloc(c.pq_chapter, v.chapters.len);
-    for (v.chapters, chapters) |ch, *o| o.* = .{ .title = try cresult.z(arena, ch.title), .start_ms = @intCast(ch.start_ms) };
+    for (v.chapters, chapters) |ch, *o| o.* = .{ .title = try cresult.z(arena, ch.title), .start_ms = int64(ch.start_ms) };
     var book = try bookOf(arena, db, b, wanted, &here, &try keep.onDisk(db, arena));
-    book.duration_ms = @intCast(at);
+    book.duration_ms = int64(at);
     const transcript_key = try keep.transcriptKey(arena, key);
     const transcript_url = if (b.transcript)
         try localUrl(arena, lib, settings, here.get(transcript_key)) orelse try urlOf(arena, db, &by_id, transcript_key) orelse ""
@@ -321,12 +321,23 @@ fn playableBook(arena: std.mem.Allocator, out: *c.pq_playable, lib: *Library, ke
         .transcript_url = try cresult.z(arena, transcript_url),
         .book = book,
         .encoding = try cresult.z(arena, v.encoding),
-        .bytes = @intCast(v.bytes),
+        .bytes = int64(v.bytes),
         .tracks = tracks.items.ptr,
         .track_count = tracks.items.len,
         .chapters = chapters.ptr,
         .chapter_count = chapters.len,
     };
+}
+
+/// A time or size as the C interface gives it, held to an i64's range, as
+/// what's synced (a track's length, a variant's size) may be any u64.
+fn int64(v: u64) i64 {
+    return @intCast(@min(v, std.math.maxInt(i64)));
+}
+
+test "a time or size past an i64's range is held to its largest" {
+    try std.testing.expectEqual(@as(i64, 42), int64(42));
+    try std.testing.expectEqual(@as(i64, std.math.maxInt(i64)), int64(std.math.maxInt(u64)));
 }
 
 /// A downloaded track's file URL, if its file is there whole.

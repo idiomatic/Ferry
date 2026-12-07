@@ -15,6 +15,7 @@ const read_ = @import("../audio/read.zig");
 const window = freight.window;
 const Track = @import("../audio/track.zig").Track;
 const keys = @import("keys.zig");
+const fuzz = @import("../fuzz.zig");
 
 /// Which directories a crawl lists: those changed since the last (by their
 /// times), or every one afresh, as a file retagged in place leaves its
@@ -102,6 +103,7 @@ const Known = std.StringHashMapUnmanaged(struct { key: []const u8, size: ?u64, m
 const Job = struct {
     path: []const u8,
     size: u64,
+    mtime: []const u8,
     kind: read_.Kind,
     track: ?Track = null,
     err: ?anyerror = null,
@@ -179,7 +181,7 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
             try book_of_dir.put(arena, dirOf(f.path), keys.bookOf(k.key));
             continue;
         };
-        try jobs.append(arena, .{ .path = f.path, .size = f.size, .kind = kind });
+        try jobs.append(arena, .{ .path = f.path, .size = f.size, .mtime = f.mtime, .kind = kind });
     }
 
     const read_start = Io.Timestamp.now(io, .awake);
@@ -203,9 +205,22 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
         stats.fetched += j.fetched;
         const t = j.track orelse {
             stats.failed += 1;
-            try failures.append(arena, .{ .path = j.path, .err = j.err orelse error.Unread });
-            // One read again only as it was asked for keeps what it had.
-            if (options.reading == .also and options.reading.readsAnyway(j.path)) if (known.get(j.path)) |k| if (std.mem.startsWith(u8, k.key, "a/")) {
+            const err = j.err orelse error.Unread;
+            try failures.append(arena, .{ .path = j.path, .err = err });
+            const had = known.get(j.path);
+            if (unreadForNow(err)) {
+                // Its file as it was keeps the key it had; else it waits
+                // unfiled, as filing it at its old key would record its
+                // new size and time, so no crawl would read it again.
+                if (had) |k| if (k.size == j.size and std.mem.eql(u8, k.mtime, j.mtime)) {
+                    try records.append(arena, .{ .path = j.path, .key = k.key });
+                    if (std.mem.startsWith(u8, k.key, "a/")) try book_of_dir.put(arena, dirOf(j.path), keys.bookOf(k.key));
+                };
+                continue;
+            }
+            // Unreadable: one read again only as it was asked for keeps
+            // what it had.
+            if (options.reading == .also and options.reading.readsAnyway(j.path)) if (had) |k| if (std.mem.startsWith(u8, k.key, "a/")) {
                 try records.append(arena, .{ .path = j.path, .key = k.key });
                 try book_of_dir.put(arena, dirOf(j.path), keys.bookOf(k.key));
                 continue;
@@ -598,6 +613,16 @@ fn readAll(io: Io, client: *std.http.Client, base: []const u8, source: Source, d
     try group.await(io);
 }
 
+/// Whether a track's read failed for now (its source unreachable, slow,
+/// or busy, the network failing), not for its file, as Cinematheque's
+/// describing tells them apart.
+fn unreadForNow(err: anyerror) bool {
+    return ferry.net.client.unreachable_(err) or switch (err) {
+        error.DeviceAway, error.ServerUnavailable, error.EndOfStream, error.ReadFailed, error.WriteFailed, error.HttpConnectionClosing => true,
+        else => false,
+    };
+}
+
 /// `t`, its strings copied out of the job's arena, which goes.
 fn keep(t: Track) !Track {
     // Workers keep their findings at once, so not in the crawl's arena.
@@ -667,6 +692,45 @@ test "a transcript is its book's: beside its tracks, else by its folder's name a
     try std.testing.expect((try transcriptOf(arena, "project-hail-mary.vtt.gz", &beside)) == null);
     try std.testing.expect((try transcriptOf(arena, "andy-weir/project-hail-mary.vtt", &beside)) == null);
     try std.testing.expect((try transcriptOf(arena, "AAC/Andy Weir/The Martian/cover.jpg", &beside)) == null);
+}
+
+test "fuzz: any transcript's path gives a book's key or none" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.fuzz({}, fuzzTranscript, .{ .corpus = try fuzz.seeds(arena.allocator(), &.{
+        "Transcripts/Andy Weir/Project Hail Mary.VTT.GZ",
+        "AAC/Andy Weir/The Martian/transcript.vtt.gz",
+        "Gabriel Garc\xc3\xada M\xc3\xa1rquez/Cien a\xc3\xb1os.vtt.gz",
+        "/\xff\xfe/.vtt.gz",
+    }) });
+}
+
+fn fuzzTranscript(_: void, smith: *std.testing.Smith) !void {
+    var buf: [4096]u8 = undefined;
+    const path = fuzz.bytes(smith, &buf);
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var beside: std.StringHashMapUnmanaged([]const u8) = .empty;
+    try beside.put(arena, "AAC/Andy Weir/The Martian", "a/andy-weir/the-martian");
+    const book = try transcriptOf(arena, path, &beside) orelse return;
+    try std.testing.expect(std.mem.startsWith(u8, book, "a/") and std.mem.count(u8, book, "/") >= 2);
+}
+
+test "fuzz: any cover's field gives its parts or none" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.fuzz({}, fuzzArt, .{ .corpus = try fuzz.seeds(arena.allocator(), &.{
+        "0123456789abcdef\tAAC/Hal/cover.jpg\t0\t48213\t1754000000000",
+        "src\tHal/01.m4b\t1024\t18446744073709551615\t0",
+    }) });
+}
+
+fn fuzzArt(_: void, smith: *std.testing.Smith) !void {
+    var buf: [1024]u8 = undefined;
+    const value = fuzz.bytes(smith, &buf);
+    const art = Art.parse(value) orelse return;
+    try std.testing.expect(std.mem.indexOfScalar(u8, art.source, '\t') == null and std.mem.indexOfScalar(u8, art.path, '\t') == null);
 }
 
 /// An M4B of one track of *Wool*, as Music tags one, padded with a `free`
@@ -976,6 +1040,70 @@ test "a book's cover: embedded, else a sidecar beside its tracks (cover before f
     try f.put("cover.jpg", "\xff\xd8\xff\xe0another cover");
     try f.crawl();
     try std.testing.expect(std.mem.startsWith(u8, try f.cover(), "Hugh Howey/Wool/01 Silo.m4b "));
+}
+
+/// The keys `source`'s copies are filed at, by path.
+fn testFiled(db: *Collection, arena: std.mem.Allocator, source: Source) !std.StringHashMapUnmanaged([]const u8) {
+    var out: std.StringHashMapUnmanaged([]const u8) = .empty;
+    const held_field = try std.mem.concat(arena, u8, &.{ sources.copy_field, &source.id });
+    for (try db.scanAll(arena, "", &.{held_field})) |e| for (e.fields) |f| {
+        const c = sources.copyIn(f.name, f.value) orelse continue;
+        try out.put(arena, c.copy.path, e.key);
+    };
+    return out;
+}
+
+test "a track whose read fails for now keeps its key or waits unfiled; only a damaged one is filed unparsed" {
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const app = @import("../app/app.zig");
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    defer suite.close();
+    const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
+    defer db.close();
+    var client: std.http.Client = .{ .allocator = std.testing.allocator, .io = io };
+    defer client.deinit();
+    var failing: Failing = .{};
+    const served = try freight.testkit.Served.startWith(arena, "Audiobooks", failing.handler());
+    defer served.stop();
+    try served.tmp.dir.createDirPath(io, SidecarFixture.dir);
+    _ = try sources.addSource(app.freight(db), arena, served.url, &.{});
+    var f: SidecarFixture = .{ .io = io, .arena = arena, .db = db, .served = served, .client = &client, .source = (try sources.sources(app.freight(db), arena))[0] };
+    const silo = "Hugh Howey/Wool/01 Silo.m4b";
+    const damaged = "Hugh Howey/Wool/03 Damaged.mp3";
+
+    try f.put("01 Silo.m4b", try testTrack(arena, "Silo", "Minnie Goode", null, null));
+    try f.crawl();
+    const key = (try testFiled(db, arena, f.source)).get(silo).?;
+    try std.testing.expect(std.mem.startsWith(u8, key, "a/hugh-howey/wool/"));
+
+    // Its server busy, read again as it was: it keeps its key.
+    failing.what = .first_track;
+    _ = try crawlSource(db, io, arena, &client, f.source, .{ .reading = .all });
+    try std.testing.expectEqualStrings(key, (try testFiled(db, arena, f.source)).get(silo).?);
+
+    // Retagged while its server's busy: unfiled, not unparsed, and a
+    // damaged file beside it unparsed.
+    try f.put("01 Silo.m4b", try testTrack(arena, "Silo (Retagged)", "Minnie Goode", null, null));
+    try f.put("03 Damaged.mp3", "ID3\x03\x00\x00\x00\x00\x00\x00not a stream");
+    const stats = try crawlSource(db, io, arena, &client, f.source, .{});
+    try std.testing.expectEqual(@as(usize, 2), stats.failed);
+    try std.testing.expectEqual(@as(usize, 1), stats.unparsed);
+    const filed = try testFiled(db, arena, f.source);
+    try std.testing.expect(filed.get(silo) == null);
+    try std.testing.expectEqualStrings("x/" ++ damaged, filed.get(damaged).?);
+
+    // Its server answering again, it's read and filed at its key.
+    failing.what = .nothing;
+    try f.crawl();
+    try std.testing.expectEqualStrings(key, (try testFiled(db, arena, f.source)).get(silo).?);
+    try std.testing.expectEqualStrings("Silo (Retagged)", try testField(db, arena, key, "title"));
 }
 
 /// A server's failing, as a test sets it: answering every request, or

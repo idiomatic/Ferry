@@ -69,12 +69,16 @@ public enum WebVTT {
         return out
     }
 
-    /// `hh:mm:ss.mmm` in ms.
+    /// `hh:mm:ss.mmm` in ms, its ms three digits, as WebVTT writes them
+    /// (`.48` isn't 48 ms); nil for a part out of its range (hours past
+    /// 1,000,000, minutes or seconds past 59, or any below 0), so a
+    /// transcript's time can't pass an `Int64`'s.
     static func ms(_ s: Substring) -> Int64? {
         let parts = s.split(separator: ":")
         guard parts.count == 3, let h = Int64(parts[0]), let m = Int64(parts[1]) else { return nil }
         let sec = parts[2].split(separator: ".")
-        guard sec.count == 2, let s0 = Int64(sec[0]), let frac = Int64(sec[1]) else { return nil }
+        guard sec.count == 2, sec[1].count == 3, let s0 = Int64(sec[0]), let frac = Int64(sec[1]) else { return nil }
+        guard (0...1_000_000).contains(h), (0..<60).contains(m), (0..<60).contains(s0), (0..<1000).contains(frac) else { return nil }
         return ((h * 60 + m) * 60 + s0) * 1000 + frac
     }
 

@@ -5,6 +5,7 @@
 const std = @import("std");
 const Window = @import("freight").window.Window;
 const Track = @import("track.zig").Track;
+const max_size = @import("freight").download.max_size;
 
 pub const Kind = enum { mp4, mp3, aiff };
 
@@ -17,7 +18,11 @@ pub fn kindOf(path: []const u8) ?Kind {
     return null;
 }
 
+/// Reads a track's file; one claiming more than Freight's largest file
+/// (`download.max_size`) is refused (`Malformed`), as no real one is, so
+/// no reader reckons with a size past it.
 pub fn read(w: *Window, kind: Kind) !Track {
+    if (w.size > max_size) return error.Malformed;
     var t: Track = .{};
     switch (kind) {
         .mp4 => try @import("mp4.zig").read(w, &t),
@@ -25,4 +30,13 @@ pub fn read(w: *Window, kind: Kind) !Track {
         .aiff => try @import("aiff.zig").read(w, &t),
     }
     return t;
+}
+
+test "a file claiming more than Freight's largest is refused" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var m: @import("freight").window.Memory = .{ .data = "\xff\xfb\x50\x00" };
+    var w = m.window(arena.allocator());
+    w.size = max_size + 1;
+    try std.testing.expectError(error.Malformed, read(&w, .mp3));
 }

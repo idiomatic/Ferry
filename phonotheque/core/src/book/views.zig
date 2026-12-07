@@ -175,10 +175,10 @@ const Building = struct {
                     while (lines.next()) |line| {
                         const tab = std.mem.indexOfScalar(u8, line, '\t') orelse continue;
                         const ms = std.fmt.parseInt(u64, line[0..tab], 10) catch continue;
-                        try chapters.append(arena, .{ .start_ms = at + ms, .title = line[tab + 1 ..] });
+                        try chapters.append(arena, .{ .start_ms = at +| ms, .title = line[tab + 1 ..] });
                     }
                 } else try chapters.append(arena, .{ .start_ms = at, .title = t.view.title });
-                at += t.view.duration_ms;
+                at +|= t.view.duration_ms;
             }
             v.duration_ms = at;
             v.tracks = tracks.items;
@@ -502,4 +502,46 @@ test "tracks in order, disc before track" {
     try std.testing.expectEqual([2]u32{ 2, 1 }, order("2-1"));
     try std.testing.expect(order("intro")[0] == std.math.maxInt(u32));
     try std.testing.expectEqual([2]u32{ 1, 4 }, order("4~2"));
+}
+
+test "fuzz: any chapters field gives chapters in order within the variant, or none" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.fuzz({}, fuzzChapters, .{ .corpus = try @import("../fuzz.zig").seeds(arena.allocator(), &.{
+        "0\tOpening Credits\n120000\tChapter 1\n18446744073709551615\tLast",
+        "0\tA\n\n5\t\n",
+    }) });
+}
+
+fn fuzzChapters(_: void, smith: *std.testing.Smith) !void {
+    var buf: [4096]u8 = undefined;
+    const text = buf[0..smith.slice(&buf)];
+    const duration = smith.value(u64);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const chapters = try parseChapters(arena.allocator(), text, duration) orelse return;
+    try std.testing.expect(chapters.len > 0 and chapters[0].start_ms == 0);
+    for (chapters[1..], chapters[0 .. chapters.len - 1]) |c, prior| try std.testing.expect(c.start_ms > prior.start_ms and c.start_ms < @max(duration, 1));
+}
+
+test "durations and markers synced past any length add up to the longest, not past it" {
+    const Field = ferry.api.Field;
+    const Entry = ferry.api.Entry;
+    const max = "18446744073709551615";
+    const copy: Field = .{ .name = "held:s", .value = "a.mp3\t1\t0", .written_ms = 0 };
+    const entries = [_]Entry{
+        .{ .key = "a/hal/b", .fields = &.{.{ .name = "name", .value = "B", .written_ms = 0 }} },
+        .{ .key = "a/hal/b/mp3-64", .fields = &.{} },
+        .{ .key = "a/hal/b/mp3-64/1", .fields = &.{ copy, .{ .name = "duration", .value = max, .written_ms = 0 }, .{ .name = "markers", .value = max ++ "\tLate", .written_ms = 0 } } },
+        .{ .key = "a/hal/b/mp3-64/2", .fields = &.{ copy, .{ .name = "duration", .value = max, .written_ms = 0 }, .{ .name = "markers", .value = max ++ "\tLater", .written_ms = 0 } } },
+    };
+    const Db = struct {
+        fn scanAll(_: @This(), _: std.mem.Allocator, _: []const u8, _: []const []const u8) ![]const Entry {
+            return &entries;
+        }
+    };
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const b = (try book(Db{}, arena.allocator(), "a/hal/b")).?;
+    try std.testing.expectEqual(@as(u64, std.math.maxInt(u64)), b.variants[0].duration_ms);
 }

@@ -4,6 +4,8 @@
 //!   zig build          the command-line app
 //!   zig build run      the command-line app, run (`-- ARGS`)
 //!   zig build test     the core's and the app's tests
+//!                      (`-Dtest-filter=TEXT`, those named with it; with
+//!                      `--fuzz`, to fuzz one target)
 //!   zig build core     the core's library (libphonotheque.a), its header
 //!                      and module map
 //!   zig build xcode    the Apple app's core, as its build phase asks: the
@@ -60,8 +62,10 @@ pub fn build(b: *std.Build) void {
     b.step("run", "Run the command-line app").dependOn(&run.step);
 
     const test_step = b.step("test", "Run the core's and the command-line app's tests");
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = cli })).step);
+    // Only the tests named with this, as to fuzz one target (SECURITY.md).
+    const filters: []const []const u8 = if (b.option([]const u8, "test-filter", "Run only the tests whose names hold this")) |f| b.dupeStrings(&.{f}) else &.{};
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core, .filters = filters })).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = cli, .filters = filters })).step);
 
     xcode(b, version, optimize);
     checkStep(b, optimize);

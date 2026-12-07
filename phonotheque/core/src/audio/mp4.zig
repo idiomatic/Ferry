@@ -153,3 +153,17 @@ test "iTunes' valid samples" {
 comptime {
     _ = id3;
 }
+
+test "fuzz: any iTunSMPB gives samples or none" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.fuzz({}, fuzzSmpb, .{ .corpus = try @import("../fuzz.zig").seeds(arena.allocator(), &.{
+        " 00000000 00000840 000001DC 0000000002CF85E4 00000000 00000000",
+        " 0 0 0 FFFFFFFFFFFFFFFFF",
+    }) });
+}
+
+fn fuzzSmpb(_: void, smith: *std.testing.Smith) !void {
+    var buf: [256]u8 = undefined;
+    _ = smpb(buf[0..smith.slice(&buf)]);
+}

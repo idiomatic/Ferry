@@ -212,3 +212,24 @@ test "tags win over paths, the narrator in no key" {
     try std.testing.expectEqualStrings("a/hugh-howey/wool/aac-256/1", one.track);
     try std.testing.expectEqualStrings(one.track, other.track);
 }
+
+test "fuzz: any track's path gives hints, and keys or none" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.fuzz({}, fuzzHints, .{ .corpus = try @import("../fuzz.zig").seeds(arena.allocator(), &.{
+        "George R. R. Martin/A Song of Ice and Fire/3. A Storm of Swords/1-04 The Wall.m4b",
+        "Hugh Howey/Wool/04 - Casting Off.mp3",
+        "Gabriel Garc\xc3\xada M\xc3\xa1rquez/Cien a\xc3\xb1os/999999 _.aif",
+        "/./3.5. /-1-.mp3",
+    }) });
+}
+
+fn fuzzHints(_: void, smith: *std.testing.Smith) !void {
+    var buf: [4096]u8 = undefined;
+    const path = buf[0..smith.slice(&buf)];
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const h = hints(path);
+    const k = try keysOf(arena.allocator(), .{}, h) orelse return;
+    try std.testing.expect(std.mem.startsWith(u8, k.track, k.variant) and std.mem.startsWith(u8, k.variant, k.book) and std.mem.startsWith(u8, k.book, "a/"));
+}

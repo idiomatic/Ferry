@@ -97,6 +97,7 @@ const parts = parts: {
             .src = "phonotheque/core/src",
             .levels = .initComptime(.{
                 .{ "root", null },
+                .{ "fuzz", null },
                 .{ "app", 0 },
                 .{ "audio", 1 },
                 .{ "book/keys", 2 },
