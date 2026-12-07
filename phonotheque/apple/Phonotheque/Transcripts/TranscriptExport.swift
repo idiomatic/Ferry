@@ -92,16 +92,16 @@ extension Model {
     /// the name as set (a type has one extension, and the panel rewrites
     /// `.vtt.gz` to its last, `.gz`), its extension shown, as the panel
     /// would hide `.gz`; a name typed without `.vtt.gz` gets it as it's
-    /// saved (`savedName`).
+    /// saved (TranscriptKit's `SavedName`).
     private func askWhere(_ export: TranscriptExport) {
         let panel = NSSavePanel()
         panel.title = "Save Transcript"
-        panel.nameFieldStringValue = export.fileName + Model.transcriptSuffix
+        panel.nameFieldStringValue = export.fileName + SavedName.suffix
         panel.isExtensionHidden = false
         let window = NSApp.keyWindow ?? NSApp.mainWindow
         let done: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let chosen = panel.url else { return }
-            let url = Model.savedName(chosen)
+            let url = SavedName.of(chosen)
             if url != chosen, FileManager.default.fileExists(atPath: url.path) {
                 self?.confirmReplacing(url, over: window) { self?.save(export, to: url) }
             } else {
@@ -136,20 +136,6 @@ extension Model {
         } catch {
             transcriptSaveFailure = "Couldn't save “\(url.lastPathComponent)”: \(error.localizedDescription)"
         }
-    }
-
-    /// Every saved transcript's whole extension.
-    private static let transcriptSuffix = ".vtt.gz"
-
-    /// `url` as saved: ending `.vtt.gz` whatever was typed (`foo`,
-    /// `foo.vtt`, `foo.gz`), less those extensions it ends with (any case,
-    /// each as often as it's there), never to nothing.
-    private static func savedName(_ url: URL) -> URL {
-        var name = url.lastPathComponent
-        while let suffix = [".gz", ".vtt"].first(where: { name.lowercased().hasSuffix($0) && name.count > $0.count }) {
-            name.removeLast(suffix.count)
-        }
-        return url.deletingLastPathComponent().appendingPathComponent(name + transcriptSuffix)
     }
 }
 

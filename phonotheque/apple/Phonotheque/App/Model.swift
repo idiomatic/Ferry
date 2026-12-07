@@ -244,11 +244,29 @@ final class Model {
     }
 
     /// Marks a book unfinished, its place forgotten, so it plays from the
-    /// beginning: the player holding it paused loads it again there.
+    /// beginning: the player holding it paused loads it again there, its
+    /// place saved first, as loading saves the place it held, which would
+    /// write it back.
     func markUnfinished(_ book: Book) {
+        let holding = player.map { !$0.playing && $0.playable?.book.key == book.key } ?? false
+        if holding { player?.save() }
         do { try library?.markUnfinished(book.key) } catch { failure = "\(error)" }
-        if let player, !player.playing, player.playable?.book.key == book.key { load(key: book.key) }
+        if holding { load(key: book.key) }
         reload()
+    }
+
+    /// Whether marking `book` unfinished forgets a place short of its end,
+    /// so it's asked first: not while the player plays it, going on from
+    /// where it is.
+    func unfinishingForgets(_ book: Book) -> Bool {
+        if let player, player.playing, player.playable?.book.key == book.key { return false }
+        return book.shortOfEnd(place(of: book))
+    }
+
+    /// This person's place in `book`: the player's, as it moves, for the
+    /// book it holds; else as saved.
+    func place(of book: Book) -> Int64 {
+        (player?.playable?.book.key == book.key ? player?.positionMs : nil) ?? book.positionMs
     }
 
     /// Show in Player: the player's window brought forward with `book`

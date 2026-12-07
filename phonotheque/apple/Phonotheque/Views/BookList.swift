@@ -148,7 +148,7 @@ struct BookList: View {
                     // Begun and not finished: the book loaded at the player's
                     // place as it moves, as its page shows it; the others at
                     // their saved place, read again as a book pauses.
-                    let place = (model.player?.playable?.book.key == b.key ? model.player?.positionMs : nil) ?? b.positionMs
+                    let place = model.place(of: b)
                     if b.listening(at: place) {
                         ProgressView(value: Double(place), total: Double(b.durationMs)).controlSize(.mini)
                     }

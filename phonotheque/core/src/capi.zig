@@ -55,7 +55,7 @@ const Library = struct {
     /// Set to stop a crawl under way (`pq_crawl_stop`).
     crawl_stop: std.atomic.Value(bool) = .init(false),
     /// How far the crawl under way has come (`pq_crawl_progress`).
-    crawl_steps: CrawlSteps = .{},
+    crawl_steps: crawl_.Steps = .{},
 
     fn io(lib: *Library) Io {
         return ferry.net.connecting.of(lib.threaded.io());
@@ -64,54 +64,6 @@ const Library = struct {
     /// The main thread's connection.
     fn db(lib: *Library) !*Collection {
         return lib.collection orelse error.NoLibrary;
-    }
-};
-
-/// How far a crawl has come, read from any thread (`pq_crawl_progress`):
-/// the sources looked in, of those to look in, and the one under way's
-/// name as shown, its bytes copied in (cut at a character's edge if longer
-/// than its room); all zero while none runs.
-const CrawlSteps = struct {
-    guard: Io.Mutex = .init,
-    done: usize = 0,
-    total: usize = 0,
-    source: [256]u8 = undefined,
-    source_len: usize = 0,
-
-    fn begin(s: *CrawlSteps, io: Io, total: usize) void {
-        s.guard.lockUncancelable(io);
-        defer s.guard.unlock(io);
-        s.done = 0;
-        s.total = total;
-        s.source_len = 0;
-    }
-
-    /// In `parts` (a source's shown path) now.
-    fn in(s: *CrawlSteps, io: Io, parts: []const []const u8) void {
-        s.guard.lockUncancelable(io);
-        defer s.guard.unlock(io);
-        var n: usize = 0;
-        for (parts, 0..) |part, i| {
-            for ([_][]const u8{ if (i > 0) " \u{203A} " else "", part }) |bytes| {
-                const room = @min(bytes.len, s.source.len - n);
-                @memcpy(s.source[n..][0..room], bytes[0..room]);
-                n += room;
-            }
-        }
-        // Cut at a character's edge.
-        while (n > 0 and !std.unicode.utf8ValidateSlice(s.source[0..n])) n -= 1;
-        s.source_len = n;
-    }
-
-    fn step(s: *CrawlSteps, io: Io) void {
-        s.guard.lockUncancelable(io);
-        defer s.guard.unlock(io);
-        s.done += 1;
-        s.source_len = 0;
-    }
-
-    fn end(s: *CrawlSteps, io: Io) void {
-        s.begin(io, 0);
     }
 };
 

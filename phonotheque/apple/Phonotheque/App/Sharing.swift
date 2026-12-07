@@ -80,6 +80,9 @@ final class Sharing {
     /// Whether the last crawl was stopped partway, to crawl again at the
     /// front.
     private var crawlStopped = false
+    /// Those waiting for a crawl or reconcile to end (`waitUntil`), each
+    /// resumed as one does.
+    @ObservationIgnored private var endings: [CheckedContinuation<Void, Never>] = []
 
     init(library: Library) {
         self.library = library
@@ -271,7 +274,7 @@ final class Sharing {
         let time = UIApplication.shared.beginBackgroundTask(withName: "Stop serving")
         Task {
             await inServingTurn { Library.stopServing(h); return 0 }
-            while crawling { try? await Task.sleep(for: .milliseconds(100)) }
+            await waitUntil { !self.crawling }
             sharingLog.info("suspending: serving and crawling stopped")
             UIApplication.shared.endBackgroundTask(time)
         }
@@ -309,8 +312,8 @@ final class Sharing {
         crawling = true
         looking = true
         defer {
-            crawling = false
             looking = false
+            crawlEnded()
         }
         await sync()
         let h = library.handle
@@ -355,13 +358,34 @@ final class Sharing {
         }
     }
 
+    /// Returns once `done` holds, checked now and again as each crawl or
+    /// reconcile ends, queued behind them rather than polling.
+    func waitUntil(_ done: () -> Bool) async {
+        while !done() {
+            await withCheckedContinuation { endings.append($0) }
+        }
+    }
+
+    /// A crawl ended: those waiting resumed, each checking again (the
+    /// first of them may crawl in turn).
+    private func crawlEnded() {
+        crawling = false
+        resumeEndings()
+    }
+
+    private func resumeEndings() {
+        let waiting = endings
+        endings = []
+        for each in waiting { each.resume() }
+    }
+
     /// Reads a book's tracks again (Refresh Cover and Details), in turn
     /// with looking for new books, as it crawls the sources holding them.
     func refreshBook(_ key: String) async -> Library.Refreshed {
         guard hasLibrary else { return Library.Refreshed(key: key, failure: "Couldn't read its cover and details again: this \(ThisDevice.kind) has no library yet.") }
-        while crawling { try? await Task.sleep(for: .milliseconds(250)) }
+        await waitUntil { !self.crawling }
         crawling = true
-        defer { crawling = false }
+        defer { crawlEnded() }
         let h = library.handle
         let refreshed = await Task.detached { Library.refreshBook(h, key) }.value
         if let why = refreshed.failure { sharingLog.info("refreshing \(key, privacy: .public): \(why, privacy: .public)") }
@@ -447,7 +471,7 @@ final class Sharing {
         sharingLog.info("leaving: stopping what runs")
         stop()
         Library.stopReconciling(library.handle)
-        while reconciling || crawling { try? await Task.sleep(for: .milliseconds(250)) }
+        await waitUntil { !self.reconciling && !self.crawling }
         do {
             try await library.leave()
             sharingLog.info("left the library")
@@ -521,6 +545,7 @@ final class Sharing {
             watch.cancel()
             let watched = await watch.value
             reconciling = false
+            resumeEndings()
             if done.fetched > 0 || done.deleted > 0 {
                 reread()
                 changed?()

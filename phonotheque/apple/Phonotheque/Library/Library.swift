@@ -101,6 +101,11 @@ struct Book: Identifiable, Hashable {
     func listening(at ms: Int64) -> Bool { !finished && ms > 0 && durationMs > 0 && ms < durationMs - Self.finishingMs }
     /// The end a place within finishes a book.
     static let finishingMs: Int64 = 30_000
+
+    /// Whether `ms`, a place in it, is short of its last 30 seconds: one
+    /// marking it unfinished would forget, so it's asked first; a place
+    /// there is its end, forgotten unasked.
+    func shortOfEnd(_ ms: Int64) -> Bool { ms > 0 && (durationMs <= 0 || ms < durationMs - Self.finishingMs) }
 }
 
 struct Track: Hashable {

@@ -13,7 +13,7 @@ vm-prompts [--timeout SECONDS]
 vm-prompts --help | --version
 ```
 
-For each prompt it prints what it's asking for; if no answer comes within 3 seconds (the prompt is up), which button to click, then waits up to SECONDS (default 120) before moving on. A prompt answered after it moved on still counts. It exits 0 when every one is granted, 1 listing on stderr those that aren't, and 2 on a usage error.
+For each prompt it prints what it's asking for; if no answer comes within 3 seconds (the prompt is up), which button to click, then waits up to SECONDS (default 120) before moving on. A prompt answered after it moved on still counts. It exits 0 when every one is granted, 1 listing on stderr those that aren't (Photos among them while there's no Photos library to ask about, as a layer made so would lack its grant), and 2 on a usage error.
 
 | Prompt | Raised by | Click |
 | --- | --- | --- |
@@ -48,7 +48,9 @@ On the Mac, from the monorepo's top, with the layer not made yet (`terrarium lay
    terrarium run macos-27.2-quiet --memory 4096 --save ferry-macos
    ```
 
-3. In a second Terminal, once the VM's desktop shows, with its ID as `VM`, copy the tool in and run it:
+3. In the VM's window, open Photos once (from the Dock or `/System/Applications/Photos.app`), so it makes its library (past its welcome, if one shows), then quit it (⌘Q): with no library, the tool has nothing to raise Photos' prompt by, printing `Photos: no library yet: open Photos once in the VM to make one, then run again` and exiting 1.
+
+4. In a second Terminal, once the VM's desktop shows, with its ID as `VM`, copy the tool in and run it:
 
    ```sh
    terrarium put $VM zig-out/bin/vm-prompts /Users/terra/vm-prompts
@@ -57,7 +59,7 @@ On the Mac, from the monorepo's top, with the layer not made yet (`terrarium lay
 
    As it prints `Raising the … prompt`, click the button it names in the VM's window, for each of the five above. It ends with `Every prompt is granted.`
 
-4. Copy each app in and open it; in its welcome window, click Join a Library, which browses, raising "Allow "Cinematheque" to find devices on local networks?" (Phonotheque's alike): click Allow, then quit the app (⌘Q), joining nothing:
+5. Copy each app in and open it; in its welcome window, click Join a Library, which browses, raising "Allow "Cinematheque" to find devices on local networks?" (Phonotheque's alike): click Allow, then quit the app (⌘Q), joining nothing:
 
    ```sh
    terrarium put $VM var/vm/cinematheque/Build/Products/Debug/Cinematheque.app /Users/terra/Cinematheque.app
@@ -66,13 +68,13 @@ On the Mac, from the monorepo's top, with the layer not made yet (`terrarium lay
    terrarium exec $VM /usr/bin/open /Users/terra/Phonotheque.app
    ```
 
-5. Confirm: run the tool again; it raises nothing, printing each `granted` at once, and exits 0:
+6. Confirm: run the tool again; it raises nothing, printing each `granted` at once, and exits 0:
 
    ```sh
    terrarium exec $VM /Users/terra/vm-prompts; echo $?
    ```
 
-6. Close the VM's window (or shut the guest down) to save the layer; `terrarium layers` lists `ferry-macos` under `macos-27.2-quiet`.
+7. Close the VM's window (or shut the guest down) to save the layer; `terrarium layers` lists `ferry-macos` under `macos-27.2-quiet`.
 
 A prompt left unanswered while the tool moved on stays up, those after it queued behind it; answering them in turn still grants each, as a re-run shows.
 

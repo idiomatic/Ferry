@@ -1076,3 +1076,83 @@ test "a sidecar's names: cover before folder, JPEG before PNG, any case; nothing
     try std.testing.expect(sidecarRank("A/cover.gif") == null);
     try std.testing.expect(sidecarRank("A/01 Silo.m4b") == null);
 }
+
+/// How far a crawl has come, read from any thread (capi's `pq_crawl_progress`):
+/// the sources looked in, of those to look in, and the one under way's
+/// name as shown, its bytes copied in (cut at a character's edge if longer
+/// than its room); all zero while none runs.
+pub const Steps = struct {
+    guard: Io.Mutex = .init,
+    done: usize = 0,
+    total: usize = 0,
+    source: [256]u8 = undefined,
+    source_len: usize = 0,
+
+    pub fn begin(s: *Steps, io: Io, total: usize) void {
+        s.guard.lockUncancelable(io);
+        defer s.guard.unlock(io);
+        s.done = 0;
+        s.total = total;
+        s.source_len = 0;
+    }
+
+    /// In `parts` (a source's shown path) now.
+    pub fn in(s: *Steps, io: Io, parts: []const []const u8) void {
+        s.guard.lockUncancelable(io);
+        defer s.guard.unlock(io);
+        var n: usize = 0;
+        for (parts, 0..) |part, i| {
+            for ([_][]const u8{ if (i > 0) " \u{203A} " else "", part }) |bytes| {
+                const room = @min(bytes.len, s.source.len - n);
+                @memcpy(s.source[n..][0..room], bytes[0..room]);
+                n += room;
+            }
+        }
+        // Cut at a character's edge.
+        while (n > 0 and !std.unicode.utf8ValidateSlice(s.source[0..n])) n -= 1;
+        s.source_len = n;
+    }
+
+    pub fn step(s: *Steps, io: Io) void {
+        s.guard.lockUncancelable(io);
+        defer s.guard.unlock(io);
+        s.done += 1;
+        s.source_len = 0;
+    }
+
+    pub fn end(s: *Steps, io: Io) void {
+        s.begin(io, 0);
+    }
+};
+
+test "a crawl's source as shown: its parts joined, cut past 256 bytes at a character's edge, and before invalid UTF-8" {
+    var threaded: Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var s: Steps = .{};
+    const a254: [254]u8 = @splat('a');
+    const a255: [255]u8 = @splat('a');
+
+    s.in(io, &.{ "nas", "Audiobooks" });
+    try std.testing.expectEqualStrings("nas \u{203A} Audiobooks", s.source[0..s.source_len]);
+
+    // 255 bytes, then "é" (2 bytes) straddling the 256th: cut before it.
+    s.in(io, &.{&a255 ++ "é" ++ "tail"});
+    try std.testing.expectEqual(@as(usize, 255), s.source_len);
+    try std.testing.expect(std.unicode.utf8ValidateSlice(s.source[0..s.source_len]));
+
+    // "é" ending at the 256th byte: kept, the rest cut.
+    s.in(io, &.{&a254 ++ "é" ++ "tail"});
+    try std.testing.expectEqual(@as(usize, 256), s.source_len);
+
+    // The joiner, " › " ("›" 3 bytes), straddling the edge: cut before "›".
+    s.in(io, &.{ &a254, "b" });
+    try std.testing.expectEqualStrings(&a254 ++ " ", s.source[0..s.source_len]);
+
+    // Invalid UTF-8: cut before it.
+    s.in(io, &.{"nas\xff\xfeAudiobooks"});
+    try std.testing.expectEqualStrings("nas", s.source[0..s.source_len]);
+
+    s.step(io);
+    try std.testing.expectEqual(@as(usize, 0), s.source_len);
+}

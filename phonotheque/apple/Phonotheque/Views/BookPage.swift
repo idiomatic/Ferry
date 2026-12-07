@@ -19,6 +19,9 @@ struct BookPage: View {
     @AppStorage("chapterLengths") private var chapterLengths = false
     /// The book whose download, an only copy, is asked to be deleted.
     @State private var deleting: Book?
+    /// The book asked to be marked unfinished, its place short of its end
+    /// to be forgotten.
+    @State private var unfinishing: Book?
 
     /// The book as last read, its place as saved since it was selected.
     private var book: Book { model.books.first { $0.key == selected.key } ?? selected }
@@ -37,8 +40,15 @@ struct BookPage: View {
                 ]) {
                     ListsMenu(book: book.key)
                     FinishedToggle(finished: book.finished, words: .init(finished: "Finished", unfinished: "Unfinished")) {
-                        if book.finished { model.markUnfinished(book) } else { model.markFinished(book) }
+                        if !book.finished {
+                            model.markFinished(book)
+                        } else if model.unfinishingForgets(book) {
+                            unfinishing = book
+                        } else {
+                            model.markUnfinished(book)
+                        }
                     }
+                    .confirmingUnfinishing($unfinishing, model)
                     BookDownload(book: book, state: book.download, onDisk: book.onDisk, onlyCopy: book.onlyCopy, bytes: playable?.bytes, deleting: $deleting)
                 }
                 // Full width and prominent, as Cinematheque's; starting over
@@ -183,6 +193,16 @@ private extension BookPage {
         if let ms = playing, ms > p.chapters[i].startMs, ms < p.end(ofChapter: i) {
             Button("Split at \(clock(ms))") { model.split(p, i, at: ms) }
         }
+    }
+}
+
+extension View {
+    /// Confirms marking `book` unfinished while it's set, as its place
+    /// (short of its end) is forgotten.
+    func confirmingUnfinishing(_ book: Binding<Book?>, _ model: Model) -> some View {
+        confirming(book, title: { _ in "Mark as Unfinished?" },
+                   message: { "Its place, \(clock(model.place(of: $0))), is forgotten, so it plays from the beginning." },
+                   action: "Mark as Unfinished") { model.markUnfinished($0) }
     }
 }
 

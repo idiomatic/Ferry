@@ -89,7 +89,8 @@ const Prompt = enum {
 const Outcome = enum {
     granted,
     denied,
-    /// Nothing there to ask about (no Photos library).
+    /// Nothing there to ask about (no Photos library), so nothing granted:
+    /// a layer made so would lack the grant.
     absent,
     /// The access failed other than by a denial.
     failed,
@@ -101,7 +102,7 @@ const Outcome = enum {
         return switch (o) {
             .granted => "granted",
             .denied => "denied (System Settings > Privacy & Security changes it)",
-            .absent => "nothing here to ask about",
+            .absent => "no library yet: open Photos once in the VM to make one, then run again",
             .failed => "couldn't ask: the access failed other than by a denial",
             .unanswered => "no answer in time; moving on (answering it later still counts: re-run to check)",
         };
@@ -150,8 +151,8 @@ pub fn main(init: std.process.Init) !u8 {
 
     var missing: std.ArrayList([]const u8) = .empty;
     for (std.enums.values(Prompt)) |prompt| switch (try raise(io, arena, stdout, home, prompt, timeout)) {
-        .granted, .absent => {},
-        .denied, .failed, .unanswered => try missing.append(arena, prompt.name()),
+        .granted => {},
+        .denied, .absent, .failed, .unanswered => try missing.append(arena, prompt.name()),
     };
     if (missing.items.len == 0) {
         try stdout.writeAll("Every prompt is granted.\n");

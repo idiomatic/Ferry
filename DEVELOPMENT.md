@@ -22,10 +22,6 @@ When each routine task was last done, for which part, and the commit it looked a
 
 ## Findings
 
-From the code review of 2026-12-07 (since `47da64c`), by severity; each to fix, or to accept as a `Limit:` where it applies.
-
-* **Low (inferred): vm-prompts takes a missing Photos library as granted:** [vm-prompts.zig:153](tools/vm-prompts.zig:153) and `:228` count `.absent` as granted, so a layer made where Photos has no library lacks its grant. Fix: treat it as not granted, saying to open Photos once; or say so in tools/README.md.
-
 The monorepo's own, from the code review and security audit of its builds and CI of 2026-12-03 (since `e287964`), by severity.
 
 * **Medium: tag pushes likely get no CI run:** [ferry.yml:9](.github/workflows/ferry.yml:9), [freight.yml:8](.github/workflows/freight.yml:8), [cinematheque.yml:10](.github/workflows/cinematheque.yml:10), [phonotheque.yml:10](.github/workflows/phonotheque.yml:10), [check.yml:10](.github/workflows/check.yml:10) filter pushes by `paths` alone, and a release commit is Markdown alone (inferred from GitHub's behavior). Add `branches` and `tags`, or test in the release's build jobs.

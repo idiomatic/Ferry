@@ -17,7 +17,7 @@ extension Sharing {
     /// Looks for new books once a look under way, if any, ends, so what
     /// was just added is looked through too.
     private func refreshAfter() async {
-        while crawling { try? await Task.sleep(for: .milliseconds(250)) }
+        await waitUntil { !self.crawling }
         await refresh()
     }
 

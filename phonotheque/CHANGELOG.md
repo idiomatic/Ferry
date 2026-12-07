@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Marking a finished book unfinished asks first when it would forget a place short of the book's end ("Mark as Unfinished? Its place, 5:12:40, is forgotten, so it plays from the beginning."); one finished at its end is marked at once. Fixed: a book the player held paused, moved since its place was last saved, kept that place when marked unfinished.
 * On the Mac, a Transcribe Book that fails stays in the library window's status bar ("Couldn't transcribe Dune: …") until that book's transcription is asked for again or another book's transcript is written, instead of 6 seconds.
 * A place in a book's first 10 seconds isn't kept, as Cinematheque's isn't: going back to the start and pausing plays it from the beginning next time, and an earlier place is forgotten; a finished mark stays.
 * Fixed: a book wanted while its source was away (a NAS asleep at launch, say) wasn't downloaded once the source came back, not even by Look for New Books, until something else was wanted or the app was opened again; downloads are now brought up to date after each sync (every minute) and each Look for New Books, as Cinematheque's are, the books read again only when that fetched or deleted something, so an idle app does no work each minute.

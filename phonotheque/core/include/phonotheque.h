@@ -168,7 +168,9 @@ typedef struct {
 const pq_cover *pq_cover_of(pq_library *lib, const char *book_key);
 
 // Records this person's place in a book, as of its variant's length;
-// finished, too, once in its last 30 seconds.
+// finished, too, once in its last 30 seconds. A place in its first 10
+// seconds isn't kept: it empties any earlier one (but not finished), so the
+// book plays from its beginning.
 int pq_set_position(pq_library *lib, const char *book_key, int64_t position_ms, int64_t duration_ms);
 
 // Marks a book finished by this person, by hand, its place kept; or
@@ -212,7 +214,8 @@ const pq_crawled *pq_crawl(pq_library *lib);
 void pq_crawl_stop(pq_library *lib);
 // Any thread: how far pq_crawl has come: the sources it's looked in, of
 // those it's to look in, and the one it's in, as shown ("nas › Audiobooks",
-// at most 255 bytes, cut at a character's edge; NULL between sources); all
+// at most 256 bytes, cut at a character's edge, or before any invalid
+// UTF-8; NULL between sources); all
 // zero and NULL while none runs.
 typedef struct {
     size_t done;
