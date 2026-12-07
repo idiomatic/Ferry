@@ -8,6 +8,11 @@ In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 ## Findings
 
+From the security audit of 2026-12-07 (since `9358062`; Phonotheque's since `7f9e3b1`), its High and Mediums fixed then; by severity, each to fix, or to accept as a `Limit:` where it applies.
+
+* **Low: a stranger's offer blocks pairing by code alone:** [commands.zig:301](src/cli/commands.zig:301): `person pair CODE` and `member pair CODE` without a URL fail as `SeveralOffering` while anyone advertises `_ferry-pair._tcp`, without saying which offers they saw. Fix: name each offer and its URL in the error, for `pair CODE URL`; never try each, as each try gives a stranger a guess.
+* **Low: a comment says no other process can share a port:** [serve.zig:207](src/net/serve.zig:207), though on Linux `SO_REUSEADDR` lets another bind it while neither listens, as the file's own test shows. Fix: correct it (see Cinematheque's finding on its port 8008).
+
 From the code review and security audit of 2026-12-03 (since `e287964`), by severity; each to fix, or to accept as a `Limit:` where it applies.
 
 * **Medium: removed people see their library as an invitation:** [libraries.zig:138](src/net/libraries.zig:138) now lists libraries where the asker's person was removed, with no mark saying so, and [suite.zig:294](src/api/suite.zig:294)'s `keepInvited` offers each as an invitation; accepting it syncs and is refused as `Removed`, and the answer tells a removed person the library's name and count. Mark removed libraries in the answer or filter them out, with a test of `answerFor` for a removed person.

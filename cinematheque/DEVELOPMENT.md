@@ -8,6 +8,11 @@ In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 ## Findings
 
+From the security audit of 2026-12-07 (since `9358062`; Phonotheque's since `7f9e3b1`), its High and Mediums fixed then; by severity, each to fix, or to accept as a `Limit:` where it applies.
+
+* **Low (partly inferred): Play in VLC skips Reach and hands VLC the token:** [VLC.swift:19](apple/Cinematheque/Shared/Playback/VLC.swift:19)'s `handOff` runs before Failover's `playable` ([PlaybackSession.swift](apple/Cinematheque/Shared/Playback/PlaybackSession.swift)), so a member's source at a loopback or link-local address, holding an MKV's only copy, makes VLC request this device's own network; a device folder's copy hands VLC a token good for a day, kept in its recents, and on iOS and tvOS passed through a scheme another app may claim. Fix: `Reach.allows` the copies first, preferring one without a token; name the hand-off in Freight's Reach Limit.
+* **Low (inferred): another local user can take the web client's port 8008:** [network.zig:84](cli/src/network.zig:84) falls back to any free port when no `--port` is given, so a user listening on 8008 first (or between binding and listening, on Linux) sends a bookmarked `localhost:8008` to a look-alike page while the client runs elsewhere, said only in its port line. Fix: warn on stderr when falling back; consider refusing the fallback when the default port is another user's.
+
 From the code review (since `e287964`) and the security audit (since `32ae7c0`) of 2026-12-03, by severity; each to fix, or to accept as a `Limit:` where it applies.
 
 * **Low: the screenshots' loop clicks Watching, not Movies:** [screenshots.sh:341](tools/screenshots.sh:341) clicks the sidebar's first row (67, 68) for Movies, which Watching now holds; the click wants Movies' row, one row lower, by the row's height as measured in the VM, before the loop is recorded again.
