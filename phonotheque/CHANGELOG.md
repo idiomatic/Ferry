@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: a book wanted while its source was away (a NAS asleep at launch, say) wasn't downloaded once the source came back, not even by Look for New Books, until something else was wanted or the app was opened again; downloads are now brought up to date after each sync (every minute) and each Look for New Books, as Cinematheque's are.
 * Phonotheque's version is 0.1 everywhere: the command-line app says 0.1 (`--version`), not 0.0.0, and `zig build check` holds the Apple app's Version.xcconfig to build.zig.zon's, as Cinematheque's does.
 * `zig build check` translates the C header for iOS and tvOS (and their simulators) as for macOS, whose headers Zig ships, so it passes on Linux, where it read the host's own headers and failed on x86_64.
 * A transcript's uncertain words aren't highlighted until View › Highlight Uncertain Words (the iPhone's Settings › Transcripts) turns it on; it was on by default.

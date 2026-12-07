@@ -176,8 +176,8 @@ final class Sharing {
             serveFolders()
             // Where its folders are served now, which `Reach` lets in.
             reach(library.sources())
+            // Reconciling as it ends, as each sync does.
             await sync()
-            reconcile()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 // At most every 3 seconds, as a sync commits every second
@@ -201,7 +201,9 @@ final class Sharing {
     }
 
     /// Syncs with every device found, off the main thread; leaves if this
-    /// device was removed.
+    /// device was removed; else reconciles downloads, as Cinematheque's
+    /// syncs do, so a wanted book whose copies were away (its source asleep
+    /// at launch) or arrive by syncing comes without a person's asking.
     func sync() async {
         guard hasLibrary else { return }
         lastSync = .now
@@ -222,7 +224,16 @@ final class Sharing {
         if synced.removed {
             say("This \(ThisDevice.kind) was removed from the library.")
             await leave()
+            return
         }
+        reconcileUnlessStopped()
+    }
+
+    /// Reconciles, unless downloads were stopped for a suspension (iOS),
+    /// which reconciling would start again, or the library's being left.
+    private func reconcileUnlessStopped() {
+        guard !suspended, !leavingNow else { return }
+        reconcile()
     }
 
     private func inServingTurn(_ body: @escaping @Sendable () -> Int32) async {
@@ -325,6 +336,8 @@ final class Sharing {
         }
         reread()
         changed?()
+        // What the crawl found (a source back, a book's tracks moved).
+        reconcileUnlessStopped()
     }
 
     /// Runs `read` now and twice a second until canceled, as long work
