@@ -1,7 +1,8 @@
 //! This person's progress in a book: its place, Ferry's progress
 //! (`<position>\t<duration>`, in ms), and `finished` ("1"), set as its
 //! last 30 seconds are reached or by hand, kept as its place moves on, and
-//! emptied with its place by marking it unfinished.
+//! emptied with its place by marking it unfinished. A place in the first
+//! 10 seconds isn't kept, as Cinematheque's isn't.
 
 const std = @import("std");
 const ferry = @import("ferry");
@@ -9,6 +10,9 @@ const Collection = ferry.api.Collection;
 
 /// The end a place within finishes a book.
 pub const finishing_ms = 30_000;
+
+/// Places before this aren't kept: the book plays from its beginning.
+pub const kept_after_ms = 10_000;
 
 const finished_field = "finished";
 
@@ -42,8 +46,11 @@ pub fn of(db: *Collection, arena: std.mem.Allocator, key: []const u8) !Place {
 }
 
 /// Records this person's place in `key`, as of its variant's length:
-/// finished, too, once it's in the last 30 seconds.
+/// finished, too, once it's in the last 30 seconds. A place in the first
+/// 10 seconds isn't kept, emptying any earlier one (but not `finished`),
+/// so the book plays from its beginning.
 pub fn set(db: *Collection, key: []const u8, position_ms: u64, duration_ms: u64) !void {
+    if (position_ms < kept_after_ms) return db.clearProgress(key);
     var buf: [48]u8 = undefined;
     const place = std.fmt.bufPrint(&buf, "{d}\t{d}", .{ position_ms, duration_ms }) catch unreachable;
     try db.setProgress(key, place);
@@ -66,7 +73,7 @@ fn atEnd(position_ms: u64, duration_ms: u64) bool {
     return duration_ms > 0 and position_ms +| finishing_ms >= duration_ms;
 }
 
-test "finished in the last 30 seconds or by hand; unfinished forgets the place" {
+test "finished in the last 30 seconds or by hand; unfinished forgets the place; none kept in the first 10 seconds" {
     const app = @import("../app/app.zig");
     var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
     defer threaded.deinit();
@@ -96,6 +103,19 @@ test "finished in the last 30 seconds or by hand; unfinished forgets the place" 
     // Unfinished: from the beginning.
     try markUnfinished(db, book);
     try std.testing.expectEqual(Place{}, try of(db, arena, book));
+
+    // The first 10 seconds: no place, an earlier one emptied, the mark
+    // kept.
+    try set(db, book, 60_000, 100_000);
+    try set(db, book, 9_999, 100_000);
+    try std.testing.expectEqual(@as(?u64, null), (try of(db, arena, book)).ms);
+    try set(db, book, 10_000, 100_000);
+    try std.testing.expectEqual(@as(?u64, 10_000), (try of(db, arena, book)).ms);
+    try markFinished(db, book);
+    try set(db, book, 0, 100_000);
+    try std.testing.expectEqual(@as(?u64, null), (try of(db, arena, book)).ms);
+    try std.testing.expect((try of(db, arena, book)).finished);
+    try markUnfinished(db, book);
 
     // The last 30 seconds.
     try set(db, book, 70_000, 100_000);
