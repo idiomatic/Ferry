@@ -589,20 +589,20 @@ pub fn planNow(db: *Db, arena: std.mem.Allocator) !download.Plan {
     const p = &planned.planner;
     for (done) |h| try p.leave(arena, itemOf(h.key));
     try p.keepWanted(arena);
-    const wanted_missing = try p.missing.clone(arena);
     const v = planned.video;
     for (try nexts.all(db, arena)) |n| {
         const d = try v.detail(arena, n.group) orelse continue;
         for (try aheadIn(arena, d, n.choice)) |item| {
             const full = try std.fmt.allocPrint(arena, "{s}/{s}", .{ n.group, item });
             if (p.has(full)) continue;
-            try p.keep(arena, p.filesOf(arena, full, "") catch |err| switch (err) {
+            const keys = p.items.files(p.items.context, arena, full, "") catch |err| switch (err) {
                 error.NotFound => continue,
                 else => |e| return e,
-            });
+            };
+            // Resolved, not `filesOf`: a file with no copy isn't counted missing.
+            try p.keep(arena, (try p.resolve(arena, keys)).files);
         }
     }
-    p.missing = wanted_missing;
     return p.plan(done);
 }
 

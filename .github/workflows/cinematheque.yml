@@ -2,7 +2,8 @@
 # end-to-end test) on macOS and Linux (Ubuntu on x86_64 and aarch64;
 # Alpine, Fedora, and Debian on x86_64, as containers), the storefronts'
 # README maker, and its Apple app for macOS and the tvOS and iOS
-# simulators, as it, Freight, or Ferry changes (not documentation alone).
+# simulators, with its logic's Swift tests, as it, Freight, or Ferry changes
+# (not documentation alone).
 name: Cinematheque
 
 on:
@@ -104,6 +105,19 @@ jobs:
         # cinematheque/DEVELOPMENT.md's Known issues), failing test.sh's
         # discovery.
         continue-on-error: ${{ runner.os == 'macOS' }}
+
+  cinematheque-logic:
+    name: Cinematheque's Apple app's logic tests (macOS)
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # The folder the app compiles in (Shared/Logic), tested as a package
+      # of its own (cinematheque/apple/CinemathequeTests), as
+      # `zig build test -Dapple` runs it.
+      - name: Tests
+        run: swift test --package-path cinematheque/apple/CinemathequeTests
 
   cinematheque-apple:
     name: Cinematheque's Apple app (${{ matrix.destination }})

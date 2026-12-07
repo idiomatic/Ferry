@@ -213,8 +213,7 @@ extension Library {
     /// A copy's file in this device's folder, as its source is reached (the
     /// copy's URL as served now).
     static func file(of copy: TitleDetail.Copy, in folder: Folder, at source: Source) -> URL? {
-        guard let base = source.address, let path = copyPath(copy.url, under: base) else { return nil }
-        return URL(fileURLWithPath: folder.path).within(path)
+        source.address.flatMap { servedFile(copy.url, at: $0, in: folder.path) }
     }
 
     /// This device's own folder's address, served at `path` (`/TV%20Shows/`),

@@ -160,9 +160,7 @@ enum Playback {
 
     /// A copy of this device's downloads, as its file, if it's there.
     static func downloaded(_ copy: TitleDetail.Copy) -> TitleDetail.Copy? {
-        guard let d = downloads, copy.source == d.source, let path = copyPath(copy.url, under: d.base),
-              let file = URL(fileURLWithPath: d.dir).within(path) else { return nil }
-        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        guard let d = downloads, copy.source == d.source, let file = heldFile(copy.url, at: d.base, in: d.dir) else { return nil }
         return TitleDetail.Copy(url: file.absoluteString, size: copy.size, source: copy.source, unavailable: false)
     }
 

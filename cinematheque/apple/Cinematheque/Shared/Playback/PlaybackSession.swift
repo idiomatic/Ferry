@@ -130,56 +130,37 @@ final class PlaybackSession {
         _ = queue(entry)
     }
 
-    /// What's after the item playing: the item it's for (its full key), and
-    /// whether the one after it is being chosen, is queued, or there's none.
-    private var following: (item: String, next: Next)?
-    private enum Next { case choosing, queued, none }
-    /// Choosing the one after, canceled as it closes.
-    private var choosing: Task<Void, Never>?
-    /// An item ended while the one after it was still being chosen.
-    private var endedEarly = false
-
-    /// As `entry` starts, hands the player the episode after it
-    /// (`Playback.after`), its copies checked (`checked`), described (its
-    /// own season's cover readied, `ready`), and raced, so it plays on at the end without a gap; one with no copy
-    /// it may play from is passed over, as the one after it is tried.
-    private func chooseNext(after entry: PlayRequest.Entry) {
-        guard following?.item != entry.item else { return }
-        following = (entry.item, .choosing)
-        choosing?.cancel()
-        choosing = Task {
-            let next = await playable(after: entry.item)
-            if let next { await ready(next) }
-            guard !Task.isCancelled, !closed, following?.item == entry.item else { return }
-            following = (entry.item, next == nil ? .none : .queued)
-            guard let next else {
-                if endedEarly { onFinished?() }
-                return
-            }
-            let playerItem = queue(next)
-            if endedEarly {
-                // It played out meanwhile: on with this one.
-                endedEarly = false
-                player.play()
-            }
-            _ = await prefer(playerItem)
-        }
-    }
+    /// Plays on: as each item starts, hands the player the episode after
+    /// it (`playable`), described (its own season's cover readied,
+    /// `ready`), and raced, so it plays on at the end without a gap.
+    private lazy var playOn = PlayOn<PlayRequest.Entry>(
+        find: { [weak self] item in
+            guard let self, let next = await self.playable(after: item) else { return nil }
+            await self.ready(next)
+            return next
+        },
+        queue: { [weak self] next, resume in
+            guard let self else { return }
+            let playerItem = self.queue(next)
+            // It played out meanwhile: on with this one.
+            if resume { self.player.play() }
+            _ = await self.prefer(playerItem)
+        },
+        finished: { [weak self] in self?.onFinished?() })
 
     /// The first item after `item` (its full key) with a copy it may play
-    /// from, of its title's details as they are now; nil if none.
+    /// from (`Playback.after`, its copies checked, `checked`), of its
+    /// title's details as they are now; one with none is passed over, as
+    /// the one after it is tried; nil if none.
     private func playable(after item: String) async -> PlayRequest.Entry? {
         guard let key = ItemKey(item), let detail = await library.loadDetail(key.title) else { return nil }
-        var at = key.item
-        while let next = Playback.after(at, in: detail), !Task.isCancelled, !closed {
-            at = next.key
-            guard let entry = Playback.entry(next, in: detail, quality: quality) else {
+        return await PlayOn<PlayRequest.Entry>.first(after: key.item, after: { Playback.after($0, in: detail)?.key }, entry: { [quality] at in
+            guard let next = detail.items.first(where: { $0.key == at }), let entry = Playback.entry(next, in: detail, quality: quality) else {
                 Self.log.notice("Playing \(detail.key, privacy: .public)/\(at, privacy: .public): no copy; passed over")
-                continue
+                return nil
             }
-            if let checked = await checked(entry) { return checked }
-        }
-        return nil
+            return entry
+        }, check: checked, stop: { self.closed })
     }
 
     /// Readies the first item, paused, at the request's start (resuming,
@@ -326,7 +307,7 @@ final class PlaybackSession {
     /// Plays, from where it's readied (`prepare`), keeping progress.
     func play() {
         player.play()
-        if let first = player.currentItem.flatMap({ entries[ObjectIdentifier($0)] }) { chooseNext(after: first) }
+        if let first = player.currentItem.flatMap({ entries[ObjectIdentifier($0)] }) { playOn.started(first.item) }
         // The observers hop to the main actor by a task, in order, rather
         // than assuming it: AVFoundation may call from another thread.
         current = player.observe(\.currentItem, options: [.new]) { [weak self] player, _ in
@@ -335,7 +316,7 @@ final class PlaybackSession {
                 guard let self, !self.closed, let id, let entry = self.entries[id] else { return }
                 self.item = entry.item
                 self.onItem?(entry)
-                self.chooseNext(after: entry)
+                self.playOn.started(entry.item)
                 // A queued item that doesn't load fails over as it fails
                 // (`troubled`).
                 self.noteStreaming()
@@ -380,14 +361,9 @@ final class PlaybackSession {
             MainActor.assumeIsolated {
                 guard let self, let id, let entry = self.entries[id] else { return }
                 self.library.markWatched([entry.item])
-                // The one after it, if it's still being chosen, plays once
+                // The one after it, if it's still being found, plays once
                 // it is; with none, it's finished.
-                guard let following = self.following, following.item == entry.item else { return }
-                switch following.next {
-                case .choosing: self.endedEarly = true
-                case .queued: break
-                case .none: self.onFinished?()
-                }
+                self.playOn.ended(entry.item)
             }
         }
     }
@@ -497,7 +473,7 @@ final class PlaybackSession {
         status?.invalidate()
         watch?.stop()
         preparing?.cancel()
-        choosing?.cancel()
+        playOn.close()
         for task in recovering.values { task.cancel() }
         if player.rate != 0 { stopped() }
         player.pause()

@@ -480,15 +480,6 @@ nonisolated struct Handle: @unchecked Sendable {
     let pointer: OpaquePointer
 }
 
-nonisolated extension URL {
-    /// `path` within this folder, or nil if it would climb out of it, as a
-    /// path another device recorded might (`../`).
-    func within(_ path: String) -> URL? {
-        guard !path.split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0 == ".." || $0 == "." }) else { return nil }
-        return appending(path: path)
-    }
-}
-
 /// One of this person's lists (a Watchlist, Favorites): movies' title keys
 /// and seasons' tiles (`<title key>#<season>`).
 nonisolated struct UserList: Identifiable, Hashable {

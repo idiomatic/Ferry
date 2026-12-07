@@ -8,19 +8,13 @@ In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 ## Findings
 
-From the code review of 2026-12-07 (since `47da64c`), by severity; each to fix, or to accept as a `Limit:` where it applies.
-
-* **Low: `planNow` saves and restores the planner's `missing`:** [keep.zig:535](core/src/keep/keep.zig:535) and `:548` juggle Freight's internals around `filesOf`, which `resolve` ([freight's keep.zig:367](../freight/src/keep.zig:367)) does cleanly. Fix: `resolve` then `keep` for next episodes.
-* **Low: playing on is untested:** [PlaybackSession.swift:147](apple/Cinematheque/Shared/Playback/PlaybackSession.swift:147)'s `chooseNext`, an episode ending while the next is chosen, none after, and unplayables passed over have no test; only the core's `markAfter` does. Fix: a test with a fake library and local items, as Failover's.
-* **Low: Show in Finder's fix untested in the app:** `file(of:in:at:)` and `Playback.downloaded` are covered only through FreightKit's `copyPath` test. Fix: a test of the app's lookup with a token in the URL.
-
 From the code review (since `e287964`) and the security audit (since `32ae7c0`) of 2026-12-03, by severity; each to fix, or to accept as a `Limit:` where it applies.
 
 * **Low: the screenshots' loop clicks Watching, not Movies:** [screenshots.sh:341](tools/screenshots.sh:341) clicks the sidebar's first row (67, 68) for Movies, which Watching now holds; the click wants Movies' row, one row lower, by the row's height as measured in the VM, before the loop is recorded again.
 * **Medium: a failed move can remove another source:** [Library+Sources.swift:51](apple/Cinematheque/Shared/Library/Library+Sources.swift:51) removes the new URL's source even if it existed before the move.
 * **Medium: a long stall reloads every 10 seconds without end:** [Failover.swift:212](../freight/apple/FreightKit/Sources/FreightKit/Failover.swift:212): `CopyWatch` counts a stall's checks only while it lasts, and a reload ends it, so a copy that answers but never plays is reloaded again and again (inferred).
-* **Medium: a pause during failover is ignored:** [PlaybackSession.swift:253](apple/Cinematheque/Shared/Playback/PlaybackSession.swift:253): nothing's saved, and playback resumes against it.
-* **Medium: the inspector stats folders on the main thread:** [Library+Sources.swift:245](apple/Cinematheque/Shared/Library/Library+Sources.swift:245)'s `onDisk`, from [InspectorView.swift:644](apple/Cinematheque/macOS/InspectorView.swift:644), per copy per quality each redraw; a hung share blocks it. Cache volume locality off the main thread (or use Freight's, its findings).
+* **Medium: a pause during failover is ignored:** [PlaybackSession.swift:399](apple/Cinematheque/Shared/Playback/PlaybackSession.swift:399): nothing's saved, and playback resumes against it.
+* **Medium: the inspector stats folders on the main thread:** [Library+Sources.swift:236](apple/Cinematheque/Shared/Library/Library+Sources.swift:236)'s `onDisk`, from [InspectorView.swift:644](apple/Cinematheque/macOS/InspectorView.swift:644), per copy per quality each redraw; a hung share blocks it. Cache volume locality off the main thread (or use Freight's, its findings).
 * **Medium: copies' URLs aren't held to http(s):** [Playback.swift:71](apple/Cinematheque/Shared/Playback/Playback.swift:71); FreightKit's [Failover.swift:147](../freight/apple/FreightKit/Sources/FreightKit/Failover.swift:147) plays http(s) only where `Reach` allows, but any file as a download, so a member's `file://` copy would be read and probed, against Trust (whether the core filters schemes inferred).
 * **Medium: episode details stop at the text budget, looking done:** [long.zig:199](core/src/capi/long.zig:199): `cq_describe_all` runs under 16 MiB a source and reports no `waiting`, and nothing resumes it (the effect on the Mac inferred). Report what's waiting, and resume at the next sweep.
 * **Medium: no test that a change without Ferry's request header is refused:** [web.zig:414](cli/src/web/web.zig:414).
@@ -29,7 +23,7 @@ From the code review (since `e287964`) and the security audit (since `32ae7c0`) 
 * **Low: an import can fail after it has written:** [carry.zig:94](core/src/carry/carry.zig:94): Ferry's batch and Freight's URL checks run as it writes, though SECURITY.md says a bad export's refused before anything's written (inferred); and sources' settings aren't in base64 as AGENTS.md says ([carry.zig:62](core/src/carry/carry.zig:62)).
 * **Low: `cq_quality_short_names` untested in C and unspecified:** [browsing.zig:60](core/src/capi/browsing.zig:60).
 * **Low: past 256 unreachable devices none is logged:** [web.zig:320](cli/src/web/web.zig:320), with no Limit.
-* **Low: `stopServing`'s background task has no expiration handler:** [Library+Sources.swift:426](apple/Cinematheque/Shared/Library/Library+Sources.swift:426).
+* **Low: `stopServing`'s background task has no expiration handler:** [Library+Sources.swift:411](apple/Cinematheque/Shared/Library/Library+Sources.swift:411).
 * **Low: revealing a download can land on a tile a search hides:** [Browser+macOS.swift:252](apple/Cinematheque/macOS/Browser+macOS.swift:252).
 * **Low: disabled without saying why:** New List from Downloads ([Browser+macOS.swift:311](apple/Cinematheque/macOS/Browser+macOS.swift:311)) and the source sheet's Save (FreightKit's [SourcesPane.swift:223](../freight/apple/FreightKit/Sources/FreightKit/Mac/SourcesPane.swift:223)).
 * **Low: `DownloadRow.all` recomputed each redraw:** [DownloadsPane.swift:15](apple/Cinematheque/macOS/Settings/DownloadsPane.swift:15), C calls on the main thread.
