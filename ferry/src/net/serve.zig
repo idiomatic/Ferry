@@ -5,6 +5,7 @@
 //! session.zig). (Folders served are Freight's.)
 
 const std = @import("std");
+const builtin = @import("builtin");
 const priority = @import("priority.zig");
 const Io = std.Io;
 const cancel = @import("cancel.zig");
@@ -228,6 +229,29 @@ fn listening(b: Bound) !Io.net.Server {
     return .{ .socket = .{ .handle = b.fd, .address = b.address }, .options = {} };
 }
 
+/// Listens on `address`, or on any free port if its port's in use, refused
+/// at binding (macOS, or Linux while another listens there) or at listening
+/// (Linux, another having listened since binding).
+fn listenOrAnyPort(address: Io.net.IpAddress) !Io.net.Server {
+    const b = bound(address) catch |err| switch (err) {
+        error.AddressInUse => return listen(atPort(address, 0)),
+        else => return err,
+    };
+    return listeningOrAnyPort(b);
+}
+
+/// `b` listening, else, if its port's in use, a socket listening on any
+/// free port, `b` closed.
+fn listeningOrAnyPort(b: Bound) !Io.net.Server {
+    return listening(b) catch |err| {
+        _ = std.c.close(b.fd);
+        return switch (err) {
+            error.AddressInUse => listen(atPort(b.address, 0)),
+            else => err,
+        };
+    };
+}
+
 /// `address` at another port.
 fn atPort(address: Io.net.IpAddress, port: u16) Io.net.IpAddress {
     var out = address;
@@ -253,6 +277,37 @@ test "a port taken between binding and listening is in use" {
     try std.testing.expectError(error.AddressInUse, listening(second));
 }
 
+test "serving with a fallback while a socket holds the port, bound but not listening" {
+    const loopback: Io.net.IpAddress = .{ .ip4 = .{ .bytes = .{ 127, 0, 0, 1 }, .port = 0 } };
+    const holder = try bound(loopback);
+    defer _ = std.c.close(holder.fd);
+    const held = holder.address.getPort();
+    var server = try listenOrAnyPort(holder.address);
+    defer _ = std.c.close(server.socket.handle);
+    const port = server.socket.address.getPort();
+    try std.testing.expect(port != 0);
+    switch (builtin.os.tag) {
+        // Linux binds a second while neither listens, and the first to
+        // listen takes the port: the server, the holder not listening.
+        .linux => try std.testing.expectEqual(held, port),
+        // macOS refuses binding it: the fallback's free port.
+        else => try std.testing.expect(port != held),
+    }
+}
+
+test "serving with a fallback when refused at listening takes a free port" {
+    const holder = try bound(.{ .ip4 = .{ .bytes = .{ 127, 0, 0, 1 }, .port = 0 } });
+    defer _ = std.c.close(holder.fd);
+    // Linux binds a second while neither listens; macOS refuses it here,
+    // its fallback tested above.
+    const second = bound(holder.address) catch |err| return std.testing.expectEqual(error.AddressInUse, err);
+    _ = try listening(holder);
+    var server = try listeningOrAnyPort(second);
+    defer _ = std.c.close(server.socket.handle);
+    const port = server.socket.address.getPort();
+    try std.testing.expect(port != 0 and port != holder.address.getPort());
+}
+
 test "listening on :: answers IPv4 and IPv6 alike" {
     const io = std.testing.io;
     var server = try listen(try Io.net.IpAddress.parse("::", 0));
@@ -276,13 +331,7 @@ pub fn serve(io: Io, gpa: std.mem.Allocator, options: Options) !void {
     };
 
     const address = try Io.net.IpAddress.parse(options.host, options.port);
-    var listener = listen(address) catch |err| switch (err) {
-        error.AddressInUse => if (options.fallback)
-            try listen(atPort(address, 0))
-        else
-            return err,
-        else => return err,
-    };
+    var listener = if (options.fallback) try listenOrAnyPort(address) else try listen(address);
     defer listener.deinit(io);
     if (options.on_listen) |f| f(options.on_listen_context, listener.socket.address.getPort());
     var group: Io.Group = .init;

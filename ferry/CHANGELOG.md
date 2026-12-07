@@ -3,6 +3,8 @@
 ## Unreleased
 
 * Ferry's version is 0.1.0, as the apps' first releases carry it; its own tags and releases are still deferred.
+* Fixed: the command line showed bidirectional controls (U+202A–U+202E, U+2066–U+2069) and line and paragraph separators (U+2028, U+2029) as given, so a name from another device could reorder or split a line; they're shown as `?` now.
+* Fixed: FerryKit's `ItemLength` rounded, saying "60s" for 59,999 ms and "1h" for 3,599,999 ms; it truncates now ("59s", "59m"), and takes a `locale:`, as `ByteCount.string` does now too (the person's own by default).
 * Fixed: on Linux, two servers started at once on one port (the command-line app's web client on 8008, say) could both bind it, the second then failing to listen with an unexpected error rather than falling back to another port; a port refused at listening is in use, as one refused at binding is.
 * FerryKit's item page views, which Cinematheque's Mac inspector and Phonotheque's book page share: `PageHeading` (the name in Title bold, secondary lines beneath, its marks at its end), `ListsStar` (the lists menu under a star, yellow while on any), `FinishedToggle`, `pageCover` (centered, at most 340 points tall, sized from its page's scroll view's width, `pageCoverWidth(inset:)`, so a scroller showing can't flip it), and `ItemLength` ("11h 15m", never a clock's time).
 * FerryKit's Mac status bar, Cinematheque's grid's made every app's: `statusBar(_:)` floats it over a view's foot, saying what the app gives it (`StatusLine`: counts, what went wrong, what runs and how far), fading 3 seconds after it changes unless something runs or stays wrong, or the pointer nears it.

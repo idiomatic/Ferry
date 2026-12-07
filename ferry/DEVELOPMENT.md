@@ -8,16 +8,6 @@ In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 ## Findings
 
-From the code review of 2026-12-07 (since `47da64c`), by severity; each to fix, or to accept as a `Limit:` where it applies.
-
-* **Low: the status bar's fade tests ride real time:** [StatusBarTests.swift:62](apple/FerryKit/Tests/FerryKitTests/StatusBarTests.swift:62) has 80 ms of slack between real sleeps, so a loaded runner can fail it. Fix: hand `StatusFade` a clock the tests step, or widen the margins.
-* **Low: `firstWord` tokenizes apart from `Args.parse`:** [cli.zig:379](src/cli/cli.zig:379) decides flags and values again beside [cli.zig:85](src/cli/cli.zig:85), so a change to one picks a command by other rules than run it. Fix: one tokenizer for both.
-* **Low: `Filtered` passes bidirectional and line-separator characters:** [cli.zig:494](src/cli/cli.zig:494) prints U+202A–U+202E, U+2066–U+2069, U+2028, and U+2029 as given, so a name from another device can reorder or split a line. Fix: show them as `?`, saying so in Output.
-* **Low: ItemLength's seconds unspecified, its rounding untested:** [Page.swift:220](apple/FerryKit/Sources/FerryKit/Page.swift:220) shows "40s" under a minute, which A page doesn't say; 59,999 ms may read "60s" and 3,599,999 ms "60m" (inferred). Fix: specify seconds, truncate explicitly, and test both edges.
-* **Low (inferred): ByteCount's tests take the host's locale:** [ViewsTests.swift:10](apple/FerryKit/Tests/FerryKitTests/ViewsTests.swift:10) expects Latin digits, which a host in Arabic wouldn't give. Fix: a `locale:` on `ByteCount.string`, as `ByteColumn` has, pinned to `en_US_POSIX` in tests.
-* **Low: the listen test checks nothing on macOS:** [serve.zig:250](src/net/serve.zig:250) returns once the second bind fails there, and the fallback at [serve.zig:279](src/net/serve.zig:279) isn't tested for a port refused at listening. Fix: test serving with a fallback while a socket holds the port bound but not listening.
-* **Low (inferred): a slice of a temporary in `syncRun`:** [commands.zig:214](src/cli/commands.zig:214) slices an array literal made in an `if` branch and uses it after. Fix: bind it to a variable first.
-
 From the code review and security audit of 2026-12-03 (since `e287964`), by severity; each to fix, or to accept as a `Limit:` where it applies.
 
 * **Medium: removed people see their library as an invitation:** [libraries.zig:138](src/net/libraries.zig:138) now lists libraries where the asker's person was removed, with no mark saying so, and [suite.zig:294](src/api/suite.zig:294)'s `keepInvited` offers each as an invitation; accepting it syncs and is refused as `Removed`, and the answer tells a removed person the library's name and count. Mark removed libraries in the answer or filter them out, with a test of `answerFor` for a removed person.

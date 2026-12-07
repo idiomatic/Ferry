@@ -211,7 +211,12 @@ fn syncRun(c: *Context, cmd: Command) !void {
     if (cmd.rest.len > 1) return error.Usage;
     try cmd.args.only(&.{});
     const db = try c.db();
-    const results = if (cmd.rest.len == 1) &[_]api.Synced{try db.syncWith(c.arena, cmd.rest[0])} else try db.sync(c.arena);
+    // One device's result, held here so the slice of it outlives the `if`.
+    var one: [1]api.Synced = undefined;
+    const results = if (cmd.rest.len == 1) blk: {
+        one[0] = try db.syncWith(c.arena, cmd.rest[0]);
+        break :blk one[0..];
+    } else try db.sync(c.arena);
     const failed = try printSynced(c, results);
     if (results.len > 0 and failed == results.len) return error.SyncFailed;
 }

@@ -78,28 +78,41 @@ pub const Args = struct {
     /// Options every command line may give.
     pub const global_flags = [_][]const u8{ "--help", "--version" };
 
-    /// `argv` (without the program's name) parsed: `-h` is `--help`; a
-    /// word beginning `--` an option, a flag if among `flags`, else taking
-    /// the next word; `error.Usage` if that's missing. An alias's word is
-    /// replaced by its noun and verb.
+    /// A command line's words and options, one at a time, as `parse` and
+    /// choosing a command's flags (`firstWord`) both take them: `-h` is
+    /// `--help`; a word beginning `--` an option, a flag if among `flags`
+    /// (or `global_flags`), else taking the next word, `error.Usage` if
+    /// that's missing; any other a word.
+    const Tokens = struct {
+        argv: []const []const u8,
+        flags: []const []const u8,
+        i: usize = 0,
+
+        const Token = union(enum) { word: []const u8, option: Option };
+
+        fn next(t: *Tokens) error{Usage}!?Token {
+            if (t.i == t.argv.len) return null;
+            const arg = t.argv[t.i];
+            t.i += 1;
+            if (std.mem.eql(u8, arg, "-h")) return .{ .option = .{ .name = "--help", .value = "" } };
+            if (!std.mem.startsWith(u8, arg, "--")) return .{ .word = arg };
+            if (among(&global_flags, arg) or among(t.flags, arg)) return .{ .option = .{ .name = arg, .value = "" } };
+            if (t.i == t.argv.len) return error.Usage;
+            t.i += 1;
+            return .{ .option = .{ .name = arg, .value = t.argv[t.i - 1] } };
+        }
+    };
+
+    /// `argv` (without the program's name) parsed, taken as `Tokens` says
+    /// with `flags`. An alias's word is replaced by its noun and verb.
     pub fn parse(arena: std.mem.Allocator, argv: []const []const u8, flags: []const []const u8, aliases: []const Alias) !Args {
         var words: std.ArrayList([]const u8) = .empty;
         var options: std.ArrayList(Option) = .empty;
-        var i: usize = 0;
-        while (i < argv.len) : (i += 1) {
-            const arg = argv[i];
-            if (std.mem.eql(u8, arg, "-h")) {
-                try options.append(arena, .{ .name = "--help", .value = "" });
-            } else if (!std.mem.startsWith(u8, arg, "--")) {
-                try words.append(arena, arg);
-            } else if (among(&global_flags, arg) or among(flags, arg)) {
-                try options.append(arena, .{ .name = arg, .value = "" });
-            } else {
-                i += 1;
-                if (i == argv.len) return error.Usage;
-                try options.append(arena, .{ .name = arg, .value = argv[i] });
-            }
-        }
+        var tokens: Tokens = .{ .argv = argv, .flags = flags };
+        while (try tokens.next()) |token| switch (token) {
+            .word => |w| try words.append(arena, w),
+            .option => |o| try options.append(arena, o),
+        };
         var a: Args = .{ .words = words.items, .options = options.items };
         if (words.items.len > 0) for (aliases) |alias| if (std.mem.eql(u8, words.items[0], alias.word)) {
             words.items[0] = alias.noun;
@@ -374,20 +387,17 @@ const Parsed = union(enum) {
 };
 
 /// The first word of `argv` as `Args.parse` takes it with `flags` (an
-/// alias's noun for an alias), an option's value missing at its end
-/// passed over; null if there's none.
+/// alias's noun for an alias), by its tokenizer (`Args.Tokens`); null if
+/// there's none before an option's value goes missing at its end.
 fn firstWord(argv: []const []const u8, flags: []const []const u8, aliases: []const Alias) ?[]const u8 {
-    var i: usize = 0;
-    while (i < argv.len) : (i += 1) {
-        const arg = argv[i];
-        if (std.mem.eql(u8, arg, "-h") or among(&Args.global_flags, arg) or among(flags, arg)) continue;
-        if (std.mem.startsWith(u8, arg, "--")) {
-            i += 1;
-            continue;
-        }
-        for (aliases) |alias| if (std.mem.eql(u8, arg, alias.word)) return alias.noun;
-        return arg;
-    }
+    var tokens: Args.Tokens = .{ .argv = argv, .flags = flags };
+    while (tokens.next() catch return null) |token| switch (token) {
+        .option => {},
+        .word => |w| {
+            for (aliases) |alias| if (std.mem.eql(u8, w, alias.word)) return alias.noun;
+            return w;
+        },
+    };
     return null;
 }
 
@@ -454,7 +464,8 @@ fn usage(app: *const App, arena: std.mem.Allocator, err: *Io.Writer, topic: ?[]c
 }
 
 /// Output with its control characters (but newlines and tabs) as `?`, C0,
-/// DEL, and C1 (U+0080–U+009F, CSI among them) alike, and each byte that
+/// DEL, and C1 (U+0080–U+009F, CSI among them) alike, bidirectional
+/// controls and line and paragraph separators too, and each byte that
 /// isn't valid UTF-8 as one `?`: names come from files and other devices,
 /// and one with an escape sequence could otherwise act on the terminal. A
 /// character split across writes is held until it's whole; one left
@@ -483,8 +494,7 @@ pub const Filtered = struct {
                 if (f.pending_len < f.needed) return;
                 const char = f.pending[0..f.pending_len];
                 f.pending_len = 0;
-                // C1's controls, U+0080–U+009F.
-                if (char.len == 2 and char[0] == 0xc2 and char[1] < 0xa0) return f.inner.writeByte('?');
+                if (shownAsUnknown(char)) return f.inner.writeByte('?');
                 return f.inner.writeAll(char);
             }
             // A character cut short: one `?` for it, then this byte anew.
@@ -504,6 +514,25 @@ pub const Filtered = struct {
             // U+10FFFF.
             else => try f.inner.writeByte('?'),
         }
+    }
+
+    /// Whether a whole character, valid UTF-8 of more than a byte, is
+    /// shown as `?`: C1's controls (U+0080–U+009F), the bidirectional
+    /// embeddings, overrides, and isolates (U+202A–U+202E, U+2066–U+2069),
+    /// which could reorder what follows on its line, and the line and
+    /// paragraph separators (U+2028, U+2029), which could split it.
+    fn shownAsUnknown(char: []const u8) bool {
+        return switch (char.len) {
+            2 => char[0] == 0xc2 and char[1] < 0xa0,
+            3 => char[0] == 0xe2 and switch (char[1]) {
+                // U+2028–U+202E.
+                0x80 => char[2] >= 0xa8 and char[2] <= 0xae,
+                // U+2066–U+2069.
+                0x81 => char[2] >= 0xa6 and char[2] <= 0xa9,
+                else => false,
+            },
+            else => false,
+        };
     }
 
     /// Whether `c` continues the pending character: a continuation byte,
@@ -579,6 +608,40 @@ test "C1 controls and bytes that aren't UTF-8 are shown as ?, characters split a
     try f.interface.writeAll("\xe2");
     try f.interface.flush();
     try std.testing.expectEqualStrings("a?2Jb?c??d???e? f\xc3\xa9\xc3\xbc\xf0\x9f\x8e\xac?", out.written());
+}
+
+test "bidirectional controls and line and paragraph separators are shown as ?, their neighbors kept" {
+    var out: Io.Writer.Allocating = .init(std.testing.allocator);
+    defer out.deinit();
+    var buffer: [2]u8 = undefined;
+    var f: Filtered = .init(&out.writer, &buffer);
+    // U+202E (right-to-left override), U+2066 and U+2069 (an isolate),
+    // U+2028 and U+2029; then U+2027, U+202F, U+2065, and U+206A, kept.
+    try f.interface.writeAll("a\u{202e}b\u{2066}c\u{2069}d\u{2028}e\u{2029}f\u{202a}\u{202c}g");
+    try f.interface.writeAll("\u{2027}\u{202f}\u{2065}\u{206a}");
+    try f.interface.flush();
+    try std.testing.expectEqualStrings("a?b?c?d?e?f??g\u{2027}\u{202f}\u{2065}\u{206a}", out.written());
+}
+
+test "a command's first word is the one parsing takes" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const aliases = [_]Alias{.{ .word = "ls", .noun = "note", .verb = "list" }};
+    const flags = [_][]const u8{"--full"};
+    const lines = [_][]const []const u8{
+        &.{ "--data", "d", "source", "add" },
+        &.{ "-h", "--full", "source" },
+        &.{ "--version", "--skip", "A", "ls" },
+        &.{ "--full", "x", "y" },
+    };
+    for (lines) |argv| {
+        const a = try Args.parse(arena, argv, &flags, &aliases);
+        try std.testing.expectEqualStrings(a.words[0], firstWord(argv, &flags, &aliases).?);
+    }
+    // An option's value missing at its end: no command line, no word.
+    try std.testing.expectError(error.Usage, Args.parse(arena, &.{"--skip"}, &flags, &aliases));
+    try std.testing.expectEqual(null, firstWord(&.{"--skip"}, &flags, &aliases));
 }
 
 test "a command line's words and options, flags, values, aliases, and repeats" {

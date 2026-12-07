@@ -1,4 +1,5 @@
 #if os(macOS)
+import Foundation
 import Testing
 @testable import FerryKit
 
@@ -32,51 +33,110 @@ private let wrong = StatusLine(rest: "24 books", problem: "Couldn't reach a sour
     #expect(wrong.news != counts.news)
 }
 
+/// A clock the tests step: time passes only as they advance it, each
+/// sleeper due by then woken, so no test rides real time.
+final class SteppedClock: Clock, @unchecked Sendable {
+    struct Instant: InstantProtocol {
+        var offset: Duration
+        func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
+        func duration(to other: Instant) -> Duration { other.offset - offset }
+        static func < (a: Instant, b: Instant) -> Bool { a.offset < b.offset }
+    }
+
+    private let lock = NSLock()
+    private var current = Instant(offset: .zero)
+    private var sleepers: [UUID: (deadline: Instant, wake: CheckedContinuation<Void, Error>)] = [:]
+
+    var now: Instant { lock.withLock { current } }
+    var minimumResolution: Duration { .zero }
+
+    func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (wake: CheckedContinuation<Void, Error>) in
+                let due = lock.withLock {
+                    if Task.isCancelled || deadline <= current { return true }
+                    sleepers[id] = (deadline, wake)
+                    return false
+                }
+                if due { wake.resume() }
+            }
+        } onCancel: {
+            lock.withLock { sleepers.removeValue(forKey: id) }?.wake.resume(throwing: CancellationError())
+        }
+    }
+
+    /// Time passes by `duration`, waking each sleeper due.
+    func advance(by duration: Duration) {
+        let due = lock.withLock {
+            current = current.advanced(by: duration)
+            let due = sleepers.filter { $0.value.deadline <= current }
+            for id in due.keys { sleepers.removeValue(forKey: id) }
+            return due.values.map(\.wake)
+        }
+        for wake in due { wake.resume() }
+    }
+}
+
+// Each fade runs on a stepped clock, its timer awaited once it's due.
+
 @MainActor @Test func sayingNothingShowsNothing() {
-    let fade = StatusFade(delay: .milliseconds(50))
+    let fade = StatusFade(delay: .seconds(3), clock: SteppedClock())
     fade.changed(StatusLine())
     #expect(!fade.visible(StatusLine(), hovering: true))
 }
 
-@MainActor @Test func fadesAfterItsDelay() async throws {
-    let fade = StatusFade(delay: .milliseconds(50))
+@MainActor @Test func fadesAfterItsDelay() async {
+    let clock = SteppedClock()
+    let fade = StatusFade(delay: .seconds(3), clock: clock)
     fade.changed(counts)
+    clock.advance(by: .milliseconds(2_999))
     #expect(fade.visible(counts, hovering: false))
-    try await Task.sleep(for: .milliseconds(300))
+    clock.advance(by: .milliseconds(1))
+    await fade.timer?.value
     #expect(!fade.visible(counts, hovering: false))
     // The pointer near brings it back.
     #expect(fade.visible(counts, hovering: true))
 }
 
-@MainActor @Test func heldWhileSomethingRunsOrStaysWrong() async throws {
-    let fade = StatusFade(delay: .milliseconds(50))
+@MainActor @Test func heldWhileSomethingRunsOrStaysWrong() async {
+    let clock = SteppedClock()
+    let fade = StatusFade(delay: .seconds(3), clock: clock)
     for line in [running, wrong] {
         fade.changed(line)
-        try await Task.sleep(for: .milliseconds(300))
+        #expect(fade.timer == nil)
+        clock.advance(by: .seconds(60))
         #expect(fade.visible(line, hovering: false))
     }
 }
 
-@MainActor @Test func aChangeShowsItAfreshAndRestartsItsDelay() async throws {
-    let fade = StatusFade(delay: .milliseconds(200))
+@MainActor @Test func aChangeShowsItAfreshAndRestartsItsDelay() async {
+    let clock = SteppedClock()
+    let fade = StatusFade(delay: .seconds(3), clock: clock)
     fade.changed(counts)
-    try await Task.sleep(for: .milliseconds(120))
+    let first = fade.timer
+    clock.advance(by: .seconds(2))
     let more = StatusLine(rest: "25 books")
     fade.changed(more)
-    try await Task.sleep(for: .milliseconds(120))
-    // 240 ms since the first change, 120 since the second: shown still.
+    // The first timer, canceled, ends without fading it.
+    await first?.value
+    clock.advance(by: .seconds(2))
+    // 4 seconds since the first change, 2 since the second: shown still.
     #expect(fade.visible(more, hovering: false))
-    try await Task.sleep(for: .milliseconds(400))
+    clock.advance(by: .seconds(1))
+    await fade.timer?.value
     #expect(!fade.visible(more, hovering: false))
 }
 
-@MainActor @Test func whatRanFadesOnceItEnds() async throws {
-    let fade = StatusFade(delay: .milliseconds(50))
+@MainActor @Test func whatRanFadesOnceItEnds() async {
+    let clock = SteppedClock()
+    let fade = StatusFade(delay: .seconds(3), clock: clock)
     fade.changed(running)
-    try await Task.sleep(for: .milliseconds(150))
+    clock.advance(by: .seconds(10))
     fade.changed(counts)
     #expect(fade.visible(counts, hovering: false))
-    try await Task.sleep(for: .milliseconds(300))
+    clock.advance(by: .seconds(3))
+    await fade.timer?.value
     #expect(!fade.visible(counts, hovering: false))
 }
 #endif

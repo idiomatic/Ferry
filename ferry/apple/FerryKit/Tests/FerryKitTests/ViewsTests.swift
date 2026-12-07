@@ -5,20 +5,28 @@ import Testing
 /// Fixed, so the tests pass whatever the host's locale.
 private let posix = Locale(identifier: "en_US_POSIX")
 
-// ByteCount is Apple's formatter in the person's locale, so its tests
-// check what holds in any locale: zero a numeral, the units fixed.
+// ByteCount's tests pinned to a locale, so they pass whatever the host's;
+// its rules ByteCountFormatter's.
 @Test func zeroIsANumeralWithItsUnit() {
-    let zero = ByteCount.string(0)
-    #expect(zero.contains("0"))
-    #expect(zero.hasSuffix("KB"))
-    #expect(!zero.localizedCaseInsensitiveContains("zero"))
-    #expect(!zero.localizedCaseInsensitiveContains("byte"))
+    #expect(ByteCount.string(0, locale: posix) == "0 KB")
 }
 
 @Test func aCountsUnitSuitsIt() {
-    #expect(ByteCount.string(640).hasSuffix("KB"))
-    #expect(ByteCount.string(12_345_678).hasSuffix("MB"))
-    #expect(ByteCount.string(2_100_000_000).hasSuffix("GB"))
+    #expect(ByteCount.string(499, locale: posix) == "0 KB")
+    #expect(ByteCount.string(500, locale: posix) == "1 KB")
+    #expect(ByteCount.string(640, locale: posix) == "1 KB")
+    #expect(ByteCount.string(999_499, locale: posix) == "999 KB")
+    #expect(ByteCount.string(999_999, locale: posix) == "1 MB")
+    #expect(ByteCount.string(12_345_678, locale: posix) == "12.3 MB")
+    #expect(ByteCount.string(2_100_000_000, locale: posix) == "2.1 GB")
+    #expect(ByteCount.string(1_250_000_000_000, locale: posix) == "1.25 TB")
+    #expect(ByteCount.string(-2_100_000_000, locale: posix) == "-2.1 GB")
+    #expect(ByteCount.string(999_999_999_999_999_999, locale: posix) == "1000 PB")
+}
+
+@Test func aCountIsInItsLocalesNumerals() {
+    #expect(ByteCount.string(2_100_000_000, locale: Locale(identifier: "de_DE")) == "2,1 GB")
+    #expect(ByteCount.string(2_100_000_000, locale: Locale(identifier: "ar_EG")).hasPrefix("\u{662}"))
 }
 
 @Test func aColumnIsInItsLocalesNumerals() {
@@ -49,14 +57,20 @@ private let posix = Locale(identifier: "en_US_POSIX")
     #expect(old.seenText == "Seen just now")
 }
 
-// ItemLength is Apple's formatter in the person's locale: its tests check
-// what holds in any locale, hours and minutes, not a clock's time.
+// ItemLength's tests pinned to a locale, so they pass whatever the host's.
 @Test func aLengthIsHoursAndMinutesNotAClock() {
     #expect(ItemLength.string(ms: 0) == nil)
-    let long = ItemLength.string(ms: 40_526_000)!
-    #expect(long.contains("11") && long.contains("15"))
-    #expect(!long.contains(":"))
-    #expect(!ItemLength.string(ms: 2_640_000)!.contains(":"))
+    #expect(ItemLength.string(ms: 40_526_000, locale: posix) == "11h 15m")
+    #expect(ItemLength.string(ms: 2_640_000, locale: posix) == "44m")
+}
+
+@Test func aLengthIsTruncated() {
+    #expect(ItemLength.string(ms: 999, locale: posix) == "0s")
+    #expect(ItemLength.string(ms: 40_900, locale: posix) == "40s")
+    #expect(ItemLength.string(ms: 59_999, locale: posix) == "59s")
+    #expect(ItemLength.string(ms: 60_000, locale: posix) == "1m")
+    #expect(ItemLength.string(ms: 3_599_999, locale: posix) == "59m")
+    #expect(ItemLength.string(ms: 3_600_000, locale: posix) == "1h")
 }
 
 @Test func aPageCoverFitsItsWidthAndHeight() {

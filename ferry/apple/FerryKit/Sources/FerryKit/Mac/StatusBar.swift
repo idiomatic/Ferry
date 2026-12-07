@@ -84,9 +84,21 @@ public final class StatusFade {
     /// Whether it's shown since it changed, not yet faded.
     public private(set) var fresh = true
     @ObservationIgnored private let delay: Duration
-    @ObservationIgnored private var timer: Task<Void, Never>?
+    /// A wait of a duration on the clock given, its deadline read at once
+    /// (as the bar changes), the waiting done when it's called.
+    @ObservationIgnored private let wait: (Duration) -> @Sendable () async throws -> Void
+    /// The timer, if one runs; its tests await it.
+    @ObservationIgnored private(set) var timer: Task<Void, Never>?
 
-    public init(delay: Duration = StatusFade.standardDelay) { self.delay = delay }
+    /// Fading `delay` after it changes, by `clock` (the tests' own,
+    /// stepped).
+    public init<C: Clock<Duration>>(delay: Duration = StatusFade.standardDelay, clock: C = ContinuousClock()) {
+        self.delay = delay
+        wait = { duration in
+            let deadline = clock.now.advanced(by: duration)
+            return { try await clock.sleep(until: deadline, tolerance: nil) }
+        }
+    }
 
     /// What it says changed: shown afresh, and faded after the delay
     /// unless `line` holds it.
@@ -95,8 +107,9 @@ public final class StatusFade {
         timer = nil
         fresh = true
         guard !line.holds else { return }
-        timer = Task { [weak self, delay] in
-            try? await Task.sleep(for: delay)
+        let waiting = wait(delay)
+        timer = Task { [weak self] in
+            try? await waiting()
             guard !Task.isCancelled else { return }
             self?.fresh = false
         }

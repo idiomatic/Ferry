@@ -214,12 +214,16 @@ private struct PageCoverFrame: ViewModifier {
 }
 
 /// An item's length, in hours and minutes ("11h 15m", "44m"), not a
-/// clock's time; under a minute, its seconds ("40s"); in the person's
-/// locale's narrow units.
+/// clock's time; under a minute, its seconds ("40s"); each truncated, so
+/// 59,999 ms is "59s" and 3,599,999 ms "59m", never "60s" or "60m"; in
+/// `locale`'s narrow units, the person's own by default.
 public enum ItemLength {
-    public static func string(ms: Int64) -> String? {
+    public static func string(ms: Int64, locale: Locale = .current) -> String? {
         guard ms > 0 else { return nil }
-        let units: Set<Duration.UnitsFormatStyle.Unit> = ms < 60_000 ? [.seconds] : [.hours, .minutes]
-        return Duration.milliseconds(ms).formatted(.units(allowed: units, width: .narrow))
+        let style = { (units: Set<Duration.UnitsFormatStyle.Unit>) in
+            Duration.UnitsFormatStyle(allowedUnits: units, width: .narrow).locale(locale)
+        }
+        if ms < 60_000 { return Duration.seconds(ms / 1_000).formatted(style([.seconds])) }
+        return Duration.seconds(ms / 60_000 * 60).formatted(style([.hours, .minutes]))
     }
 }
