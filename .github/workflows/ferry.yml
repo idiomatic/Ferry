@@ -81,6 +81,8 @@ jobs:
             git config --global --add safe.directory "$GITHUB_WORKSPACE"
           fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/zig
       - name: Tests
         run: zig build test
@@ -92,6 +94,8 @@ jobs:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Tests
         working-directory: ferry/apple/FerryKit
         run: swift test

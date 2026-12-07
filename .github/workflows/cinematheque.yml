@@ -83,6 +83,7 @@ jobs:
           fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          persist-credentials: false
           # All of history and tags, for the build's `git describe`.
           fetch-depth: 0
       - uses: ./.github/actions/zig
@@ -114,6 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/zig
       # The core's build phase looks for Zig where Homebrew puts it, as
