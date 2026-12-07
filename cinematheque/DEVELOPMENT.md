@@ -8,6 +8,17 @@ In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 ## Findings
 
+From the code review of 2026-12-07 (since `47da64c`), by severity; each to fix, or to accept as a `Limit:` where it applies.
+
+* **Medium: the Apple TV reads details on the main thread mid-play:** [TVPlayer.swift:469](apple/Cinematheque/tvOS/TVPlayer.swift:469)'s `description` calls `library.detail` as each next episode is described, which reads the core when the cache was emptied (each revision: the position's save, the minute's sync), about a second for a long series, against the off-main-thread rule. Fix: carry the description in the entry from the details `playable(after:)` read.
+* **Medium (inferred): the Downloaded shelf builds a planner each second on the main thread:** [keep.zig:393](core/src/keep/keep.zig:393)'s `shelfOf`, from [Library+Downloads.swift:432](apple/Cinematheque/Shared/Library/Library+Downloads.swift:432) each second while reconciling, loads sources, disks, and each wanted and next item's fields: some 1,500 reads a second for a series set to All at Scale's size. Fix: compute the shelf only as wants, choices, or holdings change, progress from fetching alone; or read it off the main thread.
+* **Low: the coming tile's ring deletes what's here:** [CoverGrid+macOS.swift:827](apple/Cinematheque/macOS/CoverGrid+macOS.swift:827) calls `deleteDownload` on the season, so stopping Next 3 deletes an episode already here, unasked, its help saying Stop. Fix: unwant only what's coming and set the choice to Nothing; or say Delete.
+* **Low: the Apple TV aims focus at a Continue Watching that isn't there:** [Browser+tvOS.swift:211](apple/Cinematheque/tvOS/Browser+tvOS.swift:211) takes `rows.first?.list == nil` as true with no rows, and `.defaultFocus` at [Browser+tvOS.swift:195](apple/Cinematheque/tvOS/Browser+tvOS.swift:195) names it, against "else Movies". Fix: test the row's existence, else `.firstSection`.
+* **Low: `planNow` saves and restores the planner's `missing`:** [keep.zig:535](core/src/keep/keep.zig:535) and `:548` juggle Freight's internals around `filesOf`, which `resolve` ([freight's keep.zig:367](../freight/src/keep.zig:367)) does cleanly. Fix: `resolve` then `keep` for next episodes.
+* **Low: playing on is untested:** [PlaybackSession.swift:147](apple/Cinematheque/Shared/Playback/PlaybackSession.swift:147)'s `chooseNext`, an episode ending while the next is chosen, none after, and unplayables passed over have no test; only the core's `markAfter` does. Fix: a test with a fake library and local items, as Failover's.
+* **Low: the season's key built three times:** `String(format: "/e/s%02d")` in [CoverGrid+macOS.swift:827](apple/Cinematheque/macOS/CoverGrid+macOS.swift:827), [Library+Downloads.swift:216](apple/Cinematheque/Shared/Library/Library+Downloads.swift:216), and InspectorView's `SeasonDownload`. Fix: one helper, or the core's.
+* **Low: Show in Finder's fix untested in the app:** `file(of:in:at:)` and `Playback.downloaded` are covered only through FreightKit's `copyPath` test. Fix: a test of the app's lookup with a token in the URL.
+
 From the code review (since `e287964`) and the security audit (since `32ae7c0`) of 2026-12-03, by severity; each to fix, or to accept as a `Limit:` where it applies.
 
 * **Low: the screenshots' loop clicks Watching, not Movies:** [screenshots.sh:341](tools/screenshots.sh:341) clicks the sidebar's first row (67, 68) for Movies, which Watching now holds; the click wants Movies' row, one row lower, by the row's height as measured in the VM, before the loop is recorded again.

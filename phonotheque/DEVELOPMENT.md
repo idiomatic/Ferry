@@ -8,7 +8,7 @@ Plans and open questions; what ships moves into [AGENTS.md](AGENTS.md), which wi
 | --- | --- | --- | --- |
 | Security audit | Phonotheque | 2026-12-03 | none (before it joined Git): the whole of it |
 | Documentation audit | Phonotheque | 2026-12-03 | none (before it joined Git): the whole of it |
-| Code review | Phonotheque | 2026-12-03 | none (before it joined Git): the whole of it |
+| Code review | Phonotheque: the whole of it, before it joined Git; then since `7f9e3b1` | 2026-12-07 | `3a6149e` |
 | Screenshots | Phonotheque | Never | |
 
 ## Plan
@@ -82,6 +82,9 @@ From the code review, security audit, and documentation audit of 2026-12-03 (the
 
 ### Medium
 
+* **Refresh can erase a cover another source gave** (code review, 2026-12-07): [crawl.zig:507](core/src/book/crawl.zig:507)'s `emptyUnwritten` blanks `art` for a source that wrote none, and [coverSidecars](core/src/book/crawl.zig:437) ignores what was recorded for a refreshed book, so a refresh with the covering source away (a NAS asleep) drops the cover, its unchanged tracks never read again. Fix: blank `art` only where this source wrote it; test two sources, one away.
+* **A library failing to open leaves no window** (code review, 2026-12-07): with a book loaded last time, [PhonothequeApp.swift:92](apple/Phonotheque/App/PhonothequeApp.swift:92) keeps the library window closed, and only [Model.swift:384](apple/Phonotheque/App/Model.swift:384)'s `open` shows one, which a throwing `Library(dataDir:)` never reaches; its error is the library window's to show. Fix: open the library window in the `catch`, or choose the window in one place for both outcomes.
+* **The spec's transcribing status on a page contradicts itself** (code review, 2026-12-07): [AGENTS.md](AGENTS.md#transcripts)'s Made on a Mac promises "Waiting to transcribe, 2 in line" and a failure on its page until asked again, and also that the page and row say nothing of it, as built; a failure now shows 6 seconds in the status bar alone. Fix: drop the page's wording, and keep a failure shown until asked again, or a `Limit:`.
 * **A read failing for now is filed unreadable:** [crawl.zig:167](core/src/book/crawl.zig:167) files every failed read as `x/<path>`, timeouts and `DeviceAway` too, though AGENTS.md keeps the key it had or leaves it unfiled; a flaky crawl takes tracks out of their books. Tell unreadable (`Malformed`, `Truncated`) from unread.
 * **Each crawl leaks its tracks' strings:** [crawl.zig:346](core/src/book/crawl.zig:346)'s `keep` copies tags and descriptions into `smp_allocator`, never freed; the app's process grows by every crawl.
 * **`art` from synced fields names any path:** [capi.zig:362](core/src/capi.zig:362) passes a member's `art` (any source, any path) to the app's cover fetch. Its range is now bounded, checked for overflow, and streamed, and another device's source at this device's own network refused, by FreightKit's `ArtCache` and `Reach` (whose own limit is [Freight's](../freight/AGENTS.md#freightkit)); a cover still may be any file on any source. Take only a held copy of one of the book's tracks.
@@ -98,6 +101,12 @@ From the code review, security audit, and documentation audit of 2026-12-03 (the
 
 ### Low
 
+* **Each minute's sync reconciles and rereads every book** (code review, 2026-12-07; inferred): [Sharing.swift:229](apple/Phonotheque/App/Sharing.swift:229)'s sync calls `reconcile()`, which starts its task before the `reconciling` guard, polls each second, and ends with `reread()`, so an idle app reads its 2,000 books a minute, against Idle. Fix: start after the guard; reread only when something was fetched, deleted, or changed.
+* **Refresh waits for a crawl by polling** (code review, 2026-12-07): [Sharing.swift:358](apple/Phonotheque/App/Sharing.swift:358) sleeps 250 ms at a time while `crawling`, as `:270` does. Fix: queue behind the crawl.
+* **Unmarking a finished book forgets its place unasked** (code review, 2026-12-07): [Model.swift:241](apple/Phonotheque/App/Model.swift:241) from [BookPage.swift:39](apple/Phonotheque/Views/BookPage.swift:39)'s circle empties a place a book marked finished by hand halfway kept, irreversibly. Fix: confirm when a place short of the end would go, or keep it.
+* **The header lags the code** (code review, 2026-12-07): [phonotheque.h:170](core/include/phonotheque.h:170)'s `pq_set_position` doesn't say a place in the first 10 seconds empties it; [phonotheque.h:215](core/include/phonotheque.h:215) says 255 bytes where `CrawlSteps.source` holds 256 ([capi.zig:78](core/src/capi.zig:78)). Fix: both comments, or the buffer.
+* **The layers' map has `book/progress`; Checks doesn't** (code review, 2026-12-07): [tools/layers.zig:96](../tools/layers.zig:96) puts it beside `book/keys`, which [AGENTS.md](AGENTS.md#implementation)'s Checks line omits. Fix: name it there.
+* **Untested** (code review, 2026-12-07): Save Transcript's naming (`savedName` in [TranscriptExport.swift](apple/Phonotheque/Transcripts/TranscriptExport.swift): `foo`, `foo.vtt`, `foo.GZ`), `CrawlSteps.in` cutting past 256 bytes at a character's edge, and another source's cover kept. Fix: tests, the naming moved into TranscriptKit to be testable.
 * **The speed menu's two steps:** the player's speed menu holds a Speed submenu rather than the speeds themselves (its `Picker` not `.inline`, as the chapters menu's is), seen in a VM while checking the player window (2026-12-04).
 * **A library window not key, once:** in a VM, after View › Keep Player on Top was turned on and TextEdit came forward and back, the library window drew as not key though Phonotheque was in front, until it was clicked; not seen again (2026-12-04, unexplained).
 * **The live transcriber looks while hidden:** [LiveTranscriber.swift](apple/Phonotheque/Transcripts/LiveTranscriber.swift) looks every 5 to 10 seconds (no longer every second) while the transcript's closed or paused; stop it while hidden, or wait on the player.

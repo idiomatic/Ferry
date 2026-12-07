@@ -14,12 +14,21 @@ When each routine task was last done, for which part, and the commit it looked a
 | Fuzzing | Cinematheque: every target in [its SECURITY.md](cinematheque/SECURITY.md), 300K runs each (`--fuzz=300K`) | 2026-12-01 | `a245353` |
 | Documentation audit | Ferry, Freight, and the monorepo's own: the whole of it, to genesis; then from `32ae7c0` | 2026-12-03 | `9358062` |
 | Documentation audit | Cinematheque: the whole of it, to genesis; then from `32ae7c0` | 2026-12-03 | `9358062` |
-| Code review | Ferry and Freight: the whole codebase, to genesis; then what came after `e287964`, with the builds, tools/layers.zig, and the workflows; then after `62d8453` (the moves of what the apps shared: FerryKit, FreightKit, crawl outcomes, keep, mp4, failover, the command line) | 2026-12-03 | `47da64c` |
-| Code review | Cinematheque: the whole codebase, to genesis; then what came after `e287964`; then after `62d8453` | 2026-12-03 | `47da64c` |
+| Code review | Ferry and Freight: the whole codebase, to genesis; then what came after `e287964`, with the builds, tools/layers.zig, and the workflows; then after `62d8453` (the moves of what the apps shared: FerryKit, FreightKit, crawl outcomes, keep, mp4, failover, the command line); then after `47da64c`, with the monorepo's tools, build, and workflows | 2026-12-07 | `3a6149e` |
+| Code review | Cinematheque: the whole codebase, to genesis; then what came after `e287964`; then after `62d8453`; then after `47da64c` | 2026-12-07 | `3a6149e` |
 | Code review, security audit, documentation audit | Phonotheque: the whole of it, before it joined Git; then the code review of what moved into Ferry and Freight | 2026-12-03 | none (before it joined Git) |
+| Code review | Phonotheque: since `7f9e3b1` (its joining Git), as [its DEVELOPMENT.md](phonotheque/DEVELOPMENT.md#routine) records | 2026-12-07 | `3a6149e` |
 | Screenshots | Cinematheque: every player and the hero, on the mock library ([tools/screenshots.sh](cinematheque/tools/screenshots.sh)) | 2026-11-24 | legacy `bc0fcd4` |
 
 ## Findings
+
+From the code review of 2026-12-07 (since `47da64c`), by severity; each to fix, or to accept as a `Limit:` where it applies.
+
+* **Medium: checkouts keep the token:** [phonotheque.yml:75](.github/workflows/phonotheque.yml:75) (and `:95`, `:110`), [check.yml:22](.github/workflows/check.yml:22), [ferry.yml:83](.github/workflows/ferry.yml:83), [freight.yml:83](.github/workflows/freight.yml:83), and [cinematheque.yml:84](.github/workflows/cinematheque.yml:84) set no `persist-credentials: false`, against the CI rule, so the read-only token sits in `.git/config` while the parts' code runs. Fix: add it to every checkout.
+* **Medium: release-check.sh is untested and unwatched:** [tools/release-check.sh](tools/release-check.sh) gates every release and writes its notes, but no test runs it and no workflow's `paths` names it, so a broken edit shows only at a release. Fix: a test on a small temporary tree (good, bad version, mismatch, empty and missing section), run by `zig build test` or the apps' `paths`; or rewrite it in Zig, as storefront-readme.zig was.
+* **Low: release-check.sh exits 2 for a missing file:** [release-check.sh:35](tools/release-check.sh:35) and `:43` exit with sed's 2 (a usage error) when `build.zig.zon` or `Version.xcconfig` is missing. Fix: check each file first, saying which, exiting 1.
+* **Low: a stale comment in Phonotheque's release:** [phonotheque-release.yml:107](.github/workflows/phonotheque-release.yml:107) passes `-Dversion` "as build.zig gives none of its own yet", which it now does. Fix: drop `-Dversion` and the comment, as Cinematheque's release does.
+* **Low (inferred): vm-prompts takes a missing Photos library as granted:** [vm-prompts.zig:153](tools/vm-prompts.zig:153) and `:228` count `.absent` as granted, so a layer made where Photos has no library lacks its grant. Fix: treat it as not granted, saying to open Photos once; or say so in tools/README.md.
 
 The monorepo's own, from the code review and security audit of its builds and CI of 2026-12-03 (since `e287964`), by severity.
 
