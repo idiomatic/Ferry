@@ -10,6 +10,7 @@ In [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 From the code review (since `e287964`) and the security audit (since `32ae7c0`) of 2026-12-03, by severity; each to fix, or to accept as a `Limit:` where it applies.
 
+* **Low: the screenshots' loop clicks Watching, not Movies:** [screenshots.sh:341](tools/screenshots.sh:341) clicks the sidebar's first row (67, 68) for Movies, which Watching now holds; the click wants Movies' row, one row lower, by the row's height as measured in the VM, before the loop is recorded again.
 * **Medium: a failed move can remove another source:** [Library+Sources.swift:51](apple/Cinematheque/Shared/Library/Library+Sources.swift:51) removes the new URL's source even if it existed before the move.
 * **Medium: a long stall reloads every 10 seconds without end:** [Failover.swift:212](../freight/apple/FreightKit/Sources/FreightKit/Failover.swift:212): `CopyWatch` counts a stall's checks only while it lasts, and a reload ends it, so a copy that answers but never plays is reloaded again and again (inferred).
 * **Medium: a pause during failover is ignored:** [PlaybackSession.swift:253](apple/Cinematheque/Shared/Playback/PlaybackSession.swift:253): nothing's saved, and playback resumes against it.

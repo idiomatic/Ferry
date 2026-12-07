@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Watching is first in the Mac's sidebar, and the web client's, above Movies and Series, as it's where watching resumes.
 * The Apple TV opens with focus on Continue Watching's first title, as Apple's TV app opens on Up Next, rather than on Movies; with nothing to continue, focus stays on Movies, and once moved, it's left where it is.
 * Playing on no longer stops one season past where it began: it goes on through every later season to the series' last episode (not into specials), then the player leaves. Each next episode is chosen as the one before starts and handed to the player ahead, alone, so it begins without a gap; one with no copy this device may play from is passed over. The Apple TV's info panel shows each episode's own season's cover.
 * Fixed: on Linux, a second `serve` started with another, both wanting the web client's port 8008, could fail ("error: Unexpected") rather than taking a free port (Ferry's fix).

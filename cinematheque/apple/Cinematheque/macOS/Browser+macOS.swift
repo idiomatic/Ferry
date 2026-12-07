@@ -7,7 +7,7 @@ import SwiftUI
 
 struct Browser: View {
     /// The shelves in the sidebar.
-    static let shelves: [Shelf] = [.movies, .series, .inProgress, .watched, .downloaded]
+    static let shelves: [Shelf] = [.inProgress, .movies, .series, .watched, .downloaded]
 
     @Environment(Library.self) private var library
     /// The shelf shown last, again at launch; at first, In Progress.
