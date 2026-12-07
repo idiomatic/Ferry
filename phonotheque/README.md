@@ -1,20 +1,75 @@
 # Phonotheque
 
-Phonotheque plays audiobooks kept on a NAS or on devices at home, on a Mac or an iPhone (a browser later). Before leaving home for minutes or days, a phone already holds the book in progress and the next; wherever a person listens, their other devices pick up where they stopped. It shows the book's words as it reads them, the word being spoken marked, from transcripts a Mac makes.
+Phonotheque plays the audiobooks you keep on a NAS or on your own computers, on a Mac and an iPhone. Wherever you listen, your other devices pick up where you stopped. As it plays, it can show the book's words, the word being spoken marked, from transcripts your Mac makes. There's no server to run, no account, and nothing to subscribe to: your devices share the library directly with each other, and with the family and friends you invite.
 
-It knows a book by what its files say (Music's tags: album artist, album, disc and track, composer for the narrator), not where they are, as a collection's layout is its keeper's own: one keeps a folder per format (`AAC iTunes Plus/`, `AIFF/`), each `Author/Title/04 Chapter 1.m4b`, a file a chapter. So the same book's copies meet wherever they lie, its variants told apart by encoding, which differ vastly in size (a collection's AIFF 3 TB, its AAC 570 GB); a phone fetches the small one. One place holds across them all, as it's a time into the whole book. Paths only fill in what tags lack.
+> **Status:** a prototype, not yet released (see [Status](#status)).
 
-It's an app on [Ferry](../ferry/README.md) and [Freight](../freight/README.md), as [Cinematheque](../cinematheque/README.md) is, keeping videos the same way; a device paired for one serves its libraries to both. A prototype is built (the core, the command-line app, and the app for the Mac and iPhone): [AGENTS.md](AGENTS.md) specifies what it will be, [ARCHITECTURE.md](ARCHITECTURE.md) its keys and build, [DEVELOPMENT.md](DEVELOPMENT.md) holds the plans and spikes, and [docs/specifications](docs/specifications/README.md) indexes the outside specifications it relies on.
+## What it does
+
+* **Plays from where your books are.** A NAS, a web server, or folders on a Mac: Phonotheque reads them over HTTP and never changes or copies their files, except to download a book you ask for.
+* **Knows a book by its tags, not its folders.** Your collection's layout is your own (a folder per format, `Author/Title/04 Chapter 1.m4b`), so Phonotheque reads each file's tags the way Music does (album artist, album, disc and track, composer for the narrator), and uses its path only for what the tags lack. The same book's copies meet wherever they lie.
+* **One place across every copy.** Your place is a time into the whole book, not into a file, so it holds whether you play a book's AIFF on the Mac or its AAC, a fifth the size, on your phone, and on whichever of your devices you pick up next.
+* **Plays the smallest copy that will do.** A book's variants (AAC, MP3, AIFF, and their bit rates) are told apart and ranked, so a phone fetches the small one. If one copy stops answering, it moves to another.
+* **By the chapter.** The player shows the book's progress as a gauge marked at each chapter, and a slider for the chapter playing. Books whose files are cut every few minutes, like CD rips, have their pieces joined into chapters; and where tracks name no chapters at all, Phonotheque can find them by listening for "Chapter seven" at each track's start. You can also join and split chapters yourself.
+* **Transcripts.** On macOS 26 and iOS 26, Apple's speech model transcribes on the device: a whole book on a Mac, shared with your other devices, or a book as it plays. Click a word to play from it.
+* **Downloads,** on a Mac and an iPhone, for away from home, with the book's transcript.
+* **Lists,** of your own or shared with the people in your library, starting with Want to Listen.
+* **Works offline.** Every device keeps the whole library, so browsing never waits on the network, and catches up with the others when it can reach them.
 
 ## Why not Apple Books
 
-Books is polished, and has CarPlay, Apple Watch, and Siri for free; but it fails three of what Phonotheque must do:
+Books is polished, and has CarPlay, Apple Watch, and Siri. But it can't do three things Phonotheque is for:
 
-* **Getting books onto a phone:** iOS Books takes an M4B only by Finder's sync from a Mac, with no way to start one, so a phone can't fetch a book from the NAS on its way out the door.
-* **Sharing a place:** iCloud doesn't reliably carry the place in an audiobook one added oneself, and reading or writing it would mean Books' private databases, which an OS update may change.
-* **Transcripts:** none.
+* **Getting books onto a phone:** iOS Books takes an M4B only by Finder's sync from a Mac, so a phone can't fetch a book from the NAS on its way out the door.
+* **Sharing a place:** iCloud doesn't reliably carry your place in an audiobook you added yourself, and nothing else can read it.
+* **Transcripts:** it has none.
 
-An earlier design (this project, as Ferry) ferried books in and out of Mac Books for Finder to sync; it needed a Mac in every transfer, Accessibility to drive Books, and still couldn't share a place.
+## Status
+
+A prototype: built, but not released, with no version yet. Expect rough edges, and changes between builds.
+
+| | State |
+| --- | --- |
+| **Mac** (macOS 15+) | Setup, shelves, a book's page, the player window with its transcript, downloads, transcribing, and Settings for sources, people, devices, and downloads |
+| **iPhone and iPad** (iOS 18+) | Setup, the Mac's shelves (stacked), a book's page, the mini and full players with the transcript, downloads, and Settings; Home, Library, Lists, and Search tabs still to come |
+| **Command-line app** | For macOS and Linux, for a computer that stays on: looking through sources, syncing, and listing books |
+| **Still to come** | Downloading the next book in a series on its own, and Leaving Now on the iPhone (fetching what's wanted at once); a Finished shelf; CarPlay and Apple Watch |
+
+[DEVELOPMENT.md](DEVELOPMENT.md#plan) has the plan, step by step.
+
+## How it works
+
+Every device keeps its own copy of the library, and of each person's place in each book, but not the audio, which it plays from the book's sources or a download. Devices sync directly with each other on your network, with no server in the middle.
+
+* **Library:** the books shared by its people and their devices, and where each book's files are.
+* **Source:** a folder or server holding your audiobooks, read and never changed. A NAS or web server needs nothing installed; a Mac shares its folders, and its transcripts, while Phonotheque runs.
+* **Variant:** a book's tracks in one encoding, such as AAC at 256 kbps or AIFF, wherever they're kept.
+* **Device:** anything running Phonotheque. A new one joins by a six-digit code it shows, entered on a device already in the library.
+
+Phonotheque shares its libraries with [Cinematheque](../cinematheque/README.md), its sibling for video: a device that's joined one is in the other's too.
+
+## Getting it
+
+Nothing is released yet. Build the Mac, iPhone, and iPad app with Xcode, as [apple/README.md](apple/README.md) says, and the command-line app with Zig, as [cli/README.md](cli/README.md) says. Releases will be published at [idiomatic/Phonotheque](https://github.com/idiomatic/Phonotheque/releases).
+
+## Getting started
+
+1. **Open the app** and create a library, or join one by the code it shows, entered on a device already in it.
+2. **Add a source:** on the Mac, Settings › Sources, then Add Folder or Add Server under the table. Phonotheque looks through it and the books appear; File › Look for New Books looks again.
+3. **Transcribe a book,** if you like: on the Mac, Transcribe Book in its row's menu. Its transcript is shared with your other devices as it's done.
+
+## Privacy
+
+Phonotheque has no accounts and no central server. Nothing leaves your devices except to the devices in your library and the sources you add. Your places, and your lists unless you share them, sync only directly among your own devices. Transcripts are made on your devices by Apple's speech model, and chapters are never looked up from an outside service, which would tell it what you listen to. It's all kept from other people, but not hardened against someone with access to a device that holds it.
+
+## For developers
+
+Phonotheque is developed in the [Ferry monorepo](../README.md), on [Ferry](../ferry/README.md) (libraries, people, devices, and sync) and [Freight](../freight/README.md) (sources, copies, and downloads), as Cinematheque is.
+
+* **What's built:** [AGENTS.md](AGENTS.md) specifies it, [ARCHITECTURE.md](ARCHITECTURE.md) lists its keys and how it's built, and [DEVELOPMENT.md](DEVELOPMENT.md) holds the plan, spikes, and open questions.
+* **Components:** the [core](core/README.md), the [command-line app](cli/README.md), and the [Apple app](apple/README.md).
+* **Specifications** it relies on are indexed in [docs/specifications](docs/specifications/README.md).
+* **Releases** will be tagged in the monorepo (`phonotheque-v0.1`) and published at [idiomatic/Phonotheque](https://github.com/idiomatic/Phonotheque/releases) (`v0.1`), as [storefront/README.md](storefront/README.md) says, with what changed in [CHANGELOG.md](CHANGELOG.md).
 
 ## How it was made
 
