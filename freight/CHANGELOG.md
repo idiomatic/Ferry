@@ -4,6 +4,10 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* Fixed: `source move` and `freight_add_moved_source` refused only an address byte for byte a source's, so `HTTP://NAS.local/x/` or `http://nas.local:80/x/` made a second source for one server; addresses are compared as FreightKit's `sourceAddress` compares them now (scheme and host in any case, a scheme's own port or none).
+* Fixed: an address added or moved to through the C interface was trimmed of spaces and line feeds, the command line's not at all, so one address typed made two sources; both trim spaces, tabs, and line breaks now (`url.typed`).
+* Fixed: a download canceled or stopped before its server answered left an empty `.part` behind; none is left however a fetch ends.
+* Fixed: FreightKit's `copyPath` took a source's own address as a copy's empty path, and `%2F` as an absolute one; it's nil for both now.
 * Freight's version is 0.1.0, as the apps' first releases carry it; its own tags and releases are still deferred.
 * Fixed: a server trickling a download (a byte an attempt, then stalling) held a pass for as many attempts as the file has bytes, as one was tried again whenever it came any further; it's tried again in the pass only once an attempt brings a mebibyte, else waits for the next, its part kept.
 * Fixed: FreightKit's `FileCache`, a file asked for again as a canceled fetch of it was ending, began a second fetch into the same part, which the first then deleted, so the second failed; it waits for the first to end now, then takes the file or fetches it anew.

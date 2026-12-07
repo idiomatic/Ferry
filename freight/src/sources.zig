@@ -227,12 +227,15 @@ pub fn addSource(freight: Freight, arena: std.mem.Allocator, target: []const u8,
 
 /// Begins moving `old` to `target` (escaped, ending in `/`): adds it with
 /// the old's settings and name, refusing an address already a source's,
-/// the old's own included (`SourceExists`), as adding it would overwrite
-/// that source and removing it after a failed crawl would remove it. The
+/// the old's own included, however typed (compared `normalized`:
+/// `HTTP://NAS.local:80/x/` is `http://nas.local/x/`) (`SourceExists`),
+/// as adding it would make a second source for one server, or overwrite
+/// that source, and removing it after a failed crawl would remove it. The
 /// caller crawls the new afresh, then removes the old once that reached
 /// it, else the new.
 pub fn addMoved(freight: Freight, arena: std.mem.Allocator, old: Source, target: []const u8) ![16]u8 {
-    for (try sources(freight, arena)) |r| if (std.mem.eql(u8, r.url, target)) return error.SourceExists;
+    const compared = try source_url.normalized(arena, target);
+    for (try sources(freight, arena)) |r| if (std.mem.eql(u8, try source_url.normalized(arena, r.url), compared)) return error.SourceExists;
     const id = try addSource(freight, arena, target, old.settings);
     if (old.name.len > 0) try setSourceName(freight, arena, &id, old.name);
     return id;
@@ -1190,6 +1193,24 @@ test "a device's own source, reached where it serves it, its copies its own" {
     _ = try setDownloadsSource(f, arena, at);
     try std.testing.expect((try findSource(f, arena, at)).managed);
     try std.testing.expectEqual(@as(i64, 0), try countCopies(c, arena, source));
+}
+
+test "a move onto a source's address, however typed, is refused" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var t = try Testing.open(arena, std.testing.io);
+    defer t.close();
+    const f = t.freight();
+    const nas = try addSource(f, arena, "http://nas.local/My%20Videos/", &.{});
+    const hal = try addSource(f, arena, "http://hal.local/Video/", &.{});
+    const old = try findSource(f, arena, &hal);
+    for ([_][]const u8{ "http://nas.local/My%20Videos/", "HTTP://NAS.local/My%20Videos/", "http://nas.local:80/My%20Videos/", "http://HAL.local:80/Video/" }) |same|
+        try std.testing.expectError(error.SourceExists, addMoved(f, arena, old, same));
+    // Another port, scheme, or path is another source.
+    const moved = try addMoved(f, arena, old, "http://nas.local:8080/My%20Videos/");
+    try std.testing.expect(!std.mem.eql(u8, &moved, &nas));
+    _ = try addMoved(f, arena, old, "https://nas.local/My%20Videos/");
 }
 
 test "a source's path, as a person reads it" {

@@ -137,11 +137,14 @@ typedef struct {
 // Sources and copies. Every call is on its collection's thread; on a
 // reader's, the reader's.
 const FreightSources *freight_sources(Freight *freight);
-// Adds a source as typed, with its app's settings (setting_count of them).
+// Adds a source as typed (trimmed of spaces, tabs, and line breaks,
+// percent-encoded, ending in /, as the command line's), with its app's
+// settings (setting_count of them).
 int freight_add_source(Freight *freight, const char *url, const FreightSetting *settings, size_t setting_count);
 // Begins moving a source (by ID or URL) to url, as typed: adds url with the
 // source's settings and name, refusing an address already a source's, the
-// source's own included (FERRY_ERROR_SOURCE_EXISTS), so no other source is
+// source's own included, however typed (scheme and host in any case, a
+// scheme's own port or none) (FERRY_ERROR_SOURCE_EXISTS), so no other source is
 // overwritten or, after a failed crawl, removed. The app then crawls url
 // afresh and removes the old source once that reached it, else url's.
 int freight_add_moved_source(Freight *freight, const char *source, const char *url);

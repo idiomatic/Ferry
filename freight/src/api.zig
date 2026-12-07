@@ -702,11 +702,8 @@ pub fn addSource(f: Freight, url: []const u8, settings: []const Setting) api.Err
     var arena_state: std.heap.ArenaAllocator = .init(self.suite.gpa);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    // As typed: escaped, ending in `/`.
-    var typed: std.ArrayList(u8) = .empty;
-    ferry.net.url.escape(a, &typed, std.mem.trim(u8, url, " \n")) catch |e| return wrap(e);
-    if (!std.mem.endsWith(u8, typed.items, "/")) try typed.append(a, '/');
-    _ = sources_.addSource(f, a, typed.items, settings) catch |e| return wrap(e);
+    const typed = url_.typed(a, url) catch |e| return wrap(e);
+    _ = sources_.addSource(f, a, typed, settings) catch |e| return wrap(e);
 }
 
 /// Begins moving a source to `url`, as typed: adds it with the source's
@@ -719,10 +716,8 @@ pub fn addMovedSource(f: Freight, source: []const u8, url: []const u8) api.Error
     defer arena_state.deinit();
     const a = arena_state.allocator();
     const old = sources_.findSource(f, a, source) catch |e| return wrap(e);
-    var typed: std.ArrayList(u8) = .empty;
-    ferry.net.url.escape(a, &typed, std.mem.trim(u8, url, " \n")) catch |e| return wrap(e);
-    if (!std.mem.endsWith(u8, typed.items, "/")) try typed.append(a, '/');
-    _ = sources_.addMoved(f, a, old, typed.items) catch |e| return wrap(e);
+    const typed = url_.typed(a, url) catch |e| return wrap(e);
+    _ = sources_.addMoved(f, a, old, typed) catch |e| return wrap(e);
 }
 
 /// Sets some of a source's app's settings, an empty one as none.

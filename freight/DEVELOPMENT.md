@@ -4,14 +4,6 @@ Unbuilt work and open questions for Freight (accepted limits are [AGENTS.md](AGE
 
 ## Findings
 
-From the code review of 2026-12-07 (since `47da64c`), by severity; each to fix, or to accept as a `Limit:` where it applies.
-
-* **Low: the API's two inline `url.typed`:** [api.zig:706](src/api.zig:706) and [api.zig:722](src/api.zig:722) escape and add the slash by hand, trimming what [url.zig](src/url.zig)'s `typed` doesn't, so one address typed makes different sources through C and the command line. Fix: call `typed`, its trimming one rule, in the spec.
-* **Low: a move is refused only onto the same bytes:** [sources.zig:235](src/sources.zig:235) compares URLs byte for byte, so `HTTP://NAS.local/x` or `:80` passes, a second source for one server. Fix: normalize as FreightKit's `sourceAddress` does; test case and port.
-* **Low: an empty `.part` left on cancel or stop:** [download.zig:116](src/download.zig:116) returns before the empty-part cleanup at [download.zig:130](src/download.zig:130). Fix: the cleanup as a `defer` in `fetch`.
-* **Low: the waiting control's help differs from the spec:** [PageDownload.swift:68](apple/FreightKit/Sources/FreightKit/PageDownload.swift:68) says "Waiting to Download (click to cancel)", the spec "Waiting to Download"; untested. Fix: one of them, and a test.
-* **Low: `copyPath` takes an empty or absolute path:** [Sources.swift:155](apple/FreightKit/Sources/FreightKit/Sources.swift:155) returns `""` for the source itself and `/x` for `%2Fx`; callers check with `within` today. Fix: nil for both, tested.
-
 From the code review and security audit of 2026-12-03 (since `e287964`), by severity; each to fix, or to accept as a `Limit:` where it applies.
 
 * **Medium: the crawl budget counts a listing about twice:** [crawl.zig:513](src/crawl.zig:513)'s `Lease.alloc` counts a growing buffer's new allocation while its old one is still counted, and its spare capacity, so a listing alone is refused past about 25 MiB of the 64 MiB budget, fetched again alone, and may hold about 96 MiB, not the 64 MiB AGENTS.md says. Count bytes read, not capacity, with a test that fails on the double count.

@@ -150,11 +150,13 @@ public func sourceAddress(_ string: String) -> String? {
 /// A copy's path within its source, decoded, from its URL as served
 /// (`url`) and the source's address (`base`): without the URL's query or
 /// fragment, as a device's own source's copies carry its token
-/// (`?ferry=`); nil if it isn't under `base`, or has a dot segment (`.` or
-/// `..`) that would climb out of the folder it's joined to.
+/// (`?ferry=`); nil if it isn't under `base`, is `base` itself (empty), is
+/// absolute (a leading `/`, as a `%2F` decodes), or has a dot segment (`.`
+/// or `..`), any of which would climb out of the folder it's joined to.
 public func copyPath(_ url: String, under base: String) -> String? {
     let plain = String(url.prefix { $0 != "?" && $0 != "#" })
     guard plain.hasPrefix(base), let path = String(plain.dropFirst(base.count)).removingPercentEncoding,
+          !path.isEmpty, !path.hasPrefix("/"),
           !path.split(separator: "/", omittingEmptySubsequences: false).contains(where: { $0 == "." || $0 == ".." }) else { return nil }
     return path
 }

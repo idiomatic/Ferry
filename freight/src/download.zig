@@ -110,6 +110,9 @@ pub fn fetch(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, client: *
     }
     if (std.fs.path.dirname(file.path)) |parent| try dir.createDirPath(io, parent);
     const part = try std.fmt.allocPrint(arena, "{s}.part", .{file.path});
+    // However it ends (canceled, stopped, or none gave a byte), no part
+    // left empty behind it; one renamed whole is gone already.
+    defer dropEmpty(io, dir, part);
     var last: anyerror = error.NoCopies;
     for (try race.order(io, gpa, arena, memory, reach, file.urls, now_ms)) |u| {
         fetchFrom(io, arena, client, reach.of(u), dir, part, u, file.size, progress) catch |err| {
@@ -126,8 +129,6 @@ pub fn fetch(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, client: *
         try dir.rename(part, dir, file.path, io);
         return .fetched;
     }
-    // None gave a byte: no part left empty behind it.
-    if (try sizeAt(io, dir, part) == 0) _ = cancel.lenient(io, dir.deleteFile(io, part));
     return last;
 }
 
@@ -444,6 +445,14 @@ pub fn held(db: *api.Collection, arena: std.mem.Allocator, source: library.Sourc
 
 /// The size of the file at `path`, null if there's none to stat; canceled,
 /// an error, as a file taken for gone would be forgotten.
+/// Deletes `part` if it's there and empty, even as its task is canceled.
+fn dropEmpty(io: Io, dir: Io.Dir, part: []const u8) void {
+    const was = io.swapCancelProtection(.blocked);
+    defer _ = io.swapCancelProtection(was);
+    const st = dir.statFile(io, part, .{}) catch return;
+    if (st.size == 0) dir.deleteFile(io, part) catch {};
+}
+
 fn sizeAt(io: Io, dir: Io.Dir, path: []const u8) Io.Cancelable!?u64 {
     const st = dir.statFile(io, path, .{}) catch |err| return if (@as(anyerror, err) == error.Canceled) error.Canceled else null;
     return st.size;
@@ -899,6 +908,32 @@ test "fetches a file, resuming a part, and keeps one whole" {
     }{};
     try std.testing.expectError(error.Stopped, fetch(io, gpa, arena, &served.client, &memory, own, out, unwanted, 1000, .{ .context = &pause, .report = @TypeOf(pause).report }));
     try std.testing.expectEqual(@as(u64, 1234), (try out.statFile(io, "Hal/Again.smp.part", .{})).size);
+}
+
+test "a fetch canceled before its server answers leaves no part behind" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const served = try testkit.Served.startWith(arena, "", .{ .context = null, .function = Stalling.answer });
+    defer served.stop();
+    try served.tmp.dir.createDirPath(io, "out");
+    var out = try served.tmp.dir.openDir(io, "out", .{});
+    defer out.close(io);
+    var memory: race.Memory = .{};
+    defer memory.deinit(gpa);
+    const own: reach_.Reach = .{ .own = &.{served.url} };
+    const file: File = .{ .key = "s/hal/05/-", .path = "Hal/05.smp", .size = stalled_size, .urls = &.{try std.fmt.allocPrint(arena, "{s}silent/Hal/05.smp", .{served.url})} };
+    var fetching = try io.concurrent(fetch, .{ io, gpa, arena, &served.client, &memory, own, out, file, 1000, null });
+    // Its part made, its request waiting on the server.
+    for (0..100) |_| {
+        if (try sizeAt(io, out, "Hal/05.smp.part") != null) break;
+        try io.sleep(.fromMilliseconds(10), .awake);
+    } else return error.NoPart;
+    try io.sleep(.fromMilliseconds(100), .awake);
+    try std.testing.expectError(error.Canceled, fetching.cancel(io));
+    try std.testing.expectError(error.FileNotFound, out.statFile(io, "Hal/05.smp.part", .{}));
 }
 
 /// A server stalling under `/silent/` (a request taken, never answered),

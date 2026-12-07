@@ -58,13 +58,55 @@ pub fn deviceSource(arena: std.mem.Allocator, scheme: []const u8, key: [32]u8, p
     return std.fmt.allocPrint(arena, "{s}://{s}{s}", .{ scheme, &std.fmt.bytesToHex(key, .lower), path });
 }
 
-/// A source's address as a person typed it: percent-encoded (a space as
-/// `%20`), ending in `/`, as sources are stored.
+/// What `typed` trims from either end: spaces, tabs, and line breaks, as
+/// FreightKit's `webAddress` trims whitespace and newlines.
+const typed_trim = " \t\r\n";
+
+/// A source's address as a person typed it: trimmed (`typed_trim`),
+/// percent-encoded (a space within as `%20`), ending in `/`, as sources are
+/// stored; the command line's and the C interface's alike.
 pub fn typed(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
     var out: std.ArrayList(u8) = .empty;
-    try @import("ferry").net.url.escape(arena, &out, text);
+    try @import("ferry").net.url.escape(arena, &out, std.mem.trim(u8, text, typed_trim));
     if (!std.mem.endsWith(u8, out.items, "/")) try out.append(arena, '/');
     return out.items;
+}
+
+/// A source's address as two are compared, however typed (as FreightKit's
+/// `sourceAddress`): an http or https URL's scheme and host lowercased, its
+/// scheme's own port (80, 443) dropped, its path decoded and ending in
+/// `/`, its user dropped; anything else (a device's own source's) as it
+/// is. So `HTTP://NAS.local:80/My%20Videos` is `http://nas.local/My Videos/`.
+pub fn normalized(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
+    if (!fitForHttp(text)) return text;
+    const uri = std.Uri.parse(text) catch return text;
+    const scheme = try std.ascii.allocLowerString(arena, uri.scheme);
+    const host = try std.ascii.allocLowerString(arena, try uri.host.?.toRawMaybeAlloc(arena));
+    const own_port: u16 = if (std.mem.eql(u8, scheme, "https")) 443 else 80;
+    const path = try uri.path.toRawMaybeAlloc(arena);
+    const slash = if (std.mem.endsWith(u8, path, "/")) "" else "/";
+    if (uri.port) |port| if (port != own_port)
+        return std.fmt.allocPrint(arena, "{s}://{s}:{d}{s}{s}", .{ scheme, host, port, path, slash });
+    return std.fmt.allocPrint(arena, "{s}://{s}{s}{s}", .{ scheme, host, path, slash });
+}
+
+test "a source's address typed, and as compared" {
+    const t = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try t.expectEqualStrings("http://nas.local/My%20Videos/", try typed(arena, " \thttp://nas.local/My Videos\r\n"));
+    // FreightKit's `sourceAddress`'s cases, alike here.
+    const saved = try normalized(arena, "http://nas.local/My%20Videos/");
+    try t.expectEqualStrings("http://nas.local/My Videos/", saved);
+    for ([_][]const u8{ "HTTP://NAS.local/My%20Videos", "http://nas.local:80/My%20Videos/", "http://hal@nas.local/My%20Videos/" }) |same|
+        try t.expectEqualStrings(saved, try normalized(arena, same));
+    for ([_][]const u8{ "http://nas.local/My%20Videos/Movies/", "https://nas.local/My%20Videos/", "http://nas.local:8080/My%20Videos/", "http://hal.local/My%20Videos/" }) |other|
+        try t.expect(!std.mem.eql(u8, saved, try normalized(arena, other)));
+    try t.expectEqualStrings("https://nas.local/", try normalized(arena, "https://NAS.local:443"));
+    try t.expectEqualStrings("https://nas.local:80/", try normalized(arena, "https://nas.local:80/"));
+    const own = "haldevice://" ++ @as([64]u8, @splat('a')) ++ "/x/";
+    try t.expectEqualStrings(own, try normalized(arena, own));
 }
 
 /// Whether `text` may be where a device serves its own sources: an http or

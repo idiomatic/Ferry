@@ -16,6 +16,8 @@ import Testing
     #expect(DownloadFace(.coming(progress: 0, here: 0)) == .waiting)
     #expect(DownloadFace(.coming(progress: 0, here: 0)).symbol == nil)
     #expect(DownloadFace(.coming(progress: 0, here: 0)).accessibilityLabel() == "Waiting to Download")
+    // Pressing it cancels, as its help says.
+    #expect(DownloadFace(.coming(progress: 0, here: 0)).help() == "Waiting to Download (click to cancel)")
     #expect(DownloadFace(.coming(progress: 0, here: 0)).acts)
 
     // Coming: a ring filling, its percent VoiceOver's alone.

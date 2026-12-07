@@ -32,4 +32,7 @@ import Testing
     #expect(copyPath("http://perihelion.local/Video/Ex%20Machina.m4v", under: base) == nil)
     #expect(copyPath("http://hal.local:8008/downloads/%2E%2E/secret", under: base) == nil)
     #expect(copyPath("http://hal.local:8008/downloads/a/../b", under: base) == nil)
+    // The source itself, or a path made absolute: none.
+    #expect(copyPath("http://hal.local:8008/downloads/?ferry=abc", under: base) == nil)
+    #expect(copyPath("http://hal.local:8008/downloads/%2Fetc/passwd", under: base) == nil)
 }
