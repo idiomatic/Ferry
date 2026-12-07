@@ -11,6 +11,7 @@ const Io = std.Io;
 const cancel = @import("cancel.zig");
 const http = std.http;
 const deadline = @import("deadline.zig");
+const shown = @import("../shown.zig");
 
 /// Answers requests, such as a new device's `POST /pair`.
 pub const Handler = struct {
@@ -92,6 +93,8 @@ const Connections = struct {
     streams: [max_connections]?Io.net.Stream = @splat(null),
     guard: Io.Mutex = .init,
     stopped: bool = false,
+    /// Answers that failed, logged by address slot (`Failures`).
+    failures: Failures = .{},
 
     /// Tracks an admitted connection's stream, by its index; null once
     /// stopped.
@@ -159,6 +162,43 @@ test "connections beyond the limit, or one address's, are refused until others c
     c.release(1);
     try std.testing.expect(c.admit(3));
     try std.testing.expect(!c.admit(2));
+}
+
+/// How often an address's failed answers are logged, at most: one a
+/// minute, the next saying how many went unsaid since, so a host failing
+/// connection after connection can't grow the log without limit.
+const Failures = struct {
+    /// Per slot (`Connections.slotOf`): when one was last said, in
+    /// seconds on the awake clock, plus one (0, never).
+    said: [1024]std.atomic.Value(i64) = @splat(.init(0)),
+    /// Per slot: how many have gone unsaid since.
+    unsaid: [1024]std.atomic.Value(u32) = @splat(.init(0)),
+
+    const interval_s = 60;
+
+    /// Null if a failure from `slot` at `now_s` goes unsaid (counted),
+    /// else how many went unsaid before it.
+    fn say(f: *Failures, slot: usize, now_s: i64) ?u32 {
+        const last = f.said[slot].load(.acquire);
+        if ((last == 0 or now_s + 1 - last >= interval_s) and
+            f.said[slot].cmpxchgStrong(last, now_s + 1, .acq_rel, .acquire) == null)
+            return f.unsaid[slot].swap(0, .acq_rel);
+        _ = f.unsaid[slot].fetchAdd(1, .acq_rel);
+        return null;
+    }
+};
+
+test "an address's failures are said once a minute, the next with how many went unsaid" {
+    var f: Failures = .{};
+    try std.testing.expectEqual(@as(?u32, 0), f.say(3, 0));
+    try std.testing.expectEqual(null, f.say(3, 1));
+    try std.testing.expectEqual(null, f.say(3, 59));
+    // Another address's, apart.
+    try std.testing.expectEqual(@as(?u32, 0), f.say(4, 30));
+    try std.testing.expectEqual(@as(?u32, 2), f.say(3, 60));
+    try std.testing.expectEqual(null, f.say(3, 119));
+    try std.testing.expectEqual(@as(?u32, 1), f.say(3, 500));
+    try std.testing.expectEqual(@as(?u32, 0), f.say(3, 560));
 }
 
 extern "c" fn socket(domain: c_uint, sock_type: c_uint, protocol: c_uint) c_int;
@@ -323,11 +363,16 @@ test "listening on :: answers IPv4 and IPv6 alike" {
 pub fn serve(io: Io, gpa: std.mem.Allocator, options: Options) !void {
     var connections: Connections = .{};
     io.random(std.mem.asBytes(&connections.seed));
+    return serveWith(io, gpa, options, &connections);
+}
+
+/// `serve`, counting its connections in `connections`.
+fn serveWith(io: Io, gpa: std.mem.Allocator, options: Options, connections: *Connections) anyerror!void {
     const ctx: Context = .{
         .io = io,
         .gpa = gpa,
         .answers = options.answers,
-        .connections = &connections,
+        .connections = connections,
     };
 
     const address = try Io.net.IpAddress.parse(options.host, options.port);
@@ -410,15 +455,20 @@ fn handle(ctx: *const Context, stream: Io.net.Stream, slot: usize) Io.Cancelable
             else => return,
         } orelse return;
         beat.store(0, .release);
+        // Its path, kept to log, as the head's strings don't outlast
+        // reading its body: a byte past what's logged, to tell it went on.
+        var path_buffer: [max_logged + 1]u8 = undefined;
+        const target = pathOf(request.head.target);
+        const path = path_buffer[0..@min(target.len, path_buffer.len)];
+        @memcpy(path, target[0..path.len]);
         const answered = deadline.paced(io, answer_ms, &beat, respondPaced, .{ ctx, web.handler, web.version, &request, stream.socket.address, &beat }) catch |err| {
             if (err == error.Canceled) return error.Canceled;
             // Closed unanswered, as the answer may be begun: said here, as
-            // the client hears only that it closed. Its path alone, as a
-            // query may hold a token (`?ferry=`). A client gone first is
+            // the client hears only that it closed. A client gone first is
             // routine (a player abandons ranges as it seeks and buffers),
             // so unsaid.
             if (!(err == error.WriteFailed and clientLeft(writer.err orelse writer.write_file_err)))
-                std.log.warn("answering {s}: {t}", .{ pathOf(request.head.target), err });
+                failed(ctx, slot, path, err);
             return;
         };
         // Not kept: refused or not found (one probing for paths, say), or
@@ -446,6 +496,82 @@ test "a client closing is told from a write failing" {
 /// How long an answer may go without headway, a mebibyte read or written:
 /// as a session's message, a request head's time and a minute.
 const answer_ms = head_ms + 60 * 1000;
+
+/// How much of a request's path is logged, at most, in bytes.
+const max_logged = 256;
+
+/// Logs an answer that failed, as its address's `Failures` allow: its
+/// path alone (`pathOf`), as a query may hold a token (`?ferry=`), at most
+/// `max_logged` bytes of it, shown on one line as the command line shows
+/// output (`shown.line`), as the client sent it.
+fn failed(ctx: *const Context, slot: usize, path: []const u8, err: anyerror) void {
+    const now_s = Io.Timestamp.now(ctx.io, .awake).toSeconds();
+    const unsaid = ctx.connections.failures.say(slot, now_s) orelse return;
+    var buffer: [max_logged + "…".len]u8 = undefined;
+    const shown_path = shown.line(&buffer, path, max_logged);
+    if (unsaid == 0)
+        std.log.warn("answering {s}: {t}", .{ shown_path, err })
+    else
+        std.log.warn("answering {s}: {t} ({d} more from its address unsaid since)", .{ shown_path, err, unsaid });
+}
+
+/// Answers by reading a request's body whole, as `POST /pair` does.
+fn readBody(_: ?*anyopaque, _: Io, _: std.mem.Allocator, request: *http.Server.Request, _: Io.net.IpAddress) anyerror!bool {
+    var buffer: [64]u8 = undefined;
+    const body = try request.readerExpectContinue(&buffer);
+    _ = try body.discardRemaining();
+    try request.respond("", .{});
+    return true;
+}
+
+fn listened(context: ?*anyopaque, port: u16) void {
+    const got: *std.atomic.Value(u16) = @ptrCast(@alignCast(context.?));
+    got.store(port, .release);
+}
+
+test "an answer failing on a body cut short is logged, its address's failures counted" {
+    const io = std.testing.io;
+    // The warning expected, kept off stderr.
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
+    var connections: Connections = .{};
+    var port: std.atomic.Value(u16) = .init(0);
+    var stop: std.atomic.Value(bool) = .init(false);
+    const options: Options = .{
+        .port = 0,
+        .answers = .{ .http = .{ .handler = .{ .context = null, .function = readBody } } },
+        .on_listen = listened,
+        .on_listen_context = &port,
+        .stop = &stop,
+    };
+    var server = try io.concurrent(serveWith, .{ io, std.testing.allocator, options, &connections });
+    defer {
+        stop.store(true, .release);
+        wake(io, port.load(.acquire));
+        server.await(io) catch {};
+    }
+    while (port.load(.acquire) == 0) try io.sleep(.fromMilliseconds(1), .awake);
+    const slot = connections.slotOf(.{ .ip4 = .loopback(0) });
+    for (0..3) |_| {
+        const stream = try (Io.net.IpAddress{ .ip4 = .loopback(port.load(.acquire)) }).connect(io, .{ .mode = .stream });
+        defer stream.close(io);
+        var out_buffer: [256]u8 = undefined;
+        var out = stream.writer(io, &out_buffer);
+        // A path with an escape sequence, and a body cut short: the
+        // connection's sending side closed within its first chunk.
+        try out.interface.writeAll("POST /pair\x1b[2J HTTP/1.1\r\nhost: a\r\ntransfer-encoding: chunked\r\n\r\na\r\nab");
+        try out.interface.flush();
+        try stream.shutdown(io, .send);
+        // Closed unanswered, as it fails: logged before.
+        var in_buffer: [256]u8 = undefined;
+        var in = stream.reader(io, &in_buffer);
+        try std.testing.expectEqual(0, try in.interface.discardRemaining());
+    }
+    try std.testing.expect(connections.failures.said[slot].load(.acquire) != 0);
+    // The first said, the rest within the minute counted.
+    try std.testing.expectEqual(2, connections.failures.unsaid[slot].load(.acquire));
+}
 
 /// A request's target without its query.
 fn pathOf(target: []const u8) []const u8 {

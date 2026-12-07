@@ -6,7 +6,7 @@
 * A track whose read fails for the network (its source slow, busy, or away) keeps its book while its file is unchanged, else waits for the next crawl, rather than being filed unparsed; only a damaged file is.
 * A transcript's damaged times are passed over, and a time's milliseconds read only as WebVTT writes them, three digits (`.48` read as 48 ms).
 * SECURITY.md says what Phonotheque parses from others, its bounds, and how to report a vulnerability privately; each parser has a fuzz target (`zig build test -Dtest-filter=… --fuzz=…`), TranscriptKit's tests of damaged input.
-
+* Fixed: the command-line app's logs showed what they quoted (a path, an address, a name) as given; they're shown as its output is, by Ferry's `ferry.cli.logFn`.
 * Marking a finished book unfinished asks first when it would forget a place short of the book's end ("Mark as Unfinished? Its place, 5:12:40, is forgotten, so it plays from the beginning."); one finished at its end is marked at once. Fixed: a book the player held paused, moved since its place was last saved, kept that place when marked unfinished.
 * On the Mac, a Transcribe Book that fails stays in the library window's status bar ("Couldn't transcribe Dune: …") until that book's transcription is asked for again or another book's transcript is written, instead of 6 seconds.
 * A place in a book's first 10 seconds isn't kept, as Cinematheque's isn't: going back to the start and pausing plays it from the beginning next time, and an earlier place is forgotten; a finished mark stays.

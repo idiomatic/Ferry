@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Fixed: the command-line app's logs showed what they quoted (a path, an address, a title) as given; they're shown as its output is, by Ferry's `ferry.cli.logFn`.
 * Fixed: on the Mac's Downloaded shelf, a coming season's ring deleted its episodes already here; it now stops only what's coming (the series' choice becoming Nothing, as choosing Nothing does), leaving what's here.
 * The Mac no longer stalls for a moment each second while downloading a long series: what's downloaded and coming is read off the main thread.
 * Watching is first in the Mac's sidebar, and the web client's, above Movies and Series, as it's where watching resumes.

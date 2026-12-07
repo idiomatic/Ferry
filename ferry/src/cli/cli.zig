@@ -11,6 +11,7 @@ const std = @import("std");
 const Io = std.Io;
 const api = @import("../api/api.zig");
 const connecting = @import("../net/connecting.zig");
+const shown_ = @import("../shown.zig");
 
 pub const commands = @import("commands.zig");
 
@@ -463,164 +464,72 @@ fn usage(app: *const App, arena: std.mem.Allocator, err: *Io.Writer, topic: ?[]c
     return .usage;
 }
 
-/// Output with its control characters (but newlines and tabs) as `?`, C0,
-/// DEL, and C1 (U+0080–U+009F, CSI among them) alike, bidirectional
-/// controls and line and paragraph separators too, and each byte that
-/// isn't valid UTF-8 as one `?`: names come from files and other devices,
-/// and one with an escape sequence could otherwise act on the terminal. A
-/// character split across writes is held until it's whole; one left
-/// incomplete as the output's flushed is a `?`.
-pub const Filtered = struct {
-    inner: *Io.Writer,
-    interface: Io.Writer,
-    /// A character's bytes so far, and how many it takes.
-    pending: [4]u8 = undefined,
-    pending_len: u8 = 0,
-    needed: u8 = 0,
+/// Output shown safely, as `main` writes standard output and error, and
+/// `logFn` logs ([shown.zig](../shown.zig)).
+pub const Filtered = shown_.Filtered;
 
-    pub fn init(inner: *Io.Writer, buffer: []u8) Filtered {
-        return .{ .inner = inner, .interface = .{ .vtable = &.{ .drain = drain, .flush = flush }, .buffer = buffer } };
-    }
+/// Logs as `std.log.defaultLog` does, its message through `Filtered`, so
+/// what's logged from other devices and files (a path, a name, an
+/// address) can't act on the terminal: an app's command line sets it as
+/// its `std_options.logFn`.
+pub fn logFn(
+    comptime level: std.log.Level,
+    comptime scope: @EnumLiteral(),
+    comptime format: []const u8,
+    args: anytype,
+) void {
+    const io = std.Options.debug_io;
+    const prev = io.swapCancelProtection(.blocked);
+    defer _ = io.swapCancelProtection(prev);
+    var buffer: [64]u8 = undefined;
+    const t = std.debug.lockStderr(&buffer).terminal();
+    defer std.debug.unlockStderr();
+    var filtered_buffer: [64]u8 = undefined;
+    var f: Filtered = .init(t.writer, &filtered_buffer);
+    logTo(level, scope, format, args, t, &f.interface) catch {};
+}
 
-    fn put(f: *Filtered, bytes: []const u8) Io.Writer.Error!void {
-        for (bytes) |c| try f.putByte(c);
-    }
+/// The level and scope on `t`, colored as `std.log.defaultLog` colors them,
+/// then the message on `message` (`t`'s writer, filtered).
+fn logTo(
+    comptime level: std.log.Level,
+    comptime scope: @EnumLiteral(),
+    comptime format: []const u8,
+    args: anytype,
+    t: Io.Terminal,
+    message: *Io.Writer,
+) Io.Writer.Error!void {
+    t.setColor(switch (level) {
+        .err => .red,
+        .warn => .yellow,
+        .info => .green,
+        .debug => .magenta,
+    }) catch {};
+    t.setColor(.bold) catch {};
+    try t.writer.writeAll(level.asText());
+    t.setColor(.reset) catch {};
+    t.setColor(.dim) catch {};
+    t.setColor(.bold) catch {};
+    if (scope != .default) try t.writer.print("({t})", .{scope});
+    try t.writer.writeAll(": ");
+    t.setColor(.reset) catch {};
+    try message.print(format ++ "\n", args);
+    try message.flush();
+}
 
-    fn putByte(f: *Filtered, c: u8) Io.Writer.Error!void {
-        if (f.pending_len > 0) {
-            if (f.continues(c)) {
-                f.pending[f.pending_len] = c;
-                f.pending_len += 1;
-                if (f.pending_len < f.needed) return;
-                const char = f.pending[0..f.pending_len];
-                f.pending_len = 0;
-                if (shownAsUnknown(char)) return f.inner.writeByte('?');
-                return f.inner.writeAll(char);
-            }
-            // A character cut short: one `?` for it, then this byte anew.
-            f.pending_len = 0;
-            try f.inner.writeByte('?');
-        }
-        switch (c) {
-            '\n', '\t' => try f.inner.writeByte(c),
-            0x00...0x08, 0x0b...0x1f, 0x7f => try f.inner.writeByte('?'),
-            0x20...0x7e => try f.inner.writeByte(c),
-            0xc2...0xdf, 0xe0...0xef, 0xf0...0xf4 => {
-                f.pending[0] = c;
-                f.pending_len = 1;
-                f.needed = if (c < 0xe0) 2 else if (c < 0xf0) 3 else 4;
-            },
-            // A continuation byte alone, an overlong lead (C0, C1), or past
-            // U+10FFFF.
-            else => try f.inner.writeByte('?'),
-        }
-    }
-
-    /// Whether a whole character, valid UTF-8 of more than a byte, is
-    /// shown as `?`: C1's controls (U+0080–U+009F), the bidirectional
-    /// embeddings, overrides, and isolates (U+202A–U+202E, U+2066–U+2069),
-    /// which could reorder what follows on its line, and the line and
-    /// paragraph separators (U+2028, U+2029), which could split it.
-    fn shownAsUnknown(char: []const u8) bool {
-        return switch (char.len) {
-            2 => char[0] == 0xc2 and char[1] < 0xa0,
-            3 => char[0] == 0xe2 and switch (char[1]) {
-                // U+2028–U+202E.
-                0x80 => char[2] >= 0xa8 and char[2] <= 0xae,
-                // U+2066–U+2069.
-                0x81 => char[2] >= 0xa6 and char[2] <= 0xa9,
-                else => false,
-            },
-            else => false,
-        };
-    }
-
-    /// Whether `c` continues the pending character: a continuation byte,
-    /// the second within its lead's range (no overlong form, surrogate,
-    /// or code point past U+10FFFF).
-    fn continues(f: *const Filtered, c: u8) bool {
-        if (c < 0x80 or c > 0xbf) return false;
-        if (f.pending_len > 1) return true;
-        return switch (f.pending[0]) {
-            0xe0 => c >= 0xa0,
-            0xed => c < 0xa0,
-            0xf0 => c >= 0x90,
-            0xf4 => c < 0x90,
-            else => true,
-        };
-    }
-
-    /// A character left incomplete, as one `?`.
-    fn finish(f: *Filtered) Io.Writer.Error!void {
-        if (f.pending_len == 0) return;
-        f.pending_len = 0;
-        try f.inner.writeByte('?');
-    }
-
-    fn drain(w: *Io.Writer, data: []const []const u8, splat: usize) Io.Writer.Error!usize {
-        const f: *Filtered = @alignCast(@fieldParentPtr("interface", w));
-        try f.put(w.buffered());
-        w.end = 0;
-        var n: usize = 0;
-        for (data[0 .. data.len - 1]) |d| {
-            try f.put(d);
-            n += d.len;
-        }
-        const last = data[data.len - 1];
-        for (0..splat) |_| try f.put(last);
-        return n + last.len * splat;
-    }
-
-    fn flush(w: *Io.Writer) Io.Writer.Error!void {
-        const f: *Filtered = @alignCast(@fieldParentPtr("interface", w));
-        try f.put(w.buffered());
-        w.end = 0;
-        try f.finish();
-        try f.inner.flush();
-    }
-};
+test "a log's message is filtered, its level's colors not" {
+    var out: Io.Writer.Allocating = .init(std.testing.allocator);
+    defer out.deinit();
+    var buffer: [8]u8 = undefined;
+    var f: Filtered = .init(&out.writer, &buffer);
+    const t: Io.Terminal = .{ .writer = &out.writer, .mode = .escape_codes };
+    try logTo(.warn, .default, "answering {s}: {t}", .{ "/a\x1b[2J\u{202e}b", error.ReadFailed }, t, &f.interface);
+    try std.testing.expectEqualStrings("\x1b[33m\x1b[1mwarning\x1b[0m\x1b[2m\x1b[1m: \x1b[0manswering /a?[2J?b: ReadFailed\n", out.written());
+}
 
 test {
     _ = commands;
     _ = @import("tests.zig");
-}
-
-test "control characters are shown as ?" {
-    var out: Io.Writer.Allocating = .init(std.testing.allocator);
-    defer out.deinit();
-    var buffer: [4]u8 = undefined;
-    var f: Filtered = .init(&out.writer, &buffer);
-    try f.interface.print("Alien\x1b[2J (1979)\t1080p\n", .{});
-    try f.interface.flush();
-    try std.testing.expectEqualStrings("Alien?[2J (1979)\t1080p\n", out.written());
-}
-
-test "C1 controls and bytes that aren't UTF-8 are shown as ?, characters split across writes kept" {
-    var out: Io.Writer.Allocating = .init(std.testing.allocator);
-    defer out.deinit();
-    var buffer: [3]u8 = undefined;
-    var f: Filtered = .init(&out.writer, &buffer);
-    // CSI as C1 (U+009B), a lone 0x9b, an overlong '/', a surrogate, a
-    // character cut short by a space, then é, ü, and 🎬 kept whole across
-    // the 3-byte buffer's drains.
-    try f.interface.writeAll("a\xc2\x9b2Jb\x9bc\xc0\xafd\xed\xa0\x80e\xe2\x82 f\xc3\xa9\xc3\xbc\xf0\x9f\x8e\xac");
-    // One left incomplete as the output's flushed.
-    try f.interface.writeAll("\xe2");
-    try f.interface.flush();
-    try std.testing.expectEqualStrings("a?2Jb?c??d???e? f\xc3\xa9\xc3\xbc\xf0\x9f\x8e\xac?", out.written());
-}
-
-test "bidirectional controls and line and paragraph separators are shown as ?, their neighbors kept" {
-    var out: Io.Writer.Allocating = .init(std.testing.allocator);
-    defer out.deinit();
-    var buffer: [2]u8 = undefined;
-    var f: Filtered = .init(&out.writer, &buffer);
-    // U+202E (right-to-left override), U+2066 and U+2069 (an isolate),
-    // U+2028 and U+2029; then U+2027, U+202F, U+2065, and U+206A, kept.
-    try f.interface.writeAll("a\u{202e}b\u{2066}c\u{2069}d\u{2028}e\u{2029}f\u{202a}\u{202c}g");
-    try f.interface.writeAll("\u{2027}\u{202f}\u{2065}\u{206a}");
-    try f.interface.flush();
-    try std.testing.expectEqualStrings("a?b?c?d?e?f??g\u{2027}\u{202f}\u{2065}\u{206a}", out.written());
 }
 
 test "a command's first word is the one parsing takes" {

@@ -13,6 +13,10 @@ const web = @import("web/web.zig");
 /// Which app this is, as `/version` says (see the core's version.zig).
 pub const app_name = "command-line app";
 
+/// Logs through Ferry's filter (`ferry.cli.logFn`), as what's logged comes from
+/// other devices and files.
+pub const std_options: std.Options = .{ .logFn = fcli.logFn };
+
 pub const Context = fcli.Context;
 pub const Command = fcli.Command;
 

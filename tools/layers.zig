@@ -47,6 +47,7 @@ const parts = parts: {
                 .{ "net/cancel", 0 },
                 .{ "library/keys", 0 },
                 .{ "api/progress", 0 },
+                .{ "shown", 0 },
                 .{ "replica", 1 },
                 .{ "library", 2 },
                 .{ "net", 3 },

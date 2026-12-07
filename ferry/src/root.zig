@@ -62,6 +62,7 @@ test {
     _ = @import("app/sample.zig");
     _ = @import("api/cresult.zig");
     _ = @import("cli/cli.zig");
+    _ = @import("shown.zig");
     _ = @import("library/keys.zig");
     _ = @import("library/migrate.zig");
     _ = @import("replica/common_dir.zig");

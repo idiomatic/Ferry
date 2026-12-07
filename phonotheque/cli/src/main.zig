@@ -14,6 +14,10 @@ const Source = core.sources.Source;
 
 pub const app_name = "command-line app";
 
+/// Logs through Ferry's filter (`ferry.cli.logFn`), as what's logged comes from
+/// other devices and files.
+pub const std_options: std.Options = .{ .logFn = fcli.logFn };
+
 const freight = core.freight_cli.Commands(.{
     .app = core.app.freight_app,
     .words = .{ .item = "BOOK", .variant = "encoding" },
