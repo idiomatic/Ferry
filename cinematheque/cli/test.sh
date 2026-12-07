@@ -69,23 +69,33 @@ $cq $b sync http://127.0.0.1:$a_sync
 [[ $(digest $a) == $(digest $b) ]] || { echo "FAIL: B differs from A after sync"; exit 1; }
 
 $cq $a library set --crawl 168
-# Discovery reaches A by this Mac's own .local name, which mDNS sometimes
-# stops answering for (as after VMs come and go); then it's skipped, saying
-# so, and B syncs by A's address instead.
+# Discovery reaches A by this computer's own .local name, as DNS-SD
+# advertises it. On a Mac, DNS-SD resolves it, but mDNS sometimes stops
+# answering for it (as after VMs come and go); elsewhere the system's
+# resolver does, as the app does, which can't without nss-mdns (as in a
+# container installed without it, or on musl, which has no NSS). Then
+# discovery is skipped, saying why, and B syncs by A's address instead (and
+# B2, leaving, is given B's).
 own_name_resolves() {
-    [[ $(uname) == Darwin ]] || return 0
-    local name=$(scutil --get LocalHostName).local
-    dns-sd -G v4 $name > $work/mdns.log 2>&1 &
-    local pid=$!
-    sleep 2
-    kill $pid 2> /dev/null || true
-    wait $pid 2> /dev/null || true
-    grep -q " Add " $work/mdns.log
+    if [[ $(uname) == Darwin ]]; then
+        own_name=$(scutil --get LocalHostName).local
+        dns-sd -G v4 $own_name > $work/mdns.log 2>&1 &
+        local pid=$!
+        sleep 2
+        kill $pid 2> /dev/null || true
+        wait $pid 2> /dev/null || true
+        grep -q " Add " $work/mdns.log
+    else
+        own_name=$(uname -n).local
+        getent hosts $own_name > /dev/null
+    fi
 }
+discovery=1
 if own_name_resolves; then
     $cq $b sync
 else
-    echo "SKIP: discovery: this Mac's own name, $(scutil --get LocalHostName).local, doesn't resolve by mDNS"
+    discovery=
+    echo "SKIP: discovery: this computer's own name, $own_name, doesn't resolve$([[ $(uname) == Darwin ]] && echo " by mDNS" || echo " by the system's resolver (nss-mdns)")"
     $cq $b sync http://127.0.0.1:$a_sync
 fi
 [[ $(digest $a) == $(digest $b) ]] || { echo "FAIL: B differs from A after a change"; exit 1; }
@@ -145,6 +155,10 @@ $cq $b2 sync http://127.0.0.1:$b_sync > /dev/null
 b2_device=$($cq $b device list | grep -E '^[0-9a-f]{64}  ' | grep -v "this device" | awk '{ print $1 }' | head -1)
 $cq $b device remove $b2_device
 $cq $b2 sync http://127.0.0.1:$b_sync 2>&1 | grep -q "was removed from the library" || { echo "FAIL: a removed device wasn't told"; exit 1; }
+# Leaving syncs with every device B2 finds or was given, so it hears again
+# that it's removed (a new process, it hasn't); without discovery, it's
+# given B's address.
+[[ -n $discovery ]] || $cq $b2 device add http://127.0.0.1:$b_sync
 $cq $b2 library leave
 $cq $b2 library show 2>&1 | grep -q "has no library" || { echo "FAIL: library leave"; exit 1; }
 

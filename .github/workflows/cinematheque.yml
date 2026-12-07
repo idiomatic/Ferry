@@ -44,8 +44,10 @@ jobs:
       # Before the checkout, which needs git in a container. macOS has
       # SQLite and DNS-SD; Linux needs SQLite, Avahi's DNS-SD compatibility
       # library and its daemon (for test.sh's discovery), and zsh, which
-      # test.sh is written in; a container, curl and xz for Zig, and dbus
-      # and Avahi started by hand, as it has no systemd.
+      # test.sh is written in; a container, curl and xz for Zig, dbus and
+      # Avahi started by hand, as it has no systemd, and nss-mdns, so the
+      # found devices' .local names resolve (Ubuntu's runner has it; musl,
+      # Alpine's, can't, so its test.sh skips discovery).
       - name: Install SQLite, Avahi, and zsh
         if: runner.os == 'Linux'
         working-directory: /
@@ -60,13 +62,13 @@ jobs:
               ;;
             debian)
               apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git xz-utils libsqlite3-dev libavahi-compat-libdnssd-dev avahi-daemon dbus zsh
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git xz-utils libsqlite3-dev libavahi-compat-libdnssd-dev avahi-daemon libnss-mdns dbus zsh
               ;;
             alpine)
               apk add --no-cache curl git tar xz sqlite-dev avahi avahi-dev avahi-compat-libdns_sd dbus zsh
               ;;
             fedora)
-              dnf install -y --setopt=install_weak_deps=False curl git tar xz sqlite-devel avahi avahi-compat-libdns_sd-devel dbus-daemon zsh
+              dnf install -y --setopt=install_weak_deps=False curl git tar xz sqlite-devel avahi avahi-compat-libdns_sd-devel nss-mdns dbus-daemon zsh
               ;;
           esac
           if [ -d /run/systemd/system ]; then

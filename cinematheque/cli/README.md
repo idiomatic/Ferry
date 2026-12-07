@@ -4,7 +4,7 @@ The command-line app, `cinematheque`, for macOS and Linux, built on the [core](.
 
 ## Building
 
-It needs [Zig](https://ziglang.org) 0.17 or later and SQLite (built into macOS; on Linux, your distribution's package). On Linux, finding other devices needs Avahi and its Bonjour compatibility library (`libdns_sd`; e.g., `avahi` and `avahi-compat-libdns_sd` on Alpine).
+It needs [Zig](https://ziglang.org) 0.17 or later and SQLite (built into macOS; on Linux, your distribution's package). On Linux, finding other devices needs Avahi and its Bonjour compatibility library (`libdns_sd`; e.g., `avahi` and `avahi-compat-libdns_sd` on Alpine), and reaching them by their `.local` names needs nss-mdns (`libnss-mdns` on Debian, `nss-mdns` on Fedora); musl, Alpine's, has none, so there, add devices by address (`device add`).
 
 From `cinematheque/`, whose [build.zig](../build.zig) builds the app with the core:
 
@@ -201,7 +201,7 @@ Plain HTML, CSS, and JavaScript embedded in the app, no framework; what it must 
 * [web/web.zig](src/web/web.zig): the web client's server: its embedded page; which browser acts as this device (`local`); Ferry's suite opened per request (`ferry`), and the one serving devices (`reserve`); syncing a second after a change; and the API.
 * [web/setup.zig](src/web/setup.zig): setup (creating, or offering to join through Ferry's suite), Settings' API, leaving, and `keepRefreshed`, running Refresh Library on a task of its own.
 * [web/page/](src/web/page): the page (its `favicon.ico` drawn by [draw-icons.swift](../apple/draw-icons.swift)), as classic scripts sharing one scope: [settings.js](src/web/page/settings.js) (setup, the refusal of a browser elsewhere, and Settings), [app.js](src/web/page/app.js) (shelves, title pages, downloads, and playing), and [route.js](src/web/page/route.js) (addresses, and starting the app past setup).
-* [test.sh](test.sh): the end-to-end test. Devices on one computer, each with its own data directory, found a library and serve a generated source as media; they crawl, pair at the ports their offers print, and sync until their digests match. It checks that a removed member is refused and that progress travels only between the person's devices. On a Mac whose own `.local` name mDNS isn't answering for, it skips discovery, saying why, and syncs by address.
+* [test.sh](test.sh): the end-to-end test. Devices on one computer, each with its own data directory, found a library and serve a generated source as media; they crawl, pair at the ports their offers print, and sync until their digests match. It checks that a removed member is refused and that progress travels only between the person's devices. Where this computer's own `.local` name doesn't resolve (on a Mac, when mDNS isn't answering for it; on Linux, by the system's resolver, without nss-mdns, as on Alpine), it skips discovery, saying why, and syncs by address.
 * [test/gen.zig](test/gen.zig): the test source's generator (`gen DIR [DIVISOR]`): a media tree at the library's full scale, or a fraction, named as Plex and Jellyfin expect, of sparse files.
 
 The library itself is the [core](../core/README.md)'s, on [Ferry](../../ferry/README.md) and [Freight](../../freight/README.md); what it stores and serves is in [ARCHITECTURE.md](../ARCHITECTURE.md).

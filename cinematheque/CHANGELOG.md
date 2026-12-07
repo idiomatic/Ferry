@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Fixed: on Linux, a second `serve` started with another, both wanting the web client's port 8008, could fail ("error: Unexpected") rather than taking a free port (Ferry's fix).
 * The Mac's ⋯ on a movie's or season's details, and an item's or tile's context menu, show what's downloaded in Finder again, at once as it comes, and a folder of this Mac's too: a file was looked for with its copy's token in its name, so never found.
 * The Mac's Downloaded shelf shows what's coming from the moment it's asked for (waiting its turn or for room, or under way), not only what's here: its cover dimmed, as the Home Screen dims an app downloading, with its download's ring over it, spinning while it waits and filling as it comes; clicking the ring stops it, taking it off the shelf. It brightens once it's all here.
 * Fixed: playing on past a season's last episode went nowhere, the Apple TV and iPhone players left spinning over nothing; it now goes on into the next season's episodes, and once there's nothing next, the Apple TV's and iPhone's players leave, as the Mac's did.

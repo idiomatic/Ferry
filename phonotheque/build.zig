@@ -101,7 +101,7 @@ fn checkStep(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
         });
         capi.addImport("phonotheque.h", b.addTranslateC(.{
             .root_source_file = b.path("core/include/phonotheque.h"),
-            .target = target,
+            .target = b.resolveTargetQuery(headerTarget(query)),
             .optimize = optimize,
         }).createModule());
         step.dependOn(&b.addTest(.{ .root_module = capi }).step);
@@ -114,6 +114,19 @@ fn checkStep(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
         step.dependOn(&b.addTest(.{ .root_module = cli }).step);
         step.dependOn(&b.addExecutable(.{ .name = "phonotheque", .root_module = cli }).step);
     }
+}
+
+/// The target `check` translates the header for, given the one it compiles
+/// for: iOS's and tvOS's (and their simulators') as macOS's on the same
+/// architecture, whose libc headers Zig ships, as it doesn't theirs: off a
+/// Mac, with no SDK to find, Zig's translate-c reads the host's own
+/// (`/usr/include`, glibc's) instead, failing on x86_64 Linux. The header's
+/// types (`int64_t`, `size_t`, `bool`) are Darwin's alike on all of them.
+fn headerTarget(query: std.Target.Query) std.Target.Query {
+    return switch (query.os_tag.?) {
+        .ios, .tvos => .{ .cpu_arch = query.cpu_arch, .os_tag = .macos },
+        else => query,
+    };
 }
 
 /// `libphonotheque.a` for `target`: Phonotheque's C interface, Ferry's and

@@ -169,6 +169,17 @@ extern "c" fn socket(domain: c_uint, sock_type: c_uint, protocol: c_uint) c_int;
 /// (`IPV6_V6ONLY` off), its clients' addresses mapped into IPv6's, so `::`
 /// answers `localhost` however a browser looks it up (`::1` first, say).
 fn listen(address: Io.net.IpAddress) !Io.net.Server {
+    const b = try bound(address);
+    errdefer _ = std.c.close(b.fd);
+    return listening(b);
+}
+
+/// A socket bound to an address, not yet listening, and its address, its
+/// port the one bound.
+const Bound = struct { fd: c_int, address: Io.net.IpAddress };
+
+/// A stream socket bound to `address`, as `listen` says.
+fn bound(address: Io.net.IpAddress) !Bound {
     const c = std.c;
     const six = address == .ip6;
     const fd = socket(if (six) c.AF.INET6 else c.AF.INET, c.SOCK.STREAM, 0);
@@ -198,13 +209,23 @@ fn listen(address: Io.net.IpAddress) !Io.net.Server {
         .ACCES => error.AccessDenied,
         else => error.Unexpected,
     };
-    if (c.listen(fd, 128) != 0) return error.Unexpected;
     if (c.getsockname(fd, addr, &len) != 0) return error.Unexpected;
-    const bound: Io.net.IpAddress = if (six)
+    return .{ .fd = fd, .address = if (six)
         .{ .ip6 = .{ .bytes = sixes.addr, .port = std.mem.bigToNative(u16, sixes.port) } }
     else
-        .{ .ip4 = .{ .bytes = @bitCast(four.addr), .port = std.mem.bigToNative(u16, four.port) } };
-    return .{ .socket = .{ .handle = fd, .address = bound }, .options = {} };
+        .{ .ip4 = .{ .bytes = @bitCast(four.addr), .port = std.mem.bigToNative(u16, four.port) } } };
+}
+
+/// `b` listening. Its port is in use if another socket took it between
+/// binding and listening: `SO_REUSEADDR` lets two bind one port on Linux
+/// while neither listens, as two servers started at once do, and the
+/// second to listen is refused.
+fn listening(b: Bound) !Io.net.Server {
+    if (std.c.listen(b.fd, 128) != 0) return switch (std.c.errno(@as(c_int, -1))) {
+        .ADDRINUSE => error.AddressInUse,
+        else => error.Unexpected,
+    };
+    return .{ .socket = .{ .handle = b.fd, .address = b.address }, .options = {} };
 }
 
 /// `address` at another port.
@@ -220,6 +241,16 @@ test "a port in use is refused, and a free one found" {
     const port = first.socket.address.getPort();
     try std.testing.expect(port != 0);
     try std.testing.expectError(error.AddressInUse, listen(.{ .ip4 = .{ .bytes = .{ 127, 0, 0, 1 }, .port = port } }));
+}
+
+test "a port taken between binding and listening is in use" {
+    const first = try bound(.{ .ip4 = .{ .bytes = .{ 127, 0, 0, 1 }, .port = 0 } });
+    defer _ = std.c.close(first.fd);
+    // Linux binds a second while neither listens; macOS refuses it here.
+    const second = bound(first.address) catch |err| return std.testing.expectEqual(error.AddressInUse, err);
+    defer _ = std.c.close(second.fd);
+    _ = try listening(first);
+    try std.testing.expectError(error.AddressInUse, listening(second));
 }
 
 test "listening on :: answers IPv4 and IPv6 alike" {

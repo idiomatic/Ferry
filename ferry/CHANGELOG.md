@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: on Linux, two servers started at once on one port (the command-line app's web client on 8008, say) could both bind it, the second then failing to listen with an unexpected error rather than falling back to another port; a port refused at listening is in use, as one refused at binding is.
 * FerryKit's item page views, which Cinematheque's Mac inspector and Phonotheque's book page share: `PageHeading` (the name in Title bold, secondary lines beneath, its marks at its end), `ListsStar` (the lists menu under a star, yellow while on any), `FinishedToggle`, `pageCover` (centered, at most 340 points tall, sized from its page's scroll view's width, `pageCoverWidth(inset:)`, so a scroller showing can't flip it), and `ItemLength` ("11h 15m", never a clock's time).
 * FerryKit's Mac status bar, Cinematheque's grid's made every app's: `statusBar(_:)` floats it over a view's foot, saying what the app gives it (`StatusLine`: counts, what went wrong, what runs and how far), fading 3 seconds after it changes unless something runs or stays wrong, or the pointer nears it.
 * FerryKit's Settings › Devices: a row's context menu leaves out Leave This Library… while this Mac is leaving, rather than dimming it.
