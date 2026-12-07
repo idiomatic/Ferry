@@ -20,8 +20,9 @@ pub fn build(b: *std.Build) void {
     const ferry = b.dependency("ferry", .{ .target = target, .optimize = optimize });
     const freight = b.dependency("freight", .{ .target = target, .optimize = optimize });
 
-    // Its version, as given, else none yet (no release).
-    const version = b.addWriteFiles().add("version", b.option([]const u8, "version", "The version to stamp the build with") orelse "0.0.0");
+    // Its version, as the Apple app's build phase gives it (its
+    // MARKETING_VERSION), else build.zig.zon's as released.
+    const version = b.addWriteFiles().add("version", b.option([]const u8, "version", "The version to stamp the build with") orelse released);
     const stamp = @import("ferry").stamp(b, ferry, version, b.root.joinString(b.allocator, ".") catch @panic("OOM"), "phonotheque-v", target, optimize);
 
     const core = b.addModule("core", .{
@@ -66,12 +67,25 @@ pub fn build(b: *std.Build) void {
     checkStep(b, optimize);
 }
 
-/// The `check` step: for every target Ferry's `check` names, the core, its
-/// C interface, and the command-line app compiled, with their tests,
-/// emitting nothing, so linking nothing (no SQLite, DNS-SD, or stamp), as
-/// Cinematheque's.
+/// The `check` step: Version.xcconfig's MARKETING_VERSION, Xcode's copy of
+/// the version, held to build.zig.zon's; and for every target Ferry's
+/// `check` names, the core, its C interface, and the command-line app
+/// compiled, with their tests, emitting nothing, so linking nothing (no
+/// SQLite, DNS-SD, or stamp), as Cinematheque's.
 fn checkStep(b: *std.Build, optimize: std.builtin.OptimizeMode) void {
-    const step = b.step("check", "Compile everything for every target Ferry's `check` names, emitting nothing");
+    const step = b.step("check", "Check apple/Version.xcconfig against build.zig.zon, and compile everything for every target Ferry's `check` names, emitting nothing");
+    const xcconfig = b.addSystemCommand(&.{
+        "sh",       "-c",
+        \\v=$(sed -n 's/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/p' "$1")
+        \\[ "$v" = "$2" ] || { echo "apple/Version.xcconfig's MARKETING_VERSION is '$v', not build.zig.zon's version as released, $2" >&2; exit 1; }
+        ,
+        "xcconfig",
+    });
+    xcconfig.addFileArg(b.path("apple/Version.xcconfig"));
+    xcconfig.addArg(released);
+    xcconfig.setName("check apple/Version.xcconfig's version");
+    xcconfig.expectExitCode(0);
+    step.dependOn(&xcconfig.step);
     for (@import("ferry").checked) |query| {
         const target = b.resolveTargetQuery(query);
         const ferry = b.dependency("ferry", .{ .target = target, .optimize = optimize });
@@ -262,4 +276,17 @@ fn xcode(b: *std.Build, version: std.Build.LazyPath, optimize: std.builtin.Optim
     lipo.addArg("-output");
     const combined = lipo.addOutputFileArg("libphonotheque.a");
     step.dependOn(&b.addInstallFile(combined, "lib/libphonotheque.a").step);
+}
+
+/// Phonotheque's version, build.zig.zon's (semantic, as Zig requires) as
+/// released: its patch dropped when zero (0.1.0 is 0.1), as tags
+/// (`phonotheque-v0.1`), Version.xcconfig, and the app give it.
+const released = release(@import("build.zig.zon").version);
+
+fn release(comptime semantic: []const u8) []const u8 {
+    const v = std.SemanticVersion.parse(semantic) catch @compileError("build.zig.zon's version isn't semantic: " ++ semantic);
+    return if (v.patch == 0 and v.pre == null and v.build == null)
+        std.fmt.comptimePrint("{d}.{d}", .{ v.major, v.minor })
+    else
+        semantic;
 }

@@ -53,7 +53,7 @@ Each records its steps and results in `docs/spikes/`, its conclusions moving int
 
 For [the storefront](storefront/README.md), `idiomatic/Phonotheque`, made with its stubs, README, and license, but nothing released:
 
-* **The first release:** the monorepo pushed (the stubs call its workflows on its `main`); build.zig.zon's version set to Version.xcconfig's (0.1.0 and 0.1), [build.zig](build.zig) defaulting to the `.zon`'s as released and `check` holding Version.xcconfig to it, as Cinematheque's do; CHANGELOG.md's Unreleased renamed `## 0.1`; then the tag `phonotheque-v0.1`.
+* **The first release:** CHANGELOG.md's Unreleased renamed `## 0.1`; then the tag `phonotheque-v0.1`. (The monorepo is pushed, and the versions are one: build.zig.zon's 0.1.0, Version.xcconfig's 0.1, held together by `check`.)
 * **The iPhone app's distribution:** TestFlight or the App Store, needing a team's signing, which CI hasn't; until then it's built from source.
 * **The Mac app's signing:** ad hoc, so Gatekeeper refuses it downloaded until it's signed with a Developer ID and notarized, as Cinematheque plans too.
 * **Social preview:** 1280×640, from a hero screenshot with the app's name over it, uploaded by hand in the repository's settings, as Cinematheque's is.

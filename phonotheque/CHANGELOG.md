@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Phonotheque's version is 0.1 everywhere: the command-line app says 0.1 (`--version`), not 0.0.0, and `zig build check` holds the Apple app's Version.xcconfig to build.zig.zon's, as Cinematheque's does.
 * `zig build check` translates the C header for iOS and tvOS (and their simulators) as for macOS, whose headers Zig ships, so it passes on Linux, where it read the host's own headers and failed on x86_64.
 * A transcript's uncertain words aren't highlighted until View › Highlight Uncertain Words (the iPhone's Settings › Transcripts) turns it on; it was on by default.
 * On Downloaded, a book coming is dimmed, as the Home Screen dims an app downloading, with its download's ring over its cover (spinning while it waits, filling as it comes, stopping it when clicked) in place of the mark beside its name; it brightens once it's all here.
