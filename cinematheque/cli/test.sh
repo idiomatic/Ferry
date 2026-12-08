@@ -167,18 +167,23 @@ $cq $a source set $source --quality "Test 720p"
 $cq $a crawl $source --workers 4
 $cq $a source show $source | grep -q 'quality    "Test 720p"' || { echo "FAIL: source set"; exit 1; }
 $cq $a show t/m/movie-0003/1923 | grep -q test-720p || { echo "FAIL: source set didn't move copies"; exit 1; }
-# Two devices without --port: one may get 8008, the other must fall back.
-# New ones, in setup, syncing nothing (C, removed, would leave as it synced).
+# Two devices without --port: the first may get 8008 (unless something else
+# holds it); the second is refused, exiting 1, never serving on another port
+# that a bookmarked localhost:8008 wouldn't reach. New ones, in setup,
+# syncing nothing (C, removed, would leave as it synced).
 $cq --data $work/e1 serve > $work/c1.log 2>&1 &
 c1_pid=$!
+sleep 1
 $cq --data $work/e2 serve > $work/c2.log 2>&1 &
 c2_pid=$!
 sleep 1
-kill $c1_pid $c2_pid
-wait $c1_pid $c2_pid 2> /dev/null || true
-p1=$(grep -o "on port [0-9]*" $work/c1.log)
-p2=$(grep -o "on port [0-9]*" $work/c2.log)
-[[ -n $p1 && -n $p2 && $p1 != $p2 ]] || { echo "FAIL: no fallback port ($p1, $p2)"; exit 1; }
+# Still serving (killed, so not 1), it wasn't refused.
+kill $c1_pid $c2_pid 2> /dev/null || true
+wait $c1_pid 2> /dev/null || true
+refused=0
+wait $c2_pid 2> /dev/null || refused=$?
+grep -q "on port 8008" $work/c1.log || grep -q "port 8008 is in use" $work/c1.log || { echo "FAIL: the first serve"; cat $work/c1.log; exit 1; }
+[[ $refused == 1 ]] && grep -q "^error: port 8008 is in use" $work/c2.log || { echo "FAIL: the second serve wasn't refused 8008 (exit $refused)"; cat $work/c2.log; exit 1; }
 
 # Two drives' mount points under served media: one unplugged is unavailable (one
 # marker), its copy kept, even over a restart; plugged back in, the marker

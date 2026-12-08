@@ -13,8 +13,8 @@ const Command = fcli.Command;
 pub const serve: fcli.Noun = .{ .name = "serve", .kind = .action, .run = serveRun, .flags = &.{ "--no-web", "--permissive" }, .usage =
     \\  serve [--port PORT] [--media DIR] [--no-web] [--permissive]
     \\                               serve media (at /media/) on the port given,
-    \\                               else on 8008 or, if that's taken, any free
-    \\                               port, and answer other devices' syncs on
+    \\                               else on 8008 (refused if that's taken), and
+    \\                               answer other devices' syncs on
     \\                               another, any free one, as it prints, found
     \\                               nearby; and a web client at the root (unless
     \\                               --no-web), which sets up a library if
@@ -27,14 +27,16 @@ pub const serve: fcli.Noun = .{ .name = "serve", .kind = .action, .run = serveRu
 };
 
 /// The port devices serve on by default.
-const default_port = 8008;
+pub const default_port = 8008;
 /// Where `serve --media` serves its directory.
 pub const media_prefix = "media";
 
 /// `serve [--port PORT] [--media DIR] [--no-web] [--permissive]`: serves
 /// the web client (unless `--no-web`) and the media on `PORT`, or on
-/// `default_port` if none, falling back to any free port if that's taken;
-/// and the library to devices on Ferry's port, any free one, advertised
+/// `default_port` if none, refused if that's taken (`DefaultPortTaken`),
+/// never falling back to another: a browser's bookmarked `localhost:8008`
+/// would reach whatever holds it, another user's program too, while this
+/// one served elsewhere; and the library to devices on Ferry's port, any free one, advertised
 /// there. With the web client, a library can be made or joined from it.
 fn serveRun(p: *App, c: Command) anyerror!void {
     if (c.rest.len > 0) return error.Usage;
@@ -81,7 +83,7 @@ fn serveRun(p: *App, c: Command) anyerror!void {
     var host: core.host.Host = .{
         .io = p.io,
         .gpa = p.gpa,
-        .options = .{ .host = "::", .port = port orelse default_port, .fallback = port == null, .answers = .{ .http = .{ .handler = chain.handler(), .version = browsers.version } } },
+        .options = .{ .host = "::", .port = port orelse default_port, .answers = .{ .http = .{ .handler = chain.handler(), .version = browsers.version } } },
     };
     // Set before it serves, as requests read them: settings may add the
     // media as a source (it, and no other folder; by its port-free
@@ -91,7 +93,7 @@ fn serveRun(p: *App, c: Command) anyerror!void {
         const path = "/" ++ media_prefix ++ "/";
         browsers.media = .{ .dir = m, .url = try core.source_url.deviceSource(p.arena, core.app.freight_app.device_scheme, try web.keyOf(own.device), path) };
     }
-    try host.start();
+    host.start() catch |err| return if (err == error.AddressInUse and port == null) error.DefaultPortTaken else err;
     defer host.stop();
     // Where it serves its own sources now: one field, should its port have
     // changed, rather than every copy (their addresses are port-free).

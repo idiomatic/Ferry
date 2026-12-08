@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* `person pair CODE` and `member pair CODE` with several new devices offering nearby list each offer's URL and name before failing, so the one meant can be given (`pair CODE URL`); none is tried, as each try would give a stranger's offer a guess at the code.
 * Signed requests (`ferry_sign`, `ferry_check_signed`, `FERRY_SIGNED_LEN`, `FerrySigner`) are gone, as Freight's folder tokens, their only use, are.
 * Ferry's version is 0.1.0, as the apps' first releases carry it; its own tags and releases are still deferred.
 * Fixed: the command line showed bidirectional controls and marks (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069), invisible format characters (U+200B–U+200D, U+2060, U+FEFF), and line and paragraph separators (U+2028, U+2029) as given, so a name from another device could reorder or split a line, or look like another; they're shown as `?` now.

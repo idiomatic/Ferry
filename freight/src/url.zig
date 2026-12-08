@@ -166,9 +166,18 @@ fn fuzzSourceUrl(_: void, smith: *std.testing.Smith) !void {
     const b = b_buf[0..smith.slice(&b_buf)];
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
-    _ = fitForSource("cqdevice", a);
+    const arena = arena_state.allocator();
+    // A source fit to keep is compared and typed again (as `addMoved`
+    // does with every source's) without failing.
+    if (fitForSource("cqdevice", a)) {
+        const n = try normalized(arena, a);
+        if (fitForHttp(a)) try std.testing.expect(std.mem.endsWith(u8, n, "/"));
+        try std.testing.expect(std.mem.endsWith(u8, try typed(arena, a), "/"));
+    }
+    _ = try normalized(arena, b);
+    _ = try typed(arena, b);
     if (device("cqdevice", a)) |d| try std.testing.expect(d.path[0] == '/');
-    if (b.len > 0 and b[0] == '/') if (try reach(arena_state.allocator(), a, b)) |joined| try std.testing.expect(fitForHttp(joined));
+    if (b.len > 0 and b[0] == '/') if (try reach(arena, a, b)) |joined| try std.testing.expect(fitForHttp(joined));
 }
 
 test "fuzz: sources' addresses" {

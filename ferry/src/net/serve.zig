@@ -204,9 +204,12 @@ test "an address's failures are said once a minute, the next with how many went 
 extern "c" fn socket(domain: c_uint, sock_type: c_uint, protocol: c_uint) c_int;
 
 /// Listens on `address` with `SO_REUSEADDR` alone, so a restarted server
-/// can take its port back at once, but no other process can share it. (Zig's
-/// `reuse_address` also sets `SO_REUSEPORT`, which lets two servers take the
-/// same port and split its connections.) An IPv6 address takes IPv4 too
+/// can take its port back at once, and no other process can share it once
+/// it listens; before then, on Linux, another socket with `SO_REUSEADDR`
+/// (any process's) may bind it too, the first to listen keeping it, as
+/// `listening` and the tests below show. (Zig's `reuse_address` also sets
+/// `SO_REUSEPORT`, which lets two servers take the same port and split its
+/// connections.) An IPv6 address takes IPv4 too
 /// (`IPV6_V6ONLY` off), its clients' addresses mapped into IPv6's, so `::`
 /// answers `localhost` however a browser looks it up (`::1` first, say).
 fn listen(address: Io.net.IpAddress) !Io.net.Server {

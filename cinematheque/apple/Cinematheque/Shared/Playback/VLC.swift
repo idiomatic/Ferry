@@ -1,4 +1,6 @@
 import Foundation
+import FreightKit
+import os
 #if os(macOS)
 import AppKit
 #else
@@ -7,7 +9,9 @@ import UIKit
 
 /// VLC, if it's installed, for copies Apple's players can't play (MKV,
 /// ISO): handed the copy's address (or a download's file) rather than
-/// leaving it unplayable. Its progress isn't seen, so none is saved.
+/// leaving it unplayable. Its progress isn't seen, so none is saved. It's
+/// handed only a copy Apple's players would be (`HandOff`): a download's
+/// file, or one `Reach` allows.
 enum VLC {
     /// Whether VLC takes a request: its copy is one Apple's players can't
     /// play, and VLC is installed.
@@ -15,10 +19,21 @@ enum VLC {
         !Playback.playsNatively(request.first.url) && installed
     }
 
-    /// Hands a request to VLC if it takes it; whether it did.
+    /// Hands a request to VLC if it takes it; whether it did. VLC opens
+    /// the first of its copies `Reach` allows, once checked; with none, it
+    /// isn't opened, which is logged, as Play queues nothing then.
     @MainActor static func handOff(_ request: PlayRequest) -> Bool {
         guard takes(request) else { return false }
-        open(request)
+        Task {
+            let item = request.first.item
+            let copies = [request.first.url] + request.first.alternates
+            guard let url = await HandOff.copy(of: copies, allowed: { await Failover.allowed($0, reach: .shared) }, refused: { url in
+                PlaybackSession.log.notice("Playing \(item, privacy: .public) in VLC: not handing it \(url.host() ?? "a copy", privacy: .public), another device's source at this one's own network")
+            }) else {
+                return PlaybackSession.log.notice("Playing \(item, privacy: .public) in VLC: no copy it may play from")
+            }
+            open(url, request)
+        }
         return true
     }
 
@@ -29,9 +44,9 @@ enum VLC {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) != nil
     }
 
-    @MainActor private static func open(_ request: PlayRequest) {
+    @MainActor private static func open(_ url: URL, _ request: PlayRequest) {
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return }
-        NSWorkspace.shared.open([request.first.url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
     #else
     /// VLC's x-callback-url scheme, which both its iPhone and Apple TV apps
@@ -43,12 +58,12 @@ enum VLC {
         URL(string: "\(scheme)://").map(UIApplication.shared.canOpenURL) ?? false
     }
 
-    @MainActor private static func open(_ request: PlayRequest) {
+    @MainActor private static func open(_ url: URL, _ request: PlayRequest) {
         var parts = URLComponents()
         parts.scheme = scheme
         parts.host = "x-callback-url"
         parts.path = "/stream"
-        parts.queryItems = [URLQueryItem(name: "url", value: request.first.url.absoluteString)]
+        parts.queryItems = [URLQueryItem(name: "url", value: url.absoluteString)]
         #if os(tvOS)
         // Back to the title's page once playback's done, as the Top Shelf
         // opens it.
@@ -59,7 +74,7 @@ enum VLC {
         // Every reserved character escaped, as the address is a parameter's
         // value within another URL.
         parts.percentEncodedQuery = parts.queryItems?.map { "\($0.name)=\(($0.value ?? "").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")" }.joined(separator: "&")
-        if let url = parts.url { UIApplication.shared.open(url) }
+        if let link = parts.url { UIApplication.shared.open(link) }
     }
     #endif
 }

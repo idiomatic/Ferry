@@ -113,7 +113,7 @@ cinematheque library set --crawl 3       # hours, for every device
 
 `sync` prints a line per device: operations pulled, new, lost (older than what's held), known, rejected (from a device not yet admitted), and refused (past a cutoff); then batches, size, how many were pushed, and time. An unreachable device prints its error and the rest go on.
 
-`serve` answers other devices' syncs on Ferry's port, any free one, which it prints (`syncing library … on port …`) and advertises, so devices nearby find it; a device it can't be found by syncs at that port. The web client and the media are on a port of their own (`--port`, else 8008). `serve --media DIR` makes this device a source; the web client's Settings adds it as `cqdevice://<device ID>/media/`.
+`serve` answers other devices' syncs on Ferry's port, any free one, which it prints (`syncing library … on port …`) and advertises, so devices nearby find it; a device it can't be found by syncs at that port. The web client and the media are on a port of their own (`--port`, else 8008). If 8008 is taken, `serve` without `--port` stops (`error: port 8008 is in use…`, exiting 1) rather than serving on another port: a bookmarked `http://localhost:8008/` would then reach whatever holds 8008, perhaps another user's look-alike page. Stop what holds it, or give `--port`. `serve --media DIR` makes this device a source; the web client's Settings adds it as `cqdevice://<device ID>/media/`.
 
 ### In a browser
 

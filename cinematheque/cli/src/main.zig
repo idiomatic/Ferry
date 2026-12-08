@@ -102,6 +102,7 @@ fn explainOwn(err: anyerror) ?[]const u8 {
         error.NoSuchPlaceholder => "that list has no such placeholder (want list shows their keys)",
         error.BadPlaceholder => "a placeholder needs a name with a letter or digit in it, and a note of one line",
         error.UnknownQualitySetting => "a newer device set its quality: update this one",
+        error.DefaultPortTaken => std.fmt.comptimePrint("port {d} is in use, maybe by another user's program, which a browser's localhost:{d} would reach instead of this one: stop it, or choose another port with --port", .{ network.default_port, network.default_port }),
         else => null,
     };
 }

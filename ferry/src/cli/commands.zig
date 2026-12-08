@@ -87,7 +87,7 @@ pub fn explain(err: anyerror) ?[]const u8 {
         error.WrongCode => "that isn't the code the new device shows",
         error.Closed, error.TooManyWrongCodes => "pairing stopped after too many wrong codes: offer again, for a new code",
         error.NoneOffering => "no new device nearby is offering a code: give its URL after the code",
-        error.SeveralOffering => "several new devices nearby are offering codes: give the one's URL after the code",
+        error.SeveralOffering => "several new devices nearby are offering codes, as listed above: give the one's URL after the code, its port the one the new device shows",
         error.NotAMember => "that device's library doesn't have this person as a member",
         error.WrongLibrary => "that device is in another library",
         error.Removed => "this device was removed from the library: library leave, then join again as a new device",
@@ -293,15 +293,36 @@ fn pairWith(c: *Context, cmd: Command, kind: Pairing) ![]const u8 {
 
 const Offering = struct { url: []const u8, name: ?[]const u8 };
 
-/// The one new device nearby offering to pair.
+/// The one new device nearby offering to pair; with several, each listed
+/// on stderr (its URL and name), for `pair CODE URL`. None is tried, as
+/// each try would give a stranger's offer a guess at the code.
 fn offering(c: *Context) !Offering {
-    var found: ?Offering = null;
-    for (try (try c.suite()).nearby(c.arena)) |n| {
+    const found = try (try c.suite()).nearby(c.arena);
+    return onlyOffer(found) catch |err| {
+        if (err == error.SeveralOffering) {
+            c.out.flush() catch {};
+            try listOffers(c.err, found);
+        }
+        return err;
+    };
+}
+
+/// The one offer among `found`, else `error.NoneOffering` or
+/// `error.SeveralOffering`.
+fn onlyOffer(found: []const api.Nearby) !Offering {
+    var one: ?Offering = null;
+    for (found) |n| {
         if (n.relation != .offering) continue;
-        if (found != null) return error.SeveralOffering;
-        found = .{ .url = n.url, .name = n.device };
+        if (one != null) return error.SeveralOffering;
+        one = .{ .url = n.url, .name = n.device };
     }
-    return found orelse error.NoneOffering;
+    return one orelse error.NoneOffering;
+}
+
+/// Each offer among `found`, a line each: its URL and its name.
+fn listOffers(w: *std.Io.Writer, found: []const api.Nearby) !void {
+    for (found) |n| if (n.relation == .offering)
+        try w.print("offering to pair: {s}  {s}\n", .{ n.url, n.device orelse "?" });
 }
 
 /// Offers this device to be added to a library, through Ferry's suite: as
@@ -343,6 +364,26 @@ pub fn hostName(c: *Context) ![]const u8 {
         if (label.len > 0) return c.arena.dupe(u8, label);
     }
     return (try (try c.suite()).status(c.arena)).instance;
+}
+
+test "with two offers nearby, neither taken, each named with its URL" {
+    const found = [_]api.Nearby{
+        .{ .url = "http://10.0.0.2:50001", .device = "hal", .model = null, .host = null, .person = null, .person_id = null, .relation = .offering, .added = false },
+        .{ .url = "http://10.0.0.3:50002", .device = "skynet", .model = null, .host = null, .person = null, .person_id = null, .relation = .offering, .added = false },
+        .{ .url = "http://10.0.0.4:50003", .device = "art", .model = null, .host = null, .person = null, .person_id = null, .relation = .ours, .added = false },
+    };
+    try std.testing.expectError(error.SeveralOffering, onlyOffer(&found));
+    var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer out.deinit();
+    try listOffers(&out.writer, &found);
+    try std.testing.expectEqualStrings(
+        \\offering to pair: http://10.0.0.2:50001  hal
+        \\offering to pair: http://10.0.0.3:50002  skynet
+        \\
+    , out.written());
+    // One offer is taken; none is said as such.
+    try std.testing.expectEqualStrings("http://10.0.0.3:50002", (try onlyOffer(found[1..])).url);
+    try std.testing.expectError(error.NoneOffering, onlyOffer(found[2..]));
 }
 
 test "IDs given in hex" {
