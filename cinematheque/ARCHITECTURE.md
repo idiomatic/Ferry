@@ -35,7 +35,7 @@ A cover is a byte range of a file in a source, its stamp what describing read it
 
 The version a session answers is Ferry's build JSON, its `app` Cinematheque's: `command-line app`, `macOS app`, `tvOS app`, or `iOS app` ([version.zig](core/src/app/version.zig)).
 
-Who may read media: anyone reaching its port, as a NAS's shares are, by a host no other site can take, so a site rebinding its name to this device can't read it through a browser; the Mac's folders and the command-line app's media alike.
+Who may read media: anyone reaching its port, as a NAS's shares are, by a host no other site can take, so a site rebinding its name to this device can't read it through a browser; the Mac's folders and the command-line app's media alike, but the Mac's unshared, answered at loopback alone.
 
 ## Building
 

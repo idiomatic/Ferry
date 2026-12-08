@@ -100,6 +100,7 @@ A **title** (`cq_title_detail`): `key`, `name`, `year`, `fields` (`cq_field`s: `
 | `position`, `duration`, `watched` | This person's progress, in ms |
 | `next` | Play plays it |
 | `described` | Described from its file as it is now; else `cq_describe` it when shown |
+| `after` | The key of the item that plays on after it: its season's next episode, else the next season's first; NULL after the series' last, a special, or a movie's |
 | `qualities` | `cq_quality`s: `label` as keyed, `name` as named, `short_name` ("4K HDR"), `height` in lines or -1; `copies`, `cq_copy`s (`url`, `size`, `mtime`, `source`, `unavailable`) |
 
 ## Copy racing

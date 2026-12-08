@@ -62,7 +62,7 @@ Every device keeps its own copy of the catalog, and of what each person has watc
 ## Getting started
 
 1. **Open the app** and create a library, or join one by the code it shows, entered on a device already in it.
-2. **Add a source:** on the Mac, Settings › Sources, then Add Folder or Add Server under the table. The library fills in as Cinematheque looks through it.
+2. **Add a source:** on the Mac, Settings › Sources, then Add Folder… or Add Server under the list. The library fills in as Cinematheque looks through it.
 
 Or, on a computer that stays on (a Linux server, a NAS that runs Linux, or a Mac), share a folder and set it all up in a browser there, at `http://localhost:8008/`:
 
