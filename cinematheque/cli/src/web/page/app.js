@@ -1054,11 +1054,13 @@ async function copiesOf(item, quality, chosenHeight) {
   return [...raced, ...rest];
 }
 
-/// Plays `items` from `index` on, as the apps do: fading to black while it
-/// warms up, then to the picture as its sound rises.
+/// Plays `items[index]`, then on through the series as the apps do (each
+/// item's `after`, the core's), fading to black while it warms up, then to
+/// the picture as its sound rises.
 async function playQueue(detail, items, index, quality, fromStart = false) {
   if (session) return;
-  const me = (session = { detail, items, index, quality, item: null, started: false, saved: 0, leaving: false });
+  const item = items[index];
+  const me = (session = { detail, quality, item, season: item.season, started: false, saved: 0, leaving: false });
   // The browser's Back leaves it, as Escape does.
   history.pushState({ playing: true }, "", location.href);
   player.hidden = false;
@@ -1067,9 +1069,11 @@ async function playQueue(detail, items, index, quality, fromStart = false) {
   await start(me, fromStart);
 }
 
-async function start(me, fromStart) {
-  const item = me.items[me.index];
-  me.item = item;
+/// Plays `me.item`; playing on (`onward`), one it can't load is passed
+/// over for the one after it, as the apps pass over one with no copy they
+/// may play from.
+async function start(me, fromStart, onward = false) {
+  const item = me.item;
   me.started = false;
   document.title = item.season != null ? `${me.detail.name} · ${itemTitle(me.detail, item)}` : itemTitle(me.detail, item);
   const height = me.detail.items.flatMap((i) => i.qualities).find((q) => q.label === me.quality)?.height;
@@ -1089,8 +1093,20 @@ async function start(me, fromStart) {
     ramp(1, fade);
     return;
   }
+  if (session !== me) return;
+  if (onward) return playOn(me);
   problem("None of its copies would load: its sources may be asleep or unavailable.");
   await leave();
+}
+
+/// Plays the item after the one playing (its `after`, the core's: the
+/// season's next, else the next season's first, to the series' last; none
+/// after a special or a movie), else leaves.
+async function playOn(me) {
+  const next = me.detail.items.find((i) => i.key === me.item.after);
+  if (!next) return leave();
+  me.item = next;
+  await start(me, true, true);
 }
 
 function load(url, at) {
@@ -1127,14 +1143,11 @@ video.addEventListener("ended", async () => {
   const me = session;
   if (!me) return;
   await api("watched", { item: `${me.detail.key}/${me.item.key}`, watched: true }).catch(() => {});
-  if (me.index + 1 < me.items.length) {
-    me.index += 1;
-    curtain.classList.remove("open");
-    await sleep(fade);
-    await start(me, true);
-  } else {
-    await leave();
-  }
+  if (session !== me) return;
+  if (!me.detail.items.some((i) => i.key === me.item.after)) return leave();
+  curtain.classList.remove("open");
+  await sleep(fade);
+  if (session === me) await playOn(me);
 });
 
 async function leave() {
@@ -1151,8 +1164,18 @@ async function leave() {
   player.hidden = true;
   document.title = "Cinematheque";
   session = null;
-  // Left another way than by the browser's Back: its entry goes too.
-  if (history.state?.playing) history.back();
+  // Left another way than by the browser's Back: its entry goes too, the
+  // title's page back before it's shown again.
+  if (history.state?.playing) await Promise.race([new Promise((resolve) => {
+    addEventListener("popstate", resolve, { once: true });
+    history.back();
+  }), sleep(1000)]);
+  // Played on into another season: the page left to is that season's, in
+  // place of the one played from, so Back from it goes where the page's
+  // Back went.
+  if (me.item.season != null && me.item.season !== me.season) {
+    history.replaceState(history.state, "", `#title/${encodeURIComponent(me.detail.key)}/${me.item.season}`);
+  }
   await reload().catch(() => {});
   route();
 }

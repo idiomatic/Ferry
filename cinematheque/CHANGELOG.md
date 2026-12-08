@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* The web client plays on through the series, as the apps do: past a season's last episode into the next season's, to the series' last (not into specials, nor from one movie's version to another), passing over an episode none of whose copies loads; the page it leaves to is the season it stopped in.
 * Fixed: a source moved to another address left its titles without covers until the next look for new videos; they show at once now, and that look carries them to the new address without reading them again.
 * Fixed: a cover was fetched from one copy alone, so a title showed none where that copy was out of reach (another device's source at this device's own network, say) though another source held the same file; the apps and the web client try up to 3 others in turn.
 * Fixed: `sync` to a port that isn't a device's (the web client's, say) waited for good; it says within seconds that nothing answered in time, or at once that what answered isn't a device's (Ferry's fix).

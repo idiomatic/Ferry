@@ -184,7 +184,7 @@ Plain HTML, CSS, and JavaScript embedded in the app, no framework; what it must 
 * **Tiles:** `marksView` draws the marks, `watchedMark` the check in an item's row.
 * **Status line:** the shelf's counts (a series shelf's seasons and episodes too), fading 3 seconds after changing and back as the pointer nears; a problem stays until replaced, but a refresh's failing whole, said as it ends, fades as counts do. A source's failure is its row's in Settings (its last crawl, `last` in the settings JSON: `outcome` by name, and a failure's or a decline's `reason` in words, made by the core's `views`; a declined one shows its warning too, uncounted), and Refresh Library says when this device last did (`refreshed`).
 * **Title page:** laid out as the Mac's inspector. The quality pop-up lists what the browser plays, best first, and is text for one. The cover's column narrows before Play's row would wrap. A season's episodes are described as it's shown, each once a page load.
-* **Playing:** a history entry, so Back or Escape leaves it; the window's title names what's playing.
+* **Playing:** a history entry, so Back or Escape leaves it; the window's title names what's playing. It plays on by each item's `after` (the title's JSON holds every season's items), in the page's quality, passing over one none of whose copies loads; left in another season than the page's, that season's page replaces the page's address, so the page shows where playing stopped and Back goes where the page's would.
 * **API,** under `/api/`:
   * the apps' tile and title JSON (shared with the C interface, in [views.zig](../core/src/views/views.zig));
   * covers (a source's byte range, fetched by the server and cached for good);
