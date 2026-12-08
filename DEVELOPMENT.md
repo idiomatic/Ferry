@@ -25,11 +25,11 @@ When each routine task was last done, for which part, and the commit it looked a
 
 The monorepo's own, from the code review and security audit of its builds and CI of 2026-12-03 (since `e287964`), by severity.
 
-* **Medium: tag pushes likely get no CI run:** [ferry.yml:9](.github/workflows/ferry.yml:9), [freight.yml:8](.github/workflows/freight.yml:8), [cinematheque.yml:10](.github/workflows/cinematheque.yml:10), [phonotheque.yml:10](.github/workflows/phonotheque.yml:10), [check.yml:10](.github/workflows/check.yml:10) filter pushes by `paths` alone, and a release commit is Markdown alone (inferred from GitHub's behavior). Add `branches` and `tags`, or test in the release's build jobs.
-* **Low: the layers check skips Cinematheque's command-line app:** [tools/layers.zig:36](tools/layers.zig:36) walks only the parts it lists, so `cinematheque/cli/src` passes unchecked; fail on a `src/` with no entry.
-* **Low: the layers scanner reads strings for imports:** [tools/layers.zig:207](tools/layers.zig:207); tokenize instead.
-* **Low: the layers tool's doc misstates its exit codes:** [tools/layers.zig:5](tools/layers.zig:5) says 0 or 1; a usage error is 2.
-* **Low: macOS end-to-end failures never fail CI:** [cinematheque.yml:103](.github/workflows/cinematheque.yml:103)'s `continue-on-error` covers all of test.sh, which now skips discovery itself.
+* **Medium: tag pushes likely get no CI run:** [ferry.yml:9](.github/workflows/ferry.yml:9), [freight.yml:9](.github/workflows/freight.yml:9), [cinematheque.yml:10](.github/workflows/cinematheque.yml:10), [phonotheque.yml:10](.github/workflows/phonotheque.yml:10), [check.yml:10](.github/workflows/check.yml:10) filter pushes by `paths` alone, and a release commit is Markdown alone (inferred from GitHub's behavior). Add `branches` and `tags`, or test in the release's build jobs.
+* **Low: the layers check skips the apps' command-line apps:** [tools/layers.zig:35](tools/layers.zig:35) walks only the parts it lists, so `cinematheque/cli/src` and `phonotheque/cli/src` pass unchecked; fail on a `src/` with no entry.
+* **Low: the layers scanner reads strings for imports:** [tools/layers.zig:228](tools/layers.zig:228); tokenize instead.
+* **Low: the layers tool's doc misstates its exit codes:** [tools/layers.zig:9](tools/layers.zig:9) says 0 or 1; a usage error is 2.
+* **Low: macOS end-to-end failures never fail CI:** [cinematheque.yml:112](.github/workflows/cinematheque.yml:112)'s `continue-on-error` covers all of test.sh, which now skips discovery itself.
 
 ## History
 

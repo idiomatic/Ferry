@@ -1,5 +1,5 @@
 //! Ferry's API: a collection (see api.zig), the app's part of one
-//! library: its data, this device's own, signed requests, syncing, and
+//! library: its data, this device's own, syncing, and
 //! this person's progress and lists.
 
 const std = @import("std");

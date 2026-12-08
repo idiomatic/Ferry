@@ -7,7 +7,7 @@ Ferry carries libraries between devices: who's in them, what's in them, and wher
 
 ```sh
 zig build test
-(cd apple && swift test)
+(cd apple/FerryKit && swift test)
 ```
 
 ## Modules
@@ -47,6 +47,8 @@ Ferry, module `ferry` ([root.zig](src/root.zig)), its files by layer; Freight's,
 | **[api](src/api/api.zig)** | The API in Zig: a [suite](src/api/suite.zig), and a [collection](src/api/collection.zig), a reader a collection that only reads; what they share in [common.zig](src/api/common.zig), their tests in [tests.zig](src/api/tests.zig) |
 | [capi](src/api/capi.zig), [cresult](src/api/cresult.zig) | The API in C ([ferry.h](include/ferry.h)); its results, freed whole by `ferry_free` |
 | [progress](src/api/progress.zig) | How far a long run has come, read from any thread |
+| **[cli](src/cli/cli.zig)** | An app's command line: its frame (`NOUN VERB`, options anywhere, help, exit statuses), logs, and Ferry's commands ([commands.zig](src/cli/commands.zig)); its tests in [tests.zig](src/cli/tests.zig) |
+| [shown](src/shown.zig) | Text from others shown safely: control, bidirectional, and invisible characters, and bytes that aren't UTF-8, as `?`, for the command line's output and logs and the server's log |
 | [testkit](src/testkit.zig) | What Ferry's tests share: a replica in memory |
 
 ## Why Ferry

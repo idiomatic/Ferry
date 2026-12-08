@@ -27,9 +27,10 @@ zig build test -Dapple                 # and Swift's tests and the Xcode builds
 (cd freight/apple/FreightKit && swift test)    # FreightKit
 (cd freight && zig build test)
 (cd cinematheque && zig build test)
+(cd phonotheque && zig build test)
 ```
 
-Cinematheque's Apple app also builds in Xcode, as [its README](cinematheque/apple/README.md) says.
+The Apple apps also build in Xcode, as [Cinematheque's](cinematheque/apple/README.md) and [Phonotheque's](phonotheque/apple/README.md) READMEs say.
 
 ## Contributing
 
