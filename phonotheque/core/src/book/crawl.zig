@@ -190,7 +190,10 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
     stats.read_ms = read_start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds();
 
     var writes: std.ArrayList(Write) = .empty;
-    var described: std.StringHashMapUnmanaged(void) = .empty;
+    // Each book's track read that plays first, which describes it (its
+    // cover too), whatever order its server lists them in (a Linux
+    // folder's by hash or newest first).
+    var described: std.StringHashMapUnmanaged(struct { job: *const Job, track: []const u8 }) = .empty;
     var failures: std.ArrayList(Failure) = .empty;
     // The books and tracks read besides (`Reading.also`), described whole.
     var refreshed_books: std.StringArrayHashMapUnmanaged(void) = .empty;
@@ -240,14 +243,18 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
         try book_of_dir.put(arena, dirOf(j.path), k.book);
         try describeTrack(arena, &writes, k, t, h);
         const gop = try described.getOrPut(arena, k.book);
-        if (!gop.found_existing) {
-            try describeBook(arena, &writes, k.book, t, h, &source.id, j.path, stamp);
-            if (t.cover != null) try embedded.put(arena, k.book, {});
-        }
+        if (!gop.found_existing or firstPlayed(k.track, j.path, gop.value_ptr.track, gop.value_ptr.job.path))
+            gop.value_ptr.* = .{ .job = j, .track = k.track };
         if (options.reading == .also and options.reading.readsAnyway(j.path)) {
             try refreshed_books.put(arena, k.book, {});
             try refreshed_tracks.put(arena, k.track, {});
         }
+    }
+    var it_described = described.iterator();
+    while (it_described.next()) |e| {
+        const j = e.value_ptr.job;
+        try describeBook(arena, &writes, e.key_ptr.*, j.track.?, keys.hints(j.path), &source.id, j.path, stamp);
+        if (j.track.?.cover != null) try embedded.put(arena, e.key_ptr.*, {});
     }
     stats.failures = failures.items;
     var unread: Paths = .empty;
@@ -399,6 +406,21 @@ fn transcriptOf(arena: std.mem.Allocator, path: []const u8, book_of_dir: *const 
     const title = try keys.normalize(arena, base[0 .. base.len - transcript_suffix.len]);
     if (author.len == 0 or title.len == 0) return null;
     return try std.mem.concat(arena, u8, &.{ "a/", author, "/", title });
+}
+
+/// Whether the track at key `a` (its file at `a_path`) plays before `b`'s,
+/// as a variant's tracks play (`keys.order`, then key), variants by key,
+/// then path.
+fn firstPlayed(a: []const u8, a_path: []const u8, b: []const u8, b_path: []const u8) bool {
+    const oa = keys.order(std.fs.path.basenamePosix(a));
+    const ob = keys.order(std.fs.path.basenamePosix(b));
+    if (oa[0] != ob[0]) return oa[0] < ob[0];
+    if (oa[1] != ob[1]) return oa[1] < ob[1];
+    return switch (std.mem.order(u8, a, b)) {
+        .lt => true,
+        .gt => false,
+        .eq => std.mem.lessThan(u8, a_path, b_path),
+    };
 }
 
 fn dirOf(path: []const u8) []const u8 {
@@ -621,6 +643,13 @@ fn unreadForNow(err: anyerror) bool {
         error.DeviceAway, error.ServerUnavailable, error.EndOfStream, error.ReadFailed, error.WriteFailed, error.HttpConnectionClosing => true,
         else => false,
     };
+}
+
+test "a read failed for the network is for now, as std.http and Freight's window give it on macOS and Linux; a damaged file's isn't" {
+    for ([_]anyerror{ error.ConnectionRefused, error.ConnectionResetByPeer, error.ConnectionTimedOut, error.NetworkUnreachable, error.HostUnreachable, error.ReadFailed, error.WriteFailed, error.EndOfStream, error.HttpConnectionClosing, error.Timeout, error.ServerUnavailable, error.DeviceAway }) |err|
+        try std.testing.expect(unreadForNow(err));
+    for ([_]anyerror{ error.Malformed, error.Truncated, error.NoFrames, error.Unread }) |err|
+        try std.testing.expect(!unreadForNow(err));
 }
 
 /// `t`, its strings copied out of the job's arena, which goes.
@@ -1051,6 +1080,36 @@ fn testFiled(db: *Collection, arena: std.mem.Allocator, source: Source) !std.Str
         try out.put(arena, c.copy.path, e.key);
     };
     return out;
+}
+
+test "the track that plays first describes its book, its cover too, whatever its server's or its paths' order" {
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const app = @import("../app/app.zig");
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    defer suite.close();
+    const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
+    defer db.close();
+    var client: std.http.Client = .{ .allocator = std.testing.allocator, .io = io };
+    defer client.deinit();
+    const served = try freight.testkit.Served.start(arena, "Audiobooks");
+    defer served.stop();
+    try served.tmp.dir.createDirPath(io, SidecarFixture.dir);
+    _ = try sources.addSource(app.freight(db), arena, served.url, &.{});
+    var f: SidecarFixture = .{ .io = io, .arena = arena, .db = db, .served = served, .client = &client, .source = (try sources.sources(app.freight(db), arena))[0] };
+
+    // Unpadded, "10 Shift" before "2 Holston" by bytes, and listed first
+    // where a folder lists newest first; the cover's in track 2.
+    try f.put("2 Holston.m4b", try testTrackNumbered(arena, 2, "Holston", "Minnie Goode", null, "\xff\xd8\xff\xe0embedded"));
+    try f.put("10 Shift.m4b", try testTrackNumbered(arena, 10, "Shift", "Minnie Goode", null, null));
+    try f.crawl();
+    try std.testing.expect(std.mem.startsWith(u8, try f.cover(), "Hugh Howey/Wool/2 Holston.m4b "));
 }
 
 test "a track whose read fails for now keeps its key or waits unfiled; only a damaged one is filed unparsed" {

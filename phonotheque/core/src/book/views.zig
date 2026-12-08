@@ -210,18 +210,7 @@ fn held(e: ferry.api.Entry) usize {
     return n;
 }
 
-/// A track's place in order: `4` as disc 1, track 4; `2-4`; else last.
-fn order(which_: []const u8) [2]u32 {
-    // Freight's `~2`, a second copy at one key in one source, beside it.
-    const which = which_[0 .. std.mem.indexOfScalar(u8, which_, '~') orelse which_.len];
-    if (std.mem.indexOfScalar(u8, which, '-')) |dash| {
-        const d = std.fmt.parseInt(u32, which[0..dash], 10) catch return .{ std.math.maxInt(u32), 0 };
-        const t = std.fmt.parseInt(u32, which[dash + 1 ..], 10) catch return .{ std.math.maxInt(u32), 0 };
-        return .{ d, t };
-    }
-    const t = std.fmt.parseInt(u32, which, 10) catch return .{ std.math.maxInt(u32), 0 };
-    return .{ 1, t };
-}
+const order = keys.order;
 
 /// Chapters as a variant's `chapters` field holds them (a line each: ms
 /// into the variant, a tab, its title), in order, each within the variant's
@@ -495,13 +484,6 @@ test "a name sorts without its leading article" {
     try std.testing.expectEqualStrings("The", withoutArticle("The"));
     try std.testing.expectEqualStrings("Anathem", withoutArticle("Anathem"));
     try std.testing.expectEqualStrings("Theodore Boone", withoutArticle("Theodore Boone"));
-}
-
-test "tracks in order, disc before track" {
-    try std.testing.expectEqual([2]u32{ 1, 4 }, order("4"));
-    try std.testing.expectEqual([2]u32{ 2, 1 }, order("2-1"));
-    try std.testing.expect(order("intro")[0] == std.math.maxInt(u32));
-    try std.testing.expectEqual([2]u32{ 1, 4 }, order("4~2"));
 }
 
 test "fuzz: any chapters field gives chapters in order within the variant, or none" {

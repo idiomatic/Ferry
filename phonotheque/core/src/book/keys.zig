@@ -97,6 +97,28 @@ pub fn keysOf(arena: std.mem.Allocator, t: Track, h: Hints) !?Keys {
     return .{ .book = book, .variant = variant, .track = try std.mem.concat(arena, u8, &.{ variant, "/", which }) };
 }
 
+/// A track's place in its variant's order, as it plays, by its key's last
+/// part (`Keys.track`'s `<disc-track>`): `4` as disc 1, track 4; `2-4`;
+/// else last (a track named, not numbered), its key then telling them apart.
+pub fn order(which_: []const u8) [2]u32 {
+    // Freight's `~2`, a second copy at one key in one source, beside it.
+    const which = which_[0 .. std.mem.indexOfScalar(u8, which_, '~') orelse which_.len];
+    if (std.mem.indexOfScalar(u8, which, '-')) |dash| {
+        const d = std.fmt.parseInt(u32, which[0..dash], 10) catch return .{ std.math.maxInt(u32), 0 };
+        const t = std.fmt.parseInt(u32, which[dash + 1 ..], 10) catch return .{ std.math.maxInt(u32), 0 };
+        return .{ d, t };
+    }
+    const t = std.fmt.parseInt(u32, which, 10) catch return .{ std.math.maxInt(u32), 0 };
+    return .{ 1, t };
+}
+
+test "tracks in order, disc before track" {
+    try std.testing.expectEqual([2]u32{ 1, 4 }, order("4"));
+    try std.testing.expectEqual([2]u32{ 2, 1 }, order("2-1"));
+    try std.testing.expect(order("intro")[0] == std.math.maxInt(u32));
+    try std.testing.expectEqual([2]u32{ 1, 4 }, order("4~2"));
+}
+
 /// Lowercase ASCII letters and digits, accents folded, apostrophes and
 /// periods dropped, anything else between them one hyphen; other scripts'
 /// letters kept as they are.

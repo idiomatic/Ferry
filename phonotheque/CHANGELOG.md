@@ -8,6 +8,7 @@
 * The Mac's shared folders, downloads, and transcripts are read without a token, as a NAS's are: anyone on the network who reaches their port can read them, refused only by a host another site could take. A device on this version reading folders served by an earlier one, which still demands a token, can't until that device updates too.
 * Damaged tags or headers in a source's audio files are refused or passed over rather than stopping a crawl, the file filed unparsed; a tag's text longer than 16 KiB is dropped, as an MP4's is; and lengths and times synced from other devices are kept within range.
 * A track whose read fails for the network (its source slow, busy, or away) keeps its book while its file is unchanged, else waits for the next crawl, rather than being filed unparsed; only a damaged file is.
+* Fixed: a book served from Linux could take its name and cover from a later track than its first, as its server listed it, and so show no cover when only its first track holds one; the track that plays first describes its book.
 * A transcript's damaged times are passed over, and a time's milliseconds read only as WebVTT writes them, three digits (`.48` read as 48 ms).
 * SECURITY.md says what Phonotheque parses from others, its bounds, and how to report a vulnerability privately; each parser has a fuzz target (`zig build test -Dtest-filter=… --fuzz=…`), TranscriptKit's tests of damaged input.
 * Fixed: the command-line app's logs showed what they quoted (a path, an address, a name) as given; they're shown as its output is, by Ferry's `ferry.cli.logFn`.
