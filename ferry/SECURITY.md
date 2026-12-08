@@ -25,6 +25,7 @@ Report one privately through GitHub's private vulnerability reporting on [idioma
 | `client.sizeOf` | A response's `Content-Range` | A server answering a range (a source's, Freight's) | As `std.http.Client` takes a head | [client.zig: a response's Content-Range](src/net/client.zig#L95) |
 | `discover.Service` (`get`, `shownName`, `shownModel`), `Known.names` | What DNS-SD tells of a device: its instance's name, host, and TXT record | Anyone advertising on the network | A TXT record 65,535 bytes; 64 services, 8 a host, resolved within 4 seconds, 256 others kept apart | [discover.zig: devices DNS-SD tells of](src/net/discover.zig#L565) |
 | `sync.baseUrl`, `isOwn`, `isRemoved`, `foundUrl` | Devices' instance names and hosts, and URLs added | Anyone advertising on the network; a person adding an address | Their callers' | [sync.zig: devices' names and addresses](src/net/sync.zig#L1245) |
+| `shown.Filtered`, `line` | Text from others shown: names, paths, and messages the command line writes and logs, and a request's path the server logs | Other devices, files' names, and anyone reaching Ferry's server | A logged path 256 bytes; a character held across writes 4 bytes | [shown.zig: text from others, shown](src/shown.zig#L290) |
 | `common_dir.parse` | A file's name in the suite's common directory (its contents are sync frames, above) | The suite's other apps on this device | A file 16 MiB; files go after a month | [common_dir.zig: the common directory's file names](src/replica/common_dir.zig#L369) |
 
 ## Not fuzzed here

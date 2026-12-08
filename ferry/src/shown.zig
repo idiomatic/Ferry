@@ -214,3 +214,83 @@ test "a line is shown on one line, cut at its limit" {
     // Cut within é: it's one `?`.
     try std.testing.expectEqualStrings("/aaaaaaaaaaaaaa?…", line(&buffer, "/aaaaaaaaaaaaaa\xc3\xa9zzzz", 16));
 }
+
+// Fuzz target: text from others, as `std.testing.fuzz` varies it, written
+// through `Filtered` in pieces (and by `line`), against an oracle of what
+// may be shown, by code point.
+
+/// Whether code point `cp` may be shown as itself (on one line, if
+/// `one_line`), as `Filtered`'s documentation lists what may not.
+fn showable(cp: u21, one_line: bool) bool {
+    return switch (cp) {
+        '\n', '\t' => !one_line,
+        0x00...0x08, 0x0b...0x1f, 0x7f...0x9f => false,
+        0x061c, 0x200b...0x200f, 0x2028...0x202e, 0x2060, 0x2066...0x2069, 0xfeff => false,
+        else => true,
+    };
+}
+
+/// Whether every code point of `text`, valid UTF-8, is showable.
+fn allShowable(text: []const u8, one_line: bool) bool {
+    if (!std.unicode.utf8ValidateSlice(text)) return false;
+    var it = std.unicode.Utf8View.initUnchecked(text).iterator();
+    while (it.nextCodepoint()) |cp| if (!showable(cp, one_line)) return false;
+    return true;
+}
+
+/// `text` written through `Filtered` with a `buffer_len`-byte buffer, in
+/// pieces whose lengths `cuts` gives (the rest in one).
+fn filtered(text: []const u8, one_line: bool, buffer_len: usize, cuts: []const u8) ![]u8 {
+    var out: Io.Writer.Allocating = .init(std.testing.allocator);
+    errdefer out.deinit();
+    var buffer: [64]u8 = undefined;
+    var f: Filtered = .init(&out.writer, buffer[0..buffer_len]);
+    f.one_line = one_line;
+    var rest = text;
+    for (cuts) |cut| {
+        const n = @min(cut, rest.len);
+        try f.interface.writeAll(rest[0..n]);
+        rest = rest[n..];
+    }
+    try f.interface.writeAll(rest);
+    try f.interface.flush();
+    return out.toOwnedSlice();
+}
+
+fn fuzzShown(_: void, smith: *std.testing.Smith) !void {
+    var text_buf: [1024]u8 = undefined;
+    const text = text_buf[0..smith.slice(&text_buf)];
+    var control_buf: [64]u8 = undefined;
+    const control = control_buf[0..smith.slice(&control_buf)];
+    const first: u8 = if (control.len > 0) control[0] else 0;
+    const one_line = first & 1 == 1;
+    const buffer_len = (first >> 1) % 64 + 1;
+    const cuts = if (control.len > 1) control[1..] else &.{};
+
+    const whole = try filtered(text, one_line, 64, &.{});
+    defer std.testing.allocator.free(whole);
+    // What's shown is valid UTF-8, every character of it showable, and
+    // the same however it's written.
+    try std.testing.expect(allShowable(whole, one_line));
+    const pieces = try filtered(text, one_line, buffer_len, cuts);
+    defer std.testing.allocator.free(pieces);
+    try std.testing.expectEqualStrings(whole, pieces);
+    // Text that's all showable is shown as it is.
+    if (allShowable(text, one_line)) try std.testing.expectEqualStrings(text, whole);
+
+    // A line: one line, within its limit and `…`, showable.
+    const max = control.len % 32;
+    var line_buf: [32 + "…".len]u8 = undefined;
+    const shown_line = line(line_buf[0 .. max + "…".len], text, max);
+    try std.testing.expect(shown_line.len <= max + "…".len);
+    try std.testing.expect(allShowable(shown_line, true));
+    if (text.len <= max and allShowable(text, true)) try std.testing.expectEqualStrings(text, shown_line);
+}
+
+test "fuzz: text from others, shown" {
+    try std.testing.fuzz({}, fuzzShown, .{ .corpus = @import("testkit.zig").seeds(&.{
+        &.{ "Alien\x1b[2J (1979)\t1080p\n", "\x07\x01\x02" },
+        &.{ "a\xc2\x9b2Jb\x9bc\xc0\xafd\xed\xa0\x80e\xe2\x82 f\xc3\xa9\xf0\x9f\x8e\xac\xe2", "\x00\x03\x01\x05" },
+        &.{ "a\u{202e}b\u{2066}c\u{feff}d\u{061c}e\u{2028}", "\x0b\x02" },
+    }) });
+}
