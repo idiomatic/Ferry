@@ -7,7 +7,7 @@ Plans and open questions; what ships moves into [AGENTS.md](AGENTS.md), which wi
 | Task | Scope | Last done | Commit |
 | --- | --- | --- | --- |
 | Security audit | Phonotheque: the whole of it, before it joined Git; then since `7f9e3b1` | 2026-12-07 | `c238a91` |
-| Documentation audit | Phonotheque | 2026-12-03 | none (before it joined Git): the whole of it |
+| Documentation audit | Phonotheque: the whole of it, before it joined Git; then all of it again | 2026-12-08 | `d156ac8` |
 | Code review | Phonotheque: the whole of it, before it joined Git; then since `7f9e3b1` | 2026-12-07 | `3a6149e` |
 | Screenshots | Phonotheque: the Mac's library and player windows, the iPhone's player and a book's page, the hero | 2026-12-07 | `8ad5691`, with its debug launch options added |
 

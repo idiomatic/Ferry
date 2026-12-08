@@ -12,13 +12,14 @@ When each routine task was last done, for which part, and the commit it looked a
 | Security audit | Cinematheque: the whole codebase, to genesis; then the monorepo's, from `32ae7c0`; then after `9358062` | 2026-12-07 | `c238a91` |
 | Fuzzing | Ferry and Freight: every parser of untrusted input ([ferry/SECURITY.md](ferry/SECURITY.md), [freight/SECURITY.md](freight/SECURITY.md)), each target about 100 seconds | 2026-12-01 | `31f0488` |
 | Fuzzing | Cinematheque: every target in [its SECURITY.md](cinematheque/SECURITY.md), 300K runs each (`--fuzz=300K`) | 2026-12-01 | `a245353` |
-| Documentation audit | Ferry, Freight, and the monorepo's own: the whole of it, to genesis; then from `32ae7c0` | 2026-12-03 | `9358062` |
-| Documentation audit | Cinematheque: the whole of it, to genesis; then from `32ae7c0` | 2026-12-03 | `9358062` |
+| Documentation audit | Ferry, Freight, and the monorepo's own: the whole of it, to genesis; then from `32ae7c0`; then from `9358062` | 2026-12-08 | `d156ac8` |
+| Documentation audit | Cinematheque: the whole of it, to genesis; then from `32ae7c0`; then from `9358062` | 2026-12-08 | `d156ac8` |
 | Code review | Ferry and Freight: the whole codebase, to genesis; then what came after `e287964`, with the builds, tools/layers.zig, and the workflows; then after `62d8453` (the moves of what the apps shared: FerryKit, FreightKit, crawl outcomes, keep, mp4, failover, the command line); then after `47da64c`, with the monorepo's tools, build, and workflows | 2026-12-07 | `3a6149e` |
 | Code review | Cinematheque: the whole codebase, to genesis; then what came after `e287964`; then after `62d8453`; then after `47da64c` | 2026-12-07 | `3a6149e` |
 | Code review, security audit, documentation audit | Phonotheque: the whole of it, before it joined Git; then the code review of what moved into Ferry and Freight | 2026-12-03 | none (before it joined Git) |
 | Code review | Phonotheque: since `7f9e3b1` (its joining Git), as [its DEVELOPMENT.md](phonotheque/DEVELOPMENT.md#routine) records | 2026-12-07 | `3a6149e` |
 | Security audit | Phonotheque: since `7f9e3b1` (its joining Git), as [its DEVELOPMENT.md](phonotheque/DEVELOPMENT.md#routine) records | 2026-12-07 | `c238a91` |
+| Documentation audit | Phonotheque: all of it, its first since joining Git, as [its DEVELOPMENT.md](phonotheque/DEVELOPMENT.md#routine) records | 2026-12-08 | `d156ac8` |
 | Screenshots | Cinematheque: every player, the hero, and the loop, on the mock library ([tools/screenshots.sh](cinematheque/tools/screenshots.sh)) | 2026-12-08 | `8ad5691` |
 
 ## Findings
