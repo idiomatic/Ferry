@@ -63,7 +63,8 @@ pub const Error = error{
     /// A device or server couldn't be reached: nothing answered, in time,
     /// at its address, or its name wasn't found.
     Unreachable,
-    /// The other device speaks another protocol: one of them needs updating.
+    /// What answered speaks another protocol: a device, one of the two
+    /// needing updating, or not a device at all (a web server's port).
     Protocol,
     /// The other device isn't in this library.
     UnknownLibrary,

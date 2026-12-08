@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: `sync` to a port that isn't a device's (a web client's, say) waited for good, as did any read or write a deadline should have ended, Ferry's own socket reads and writes ([connecting.zig](src/net/connecting.zig)) being ones canceling didn't interrupt; they wait through `Io` now, so a session's opening (connected, the hello sent, its answer read) ends within its 10 seconds, saying nothing answered in time, and an answer that isn't Ferry's (`HTTP/1.1 400`) is refused at once as another protocol (`Protocol`), whose words now say the address may not be a device's.
 * `person pair CODE` and `member pair CODE` with several new devices offering nearby list each offer's URL and name before failing, so the one meant can be given (`pair CODE URL`); none is tried, as each try would give a stranger's offer a guess at the code.
 * Signed requests (`ferry_sign`, `ferry_check_signed`, `FERRY_SIGNED_LEN`, `FerrySigner`) are gone, as Freight's folder tokens, their only use, are.
 * Ferry's version is 0.1.0, as the apps' first releases carry it; its own tags and releases are still deferred.

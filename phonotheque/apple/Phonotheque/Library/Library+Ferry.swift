@@ -33,7 +33,7 @@ struct Pairing: Equatable {
 func reason(_ e: CoreError) -> String {
     switch e.error {
     case FERRY_ERROR_UNREACHABLE: "it couldn't be reached"
-    case FERRY_ERROR_PROTOCOL: "that device speaks another protocol: update whichever is older"
+    case FERRY_ERROR_PROTOCOL: "what answered there speaks another protocol: if it's a device, update whichever is older; else that address isn't a device's"
     case FERRY_ERROR_UNKNOWN_LIBRARY: "that device isn't in this library"
     case FERRY_ERROR_BUSY: "something else is using the library: try again in a moment"
     case FERRY_ERROR_STALE: "its clock and this one's are more than ten minutes apart"

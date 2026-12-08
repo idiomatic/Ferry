@@ -467,13 +467,12 @@ pub const Link = struct {
     fn once(l: *Link) !End {
         const m = l.manager;
         const io = m.io;
-        var connection = try sync_.connect(io, l.url);
-        defer connection.close(io);
         const buffers = try m.gpa.alloc(u8, 2 * 64 * 1024);
         defer m.gpa.free(buffers);
-        var reader = connection.reader(io, buffers[0 .. 64 * 1024]);
-        var writer = connection.writer(io, buffers[64 * 1024 ..]);
-        var s = try deadline.within(io, session.hello_ms, session.initiate, .{ io, m.store.strings, &reader.interface, &writer.interface });
+        var opening: sync_.Opening = undefined;
+        var s = try opening.open(io, m.store.strings, l.url, session.hello_ms, buffers[0 .. 64 * 1024], buffers[64 * 1024 ..]);
+        defer opening.close(io);
+        const connection = opening.stream;
         // This device itself (another process of it), or one that links
         // with this one instead: rested, as a link that ended.
         if (!lower(m.device, s.device)) return .stop;

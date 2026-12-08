@@ -376,7 +376,9 @@ fn keys(shared: [32]u8, hash: [32]u8) Keys {
 
 /// The device connecting's side: opens a session with the device at the
 /// other end of `reader` and `writer`, which proves who it is by its key's
-/// signature; `error.Protocol` if it speaks another.
+/// signature; `error.Protocol` if it speaks another, or isn't Ferry's (a web
+/// server's port, answering `HTTP/1.1 400`). Unbounded: callers bound it
+/// (sync.zig's `Opening`).
 pub fn initiate(io: Io, strings: *const Strings, reader: *Io.Reader, writer: *Io.Writer) !Session {
     const ephemeral = X25519.KeyPair.generate(io);
     var first: [first_len]u8 = undefined;
@@ -386,8 +388,7 @@ pub fn initiate(io: Io, strings: *const Strings, reader: *Io.Reader, writer: *Io
     try writer.flush();
     var answer: [answer_len]u8 = undefined;
     try reader.readSliceAll(answer[0..4]);
-    if (!std.mem.eql(u8, answer[0..3], magic[0..3])) return error.Malformed;
-    if (answer[3] != protocol) return error.Protocol;
+    if (!std.mem.eql(u8, answer[0..4], &magic)) return error.Protocol;
     try reader.readSliceAll(answer[4..]);
     const theirs = answer[4..36].*;
     const device = answer[36..68].*;
@@ -534,6 +535,9 @@ test "a hello names no library, and one of another protocol is refused, saying s
     var told: Io.Reader = .fixed(&.{ 'F', 'R', 'Y', protocol - 1 });
     var sink: Io.Writer.Allocating = .init(arena);
     try std.testing.expectError(error.Protocol, initiate(io, strings, &told, &sink.writer));
+    // Not Ferry's at all (a web server's answer): another protocol too.
+    var web: Io.Reader = .fixed("HTTP/1.1 400 Bad Request\r\n\r\n");
+    try std.testing.expectError(error.Protocol, initiate(io, strings, &web, &sink.writer));
 }
 
 test "an answer signed by another key than it names is refused" {

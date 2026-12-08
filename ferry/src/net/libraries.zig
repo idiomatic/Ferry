@@ -162,13 +162,11 @@ pub fn ask(io: Io, arena: std.mem.Allocator, asker: Asker, base: []const u8, now
 }
 
 fn askNow(io: Io, arena: std.mem.Allocator, asker: Asker, base: []const u8, now_ms: u64, timeout_ms: i64) !Answer {
-    var connection = try @import("sync.zig").connect(io, base);
-    defer connection.close(io);
     var reader_buf: [64 * 1024]u8 = undefined;
     var writer_buf: [4096]u8 = undefined;
-    var reader = connection.reader(io, &reader_buf);
-    var writer = connection.writer(io, &writer_buf);
-    var s = try session.initiate(io, asker.strings, &reader.interface, &writer.interface);
+    var opening: @import("sync.zig").Opening = undefined;
+    var s = try opening.open(io, asker.strings, base, @min(timeout_ms, session.hello_ms), &reader_buf, &writer_buf);
+    defer opening.close(io);
     const body = try writeRequest(asker.strings, asker.person, now_ms, s.device);
     try s.send(arena, .libraries, &.{&body});
     return switch (try s.answer(io, arena, timeout_ms, .held)) {

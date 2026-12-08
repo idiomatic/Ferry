@@ -525,15 +525,51 @@ pub fn exchange(io: Io, arena: std.mem.Allocator, dst: *Replica, base: []const u
 }
 
 fn exchangeNow(io: Io, arena: std.mem.Allocator, dst: *Replica, base: []const u8, now_ms: u64) !Exchanged {
-    var connection = try connect(io, base);
-    defer connection.close(io);
     var reader_buf: [64 * 1024]u8 = undefined;
     var writer_buf: [64 * 1024]u8 = undefined;
-    var reader = connection.reader(io, &reader_buf);
-    var writer = connection.writer(io, &writer_buf);
-    var s = try deadline.within(io, session.hello_ms, session.initiate, .{ io, dst.strings, &reader.interface, &writer.interface });
+    var opening: Opening = undefined;
+    var s = try opening.open(io, dst.strings, base, session.hello_ms, &reader_buf, &writer_buf);
+    defer opening.close(io);
     return exchangeIn(io, arena, &s, dst, now_ms);
 }
+
+/// A session's connection (`open`): its stream, and the reader and writer
+/// the session goes through, in place, as the session points at them.
+pub const Opening = struct {
+    stream: Io.net.Stream,
+    reader: Io.net.Stream.Reader,
+    writer: Io.net.Stream.Writer,
+
+    /// Opens a session with the device at `base` (`http://host:port`), the
+    /// whole of it within `ms` (`session.hello_ms`): connected, the hello
+    /// sent, and its answer read and checked; `Timeout` if not (as at a port
+    /// that takes the connection and never answers, such as a web server
+    /// waiting for a request's head), `Protocol` if what answers isn't
+    /// Ferry's (a web server's `HTTP/1.1 400`). `close` once opened.
+    pub fn open(o: *Opening, io: Io, strings: *const Strings, base: []const u8, ms: i64, reader_buf: []u8, writer_buf: []u8) !session.Session {
+        return deadline.withinReleasing(io, ms, openNow, .{ o, io, strings, base, reader_buf, writer_buf }, Abandoned{ .opening = o });
+    }
+
+    fn openNow(o: *Opening, io: Io, strings: *const Strings, base: []const u8, reader_buf: []u8, writer_buf: []u8) !session.Session {
+        o.stream = try connectNow(io, base);
+        errdefer o.stream.close(io);
+        o.reader = o.stream.reader(io, reader_buf);
+        o.writer = o.stream.writer(io, writer_buf);
+        return session.initiate(io, strings, &o.reader.interface, &o.writer.interface);
+    }
+
+    pub fn close(o: *Opening, io: Io) void {
+        o.stream.close(io);
+    }
+
+    /// Closes a session opened as its deadline passed.
+    const Abandoned = struct {
+        opening: *Opening,
+        pub fn release(a: Abandoned, io: Io, _: session.Session) void {
+            a.opening.close(io);
+        }
+    };
+};
 
 /// Syncs `dst` (a collection, with its membership, or a membership) with
 /// the device in `s`: the other's certificate in `dst`'s library asked
@@ -573,21 +609,15 @@ fn exchangeOpened(io: Io, arena: std.mem.Allocator, s: *session.Session, dst: *R
     return .{ .stats = out.stats, .sent = out.sent, .device = recipient };
 }
 
-/// The device at `base` (`http://host:port`, as found or added), connected.
-pub fn connect(io: Io, base: []const u8) !Io.net.Stream {
+/// The device at `base` (`http://host:port`, as found or added), connected,
+/// unbounded: `Opening.open` bounds it, with the hello.
+fn connectNow(io: Io, base: []const u8) !Io.net.Stream {
     const uri = std.Uri.parse(base) catch return error.BadAddress;
     var host_buf: [Io.net.HostName.max_len]u8 = undefined;
     const host = Io.net.HostName.fromUri(uri, &host_buf) catch return error.BadAddress;
     const port = uri.port orelse return error.BadAddress;
-    return deadline.withinReleasing(io, session.hello_ms, Io.net.HostName.connect, .{ host, io, port, Io.net.IpAddress.ConnectOptions{ .mode = .stream } }, Closing{});
+    return Io.net.HostName.connect(host, io, port, .{ .mode = .stream });
 }
-
-/// Closes a stream connected as its deadline passed.
-const Closing = struct {
-    pub fn release(_: Closing, io: Io, stream: Io.net.Stream) void {
-        stream.close(io);
-    }
-};
 
 /// Syncs `dst` alone in session `s`: pulls, then pushes, if the other
 /// device's certificate names a member.
@@ -770,7 +800,8 @@ test "requests are checked" {
 }
 
 test "a device that takes the connection but never answers is given up on in seconds" {
-    const io = std.testing.io;
+    // Through Ferry's connecting, as apps' `Io` is (Suite.open).
+    const io = @import("connecting.zig").of(std.testing.io);
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -784,6 +815,58 @@ test "a device that takes the connection but never answers is given up on in sec
     const start = Io.Timestamp.now(io, .awake);
     try std.testing.expectError(error.Timeout, exchange(io, arena, &r, url, 1000));
     try std.testing.expect(start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds() < session.hello_ms + 2000);
+}
+
+/// For the test below: takes one connection on `server`, answers `answer`
+/// at once (if any), then reads until the other side closes, as a web
+/// server waiting for a request's head does.
+fn serveOnce(io: Io, server: *Io.net.Server, answer: []const u8) !void {
+    const stream = try server.accept(io);
+    defer stream.close(io);
+    var writer_buf: [256]u8 = undefined;
+    var writer = stream.writer(io, &writer_buf);
+    try writer.interface.writeAll(answer);
+    try writer.interface.flush();
+    var reader_buf: [256]u8 = undefined;
+    var reader = stream.reader(io, &reader_buf);
+    _ = reader.interface.discardRemaining() catch {};
+}
+
+test "a session opened at a port that isn't a device's fails within its deadline: no answer, a timeout; a web server's, another protocol at once" {
+    // Through Ferry's connecting, as apps' `Io` is (Suite.open); the server
+    // through `std`'s own.
+    const io = @import("connecting.zig").of(std.testing.io);
+    const plain = std.testing.io;
+    var address = try Io.net.IpAddress.parse("127.0.0.1", 0);
+    var reader_buf: [1024]u8 = undefined;
+    var writer_buf: [1024]u8 = undefined;
+    var url_buf: [64]u8 = undefined;
+    const short_ms = 300;
+    // One that takes the connection and reads it, never answering (a web
+    // server waiting for a request's head the 36-byte hello never ends).
+    {
+        var server = try address.listen(plain, .{});
+        defer server.deinit(plain);
+        var serving = try plain.concurrent(serveOnce, .{ plain, &server, "" });
+        defer serving.cancel(plain) catch {};
+        const url = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}", .{server.socket.address.getPort()});
+        var opening: Opening = undefined;
+        const start = Io.Timestamp.now(io, .awake);
+        try std.testing.expectError(error.Timeout, opening.open(io, &testkit.strings, url, short_ms, &reader_buf, &writer_buf));
+        try std.testing.expect(start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds() < short_ms + 1000);
+    }
+    // One that answers HTTP at once: refused at once, not waited out.
+    {
+        var server = try address.listen(plain, .{});
+        defer server.deinit(plain);
+        var serving = try plain.concurrent(serveOnce, .{ plain, &server, "HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n" });
+        defer serving.cancel(plain) catch {};
+        const url = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}", .{server.socket.address.getPort()});
+        var opening: Opening = undefined;
+        const start = Io.Timestamp.now(io, .awake);
+        try std.testing.expectError(error.Protocol, opening.open(io, &testkit.strings, url, session.hello_ms, &reader_buf, &writer_buf));
+        try std.testing.expect(start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds() < 1000);
+    }
 }
 
 test "a removed device is told so, believably, and can tell" {
@@ -899,13 +982,11 @@ test "a session opens each replica once, and takes a stranger's requests but a f
     // A stranger, certified by a person of its own: refused, then let go.
     var skynet = try Replica.open(gpa, io, &testkit.strings, try std.fmt.allocPrintSentinel(arena, "{s}/skynet.db", .{dir}, 0), creator, .{ .device = @splat(9), .person = @splat(8) });
     defer skynet.close();
-    var connection = try connect(io, url);
-    defer connection.close(io);
     var reader_buf: [64 * 1024]u8 = undefined;
     var writer_buf: [4096]u8 = undefined;
-    var reader = connection.reader(io, &reader_buf);
-    var writer = connection.writer(io, &writer_buf);
-    var s = try session.initiate(io, &testkit.strings, &reader.interface, &writer.interface);
+    var opening: Opening = undefined;
+    var s = try opening.open(io, &testkit.strings, url, session.hello_ms, &reader_buf, &writer_buf);
+    defer opening.close(io);
     const now: u64 = @intCast(Io.Timestamp.now(io, .real).toMilliseconds());
     for (0..@import("routes.zig").unproved_requests) |_| {
         try s.send(arena, .pull, &.{ &skynet.library, try writeRequest(arena, &skynet, now, s.device) });

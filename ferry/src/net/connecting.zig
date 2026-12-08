@@ -31,7 +31,10 @@
 //! programmer's errors, but iOS gives them for the sockets it takes back
 //! from a suspended app (or one gone to the background), mid-request, so a
 //! Debug build aborted where a connection was only lost. Here they're
-//! `SocketUnconnected`, as a connection closed under it is.
+//! `SocketUnconnected`, as a connection closed under it is. A read or write
+//! that would block waits through `Io` (`whenReady`), as a call of Ferry's own
+//! blocking in the system isn't one `Threaded` knows to interrupt: canceled,
+//! it would wait on, and with it every deadline around it (deadline.zig).
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -109,7 +112,7 @@ fn netRead(io: Io, o: Io.Operation.NetRead) (Io.Operation.NetRead.Error || Io.Ca
         .flags = 0,
     };
     while (true) {
-        const rc = posix.system.recvmsg(o.socket_handle, &msg, 0);
+        const rc = posix.system.recvmsg(o.socket_handle, &msg, posix.MSG.DONTWAIT);
         switch (posix.errno(rc)) {
             .SUCCESS => return .{
                 .data_len = @intCast(rc),
@@ -118,6 +121,10 @@ fn netRead(io: Io, o: Io.Operation.NetRead) (Io.Operation.NetRead.Error || Io.Ca
             },
             .INTR => {
                 try io.checkCancel();
+                continue;
+            },
+            .AGAIN => {
+                try whenReady(io, o.socket_handle, .in);
                 continue;
             },
             // Taken back by the system, or closed under it: gone.
@@ -162,11 +169,15 @@ fn netWrite(io: Io, o: Io.Operation.NetWrite) (Io.Operation.NetWrite.Error || Io
         .flags = 0,
     };
     while (true) {
-        const rc = posix.system.sendmsg(o.socket_handle, &msg, posix.MSG.NOSIGNAL);
-        switch (posix.errno(rc)) {
+        const rc, const e = sendNow(o.socket_handle, &msg);
+        switch (e) {
             .SUCCESS => return @intCast(rc),
             .INTR => {
                 try io.checkCancel();
+                continue;
+            },
+            .AGAIN => {
+                try whenReady(io, o.socket_handle, .out);
                 continue;
             },
             // Taken back by the system, or closed under it: gone.
@@ -182,8 +193,59 @@ fn netWrite(io: Io, o: Io.Operation.NetWrite) (Io.Operation.NetWrite.Error || Io
     }
 }
 
+/// `sendmsg` without waiting: `EAGAIN` if it would. Darwin sends only as
+/// its socket says (`O_NONBLOCK`), taking no flag for it (XNU's `sosend`
+/// reads `MSG_DONTWAIT` for nothing), so its socket's set so for the call
+/// alone, as `Threaded` takes it blocking; a read meanwhile doesn't wait
+/// either way (`netRead`). A socket that can't be set so (one gone) is
+/// left for `sendmsg` to say why.
+fn sendNow(socket: posix.socket_t, msg: *const posix.msghdr_const) struct { isize, posix.E } {
+    const flags = posix.MSG.NOSIGNAL | posix.MSG.DONTWAIT;
+    const darwin = builtin.os.tag.isDarwin();
+    if (darwin) setBlocking(socket, false) catch {};
+    const rc = posix.system.sendmsg(socket, msg, flags);
+    // Read before anything else can change it.
+    const e = posix.errno(rc);
+    if (darwin) setBlocking(socket, true) catch {};
+    return .{ rc, e };
+}
+
 /// As many vectors as `Threaded` gives a read or write.
 const max_iovecs = 8;
+
+/// Which way a socket is waited on: to read, or to write.
+const Direction = enum { in, out };
+
+/// Returns once `socket` can be read or written (or has failed, for the
+/// call that follows to say), waiting through `io` so canceling stops it at
+/// once and an idle wait costs nothing: a batch's poll, `Threaded`'s own,
+/// for an operation on it that does nothing once it's ready (reading or
+/// writing no bytes), so no error of `Threaded`'s reading (see the top)
+/// meets it. Within `rest_ms` at a time, then again: with no time limit,
+/// `Threaded` runs a lone operation at once, without polling.
+fn whenReady(io: Io, socket: posix.socket_t, direction: Direction) Io.Cancelable!void {
+    var storage: [1]Io.Operation.Storage = undefined;
+    var batch: Io.Batch = .init(&storage);
+    defer batch.cancel(io);
+    const file: Io.File = .{ .handle = socket, .flags = .{ .nonblocking = false } };
+    _ = batch.add(switch (direction) {
+        .in => .{ .file_read_streaming = .{ .file = file, .data = &.{} } },
+        .out => .{ .file_write_streaming = .{ .file = file, .data = &.{""} } },
+    });
+    while (true) {
+        batch.awaitConcurrent(io, .{ .duration = .{ .raw = .fromMilliseconds(rest_ms), .clock = .awake } }) catch |err| switch (err) {
+            error.Timeout => continue,
+            error.Canceled => |e| return e,
+            // No poll to be had: the call blocks, as `Threaded`'s would.
+            error.ConcurrencyUnavailable => return,
+        };
+        return;
+    }
+}
+
+/// How long `whenReady` waits at a time: an hour, so an idle socket wakes
+/// nothing.
+const rest_ms = 60 * 60 * 1000;
 
 /// How often a connection under way is looked at, waiting through `Io`.
 const step_ms = 10;
@@ -355,6 +417,44 @@ fn heldPort(to: net.IpAddress) !struct { fd: posix.socket_t, port: u16 } {
     len = @sizeOf(PosixAddress);
     try std.testing.expectEqual(posix.E.SUCCESS, posix.errno(posix.system.getsockname(fd, &storage.any, &len)));
     return .{ .fd = fd, .port = addressFromPosix(&storage).getPort() };
+}
+
+test "a read or write waiting on a socket stops at once when canceled, and an idle one waits" {
+    const io = of(std.testing.io);
+    var server = try (try net.IpAddress.parse("127.0.0.1", 0)).listen(io, .{});
+    defer server.deinit(io);
+    const stream = try (try net.IpAddress.parse("127.0.0.1", server.socket.address.getPort())).connect(io, .{ .mode = .stream });
+    defer stream.close(io);
+    const peer = try server.accept(io);
+    defer peer.close(io);
+    const Blocked = struct {
+        fn read(i: Io, s: net.Stream) !void {
+            var buf: [16]u8 = undefined;
+            var reader = s.reader(i, &buf);
+            _ = reader.interface.takeByte() catch |err| return if (err == error.ReadFailed) reader.err.? else err;
+        }
+        // More than any socket's buffers hold, to a peer that never reads.
+        fn write(i: Io, s: net.Stream) !void {
+            var buf: [64 * 1024]u8 = undefined;
+            var writer = s.writer(i, &buf);
+            const chunk: [64 * 1024]u8 = @splat(7);
+            for (0..1024) |_| writer.interface.writeAll(&chunk) catch return writer.err.?;
+            writer.interface.flush() catch return writer.err.?;
+        }
+    };
+    inline for (.{ Blocked.read, Blocked.write }) |f| {
+        var task = try io.concurrent(f, .{ io, stream });
+        try io.sleep(.fromMilliseconds(100), .awake);
+        const started = Io.Timestamp.now(io, .awake);
+        try std.testing.expectError(error.Canceled, task.cancel(io));
+        try std.testing.expect(started.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds() < 1000);
+    }
+    // Something sent comes, after waiting.
+    var reading = try io.concurrent(Blocked.read, .{ io, stream });
+    try io.sleep(.fromMilliseconds(50), .awake);
+    var writer = peer.writer(io, &.{});
+    try writer.interface.writeAll("x");
+    try reading.await(io);
 }
 
 /// Shuts `stream` down both ways, best effort, waking a read blocked on it:

@@ -440,14 +440,12 @@ test "an invitation: a library listing this device's person, found by asking, jo
     // One ask a session: a second is refused, as each opens every library.
     {
         const session = @import("../net/session.zig");
-        var connection = try @import("../net/sync.zig").connect(io, url);
-        defer connection.close(io);
         var reader_buf: [64 * 1024]u8 = undefined;
         var writer_buf: [4096]u8 = undefined;
-        var reader = connection.reader(io, &reader_buf);
-        var writer = connection.writer(io, &writer_buf);
         const who = try art.asker();
-        var s = try session.initiate(io, who.strings, &reader.interface, &writer.interface);
+        var opening: @import("../net/sync.zig").Opening = undefined;
+        var s = try opening.open(io, who.strings, url, session.hello_ms, &reader_buf, &writer_buf);
+        defer opening.close(io);
         for (0..2) |i| {
             const body = try libraries.writeRequest(who.strings, who.person, @intCast(std.Io.Timestamp.now(io, .real).toMilliseconds()), s.device);
             try s.send(arena, .libraries, &.{&body});

@@ -96,7 +96,7 @@ pub fn explain(err: anyerror) ?[]const u8 {
         error.NoOneReached => "none of the library's other devices could be reached, so they wouldn't hear this one left: try again while one is on (nothing's been forgotten)",
         error.NotYourDevice => "that isn't one of this person's devices (device list shows them)",
         error.Unreachable => "it couldn't be reached: nothing answered there in time, or no device by that name was found",
-        error.Protocol => "that device speaks another protocol: update whichever is older",
+        error.Protocol => "what answered there speaks another protocol: if it's a device, update whichever is older; else that address isn't a device's",
         error.UnknownLibrary => "that device isn't in this library",
         error.Busy => "another long operation is using the library: try again once it's done",
         error.AddressInUse => "that port is taken: choose another with --port",

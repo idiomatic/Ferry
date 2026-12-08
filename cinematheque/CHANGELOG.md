@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Fixed: `sync` to a port that isn't a device's (the web client's, say) waited for good; it says within seconds that nothing answered in time, or at once that what answered isn't a device's (Ferry's fix).
 * [tools/screenshots.sh](tools/screenshots.sh) records the loop again: it clicks Movies, not Watching, syncs the paired device at the port `serve` prints for syncs, and gives both devices the mock's media at an address both may reach; it runs the Mac from the developer's `ferry-macos` layer when there is one, and takes a ready mock library from `CINEMATHEQUE_MOCK`.
 * Releases name the commit they're built from, and each file carries signed build provenance, which `gh attestation verify` checks (the storefront's README says how).
 * Security: Play in VLC hands VLC only a copy Apple's players would be given, the first another device's source doesn't put at this device's own network (loopback, link-local); with none, VLC isn't opened.

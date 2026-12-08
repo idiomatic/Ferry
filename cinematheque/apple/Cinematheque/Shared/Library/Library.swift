@@ -703,7 +703,7 @@ final class Library {
         if let cause = causeReason(failure.name) { return cause }
         return switch failure.error {
         case FERRY_ERROR_UNREACHABLE: "it couldn't be reached: nothing answered there in time, or no device by that name was found"
-        case FERRY_ERROR_PROTOCOL: "that device speaks another protocol: update whichever is older"
+        case FERRY_ERROR_PROTOCOL: "what answered there speaks another protocol: if it's a device, update whichever is older; else that address isn't a device's"
         case FERRY_ERROR_UNKNOWN_LIBRARY: "that device isn't in this library"
         case FERRY_ERROR_BUSY: "something else is using the library: try again in a moment"
         case FERRY_ERROR_STALE: "its clock and this one's are more than ten minutes apart"
