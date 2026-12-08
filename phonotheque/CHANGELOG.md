@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1
 
 * Fixed: the Mac's transcripts showed in Settings › Sources by its device's long ID ("4ae5…958 › transcripts"); it's "hal › Transcripts", by where the Mac serves it, on every device, as every source is now named as Freight names it.
 * Fixed: a book's tracks without numbers played in an order that put "Part 10" before "Part 2"; they play by name, numbers as numbers.

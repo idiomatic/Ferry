@@ -2,7 +2,7 @@
 
 All notable changes to Cinematheque are recorded here.
 
-## Unreleased
+## 0.1
 
 * The web client plays on through the series, as the apps do: past a season's last episode into the next season's, to the series' last (not into specials, nor from one movie's version to another), passing over an episode none of whose copies loads; the page it leaves to is the season it stopped in.
 * Fixed: a source moved to another address left its titles without covers until the next look for new videos; they show at once now, and that look carries them to the new address without reading them again.
