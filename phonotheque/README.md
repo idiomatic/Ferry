@@ -2,7 +2,7 @@
 
 Phonotheque plays the audiobooks you keep on a NAS or on your own computers, on a Mac and an iPhone. Wherever you listen, your other devices pick up where you stopped. As it plays, it can show the book's words, the word being spoken marked, from transcripts your Mac makes. There's no server to run, no account, and nothing to subscribe to: your devices share the library directly with each other, and with the family and friends you invite.
 
-> **Status:** a prototype, not yet released (see [Status](#status)).
+> **Status:** a prototype, at version 0.1 (see [Status](#status)).
 
 <p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hero-light.png"><img src="docs/screenshots/hero-dark.png" alt="The Mac app's Books shelf, the inspector on a book partway through, and in front of it, the iPhone app's player showing the book's words" width="820"></picture></p>
 
@@ -36,7 +36,7 @@ Books is polished, and has CarPlay, Apple Watch, and Siri. But it can't do three
 
 ## Status
 
-A prototype: built, but not released, its first version (0.1) still to be tagged. Expect rough edges, and changes between builds.
+A prototype: its first release is 0.1, the Mac app and the command-line app. Expect rough edges, and changes between versions.
 
 | | State |
 | --- | --- |
@@ -60,7 +60,37 @@ Phonotheque shares its libraries with [Cinematheque](../cinematheque/README.md),
 
 ## Getting it
 
-Nothing is released yet. Build the Mac, iPhone, and iPad app with Xcode, as [apple/README.md](apple/README.md) says, and the command-line app with Zig, as [cli/README.md](cli/README.md) says. Releases will be published at [idiomatic/Phonotheque](https://github.com/idiomatic/Phonotheque/releases).
+* **The Mac app and the command-line app** (for macOS and Linux) are on the [releases page](https://github.com/idiomatic/Phonotheque/releases).
+* **The iPhone and iPad app** isn't released yet: build it with Xcode, as [apple/README.md](apple/README.md) says; the command-line app builds with Zig, as [cli/README.md](cli/README.md) says.
+
+### Opening the Mac app
+
+Releases aren't notarized yet, so macOS stops the app the first time it's opened:
+
+1. Unzip it, move Phonotheque.app to Applications, and open it.
+2. When macOS says it can't check it for malicious software, choose Done.
+3. In System Settings › Privacy & Security, under Security, choose Open Anyway beside Phonotheque, and confirm with your password.
+
+Control-click › Open no longer gets past the check since macOS 15. Or clear the download's quarantine mark in Terminal, then open it as usual:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Phonotheque.app
+```
+
+### Running the command-line app
+
+On macOS, clear the mark a browser's download leaves (a file fetched with `curl` has none):
+
+```sh
+tar -xzf phonotheque-*.tar.gz
+cd phonotheque-*/
+xattr -d com.apple.quarantine phonotheque
+./phonotheque --version
+```
+
+On Linux, it needs SQLite and Avahi's library for DNS-SD, with Avahi's daemon running: `apk add sqlite-libs avahi-compat-libdns_sd` (Alpine), `dnf install sqlite-libs avahi-compat-libdns_sd` (Fedora), or `apt install libsqlite3-0 libavahi-compat-libdnssd1` (Debian, Ubuntu).
+
+Check any download against its `.sha256` file (`shasum -a 256 -c FILE.sha256` on macOS, `sha256sum -c FILE.sha256` on Linux).
 
 ## Getting started
 
@@ -79,7 +109,7 @@ Phonotheque is developed in the [Ferry monorepo](../README.md), on [Ferry](../fe
 * **What's built:** [AGENTS.md](AGENTS.md) specifies it, [ARCHITECTURE.md](ARCHITECTURE.md) lists its keys and how it's built, and [DEVELOPMENT.md](DEVELOPMENT.md) holds the plan, spikes, and open questions.
 * **Components:** the [core](core/README.md), the [command-line app](cli/README.md), and the [Apple app](apple/README.md).
 * **Specifications** it relies on are indexed in [docs/specifications](docs/specifications/README.md).
-* **Releases** will be tagged in the monorepo (`phonotheque-v0.1`) and published at [idiomatic/Phonotheque](https://github.com/idiomatic/Phonotheque/releases) (`v0.1`), as [storefront/README.md](storefront/README.md) says, with what changed in [CHANGELOG.md](CHANGELOG.md).
+* **Releases** are tagged in the monorepo (`phonotheque-v0.1`) and published at [idiomatic/Phonotheque](https://github.com/idiomatic/Phonotheque/releases) (`v0.1`), as [storefront/README.md](storefront/README.md) says, with what changed in [CHANGELOG.md](CHANGELOG.md).
 
 ## How it was made
 
