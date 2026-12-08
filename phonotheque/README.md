@@ -36,7 +36,7 @@ Books is polished, and has CarPlay, Apple Watch, and Siri. But it can't do three
 
 ## Status
 
-A prototype: built, but not released, with no version yet. Expect rough edges, and changes between builds.
+A prototype: built, but not released, its first version (0.1) still to be tagged. Expect rough edges, and changes between builds.
 
 | | State |
 | --- | --- |

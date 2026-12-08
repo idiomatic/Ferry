@@ -13,9 +13,9 @@ External specifications Phonotheque relies on, linked, not collected, since thei
 | ID3v2 Chapter Frame Addendum | https://id3.org/id3v2-chapters-1.0 | `CHAP` frames, an MP3's chapters. |
 | ISO/IEC 11172-3, MPEG-1 audio | https://www.iso.org/standard/22412.html | MP3 frame headers, read for a track's rate and length (with LAME's Xing/Info and Fraunhofer's VBRI headers, specified by no standard). |
 | Audio Interchange File Format (AIFF) 1.3 | https://www.loc.gov/preservation/digital/formats/fdd/fdd000005.shtml | AIFF tracks, and the `ID3 ` chunk holding their tags. |
-| RFC 9639, Free Lossless Audio Codec (FLAC) | https://www.rfc-editor.org/rfc/rfc9639 | FLAC tracks' Vorbis comments and pictures. |
+| RFC 9639, Free Lossless Audio Codec (FLAC) | https://www.rfc-editor.org/rfc/rfc9639 | FLAC tracks' Vorbis comments and pictures, should FLAC be read: it isn't yet (an MP4's `fLaC` only named as its codec), and a crawl passes `.flac` files by. |
 | WebVTT: The Web Video Text Tracks Format | https://www.w3.org/TR/webvtt1/ | Transcripts, a word to an inline timestamp. |
 | RFC 1952, GZIP file format | https://www.rfc-editor.org/rfc/rfc1952 | Transcripts gzipped (`.vtt.gz`). |
-| Media Session | https://www.w3.org/TR/mediasession/ | The web client's lock-screen controls. |
+| Media Session | https://www.w3.org/TR/mediasession/ | The web client's lock-screen controls, later. |
 | SpeechTranscriber | https://developer.apple.com/documentation/speech/speechtranscriber | Making transcripts, with each word's time. |
 | CarPlay audio apps | https://developer.apple.com/carplay/ | The entitlement and templates, later. |
