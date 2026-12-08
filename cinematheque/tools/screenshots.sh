@@ -15,7 +15,8 @@ root=${here:h}
 out=$root/docs/screenshots
 terrarium=${TERRARIUM:-terrarium}
 # The mock library's own port, apart from the 8642 a developer may serve
-# it on (README.md), the web client's, and the video's Mac device's.
+# it on (README.md), the web client's, and the video's Mac device's
+# web client (its syncs on a port of Ferry's).
 port=8649
 web_port=8650
 video_port=8651
@@ -52,7 +53,14 @@ mkdir -p $out
 
 cq=$root/zig-out/bin/cinematheque
 (cd $root && zig build cli)
-zsh $here/mock-library.sh --port $port --data $tmp/data $tmp/media > /dev/null
+# The mock library, made anew, or copied from CINEMATHEQUE_MOCK (a
+# directory holding the `media` and `data` mock-library.sh made with
+# `--port 8649`), as making it takes a quarter of an hour.
+if [[ -n ${CINEMATHEQUE_MOCK:-} ]]; then
+    cp -R $CINEMATHEQUE_MOCK/media $CINEMATHEQUE_MOCK/data $tmp/
+else
+    zsh $here/mock-library.sh --port $port --data $tmp/data $tmp/media > /dev/null
+fi
 $cq --data $tmp/serve library create > /dev/null
 $cq --data $tmp/serve serve --port $port --media $tmp/media > $tmp/serve.log 2>&1 &
 pids+=($!)
@@ -188,7 +196,12 @@ mac_vm() {
     (cd $tmp/dd/Build/Products/Debug && ditto -c -k --keepParent Cinematheque.app $tmp/app.zip)
     tar -czf $tmp/mock.tgz -C $tmp media data
     # 4 GB, as more pushes the host into swap; Retina, 1440×900 points.
-    vm=$($terrarium start macos-27.2-quiet --ephemeral --memory 4096 --retina --by screenshots)
+    # From the developer's `ferry-macos` if there is one (its privacy
+    # prompts answered), else `macos-27.2-quiet`; ephemeral, either way
+    # left as it was.
+    local layer=macos-27.2-quiet
+    $terrarium layers | awk '$1 == "ferry-macos" {found = 1} END {exit !found}' && layer=ferry-macos
+    vm=$($terrarium start $layer --ephemeral --memory 4096 --retina --by screenshots)
     $terrarium wait $vm > /dev/null
     $terrarium resize $vm 2880x1800 > /dev/null 2>&1 || true
     for f in app.zip mock.tgz windows; do $terrarium put $vm $tmp/$f /tmp/$f > /dev/null; done
@@ -204,13 +217,14 @@ mac_vm() {
 }
 # Launches the app on a fresh copy of the guest's data directory DATA (in
 # /tmp/m), its windows' places forgotten, with `open`'s options (`--env
-# NAME=VALUE`).
+# NAME=VALUE`); with no free-space floor, as the VM's small disk would
+# have the inspector say there's no room for downloads.
 launch() {
     local data=$1
     shift
     guest "pkill -x Cinematheque; sleep 1; D=~/Library/Application\ Support/Cinematheque; rm -rf \$D; mkdir -p \${D:h}; cp -R /tmp/m/$data \$D
         defaults delete $bundle 2> /dev/null; rm -rf ~/Library/Saved\ Application\ State/$bundle.savedState
-        open --env CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD ${(j: :)${(q)@}} -a /Applications/Cinematheque.app"
+        open --env CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD --env CINEMATHEQUE_DOWNLOAD_FLOOR=0 ${(j: :)${(q)@}} -a /Applications/Cinematheque.app"
 }
 # Its window's bounds, once it's there, in `win`.
 window() {
@@ -225,8 +239,10 @@ window() {
     exit 1
 }
 # Sizes the window as a person would, as SwiftUI sizes it again after the
-# app could: dragged by its toolbar's empty right end to X,Y, then by its
-# corner to W×H: `place X Y W H`, in points. The corner is taken 8 points
+# app could: dragged by its toolbar over the grid, 400 points in (past
+# the sidebar and the shelf's title, and short of the inspector's part,
+# which doesn't move the window, at any width it comes back at), to X,Y,
+# then by its corner to W×H: `place X Y W H`, in points. The corner is taken 8 points
 # in, as macOS 27's rounded corners leave the bounds' last point outside
 # the window; and taken again, the Local Network prompt answered first,
 # until the window's that size (within a few points), as while the prompt
@@ -236,7 +252,7 @@ place() {
     window
     allow
     b=(${=win})
-    $terrarium click $vm $(( (b[1] + b[3] - 200) * scale )),$(( (b[2] + 25) * scale )) --drag-to $(( ($1 + b[3] - 200) * scale )),$(( ($2 + 25) * scale )) --duration 600 > /dev/null
+    $terrarium click $vm $(( (b[1] + 400) * scale )),$(( (b[2] + 25) * scale )) --drag-to $(( ($1 + 400) * scale )),$(( ($2 + 25) * scale )) --duration 600 > /dev/null
     for i in {1..5}; do
         window
         b=(${=win})
@@ -244,7 +260,7 @@ place() {
         allow
         $terrarium click $vm $(( (b[1] + b[3] - 8) * scale )),$(( (b[2] + b[4] - 8) * scale )) --drag-to $(( (b[1] + $3 - 8) * scale )),$(( (b[2] + $4 - 8) * scale )) --duration 600 > /dev/null
     done
-    echo "error: the Mac app's window didn't size to $3×$4 (it's ${b[3]}×${b[4]})" >&2
+    echo "error: the Mac app's window didn't size to $3×$4 at $1,$2 (it's ${b[3]}×${b[4]} at ${b[1]},${b[2]})" >&2
     exit 1
 }
 # Answers macOS's Local Network prompt if it's up, as it comes when it
@@ -294,18 +310,41 @@ fi
 # WebP, each half fading in from black and out to it, in dark appearance.
 if (( ${which[(Ie)video]} )); then
     movie=t/m/hold-the-corridor/2020
+    # The VM first, for the host's address on its network, by which the
+    # Mac reaches the host.
+    mac_vm
+    host=$(guest "route -n get default | awk '/gateway/ {print \$2}'")
     # The Mac's device and the Apple TV's: the mock library's, and another
-    # of its person's, paired by the command-line app and caught up.
+    # of its person's, paired by the command-line app and caught up. The
+    # library's media moved to the host's address on the VM's network, a
+    # private one, which both reach, as Freight reaches a loopback source
+    # (the mock's http://127.0.0.1:$port/media/) only from the device that
+    # wrote it.
     cp -R $tmp/data $tmp/va
+    # Crawled again, as a move leaves its titles described from the old
+    # source, gone, so coverless, until a crawl describes them anew.
+    $cq --data $tmp/va source move http://127.0.0.1:$port/media/ http://$host:$port/media/ > /dev/null
+    $cq --data $tmp/va crawl > /dev/null
+    # The Apple TV's side done, joined, once it exits.
     $cq --data $tmp/vb person pair > $tmp/pair.log 2>&1 &
-    pids+=($!)
+    pairing=$!
+    pids+=($pairing)
     for i in {1..100}; do grep -q '^listening' $tmp/pair.log && break; sleep 0.1; done
     $cq --data $tmp/va person pair $(grep -oE 'code [0-9]+' $tmp/pair.log | cut -d' ' -f2) \
         http://127.0.0.1:$(grep -oE 'port [0-9]+' $tmp/pair.log | cut -d' ' -f2)/pair > /dev/null
+    wait $pairing
+    # Synced at Ferry's port, which serve prints, as its --port is the
+    # web client's alone.
     $cq --data $tmp/va serve --port $video_port > $tmp/va.log 2>&1 &
     pids+=($!)
-    sleep 1
-    $cq --data $tmp/vb sync http://127.0.0.1:$video_port/ > /dev/null
+    sync_port=
+    for i in {1..100}; do
+        sync_port=$(grep -oE 'syncing library [0-9a-f]+ on port [0-9]+' $tmp/va.log 2> /dev/null | grep -oE '[0-9]+$' || true)
+        [[ -z $sync_port ]] || break
+        sleep 0.1
+    done
+    [[ -n $sync_port ]] || { echo "error: the Mac's device isn't syncing" >&2; exit 1 }
+    $cq --data $tmp/vb sync http://127.0.0.1:$sync_port/ > /dev/null
     kill $pids[-1]
 
     # The Apple TV, on Home, and the port it serves on, for the Mac.
@@ -322,24 +361,25 @@ if (( ${which[(Ie)video]} )); then
 
     # The Mac, which reaches the Apple TV by the host's address on its
     # network, added, as DNS-SD doesn't cross the VM's NAT.
-    mac_vm
     tar -czf $tmp/va.tgz -C $tmp va
     $terrarium put $vm $tmp/va.tgz /tmp/va.tgz > /dev/null
-    host=$(guest "route -n get default | awk '/gateway/ {print \$2}'")
     guest "tar -xzf /tmp/va.tgz -C /tmp/m && /tmp/cinematheque --data /tmp/m/va device add http://$host:$tv_port/ > /dev/null"
     launch va --env CINEMATHEQUE_APPEARANCE=dark
-    # 16:9, as the Apple TV's screen, above the Dock.
-    place 96 110 1248 702
+    # 16:9, as the Apple TV's screen, above the Dock, where the Mac's
+    # shot left it, as the app may come back there (and dragged a little
+    # upward, a window this wide stays put).
+    place 80 124 1244 700
     park
     for i in {1..5}; do allow; settle shoot $tmp/mac.png; allow; [[ -n $asked ]] || break; done
-    # Movies in the sidebar, then the movie's tile, first there, in points
-    # from the window's corner; Return plays it, as double-clicking does
-    # (the inspector's Play is below the window's foot, under the movie's
-    # tall cover).
+    # Movies in the sidebar, its second row (Watching's below, 32 points
+    # a row, as measured in the VM), then the movie's tile, first there,
+    # in points from the window's corner; Return plays it, as
+    # double-clicking does (the inspector's Play is below the window's
+    # foot, under the movie's tall cover).
     at() { print -- $(( (b[1] + $1) * scale )),$(( (b[2] + $2) * scale )) }
     $terrarium record $vm $tmp/mac.mp4 --fps 30 --crop $(( b[1] * scale )),$(( b[2] * scale )),$(( b[3] * scale )),$(( b[4] * scale )) > /dev/null
     sleep 1
-    $terrarium click $vm $(at 67 68) --duration 700 > /dev/null
+    $terrarium click $vm $(at 67 100) --duration 700 > /dev/null
     sleep 0.8
     $terrarium click $vm $(at 274 182) --duration 700 > /dev/null
     sleep 1.2

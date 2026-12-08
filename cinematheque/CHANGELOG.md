@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* [tools/screenshots.sh](tools/screenshots.sh) records the loop again: it clicks Movies, not Watching, syncs the paired device at the port `serve` prints for syncs, and gives both devices the mock's media at an address both may reach; it runs the Mac from the developer's `ferry-macos` layer when there is one, and takes a ready mock library from `CINEMATHEQUE_MOCK`.
 * Releases name the commit they're built from, and each file carries signed build provenance, which `gh attestation verify` checks (the storefront's README says how).
 * Security: Play in VLC hands VLC only a copy Apple's players would be given, the first another device's source doesn't put at this device's own network (loopback, link-local); with none, VLC isn't opened.
 * Security: the command-line app's `serve` without `--port` stops if port 8008 is taken (`error: port 8008 is in use…`, exiting 1), rather than serving on another port, as a bookmarked `localhost:8008` would reach whatever holds it, perhaps another user's look-alike page; give `--port` to serve elsewhere.

@@ -19,7 +19,7 @@ When each routine task was last done, for which part, and the commit it looked a
 | Code review, security audit, documentation audit | Phonotheque: the whole of it, before it joined Git; then the code review of what moved into Ferry and Freight | 2026-12-03 | none (before it joined Git) |
 | Code review | Phonotheque: since `7f9e3b1` (its joining Git), as [its DEVELOPMENT.md](phonotheque/DEVELOPMENT.md#routine) records | 2026-12-07 | `3a6149e` |
 | Security audit | Phonotheque: since `7f9e3b1` (its joining Git), as [its DEVELOPMENT.md](phonotheque/DEVELOPMENT.md#routine) records | 2026-12-07 | `c238a91` |
-| Screenshots | Cinematheque: every player and the hero, on the mock library ([tools/screenshots.sh](cinematheque/tools/screenshots.sh)) | 2026-11-24 | legacy `bc0fcd4` |
+| Screenshots | Cinematheque: every player, the hero, and the loop, on the mock library ([tools/screenshots.sh](cinematheque/tools/screenshots.sh)) | 2026-12-08 | `8ad5691` |
 
 ## Findings
 
