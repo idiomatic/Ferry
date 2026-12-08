@@ -9,6 +9,7 @@ zig-out/bin/phonotheque source add http://hal.local/Audiobooks/ --skip "In progr
 zig-out/bin/phonotheque crawl
 zig-out/bin/phonotheque book list
 zig-out/bin/phonotheque download want a/andy-weir/project-hail-mary
+zig-out/bin/phonotheque progress set a/andy-weir/project-hail-mary 5400
 zig-out/bin/phonotheque serve --media ~/Audiobooks   # until stopped
 zig-out/bin/phonotheque probe "Author/Title/01 Chapter 1.m4b"
 ```

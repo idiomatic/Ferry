@@ -441,6 +441,18 @@ final class Model {
             selected = book
             play(book)
         }
+        // A book, by key, selected and its page shown (the Mac's in the
+        // library's window, the iPhone's pushed over Books, as ContentView
+        // takes it), for screenshots.
+        if let key = env["PHONOTHEQUE_SELECT"], books.contains(where: { $0.key == key }) {
+            revealing = .whereShown(key)
+        }
+        // A book, by key or name, loaded paused at its place, its
+        // transcript shown (the Mac's in the player's window, the
+        // iPhone's in its full player), for screenshots.
+        if let which = env["PHONOTHEQUE_TRANSCRIPT"], let book = books.first(where: { $0.key == which || $0.name == which }), load(book) {
+            toggleTranscript()
+        }
         #endif
     }
 

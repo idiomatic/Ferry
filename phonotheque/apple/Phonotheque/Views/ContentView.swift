@@ -58,6 +58,16 @@ struct ContentView: View {
         .fullScreenCover(isPresented: Binding(get: { model.fullPlayer }, set: { model.fullPlayer = $0 })) {
             FullPlayer().environment(model)
         }
+        #if DEBUG
+        // A book revealed at launch (`PHONOTHEQUE_SELECT`): its page
+        // pushed over Books.
+        .onChange(of: model.revealing, initial: true) { _, reveal in
+            guard let reveal else { return }
+            model.revealing = nil
+            show(.shelf(.books))
+            model.selected = model.books.first { $0.key == reveal.key }
+        }
+        #endif
         #endif
     }
 

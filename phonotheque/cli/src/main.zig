@@ -49,6 +49,16 @@ const book: fcli.Noun = .{ .name = "book", .kind = .noun, .run = bookRun, .usage
     \\
 };
 
+const progress: fcli.Noun = .{ .name = "progress", .kind = .noun, .run = progressRun, .flags = &.{ "--finished", "--unfinished" }, .usage =
+    \\  progress set BOOK POSITION   record how far this person has listened,
+    \\                               in seconds into the book as its ranked
+    \\                               variant plays it
+    \\  progress set BOOK --finished | --unfinished
+    \\                               mark a book finished, or unfinished (its
+    \\                               place forgotten)
+    \\
+};
+
 const probe: fcli.Noun = .{ .name = "probe", .kind = .action, .run = probeRun, .usage =
     \\  probe FILE...                read local tracks, showing what they say,
     \\                               their keys, and what reading them took
@@ -83,6 +93,7 @@ const app: fcli.App = .{
         fcli.commands.device,
         freight.source,
         book,
+        progress,
         freight.download,
         probe,
         freight.crawl,
@@ -211,6 +222,39 @@ fn bookRun(c: *Context, cmd: Command) anyerror!void {
     return error.Usage;
 }
 
+/// This person's place in a book, set as the apps set it (`progress.set`,
+/// as of its ranked variant's length), or the book marked finished or
+/// unfinished.
+fn progressRun(c: *Context, cmd: Command) anyerror!void {
+    const finished = cmd.args.has("--finished");
+    if (cmd.is("set", 2, &.{})) {
+        const db = try c.db();
+        const ms = try millisecondsOf(cmd.rest[1]);
+        const b = try core.views.book(db, c.arena, cmd.rest[0]) orelse return error.NoSuchBook;
+        const v = core.keep.ranked(b) orelse return error.NoSuchBook;
+        try core.progress.set(db, b.key, ms, v.duration_ms);
+    } else if (cmd.is("set", 1, &.{ "--finished", "--unfinished" }) and finished != cmd.args.has("--unfinished")) {
+        const db = try c.db();
+        _ = try core.views.book(db, c.arena, cmd.rest[0]) orelse return error.NoSuchBook;
+        if (finished) try core.progress.markFinished(db, cmd.rest[0]) else try core.progress.markUnfinished(db, cmd.rest[0]);
+    } else return error.Usage;
+    try c.out.print("set {s}\n", .{cmd.rest[0]});
+}
+
+/// Seconds given as a number (`90.5`), in milliseconds; anything else
+/// (negative, not a number, or past 64 bits of them) isn't a command line.
+fn millisecondsOf(text: []const u8) !u64 {
+    const seconds = std.fmt.parseFloat(f64, text) catch return error.Usage;
+    if (!(seconds >= 0) or seconds * 1000 >= 0x1p64) return error.Usage;
+    return @intFromFloat(seconds * 1000);
+}
+
+test "seconds given, in milliseconds, or not a command line" {
+    try std.testing.expectEqual(@as(u64, 90_500), try millisecondsOf("90.5"));
+    try std.testing.expectEqual(@as(u64, 0), try millisecondsOf("0"));
+    for ([_][]const u8{ "-1", "nan", "inf", "1e300", "ten" }) |bad| try std.testing.expectError(error.Usage, millisecondsOf(bad));
+}
+
 fn probeRun(c: *Context, cmd: Command) anyerror!void {
     if (cmd.rest.len == 0) return error.Usage;
     try cmd.args.only(&.{});
@@ -302,6 +346,6 @@ test "Phonotheque's usage: every command, Ferry's and Freight's among its own" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     const text = try fcli.usageText(&app, arena_state.allocator());
-    for ([_][]const u8{ "  library create [NAME]", "  source add URL [--skip PREFIX]...", "  book show BOOK", "  download want BOOK [--encoding ENCODING]", "  crawl [SOURCE] [--workers WORKERS] [--full] [--reread]", "  serve [--media DIR]", "  probe FILE..." }) |line|
+    for ([_][]const u8{ "  library create [NAME]", "  source add URL [--skip PREFIX]...", "  book show BOOK", "  progress set BOOK POSITION", "  download want BOOK [--encoding ENCODING]", "  crawl [SOURCE] [--workers WORKERS] [--full] [--reread]", "  serve [--media DIR]", "  probe FILE..." }) |line|
         try std.testing.expect(std.mem.indexOf(u8, text, line) != null);
 }

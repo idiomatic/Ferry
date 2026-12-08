@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* The command-line app's `progress set` records how far you've listened to a book, or marks it finished or unfinished; the README shows the Mac and iPhone apps, on a made-up library.
 * Releases name the commit they're built from, and each file carries signed build provenance, which `gh attestation verify` checks (the storefront's README says how).
 * Settings › Sources on the Mac has a switch, Share this Mac's folders, downloads, and transcripts on your network, on by default; off, only this Mac plays them, and other devices show them away, while they still catch up with this Mac.
 * The Mac's shared folders, downloads, and transcripts are read without a token, as a NAS's are: anyone on the network who reaches their port can read them, refused only by a host another site could take. A device on this version reading folders served by an earlier one, which still demands a token, can't until that device updates too.

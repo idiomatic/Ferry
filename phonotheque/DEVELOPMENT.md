@@ -9,7 +9,7 @@ Plans and open questions; what ships moves into [AGENTS.md](AGENTS.md), which wi
 | Security audit | Phonotheque: the whole of it, before it joined Git; then since `7f9e3b1` | 2026-12-07 | `c238a91` |
 | Documentation audit | Phonotheque | 2026-12-03 | none (before it joined Git): the whole of it |
 | Code review | Phonotheque: the whole of it, before it joined Git; then since `7f9e3b1` | 2026-12-07 | `3a6149e` |
-| Screenshots | Phonotheque | Never | |
+| Screenshots | Phonotheque: the Mac's library and player windows, the iPhone's player and a book's page, the hero | 2026-12-07 | `8ad5691`, with its debug launch options added |
 
 ## Plan
 
@@ -57,7 +57,6 @@ For [the storefront](storefront/README.md), `idiomatic/Phonotheque`, made with i
 * **The iPhone app's distribution:** TestFlight or the App Store, needing a team's signing, which CI hasn't; until then it's built from source.
 * **The Mac app's signing:** ad hoc, so Gatekeeper refuses it downloaded until it's signed with a Developer ID and notarized, as Cinematheque plans too.
 * **Social preview:** 1280×640, from a hero screenshot with the app's name over it, uploaded by hand in the repository's settings, as Cinematheque's is.
-* **Screenshots** of the Mac and iPhone apps on a mock library of generated audiobooks, in `docs/screenshots`, shown in the README by URL, as Cinematheque's are.
 * **Issue templates and badges,** as [Cinematheque's](../cinematheque/DEVELOPMENT.md#storefront).
 
 ## Future

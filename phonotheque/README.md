@@ -4,6 +4,16 @@ Phonotheque plays the audiobooks you keep on a NAS or on your own computers, on 
 
 > **Status:** a prototype, not yet released (see [Status](#status)).
 
+<p align="center"><picture><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hero-light.png"><img src="docs/screenshots/hero-dark.png" alt="The Mac app's Books shelf, the inspector on a book partway through, and in front of it, the iPhone app's player showing the book's words" width="820"></picture></p>
+
+<table><tr>
+<td align="center"><a href="docs/screenshots/mac-library-dark.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/mac-library-light.png"><img src="docs/screenshots/mac-library-dark.png" alt="The Mac app's library window: the shelves, the Books shelf with each book's progress, and the inspector on a book partway through" height="120"></picture></a><br><sub>Mac library</sub></td>
+<td align="center"><a href="docs/screenshots/mac-player-dark.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/mac-player-light.png"><img src="docs/screenshots/mac-player-dark.png" alt="The Mac app's player window: the book's gauge marked at each chapter, the chapter's slider, the controls, and the transcript, the word being spoken marked" height="120"></picture></a><br><sub>Mac player</sub></td>
+<td align="center"><a href="docs/screenshots/iphone-dark.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/iphone-light.png"><img src="docs/screenshots/iphone-dark.png" alt="The iPhone app: the full player showing the transcript, and the book's page with the mini player along its foot" height="120"></picture></a><br><sub>iPhone</sub></td>
+</tr></table>
+
+<sub>Shown on a made-up library.</sub>
+
 ## What it does
 
 * **Plays from where your books are.** A NAS, a web server, or folders on a Mac: Phonotheque reads them over HTTP and never changes or copies their files, except to download a book you ask for.

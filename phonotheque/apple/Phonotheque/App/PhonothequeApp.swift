@@ -28,6 +28,15 @@ struct PhonothequeApp: App {
         // No window tabs, nor the View menu's Show Tab Bar and Show All
         // Tabs: its two windows are one of each.
         MainActor.assumeIsolated { NSWindow.allowsAutomaticWindowTabbing = false }
+        #if DEBUG
+        // `PHONOTHEQUE_APPEARANCE`: `dark` or `light`, the app's whatever
+        // the system's, for screenshots in each.
+        switch ProcessInfo.processInfo.environment["PHONOTHEQUE_APPEARANCE"] {
+        case "dark": MainActor.assumeIsolated { NSApplication.shared.appearance = NSAppearance(named: .darkAqua) }
+        case "light": MainActor.assumeIsolated { NSApplication.shared.appearance = NSAppearance(named: .aqua) }
+        default: break
+        }
+        #endif
         #endif
     }
 
