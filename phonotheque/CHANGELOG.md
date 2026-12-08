@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* The Mac's About window says which build it is ("Version 0.1 (<revision>, <mode>)", as Cinematheque's does, its build number no longer "1"), who holds its copyright, links the app's storefront, and names its license; the C interface tells the build (`pq_version`).
+
 ## 0.1
 
 * Fixed: the Mac's transcripts showed in Settings › Sources by its device's long ID ("4ae5…958 › transcripts"); it's "hal › Transcripts", by where the Mac serves it, on every device, as every source is now named as Freight names it.

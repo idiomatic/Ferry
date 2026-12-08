@@ -2,6 +2,10 @@
 
 All notable changes to Cinematheque are recorded here.
 
+## Unreleased
+
+* The Mac's About window says who holds its copyright, links the app's storefront, and names its license.
+
 ## 0.1
 
 * The web client plays on through the series, as the apps do: past a season's last episode into the next season's, to the series' last (not into specials, nor from one movie's version to another), passing over an episode none of whose copies loads; the page it leaves to is the season it stopped in.

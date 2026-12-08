@@ -12,7 +12,7 @@ It's a directory of its own under `apple/`, as SwiftPM names a local package by 
 * [ByteCount.swift](Sources/FerryKit/ByteCount.swift): byte counts and columns of them, zero as "0 KB".
 * [Identity.swift](Sources/FerryKit/Identity.swift): an app's app group.
 * [Page.swift](Sources/FerryKit/Page.swift): an item's page (Cinematheque's Mac inspector, Phonotheque's book page): `PageHeading`, `ListsStar`, `FinishedToggle`, `pageCover` (sized by `pageCoverWidth(inset:)` on its scroll view), and `ItemLength`.
-* [Mac](Sources/FerryKit/Mac): the Mac's Settings' lists ([SettingsList.swift](Sources/FerryKit/Mac/SettingsList.swift)), [PeoplePane.swift](Sources/FerryKit/Mac/PeoplePane.swift), [DevicesPane.swift](Sources/FerryKit/Mac/DevicesPane.swift), New Devices ([NewDevices.swift](Sources/FerryKit/Mac/NewDevices.swift)), and a window's status bar ([StatusBar.swift](Sources/FerryKit/Mac/StatusBar.swift)): `statusBar(_:)` given a `StatusLine`, its fade's timing `StatusFade`, tested apart.
+* [Mac](Sources/FerryKit/Mac): the Mac's Settings' lists ([SettingsList.swift](Sources/FerryKit/Mac/SettingsList.swift)), [PeoplePane.swift](Sources/FerryKit/Mac/PeoplePane.swift), [DevicesPane.swift](Sources/FerryKit/Mac/DevicesPane.swift), New Devices ([NewDevices.swift](Sources/FerryKit/Mac/NewDevices.swift)), a window's status bar ([StatusBar.swift](Sources/FerryKit/Mac/StatusBar.swift)): `statusBar(_:)` given a `StatusLine`, its fade's timing `StatusFade`, tested apart; and the About panel ([About.swift](Sources/FerryKit/Mac/About.swift)): `AboutCommand` given an `AboutInfo`, the core's build and the app's storefront.
 
 ```sh
 swift build

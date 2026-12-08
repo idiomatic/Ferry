@@ -1,4 +1,5 @@
 import CCinematheque
+import FerryKit
 import SwiftUI
 
 @main
@@ -43,10 +44,8 @@ struct CinemathequeApp: App {
         .windowResizability(.contentSize)
         .commands {
             // Its version, and in parentheses the build the core was made
-            // from, as `/version` serves it.
-            CommandGroup(replacing: .appInfo) {
-                Button("About Cinematheque") { NSApplication.shared.orderFrontStandardAboutPanel(options: [.version: Self.build]) }
-            }
+            // from, as `/version` serves it; its storefront and license.
+            AboutCommand(name: "Cinematheque", info: Self.about)
             // Show Inspector and Hide Inspector in the View menu (the
             // system's goes with the inspector, which isn't there hidden).
             // Show Sidebar, ⌃⌘S, the system's.
@@ -103,11 +102,11 @@ struct CinemathequeApp: App {
     }
 
     #if os(macOS)
-    /// What the core was built from, and how (`cq_version`):
-    /// "v0.1-3-ga9eea2d1b2c3, safe".
-    private static var build: String {
+    /// What the About panel says: what the core was built from, and how
+    /// (`cq_version`), and the storefront.
+    private static var about: AboutInfo {
         let v = cq_version().pointee
-        return "\(String(cString: v.revision)), \(String(cString: v.mode))"
+        return AboutInfo(revision: String(cString: v.revision), mode: String(cString: v.mode), storefront: URL(string: "https://github.com/idiomatic/Cinematheque")!)
     }
     #endif
 }

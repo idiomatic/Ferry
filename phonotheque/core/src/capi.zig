@@ -134,6 +134,33 @@ export fn pq_freight_app() *const @import("freight_c").header.FreightApp {
     return &freight_app;
 }
 
+/// What this build is (`ferry.build`); static. Any thread: the first call
+/// fills it, its version and revision the stamp object's C strings, others
+/// meanwhile spinning the moment it takes.
+export fn pq_version() *const c.pq_build {
+    while (build_state.load(.acquire) != .filled) {
+        if (build_state.cmpxchgStrong(.empty, .filling, .acquire, .monotonic) == null) {
+            const info = ferry.build.of(app.app_name);
+            build = .{ .app = app.app_name ++ "", .version = info.version.ptr, .revision = info.revision.ptr, .mode = @tagName(@import("builtin").mode), .zig = @import("builtin").zig_version_string };
+            build_state.store(.filled, .release);
+        } else std.atomic.spinLoopHint();
+    }
+    return &build;
+}
+
+var build: c.pq_build = undefined;
+var build_state: std.atomic.Value(enum(u8) { empty, filling, filled }) = .init(.empty);
+
+test pq_version {
+    const v = pq_version();
+    try std.testing.expectEqualStrings(app.app_name, std.mem.span(v.app));
+    try std.testing.expect(std.mem.span(v.version).len > 0);
+    try std.testing.expect(std.mem.span(v.revision).len > 0);
+    try std.testing.expectEqualStrings(@tagName(@import("builtin").mode), std.mem.span(v.mode));
+    try std.testing.expectEqualStrings(@import("builtin").zig_version_string, std.mem.span(v.zig));
+    try std.testing.expectEqual(v, pq_version());
+}
+
 export fn pq_open_collection(lib: *Library) c_int {
     return status(openCollection, .{lib});
 }

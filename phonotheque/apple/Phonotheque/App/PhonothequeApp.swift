@@ -6,6 +6,8 @@ import Foundation
 import SwiftUI
 #if os(macOS)
 import AppKit
+import CPhonotheque
+import FerryKit
 #endif
 
 @main
@@ -53,6 +55,9 @@ struct PhonothequeApp: App {
             }
             #if os(macOS)
             .commands {
+                // Its version, and in parentheses the build the core was
+                // made from; its storefront and license.
+                AboutCommand(name: "Phonotheque", info: Self.about)
                 CommandGroup(after: .newItem) {
                     LookForBooksItem(model: model)
                     Divider()
@@ -84,6 +89,13 @@ struct PhonothequeApp: App {
     }
 
     #if os(macOS)
+    /// What the About panel says: what the core was built from, and how
+    /// (`pq_version`), and the storefront.
+    private static var about: AboutInfo {
+        let v = pq_version().pointee
+        return AboutInfo(revision: String(cString: v.revision), mode: String(cString: v.mode), storefront: URL(string: "https://github.com/idiomatic/Phonotheque")!)
+    }
+
     /// The library's window, one (the player's is PlayerWindow.swift's):
     /// opened at launch unless the model's chosen the player's
     /// (`launchWindow`: a book's to load); Window › Library (⌘2,

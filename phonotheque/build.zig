@@ -3,7 +3,7 @@
 //!
 //!   zig build          the command-line app
 //!   zig build run      the command-line app, run (`-- ARGS`)
-//!   zig build test     the core's and the app's tests
+//!   zig build test     the core's, its C interface's, and the app's tests
 //!                      (`-Dtest-filter=TEXT`, those named with it; with
 //!                      `--fuzz`, to fuzz one target)
 //!   zig build core     the core's library (libphonotheque.a), its header
@@ -61,10 +61,23 @@ pub fn build(b: *std.Build) void {
     run.addPassthruArgs();
     b.step("run", "Run the command-line app").dependOn(&run.step);
 
-    const test_step = b.step("test", "Run the core's and the command-line app's tests");
+    const test_step = b.step("test", "Run the core's, its C interface's, and the command-line app's tests");
     // Only the tests named with this, as to fuzz one target (SECURITY.md).
     const filters: []const []const u8 = if (b.option([]const u8, "test-filter", "Run only the tests whose names hold this")) |f| b.dupeStrings(&.{f}) else &.{};
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core, .filters = filters })).step);
+    // The C interface's, on a module of their own that links what an app
+    // would (its stamp, SQLite), as Cinematheque's.
+    const capi_tested = b.createModule(.{
+        .root_source_file = b.path("core/src/capi.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    for (capi.root_module.import_table.keys(), capi.root_module.import_table.values()) |name, module| capi_tested.addImport(name, module);
+    capi_tested.addObject(stamp);
+    capi_tested.linkSystemLibrary("sqlite3", .{});
+    if (target.result.os.tag == .linux) capi_tested.linkSystemLibrary("dns_sd", .{});
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = capi_tested, .filters = filters })).step);
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = cli, .filters = filters })).step);
 
     xcode(b, version, optimize);

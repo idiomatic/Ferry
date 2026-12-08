@@ -160,6 +160,16 @@ export fn cq_version() *const c.cq_build {
 var build: c.cq_build = undefined;
 var build_state: std.atomic.Value(enum(u8) { empty, filling, filled }) = .init(.empty);
 
+test cq_version {
+    const v = cq_version();
+    try std.testing.expectEqualStrings(@import("app/version.zig").name, std.mem.span(v.app));
+    try std.testing.expect(std.mem.span(v.version).len > 0);
+    try std.testing.expect(std.mem.span(v.revision).len > 0);
+    try std.testing.expectEqualStrings(@tagName(@import("builtin").mode), std.mem.span(v.mode));
+    try std.testing.expectEqualStrings(@import("builtin").zig_version_string, std.mem.span(v.zig));
+    try std.testing.expectEqual(v, cq_version());
+}
+
 /// Opens this device's data directory `data_dir`; if null, `$CINEMATHEQUE_DATA`, or else
 /// the default. It may not hold a library yet (see `cq_ferry_collection`).
 export fn cq_open(data_dir: ?[*:0]const u8) ?*Library {

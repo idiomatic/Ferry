@@ -108,6 +108,7 @@
         "INFOPLIST_FILE": "Phonotheque/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Phonotheque",
         "INFOPLIST_KEY_LSApplicationCategoryType[sdk=macosx*]": "public.app-category.books",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026, Brian Harrison",
         "INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphone*]": "YES",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad[sdk=iphone*]": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
         "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone[sdk=iphone*]": "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",

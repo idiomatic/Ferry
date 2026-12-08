@@ -37,6 +37,19 @@ FerryCollection *pq_ferry_collection(pq_library *lib);
 typedef struct FreightApp FreightApp;
 const FreightApp *pq_freight_app(void);
 
+// What this build is: which app, its version, what it was built from (git
+// describe), how it was optimized, and by which Zig.
+typedef struct {
+    const char *app;
+    const char *version;
+    const char *revision;
+    const char *mode;
+    const char *zig;
+} pq_build;
+
+// What this build is, static (not freed). Any thread.
+const pq_build *pq_version(void);
+
 // The library's collection, and its fetcher, opened and closed on the
 // thread that uses it: opened once there's a library (as pq_open does if
 // there's one); closed before leaving off that thread, Busy while another
