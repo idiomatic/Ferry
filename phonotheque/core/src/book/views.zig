@@ -158,9 +158,7 @@ const Building = struct {
             if (vb.tracks.items.len == 0) continue;
             std.mem.sort(TrackBuilding, vb.tracks.items, {}, struct {
                 fn lt(_: void, x: TrackBuilding, y: TrackBuilding) bool {
-                    if (x.view.order[0] != y.view.order[0]) return x.view.order[0] < y.view.order[0];
-                    if (x.view.order[1] != y.view.order[1]) return x.view.order[1] < y.view.order[1];
-                    return std.mem.order(u8, x.view.key, y.view.key) == .lt;
+                    return keys.playsBefore(x.view.key, y.view.key);
                 }
             }.lt);
             var v = vb.v;

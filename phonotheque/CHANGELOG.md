@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Fixed: the Mac's transcripts showed in Settings › Sources by its device's long ID ("4ae5…958 › transcripts"); it's "hal › Transcripts", by where the Mac serves it, on every device, as every source is now named as Freight names it.
+* Fixed: a book's tracks without numbers played in an order that put "Part 10" before "Part 2"; they play by name, numbers as numbers.
 * Fixed: `sync` to a port that isn't a device's (the web client's, say) waited for good; it says within seconds that nothing answered in time, or at once that what answered isn't a device's (Ferry's fix).
 * Fixed: on the iPhone's full player, the page dots for swiping between the cover and the transcript covered the transcript's last line; they're in a row of their own beneath it.
 * The command-line app's `progress set` records how far you've listened to a book, or marks it finished or unfinished; the README shows the Mac and iPhone apps, on a made-up library.

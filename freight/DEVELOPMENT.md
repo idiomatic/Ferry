@@ -15,6 +15,7 @@ From the code review and security audit of 2026-12-03 (since `e287964`), by seve
 * **Low: the budget test may never refuse a listing:** [crawl.zig:939](src/crawl.zig:939): count refusals and require one.
 * **Low: `refuse` takes a status to pick its body:** [folders.zig:189](src/folders.zig:189), a control flag; two functions.
 * **Low: Cinematheque decides `onDisk` in Swift:** its [Library+Sources.swift:239](../cinematheque/apple/Cinematheque/Shared/Library/Library+Sources.swift:239) checks `volumeIsLocal` itself, so its button and Freight's plan can disagree; expose `onDisk` in freight.h.
+* **Low: a device's own source is shown by where it's served, not by its device's name:** [sources.zig:680](src/sources.zig:680)'s `shownPath` takes its host from its address: the Mac's network name ("terras-Virtual-Machine › Transcripts", not its Ferry name, "hal"), `127.0.0.1` while it serves to itself alone, and its device's ID while that device hasn't said where it serves (seen in Phonotheque's Settings › Sources, 2026-12-08; Cinematheque's folders alike, inferred). Name it by its device's Ferry name where there's one.
 
 From the documentation audit of 2026-12-08 (since `9358062`):
 

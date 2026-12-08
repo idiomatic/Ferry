@@ -90,13 +90,25 @@ extension Sharing {
         return "pqdevice://\(device)/\(encoded)/"
     }
 
+    /// What the transcripts folder's source is called, as its address
+    /// (`/transcripts/`) can't put it: "hal › Transcripts".
+    static let transcriptsName = "Transcripts"
+
     /// The transcripts folder's source, added if it isn't (as it's first
-    /// served, or after it was removed); true if it was added now.
+    /// served, or after it was removed), and named `transcriptsName` if it
+    /// isn't, so every device shows it so; true if it was added now.
     @discardableResult
     func keepTranscriptsSource() -> Bool {
-        guard hasLibrary, let url = served(Self.transcriptsPrefix), !library.sources().contains(where: { $0.url == url }) else { return false }
-        change("serve this Mac's transcripts") { try library.addServer(url, skips: []) }
-        return true
+        guard hasLibrary, let url = served(Self.transcriptsPrefix) else { return false }
+        var added = false
+        if !library.sources().contains(where: { $0.url == url }) {
+            change("serve this Mac's transcripts") { try library.addServer(url, skips: []) }
+            added = true
+        }
+        if let source = library.sources().first(where: { $0.url == url }), source.path.last != Self.transcriptsName {
+            change("name this Mac's transcripts") { try library.nameSource(source.id, Self.transcriptsName) }
+        }
+        return added
     }
 
     /// Stops serving a folder, and removes its source.

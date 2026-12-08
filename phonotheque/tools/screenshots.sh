@@ -12,7 +12,12 @@ export PHONOTHEQUE_DNSSD=_pqmock._tcp
 here=${0:A:h}
 root=${here:h}
 out=$root/docs/screenshots
-terrarium=${TERRARIUM:-terrarium}
+# terrarium: $TERRARIUM, else on the PATH, else a checkout of it built in
+# place (~/src/terrarium), as its MCP server is often run from there.
+terrarium=${TERRARIUM:-}
+if [[ -z $terrarium ]]; then
+    terrarium=${commands[terrarium]:-$HOME/src/terrarium/zig-out/bin/terrarium}
+fi
 which=($@)
 (( $# )) || which=(mac iphone)
 for w in $which; do
@@ -28,6 +33,7 @@ shelf=Books
 mac_book=a/imogen-valdry/the-ninth-meridian
 phone_book=a/marisol-teague/night-ferry-to-corvane
 
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 tmp=$(mktemp -d)
 pids=()
 vm=
@@ -36,6 +42,12 @@ cleanup() {
     pids=()
     [[ -z $vm ]] || $terrarium stop $vm > /dev/null 2>&1 || true
     vm=
+    # Every app built here unregistered, as building one registers it
+    # with Launch Services, which would offer it after $tmp is gone.
+    local app
+    for app in $tmp/dd/Build/Products/*/*.app(N); do
+        $lsregister -u $app 2> /dev/null || true
+    done
     rm -rf -- $tmp
 }
 # On a failure too: zsh skips the EXIT trap when `set -e` stops it within
@@ -43,6 +55,10 @@ cleanup() {
 trap cleanup EXIT
 trap 'cleanup; exit 1' ZERR
 mkdir -p $out
+if (( ${which[(Ie)mac]} )) && [[ ! -x ${terrarium:c} ]]; then
+    echo "error: no terrarium: set TERRARIUM to its command, or put it on the PATH" >&2
+    exit 1
+fi
 
 pq=$root/zig-out/bin/phonotheque
 (cd $root && zig build)

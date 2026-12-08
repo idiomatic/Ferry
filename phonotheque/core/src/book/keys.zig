@@ -112,11 +112,113 @@ pub fn order(which_: []const u8) [2]u32 {
     return .{ 1, t };
 }
 
+/// Whether track key `a` plays before `b` in their variant: by `order`
+/// (disc, then track), then, among those alike (tracks without numbers,
+/// named), by key with numbers as numbers (`natural`), as AGENTS.md's
+/// Order says; then by bytes, so no two keys tie.
+pub fn playsBefore(a: []const u8, b: []const u8) bool {
+    const oa = order(lastPart(a));
+    const ob = order(lastPart(b));
+    if (oa[0] != ob[0]) return oa[0] < ob[0];
+    if (oa[1] != ob[1]) return oa[1] < ob[1];
+    return switch (natural(a, b)) {
+        .lt => true,
+        .gt => false,
+        .eq => std.mem.order(u8, a, b) == .lt,
+    };
+}
+
+fn lastPart(key: []const u8) []const u8 {
+    return key[if (std.mem.lastIndexOfScalar(u8, key, '/')) |i| i + 1 else 0..];
+}
+
+/// Two texts compared with each run of digits as the number it is ("part-2"
+/// before "part-10"), any other byte as itself; numbers equal in value
+/// ("02", "2") as equal, `playsBefore` telling them apart by bytes.
+pub fn natural(a: []const u8, b: []const u8) std.math.Order {
+    var i: usize = 0;
+    var j: usize = 0;
+    while (i < a.len and j < b.len) {
+        if (std.ascii.isDigit(a[i]) and std.ascii.isDigit(b[j])) {
+            const x = digitRun(a, &i);
+            const y = digitRun(b, &j);
+            // Fewer significant digits is smaller; as many, by their digits.
+            if (x.len != y.len) return std.math.order(x.len, y.len);
+            const o = std.mem.order(u8, x, y);
+            if (o != .eq) return o;
+            continue;
+        }
+        if (a[i] != b[j]) return std.math.order(a[i], b[j]);
+        i += 1;
+        j += 1;
+    }
+    return std.math.order(a.len - i, b.len - j);
+}
+
+/// The run of digits at `at.*`, less its leading zeros, `at.*` moved past it.
+fn digitRun(s: []const u8, at: *usize) []const u8 {
+    while (at.* < s.len and s[at.*] == '0') at.* += 1;
+    const start = at.*;
+    while (at.* < s.len and std.ascii.isDigit(s[at.*])) at.* += 1;
+    return s[start..at.*];
+}
+
 test "tracks in order, disc before track" {
     try std.testing.expectEqual([2]u32{ 1, 4 }, order("4"));
     try std.testing.expectEqual([2]u32{ 2, 1 }, order("2-1"));
     try std.testing.expect(order("intro")[0] == std.math.maxInt(u32));
     try std.testing.expectEqual([2]u32{ 1, 4 }, order("4~2"));
+}
+
+test "numbers as numbers" {
+    try std.testing.expectEqual(std.math.Order.lt, natural("part-2", "part-10"));
+    try std.testing.expectEqual(std.math.Order.gt, natural("part-10", "part-9"));
+    try std.testing.expectEqual(std.math.Order.eq, natural("part-02", "part-2"));
+    try std.testing.expectEqual(std.math.Order.lt, natural("part", "part-1"));
+    try std.testing.expectEqual(std.math.Order.lt, natural("a-9-b", "a-10-a"));
+    try std.testing.expectEqual(std.math.Order.lt, natural("epilogue", "prologue"));
+    try std.testing.expectEqual(std.math.Order.lt, natural("0", "00000000000000000000000000001"));
+}
+
+test "tracks without numbers play by name, numbers as numbers" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Untagged, named alone: "Part 2" before "Part 10", numbered tracks first.
+    var named: [4][]const u8 = undefined;
+    for (&named, [_][]const u8{ "Part 10.mp3", "Part 2.mp3", "01 Prologue.mp3", "Part 1.mp3" }) |*k, name| {
+        const path = try std.mem.concat(a, u8, &.{ "Hugh Howey/Wool/", name });
+        k.* = (try keysOf(a, .{ .codec = .mp3 }, hints(path))).?.track;
+    }
+    std.mem.sort([]const u8, &named, {}, struct {
+        fn lt(_: void, x: []const u8, y: []const u8) bool {
+            return playsBefore(x, y);
+        }
+    }.lt);
+    try std.testing.expectEqualStrings("1", lastPart(named[0]));
+    try std.testing.expectEqualStrings("part-1", lastPart(named[1]));
+    try std.testing.expectEqualStrings("part-2", lastPart(named[2]));
+    try std.testing.expectEqualStrings("part-10", lastPart(named[3]));
+}
+
+test "untagged tracks numbered by their files' names play by number" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var numbered_: [4][]const u8 = undefined;
+    for (&numbered_, [_][]const u8{ "10 Ten.mp3", "2 Two.mp3", "1-03 Three.mp3", "2-01 Disc Two.mp3" }) |*k, name| {
+        const path = try std.mem.concat(a, u8, &.{ "Hugh Howey/Wool/", name });
+        k.* = (try keysOf(a, .{ .codec = .mp3 }, hints(path))).?.track;
+    }
+    std.mem.sort([]const u8, &numbered_, {}, struct {
+        fn lt(_: void, x: []const u8, y: []const u8) bool {
+            return playsBefore(x, y);
+        }
+    }.lt);
+    try std.testing.expectEqualStrings("2", lastPart(numbered_[0]));
+    try std.testing.expectEqualStrings("3", lastPart(numbered_[1]));
+    try std.testing.expectEqualStrings("10", lastPart(numbered_[2]));
+    try std.testing.expectEqualStrings("2-1", lastPart(numbered_[3]));
 }
 
 /// Lowercase ASCII letters and digits, accents folded, apostrophes and

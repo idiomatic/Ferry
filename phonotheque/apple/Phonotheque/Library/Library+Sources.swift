@@ -24,14 +24,15 @@ struct Source: Identifiable, Equatable {
     /// (`Reach`).
     let owner: String?
 
+    /// Its server, then its folders, as a person reads them, as Freight
+    /// gives them (`shown`'s parts): a device's own folder by where its
+    /// device serves it now, its last folder as its owner names it.
+    let path: [String]
+
     /// As people read it: its server (without `.local` or a port) and its
-    /// folders, decoded ("sulaco › Audio › Audiobook").
-    var shown: String {
-        guard let u = URL(string: url) else { return url }
-        let host = (u.host() ?? url).replacing(/\.local$/, with: "")
-        let folders = u.path(percentEncoded: false).split(separator: "/").map(String.init)
-        return ([host] + folders).joined(separator: " › ")
-    }
+    /// folders, decoded ("sulaco › Audio › Audiobook"; a Mac's
+    /// transcripts, "hal › Transcripts").
+    var shown: String { path.joined(separator: " › ") }
 
     var isDownloads: Bool { origin == FREIGHT_SOURCE_DOWNLOADS }
 
@@ -60,7 +61,8 @@ extension Library {
                 last: s.last,
                 lastAt: s.last_ms == 0 ? nil : Date(timeIntervalSince1970: Double(s.last_ms) / 1000),
                 lastCause: cause.isEmpty ? nil : cause,
-                owner: s.owner.map { String(cString: $0) }
+                owner: s.owner.map { String(cString: $0) },
+                path: UnsafeBufferPointer(start: s.path, count: s.path_count).compactMap { $0.map { String(cString: $0) } }
             )
         }
         return all.filter { !$0.isDownloads } + all.filter(\.isDownloads)
@@ -83,6 +85,13 @@ extension Library {
     /// if it's a source's already (`FERRY_ERROR_SOURCE_EXISTS`).
     func addMovedServer(_ source: String, to url: String) throws {
         try withFreight { freight_add_moved_source($0, source, url) }
+    }
+
+    /// Names a source as its owner calls it (Freight's
+    /// `freight_name_source`), as its address can't put it; only this
+    /// device's own sources' names count.
+    func nameSource(_ source: String, _ name: String) throws {
+        try withFreight { freight_name_source($0, source, name) }
     }
 
     func setSkips(_ source: String, _ skips: [String]) throws {

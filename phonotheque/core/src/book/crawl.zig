@@ -409,18 +409,11 @@ fn transcriptOf(arena: std.mem.Allocator, path: []const u8, book_of_dir: *const 
 }
 
 /// Whether the track at key `a` (its file at `a_path`) plays before `b`'s,
-/// as a variant's tracks play (`keys.order`, then key), variants by key,
-/// then path.
+/// as a variant's tracks play (`keys.playsBefore`), variants by key, then
+/// path.
 fn firstPlayed(a: []const u8, a_path: []const u8, b: []const u8, b_path: []const u8) bool {
-    const oa = keys.order(std.fs.path.basenamePosix(a));
-    const ob = keys.order(std.fs.path.basenamePosix(b));
-    if (oa[0] != ob[0]) return oa[0] < ob[0];
-    if (oa[1] != ob[1]) return oa[1] < ob[1];
-    return switch (std.mem.order(u8, a, b)) {
-        .lt => true,
-        .gt => false,
-        .eq => std.mem.lessThan(u8, a_path, b_path),
-    };
+    if (std.mem.eql(u8, a, b)) return std.mem.lessThan(u8, a_path, b_path);
+    return keys.playsBefore(a, b);
 }
 
 fn dirOf(path: []const u8) []const u8 {
