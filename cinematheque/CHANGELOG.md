@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* The Mac's sharing switch moved to Settings › Sources, where it shares only this Mac's folders and downloads on your network (Share this Mac's folders and downloads on your network, on by default); off, only this Mac plays them, and other devices show them away. Catching up with your other devices no longer has a switch: every device serves it while Cinematheque is open, so the Mac's Devices section and the iPhone's and Apple TV's Share While Open are gone. If you'd turned sharing off, your folders stay unshared.
 * A device's shared folders and downloads are read without a token, as a NAS's are: anyone on the network who reaches their port can read them, as can the command-line app's `serve --media`, refused only by a host another site could take; VLC is handed a copy's plain URL. A device on this version reading folders served by an earlier one, which still demands a token, can't until that device updates too.
 * Fixed: the command-line app's logs showed what they quoted (a path, an address, a title) as given; they're shown as its output is, by Ferry's `ferry.cli.logFn`.
 * Fixed: on the Mac's Downloaded shelf, a coming season's ring deleted its episodes already here; it now stops only what's coming (the series' choice becoming Nothing, as choosing Nothing does), leaving what's here.

@@ -4,8 +4,9 @@
 // added as it's first served, so the library's devices read and download
 // the transcripts this Mac makes): each at /<its name>/, by this device's
 // port-free address (`pqdevice://<device>/<name>/`), so a new port is one
-// field, not every copy written again; to anyone reaching the port, by a
-// host no other site can take (no policy). Kept, by library, in this Mac's
+// field, not every copy written again; to anyone on its network reaching
+// the port, by a host no other site can take (no policy), or to this Mac
+// alone (`sharingFolders`, Settings › Sources). Kept, by library, in this Mac's
 // preferences, as Cinematheque keeps its own.
 
 import CFerry
@@ -119,12 +120,20 @@ extension Sharing {
         return x.hasPrefix(y) || y.hasPrefix(x)
     }
 
-    /// Serves this Mac's folders and downloads on Freight's port, where
-    /// Freight records it's reached (this Mac's name on the network);
-    /// changed in place if served already, so a crawl under way finishes.
+    /// Serves this Mac's folders, downloads, and transcripts on Freight's
+    /// port, where Freight records it's reached (this Mac's name on the
+    /// network): shared, to anyone on its network, as a NAS's; else to this
+    /// Mac alone, at loopback, other devices finding them away. Changed in
+    /// place if served already to the same, so a crawl under way finishes;
+    /// served again to change whom.
     func serveFolders() {
         #if os(macOS)
         guard hasLibrary, let collection = library.collection else { return }
+        let audience = sharingFolders ? FREIGHT_NETWORK : FREIGHT_THIS_DEVICE
+        if let server = foldersServer, foldersAudience != audience {
+            freight_stop_serving(server)
+            foldersServer = nil
+        }
         loadFolders()
         var mounts = folders.map { ($0.prefix, $0.path) }
         if let dir = downloads?.dir {
@@ -140,13 +149,25 @@ extension Sharing {
             if freight_set_folders(server, cFolders, cFolders.count) != 0 { say("Couldn't serve this Mac's folders: \(reason(CoreError())).") }
             return
         }
-        guard let server = freight_serve(collection, Self.localHost, cFolders, cFolders.count, nil, nil) else {
+        guard let server = freight_serve(collection, Self.localHost, cFolders, cFolders.count, audience, nil, nil) else {
             return say("Couldn't serve this Mac's folders: \(reason(CoreError())).")
         }
+        let changedAudience = foldersAudience != audience
         foldersServer = server
+        foldersAudience = audience
         keepTranscriptsSource()
+        // Where its own folders are reached now (loopback, or its name),
+        // which `Reach` lets in, and its books' copies with them.
+        if changedAudience {
+            reach(library.sources())
+            reread()
+            changed?()
+        }
         #endif
     }
+
+    /// Where whether this Mac's folders are shared is kept.
+    static let sharingFoldersKey = "sharingFolders"
 
     func stopServingFolders() {
         if let server = foldersServer { freight_stop_serving(server) }

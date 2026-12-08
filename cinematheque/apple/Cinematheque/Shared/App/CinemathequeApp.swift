@@ -168,7 +168,7 @@ private struct PhaseWatcher: View {
                 library.active = phase == .active
                 if phase == .background {
                     library.stopServing()
-                } else if phase == .active, library.sharing, library.servingPort == nil {
+                } else if phase == .active, library.servingPort == nil {
                     library.serve()
                 }
                 #endif

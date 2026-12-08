@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* A device's folders can be served to it alone (`freight_serve`'s `FreightAudience`: `FREIGHT_NETWORK`, as before, or `FREIGHT_THIS_DEVICE`), bound to loopback, so other devices find its sources away, as when its app's closed, while it reaches them itself at loopback. FreightKit's `SourcesPane` takes the app's sections above its list too (`above:`).
 * A device's shared folders are read without a token, as a NAS's are: anyone who reaches their port can list and read them, refused only a `Host` another site could take (an address, `localhost`, this computer's own name, or the name the app records them at), so a site can't read them through a browser. Crawls send no `x-ferry-token`, copies' URLs carry no `?ferry=`, and `FREIGHT_TOKEN` is gone from `FreightAccess`. A device on this build reading folders served by an earlier one, which still demands a token, is refused until that device updates.
 * Fixed: reading a copy's file by range had a deadline for each request but none for the whole read; it's 2 minutes in all now (`read_ms`), after which the file is read again next time.
 * Fixed: a download tried again in a pass kept each attempt's allocations until the pass ended, and could be tried again as often as its size allowed; each attempt's are freed as it ends, and a file's tried again 64 times a pass at most.

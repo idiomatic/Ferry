@@ -33,6 +33,19 @@ final class Sharing {
     var folders: [Folder] = []
     @ObservationIgnored var foldersServer: OpaquePointer?
     @ObservationIgnored var loadedFoldersKey: String?
+    #if os(macOS)
+    /// Whether this Mac's folders, downloads, and transcripts are served to
+    /// its network while the app runs, else to this Mac alone: on unless
+    /// turned off (Sharing+Folders.swift).
+    var sharingFolders = UserDefaults.standard.object(forKey: Sharing.sharingFoldersKey) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(sharingFolders, forKey: Self.sharingFoldersKey)
+            if foldersServer != nil { serveFolders() }
+        }
+    }
+    /// To whom the folders' server serves, while it does.
+    @ObservationIgnored var foldersAudience = FREIGHT_NETWORK
+    #endif
     /// The last sync's outcome logged, so a minute's alike isn't again.
     @ObservationIgnored private var lastSyncLogged: String?
     /// The books on any list, as their rows' stars show.
@@ -122,7 +135,7 @@ final class Sharing {
 
     /// Tells `Reach` the sources this device wrote, the only ones its own
     /// network serves covers, tracks, and transcripts from.
-    private func reach(_ sources: [Source]) {
+    func reach(_ sources: [Source]) {
         Reach.shared.update(own: sources.filter { $0.owner != nil && $0.owner == status?.device }.map { $0.address ?? $0.url })
     }
 

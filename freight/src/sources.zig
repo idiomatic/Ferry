@@ -19,7 +19,9 @@
 //!   now, from that device alone.
 //!
 //! This device's own (local, never synced): `snapshot:<source>`, its last
-//! listing; `crawl:<source>`, how its last crawl here went (`LastCrawl`).
+//! listing; `crawl:<source>`, how its last crawl here went (`LastCrawl`);
+//! `folders/here`, where it reaches its own sources while it serves them
+//! to itself alone (`here_key`).
 
 const std = @import("std");
 const Io = std.Io;
@@ -531,6 +533,13 @@ pub fn recordServed(c: *api.Collection, arena: std.mem.Allocator, served: []cons
     try c.setField(key, "address", served);
 }
 
+/// This device's own value of where it reaches its own sources while its
+/// server serves them to it alone (`server.Audience.this_device`): its
+/// loopback address (`http://127.0.0.1:<port>/`), absent while they're
+/// served to its network, as other devices reach them, at its `servers/`
+/// address.
+pub const here_key = "folders/here";
+
 /// This device's own value of its folders' mounts on network volumes (a
 /// NAS's share mounted here), one a line, as its server records them.
 pub const network_key = "folders/network";
@@ -584,6 +593,12 @@ pub fn sources(freight: Freight, arena: std.mem.Allocator) ![]Source {
     var out: std.ArrayList(Source) = .empty;
     const sc = freight.app.device_scheme;
     var served: std.AutoHashMapUnmanaged([32]u8, ?[]const u8) = .empty;
+    // This device's own, while it serves them to itself alone.
+    const here: ?[]const u8 = db.getLocal(arena, here_key) catch |e| switch (e) {
+        error.NoSuchKey => null,
+        else => return e,
+    };
+    if (here) |at| try served.put(arena, try suiteOf(db).store.device(), at);
     var shown: std.ArrayList([]const u8) = .empty;
     for (try scanAll(db, arena, key_prefix, &.{})) |e| {
         if (e.key.len != key_prefix.len + 16) continue;

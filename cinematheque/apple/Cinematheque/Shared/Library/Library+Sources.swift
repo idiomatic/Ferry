@@ -313,15 +313,15 @@ extension Library {
     }
 
     /// Serves this library to devices (their syncs, so this device's changes,
-    /// such as progress, reach them), and a Mac's folders and downloads,
-    /// while the app runs and shares (`sharing`), each on the port it served
-    /// on last (Ferry and Freight keep them), so devices that knew it find
-    /// it there; serving again (a folder added, moved, or gone) goes on, the
-    /// folders changed in place.
+    /// such as progress, reach them) while the app runs, and a Mac's folders
+    /// and downloads, to its network or to itself alone (`sharingFolders`),
+    /// each on the port it served on last (Ferry and Freight keep them), so
+    /// devices that knew it find it there; serving again (a folder added,
+    /// moved, or gone) goes on, the folders changed in place.
     func serve() { Perf.span("serve") { serveTimed() } }
 
     private func serveTimed() {
-        guard sharing, let handle, hasLibrary else { return }
+        guard let handle, hasLibrary else { return }
         loadFolders()
         // Which folders are there, looked at off the main thread (a hung
         // share holds a stat), those come or gone crawled.
@@ -351,14 +351,19 @@ extension Library {
             servingPort = nil
             return report(.serve, "Couldn't share the library with your other devices: \(Self.reason(failure)).")
         }
+        servingPort = Int(port)
         #if os(macOS)
+        let before = foldersAudience
         guard serveFolders() else {
-            let failure = Failure.last()
-            stopServing()
-            return report(.serve, "Couldn't share the library with your other devices: \(Self.reason(failure)).")
+            return report(.serve, "Couldn't serve this Mac's folders: \(Self.reason(Failure.last())).")
+        }
+        // Served to another audience: where its own folders are reached
+        // now (loopback, or its name), its copies' URLs and `Reach` too.
+        if foldersAudience != before {
+            dirty = true
+            reread()
         }
         #endif
-        servingPort = Int(port)
         report(.serve, nil)
         nameFolders()
         #if os(macOS)
@@ -367,20 +372,28 @@ extension Library {
     }
 
     #if os(macOS)
-    /// This Mac's folders and downloads, on Freight's port, to anyone
-    /// reaching it (no policy: by a host no other site can take), where
-    /// Freight records it's reached, at this Mac's name; changed in place
-    /// if served already, so a crawl under way finishes.
+    /// This Mac's folders and downloads, on Freight's port, where Freight
+    /// records it's reached, at this Mac's name: shared, to anyone on its
+    /// network (no policy: by a host no other site can take), as a NAS's;
+    /// else to this Mac alone, at loopback, other devices finding them
+    /// away. Changed in place if served already to the same, so a crawl
+    /// under way finishes; served again to change whom.
     private func serveFolders() -> Bool {
         guard let collection = collection() else { return false }
         if downloads == nil { reloadDownloads() }
         try? FileManager.default.createDirectory(atPath: downloadsDir, withIntermediateDirectories: true)
+        let audience = sharingFolders ? FREIGHT_NETWORK : FREIGHT_THIS_DEVICE
+        if let server = foldersServer, foldersAudience != audience {
+            freight_stop_serving(server)
+            foldersServer = nil
+        }
         let mounts = folders.map { ($0.prefix, $0.path) } + [(Self.downloadsPrefix, downloadsDir)]
         return withCStrings(mounts.flatMap { [$0.0, $0.1] }) { strings, _ in
             let cFolders = mounts.indices.map { FreightFolder(prefix: strings![2 * $0], path: strings![2 * $0 + 1]) }
             if let server = foldersServer { return freight_set_folders(server, cFolders, cFolders.count) == 0 }
-            guard let server = freight_serve(collection, Self.localHost, cFolders, cFolders.count, nil, nil) else { return false }
+            guard let server = freight_serve(collection, Self.localHost, cFolders, cFolders.count, audience, nil, nil) else { return false }
             foldersServer = server
+            foldersAudience = audience
             return true
         }
     }

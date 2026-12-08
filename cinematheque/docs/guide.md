@@ -67,7 +67,7 @@ A source is a folder of videos your devices can reach over your network. The eas
 
 ### A folder
 
-* **On a Mac,** choose Add Folder… in Settings › Sources: a folder on the Mac, on a drive plugged into it, or on a NAS share mounted in Finder. While the app runs, it shares the folder with your other devices, which play from it.
+* **On a Mac,** choose Add Folder… in Settings › Sources: a folder on the Mac, on a drive plugged into it, or on a NAS share mounted in Finder. While the app runs, it shares the folder with your other devices, which play from it. Anyone on your network can play it, as from a NAS; to keep your folders and downloads to the Mac, turn off Share this Mac's folders and downloads on your network, above the list. Your other devices then show them away, though they still catch up with the Mac.
 * **Anywhere else,** on macOS or Linux, the command-line app shares a folder, then adds it:
 
   ```sh

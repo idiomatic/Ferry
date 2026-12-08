@@ -441,8 +441,14 @@ fn foldersOf(arena: std.mem.Allocator, folders: ?[*]const c.FreightFolder, count
     return given;
 }
 
-export fn freight_serve(collection: ?*Collection, host: ?[*:0]const u8, folders: ?[*]const c.FreightFolder, count: usize, policy: c.FreightPolicy, context: ?*anyopaque) ?*Server {
+comptime {
+    std.debug.assert(c.FREIGHT_NETWORK == @backingInt(freight.server.Audience.network));
+    std.debug.assert(c.FREIGHT_THIS_DEVICE == @backingInt(freight.server.Audience.this_device));
+}
+
+export fn freight_serve(collection: ?*Collection, host: ?[*:0]const u8, folders: ?[*]const c.FreightFolder, count: usize, audience: c.FreightAudience, policy: c.FreightPolicy, context: ?*anyopaque) ?*Server {
     const col = collection orelse return fail(?*Server, error.InvalidArgument, null);
+    const reach = std.enums.fromInt(freight.server.Audience, audience) orelse return fail(?*Server, error.InvalidArgument, null);
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     const at = cresult.span(host) catch |e| return fail(?*Server, e, null);
@@ -450,7 +456,10 @@ export fn freight_serve(collection: ?*Collection, host: ?[*:0]const u8, folders:
     // The app's policy, as C calls it, behind one of the server's own.
     const p = gpa.create(CPolicy) catch |e| return fail(?*Server, e, null);
     p.* = .{ .function = policy, .context = context };
-    const options: freight.server.Options = if (policy != null) .{ .policy = .{ .context = p, .function = CPolicy.access } } else .{};
+    const options: freight.server.Options = .{
+        .policy = if (policy != null) .{ .context = p, .function = CPolicy.access } else null,
+        .audience = reach,
+    };
     const s = Server.open(col, at, given, options) catch |e| {
         gpa.destroy(p);
         return fail(?*Server, e, null);

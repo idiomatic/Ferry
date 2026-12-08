@@ -156,7 +156,7 @@ private struct PersonPage: View {
 }
 
 /// This person's devices, this one first, each opening its own page (its
-/// name, and removing it); then adding one, by its code, and sharing.
+/// name, and removing it); then adding one, by its code.
 private struct DevicesPage: View {
     @Environment(Library.self) private var library
     /// A device being removed, once confirmed.
@@ -176,10 +176,6 @@ private struct DevicesPage: View {
                 }
             }
             NewDevices.device
-            SettingsSection(footer: "While Cinematheque is open, your other devices catch up with this \(ThisDevice.kind) directly, so what you watch here reaches them at once.") {
-                Toggle("Share While Open", isOn: Bindable(library).sharing)
-                    .explained()
-            }
         }
         .confirmsRemoving(device: $removing, library)
     }

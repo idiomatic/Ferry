@@ -394,16 +394,33 @@ final class Library {
     @ObservationIgnored var servingTurn: Task<Void, Never>?
     @ObservationIgnored var servingAsks = 0
     /// Freight's server of this device's folders, while it
-    /// serves (`freight_serve`).
+    /// serves (`freight_serve`), and to whom.
     @ObservationIgnored var foldersServer: OpaquePointer?
-    /// Whether this device shares the library (serves it) while the app
-    /// runs: on unless turned off.
-    var sharing = UserDefaults.standard.object(forKey: "sharing") as? Bool ?? true {
+    @ObservationIgnored var foldersAudience = FREIGHT_NETWORK
+    #if os(macOS)
+    /// Whether this Mac's folders and downloads are served to its network
+    /// while the app runs, else to this Mac alone: on unless turned off.
+    var sharingFolders = Library.sharingFoldersAtLaunch() {
         didSet {
-            UserDefaults.standard.set(sharing, forKey: "sharing")
-            if sharing { serve() } else { stopServing() }
+            UserDefaults.standard.set(sharingFolders, forKey: Self.sharingFoldersKey)
+            if servingPort != nil { serve() }
         }
     }
+
+    private static let sharingFoldersKey = "sharingFolders"
+
+    /// Sharing folders as kept, else as the earlier "sharing" was kept
+    /// (which turned off serving the library and its folders both), so one
+    /// who'd turned that off keeps their folders unshared.
+    private static func sharingFoldersAtLaunch() -> Bool {
+        let defaults = UserDefaults.standard
+        if let kept = defaults.object(forKey: sharingFoldersKey) as? Bool { return kept }
+        let earlier = defaults.object(forKey: "sharing") as? Bool ?? true
+        defaults.set(earlier, forKey: sharingFoldersKey)
+        defaults.removeObject(forKey: "sharing")
+        return earlier
+    }
+    #endif
 
     // Stored for Library+Downloads.swift.
     #if os(macOS)

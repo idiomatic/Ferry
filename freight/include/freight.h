@@ -323,10 +323,15 @@ int freight_unwant(FreightFetcher *fetcher, const char *key);
 // request with its mount and where it came from (from, its address, and
 // local, whether it's this computer's): anyone (FREIGHT_OPEN) or no one
 // (FREIGHT_REFUSED); with no policy, anyone.
-// The policy is called from the server's threads. Long, but returns once
-// listening, on the port it last served on (this device's own), else any
-// free port, recording where, at host (this device's, as only the app knows
-// it: "hal.local"), for the library's devices. On the collection's thread.
+// The policy is called from the server's threads. Served to its network
+// (FREIGHT_NETWORK), every address bound, as a NAS's; or to this device
+// alone (FREIGHT_THIS_DEVICE), loopback bound, so other devices can't
+// connect and see its sources away, as when the app's closed, while this
+// device reaches them at loopback (sources' address); served again (stop,
+// then serve) to change it. Long, but returns once listening, on the port
+// it last served on (this device's own), else any free port, recording
+// where, at host (this device's, as only the app knows it: "hal.local"),
+// for the library's devices. On the collection's thread.
 // freight_set_folders serves others from then on, on the same port,
 // requests under way finishing.
 typedef struct FreightServer FreightServer;
@@ -339,7 +344,11 @@ typedef enum {
     FREIGHT_REFUSED,
 } FreightAccess;
 typedef FreightAccess (*FreightPolicy)(void *context, const char *mount, const char *from, bool local);
-FreightServer *freight_serve(FerryCollection *collection, const char *host, const FreightFolder *folders, size_t count, FreightPolicy policy, void *context);
+typedef enum {
+    FREIGHT_NETWORK = 0,
+    FREIGHT_THIS_DEVICE,
+} FreightAudience;
+FreightServer *freight_serve(FerryCollection *collection, const char *host, const FreightFolder *folders, size_t count, FreightAudience audience, FreightPolicy policy, void *context);
 int freight_set_folders(FreightServer *server, const FreightFolder *folders, size_t count);
 int freight_server_port(FreightServer *server);
 void freight_stop_serving(FreightServer *server);

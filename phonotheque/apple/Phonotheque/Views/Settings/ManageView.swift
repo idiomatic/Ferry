@@ -15,7 +15,7 @@ struct ManageView: View {
         TabView {
             Tab("People", systemImage: "person.2") { pane { PeoplePane($0) } }
             Tab("Devices", systemImage: "laptopcomputer.and.iphone") { pane { DevicesPane($0) } }
-            Tab("Sources", systemImage: "externaldrive.connected.to.line.below") { pane { SourcesPane($0) { LookingSection() } } }
+            Tab("Sources", systemImage: "externaldrive.connected.to.line.below") { pane { SourcesPane($0) { FolderSharingSection() } more: { LookingSection() } } }
             Tab("Downloads", systemImage: "arrow.down.circle") { pane { _ in DownloadsSettings() } }
             Tab("Transcripts", systemImage: "text.quote") { TranscriptsPane() }
         }

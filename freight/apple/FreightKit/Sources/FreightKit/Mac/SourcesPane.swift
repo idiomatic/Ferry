@@ -6,10 +6,13 @@ import UniformTypeIdentifiers
 
 /// Settings' Sources: the library's sources (devices' downloads aside,
 /// theirs to manage) as System Settings' Login Items lists, each opening
-/// its sheet; Add Folder, Add Server, and − at its foot; and the app's own
-/// sections after (`more`: when it looks, and looking now).
-public struct SourcesPane<Model: SourcesModel, More: View>: View {
+/// its sheet; Add Folder, Add Server, and − at its foot; the app's own
+/// sections before it (`above`: sharing this Mac's folders, its switch
+/// above them as System Settings' File Sharing has it) and after (`more`:
+/// when it looks, and looking now).
+public struct SourcesPane<Model: SourcesModel, Above: View, More: View>: View {
     let model: Model
+    let above: Above
     let more: More
     @State private var selection: Model.Source.ID?
     @State private var editing: Model.Source?
@@ -17,8 +20,9 @@ public struct SourcesPane<Model: SourcesModel, More: View>: View {
     @State private var addingServer = false
     @State private var choosingFolder = false
 
-    public init(_ model: Model, @ViewBuilder more: () -> More) {
+    public init(_ model: Model, @ViewBuilder above: () -> Above, @ViewBuilder more: () -> More) {
         self.model = model
+        self.above = above()
         self.more = more()
     }
 
@@ -27,6 +31,7 @@ public struct SourcesPane<Model: SourcesModel, More: View>: View {
         let shown = model.sources.filter { !$0.isDownloads }
         let words = model.sourceWords
         Form {
+            above
             // The list, and at its foot Add Folder, Add Server, and −, as
             // System Settings' Login Items has.
             Section {

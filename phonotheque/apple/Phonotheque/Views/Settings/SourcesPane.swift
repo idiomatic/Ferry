@@ -99,7 +99,26 @@ extension Sharing: SourcesModel {
     }
 }
 
-/// Sources' second section: Look for New Books, as File › Look for New
+/// Sources' first section: this Mac's folders, downloads, and transcripts
+/// shared on its network, as a NAS's are, or kept to this Mac, above the
+/// folders it shares, as System Settings' File Sharing has its switch above
+/// its shared folders.
+struct FolderSharingSection: View {
+    @Environment(Model.self) private var model
+
+    var body: some View {
+        if let sharing = model.sharing {
+            Section {
+                Toggle("Share this Mac’s folders, downloads, and transcripts on your network", isOn: Bindable(sharing).sharingFolders)
+            } footer: {
+                // One note, on or off, so nothing shifts as it's switched.
+                Text("Lets your other devices and the library’s people listen to them while Phonotheque is open; off, only this Mac can. Anyone on this network can listen to them, as from a NAS. Either way, your other devices and the library’s people catch up with this Mac whenever Phonotheque is open.")
+            }
+        }
+    }
+}
+
+/// Sources' last section: Look for New Books, as File › Look for New
 /// Books does, at the row's end, as System Settings' buttons of a section
 /// are; when it last did (or that it's looking) at its start, as Mail says
 /// it.

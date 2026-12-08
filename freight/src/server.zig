@@ -1,7 +1,7 @@
 //! This device's own folders, served as its sources on a port of their own
-//! (Ferry's answers syncs), to anyone reaching it by a host no other site
-//! can take, each request answered as the app's policy says (access.zig);
-//! refused, 403.
+//! (Ferry's answers syncs), to its network or to itself alone (`Audience`),
+//! to anyone reaching it by a host no other site can take, each request
+//! answered as the app's policy says (access.zig); refused, 403.
 
 const std = @import("std");
 const Io = std.Io;
@@ -17,8 +17,20 @@ pub const Policy = access.Policy;
 /// `/downloads/`), and the folder.
 pub const Folder = folders_.Mount;
 
+/// Who can reach a device's folders; as freight.h's `FreightAudience`.
+pub const Audience = enum(u8) {
+    /// Its network: every address bound, reached where it records it
+    /// serves (`servers/<device>/`), as a NAS's.
+    network,
+    /// This device alone: loopback bound, so another device can't connect
+    /// (its sources away there, as when its app's closed), this one reaching
+    /// them at loopback (`sources.here_key`).
+    this_device,
+};
+
 pub const Options = struct {
     policy: ?Policy = null,
+    audience: Audience = .network,
 };
 
 pub const Server = struct {
@@ -39,7 +51,8 @@ pub const Server = struct {
     /// last served on (this device's own, `port_key`), else any free port,
     /// its requests answered as the app's policy says, and records where,
     /// at `host` (this device's, as only the app knows it: `hal.local`),
-    /// for the library's devices. On the collection's thread.
+    /// for the library's devices; served to this device alone, also where
+    /// it reaches them itself. On the collection's thread.
     pub fn open(c: *api.Collection, host: []const u8, folders: []const Folder, options: Options) api.Error!*Server {
         var arena_state: std.heap.ArenaAllocator = .init(c.suite.gpa);
         defer arena_state.deinit();
@@ -53,6 +66,10 @@ pub const Server = struct {
         var buf: [8]u8 = undefined;
         const port_text = std.fmt.bufPrint(&buf, "{d}", .{s.port()}) catch unreachable;
         if (last != s.port()) try c.setLocal(port_key, port_text);
+        switch (options.audience) {
+            .network => try c.removeLocal(here_key),
+            .this_device => try c.setLocal(here_key, std.fmt.allocPrint(arena, "http://{s}:{s}/", .{ loopback, port_text }) catch return error.OutOfMemory),
+        }
         try @import("api.zig").setServedAddress(c, std.fmt.allocPrint(arena, "http://{s}:{s}/", .{ host, port_text }) catch return error.OutOfMemory);
         try recordNetwork(c, folders);
         return s;
@@ -75,6 +92,9 @@ pub const Server = struct {
 
     /// This device's own value of the port its folders were last served on.
     pub const port_key = "folders/port";
+    const here_key = @import("sources.zig").here_key;
+    /// Where it listens, and is reached, served to this device alone.
+    const loopback = "127.0.0.1";
 
     fn openOn(c: *api.Collection, at_port: ?u16, name: []const u8, folders: []const Folder, options: Options) api.Error!*Server {
         const gpa = c.suite.gpa;
@@ -88,7 +108,10 @@ pub const Server = struct {
         s.host = .{
             .io = c.suite.io,
             .gpa = gpa,
-            .options = .{ .host = "::", .port = at_port orelse 0, .fallback = true, .answers = .{ .http = .{ .handler = s.folders.handler() } } },
+            .options = .{ .host = switch (options.audience) {
+                .network => "::",
+                .this_device => loopback,
+            }, .port = at_port orelse 0, .fallback = true, .answers = .{ .http = .{ .handler = s.folders.handler() } } },
         };
         s.host.start() catch |e| return @import("api.zig").wrap(e);
         return s;
@@ -179,6 +202,38 @@ test "a device's own folder named with a space is crawled by its source's URL" {
     const source = (try freight_api.sources(f, arena))[0];
     const crawled = try freight_api.crawlSource(f, arena, source.id);
     try std.testing.expect(crawled.outcome == .crawled);
+}
+
+test "folders served to this device alone are reached at loopback, here alone; served to the network, where it records" {
+    const io = std.testing.io;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const sources_ = @import("sources.zig");
+    const freight_api = @import("api.zig");
+    var t = try sources_.Testing.open(arena, io);
+    defer t.close();
+    const f = t.freight();
+    const folder = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}/shows", .{t.tmp.sub_path});
+    try t.tmp.dir.createDirPath(io, "shows");
+    try t.tmp.dir.writeFile(io, .{ .sub_path = "shows/Daisy.smp", .data = "daisy" });
+    const mounts: []const Folder = &.{.{ .prefix = "shows", .path = folder }};
+    _ = try sources_.addSource(f, arena, try @import("url.zig").deviceSource(arena, f.app.device_scheme, try t.suite.store.device(), "/shows/"), &.{});
+    // To itself alone: crawled at loopback, though its name, which other
+    // devices reach it by, isn't served.
+    const alone = try Server.open(t.c, "hal.invalid", mounts, .{ .audience = .this_device });
+    const port = alone.port();
+    const here = try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/shows/", .{port});
+    try std.testing.expectEqualStrings(here, (try freight_api.sources(f, arena))[0].address.?);
+    const source = (try freight_api.sources(f, arena))[0];
+    try std.testing.expect((try freight_api.crawlSource(f, arena, source.id)).outcome == .crawled);
+    alone.close();
+    // To the network: where it records it serves, on the port it kept.
+    const shared = try Server.open(t.c, "hal.invalid", mounts, .{});
+    defer shared.close();
+    try std.testing.expectEqual(port, shared.port());
+    try std.testing.expectEqualStrings(try std.fmt.allocPrint(arena, "http://hal.invalid:{d}/shows/", .{port}), (try freight_api.sources(f, arena))[0].address.?);
+    try std.testing.expectError(error.NoSuchKey, t.c.getLocal(arena, sources_.here_key));
 }
 
 test "an app's policy opens a folder to some and refuses others; any directory's INDEX made as it's asked for" {

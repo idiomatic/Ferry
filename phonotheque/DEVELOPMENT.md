@@ -117,7 +117,7 @@ None open.
 
 From checking the Mac's Settings in a macOS 27.2 VM (Settings' redesign, 2026-12-02):
 
-* **Settings lack Cinematheque's:** a crawl interval (Phonotheque looks only when asked), sharing's toggle (it serves while open), a source's quality and unavailable folders, books counted by source (its count is Freight's copies, files), and choosing the transcripts folder.
+* **Settings lack Cinematheque's:** a crawl interval (Phonotheque looks only when asked), sharing's toggle (it serves syncs while open; its folders' is in Sources), a source's quality and unavailable folders, books counted by source (its count is Freight's copies, files), and choosing the transcripts folder.
 * **A variant's encoding shown by the Apple apps alone:** `Encoding.shown` ([Encoding.swift](apple/Phonotheque/Library/Encoding.swift)) turns a key (`aac-256`) into "AAC 256 kbps" for the book page and Downloads; it belongs in the core, beside `audio/track.zig`'s `encoding`, so the command-line app (which prints keys) and every player show it alike.
 
 ## Open
