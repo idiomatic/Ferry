@@ -1,7 +1,7 @@
 // The iPhone's players: the mini player along the foot (the cover, the
 // book and the chapter playing, play or pause, ahead 30, the book's gauge
 // along its foot), opening the full player: the cover or the transcript
-// (swiped between), the chapter playing as its menu, the chapter's slider,
+// (swiped between, their dots beneath), the chapter playing as its menu, the chapter's slider,
 // the book's gauge and time left, the controls in one row, then speed,
 // sleep, AirPlay, and chapters; while the transcript shows, its Share at
 // the top's end.
@@ -48,6 +48,12 @@ struct FullPlayer: View {
     @State private var cover: PlatformImage?
     @State private var share = TranscriptShare.reading
 
+    /// The pager's page: the cover's 0, the transcript's 1.
+    private var page: Binding<Int> {
+        Binding(get: { model.showingTranscript ? 1 : 0 },
+                set: { page in if (page == 1) != model.showingTranscript { model.toggleTranscript() } })
+    }
+
     var body: some View {
         if let player = model.player, let p = player.playable {
             VStack(spacing: 16) {
@@ -71,9 +77,7 @@ struct FullPlayer: View {
                     Text(why).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
                 }
                 // The cover or the transcript, swiped between.
-                TabView(selection: Binding(
-                    get: { model.showingTranscript ? 1 : 0 },
-                    set: { page in if (page == 1) != model.showingTranscript { model.toggleTranscript() } })) {
+                TabView(selection: page) {
                     CoverView(image: cover, name: p.book.name)
                         .padding(.horizontal, 24)
                         .tag(0)
@@ -96,8 +100,12 @@ struct FullPlayer: View {
                     }
                     .tag(1)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .always))
-                .indexViewStyle(.page(backgroundDisplayMode: .always))
+                // Its dots in a row of their own beneath, as the Home
+                // Screen's and Weather's are, not over the transcript's
+                // foot, where the pager's own would cover its words.
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                PageDots(count: 2, page: page)
+                    .padding(.top, -8)
                 VStack(spacing: 12) {
                     ChaptersMenu(player: player, playable: p, titled: true)
                     ChapterSlider(player: player, playable: p)
@@ -162,6 +170,38 @@ private struct ShareTranscriptButton: View {
                 .accessibilityLabel("Share Transcript")
                 .accessibilityHint(share.unavailable ?? "Reading the transcript")
         }
+    }
+}
+
+/// The pager's page indicator, `UIPageControl` as the pager's own is
+/// (tapped or swiped through, adjustable by VoiceOver), its dots the
+/// label's colors, so they read in light and dark on the plain background.
+private struct PageDots: UIViewRepresentable {
+    let count: Int
+    @Binding var page: Int
+
+    func makeUIView(context: Context) -> UIPageControl {
+        let v = UIPageControl()
+        v.currentPageIndicatorTintColor = .label
+        v.pageIndicatorTintColor = .tertiaryLabel
+        v.hidesForSinglePage = true
+        v.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        v.setContentHuggingPriority(.required, for: .vertical)
+        return v
+    }
+
+    func updateUIView(_ view: UIPageControl, context: Context) {
+        context.coordinator.page = $page
+        view.numberOfPages = count
+        view.currentPage = page
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(page: $page) }
+
+    @MainActor final class Coordinator: NSObject {
+        var page: Binding<Int>
+        init(page: Binding<Int>) { self.page = page }
+        @objc func changed(_ control: UIPageControl) { page.wrappedValue = control.currentPage }
     }
 }
 

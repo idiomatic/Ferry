@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: on the iPhone's full player, the page dots for swiping between the cover and the transcript covered the transcript's last line; they're in a row of their own beneath it.
 * The command-line app's `progress set` records how far you've listened to a book, or marks it finished or unfinished; the README shows the Mac and iPhone apps, on a made-up library.
 * Releases name the commit they're built from, and each file carries signed build provenance, which `gh attestation verify` checks (the storefront's README says how).
 * Settings › Sources on the Mac has a switch, Share this Mac's folders, downloads, and transcripts on your network, on by default; off, only this Mac plays them, and other devices show them away, while they still catch up with this Mac.
