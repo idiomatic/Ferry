@@ -4,6 +4,8 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Fixed: a source moved to another address left its titles without covers until the next look for new videos; they show at once now, and that look carries them to the new address without reading them again.
+* Fixed: a cover was fetched from one copy alone, so a title showed none where that copy was out of reach (another device's source at this device's own network, say) though another source held the same file; the apps and the web client try up to 3 others in turn.
 * Fixed: `sync` to a port that isn't a device's (the web client's, say) waited for good; it says within seconds that nothing answered in time, or at once that what answered isn't a device's (Ferry's fix).
 * [tools/screenshots.sh](tools/screenshots.sh) records the loop again: it clicks Movies, not Watching, syncs the paired device at the port `serve` prints for syncs, and gives both devices the mock's media at an address both may reach; it runs the Mac from the developer's `ferry-macos` layer when there is one, and takes a ready mock library from `CINEMATHEQUE_MOCK`.
 * Releases name the commit they're built from, and each file carries signed build provenance, which `gh attestation verify` checks (the storefront's README says how).

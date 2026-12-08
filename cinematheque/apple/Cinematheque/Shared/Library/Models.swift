@@ -5,9 +5,11 @@ import Foundation
 import FreightKit
 
 extension Cover {
-    /// The core's (`cq_cover`): a byte range of a file in a source.
+    /// The core's (`cq_cover`): a byte range of a file in a source, and
+    /// the same file at others.
     nonisolated init(_ c: cq_cover) {
-        self.init(url: String(cString: c.url), offset: Int(c.offset), length: Int(c.length), stamp: String(cString: c.stamp))
+        let others = (0..<c.other_count).compactMap { c.others[$0].map { String(cString: $0) } }
+        self.init(url: String(cString: c.url), others: others, offset: Int(c.offset), length: Int(c.length), stamp: String(cString: c.stamp))
     }
 }
 

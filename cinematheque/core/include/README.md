@@ -83,7 +83,7 @@ A **tile** (`cq_tile`), a movie or season with this person's progress ([views.zi
 |---|---|
 | `key`, `name`, `year` | The title's; `year` -1 if none |
 | `kind`, `season` | `CQ_MOVIE` or `CQ_SERIES`; a season's number, else -1 |
-| `cover` | NULL or a `cq_cover` (`url`, `offset`, `length`, `stamp`): a byte range, and what changes with it |
+| `cover` | NULL or a `cq_cover` (`url`, `others` and `other_count`, `offset`, `length`, `stamp`): a byte range, the same range at other sources holding the same file (to try in order where `url` can't be had), and what changes with it |
 | `aspect` | The cover's width over height, 0 if unknown |
 | `watched`, `progress`, `elapsed`, `runtime`, `started` | All watched; share played (0 to 1); ms played, of how many; any item begun |
 | `items`, `unavailable` | Item count; every copy unavailable |

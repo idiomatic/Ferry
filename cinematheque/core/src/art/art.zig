@@ -80,7 +80,7 @@ pub const Target = struct {
     is_episode: bool,
 };
 
-fn isImage(path: []const u8) bool {
+pub fn isImage(path: []const u8) bool {
     const ext = std.fs.path.extension(path);
     return std.ascii.eqlIgnoreCase(ext, ".jpg") or std.ascii.eqlIgnoreCase(ext, ".jpeg") or std.ascii.eqlIgnoreCase(ext, ".png");
 }
@@ -108,6 +108,10 @@ pub const Job = struct {
     /// Its item alone, not its title's cover (`planItems`, the sweep of
     /// items no describing read).
     item_only: bool = false,
+    /// A cover whose source is gone from the library, its file unchanged
+    /// at this job's (a source moved, the old removed once the new was
+    /// crawled): recorded at this one, nothing read.
+    carried: ?Cover = null,
 
     /// The file the cover comes from.
     fn imageFile(j: Job) ImageFile {
@@ -149,7 +153,9 @@ pub const Plan = struct {
 /// from a source not crawled now (another drive, a NAS crawled lately)
 /// stays while that source does, unless a better file is crawled (an
 /// image, then an MP4): else a drive's MKVs, crawled alone as it's plugged
-/// in, replaced a NAS's MP4s' covers with none.
+/// in, replaced a NAS's MP4s' covers with none. One whose source is gone
+/// from the library, its file unchanged at one crawled (a source moved), is
+/// carried there, nothing read (`Job.carried`).
 pub fn plan(db: *Db, arena: std.mem.Allocator, crawled: []const Crawled) !Plan {
     var candidates: std.StringArrayHashMapUnmanaged(std.ArrayList(Job)) = .empty;
     for (crawled) |c| {
@@ -249,14 +255,22 @@ pub fn plan(db: *Db, arena: std.mem.Allocator, crawled: []const Crawled) !Plan {
                 // None from an MP4, its title's others not yet tried: again.
                 if (c.length == 0 and isMp4(c.path) and !std.mem.endsWith(u8, c.stamp, tried) and considered.items.len > 1) continue;
                 const stamp = if (std.mem.endsWith(u8, c.stamp, tried)) c.stamp[0 .. c.stamp.len - tried.len] else c.stamp;
-                if (std.mem.eql(u8, c.source, &j.source.id) and std.mem.eql(u8, c.path, src.path) and std.mem.eql(u8, stamp, try j.readStamp(arena))) {
-                    if (c.length > 0 and try fieldValue(db, arena, j.target.title_key, try shapeField(arena, j.target.field)) == null) {
-                        var again = j;
-                        again.shape_for = c;
-                        try jobs.append(arena, again);
-                    } else unchanged += 1;
+                if (!std.mem.eql(u8, c.path, src.path) or !std.mem.eql(u8, stamp, try j.readStamp(arena))) continue;
+                // The same file at another source, its own gone from the
+                // library (moved): carried here, nothing read.
+                if (!std.mem.eql(u8, c.source, &j.source.id)) {
+                    if ((try knownSources(db, arena, &known)).contains(c.source)) continue;
+                    var carried = j;
+                    carried.carried = c;
+                    try jobs.append(arena, carried);
                     continue :next;
                 }
+                if (c.length > 0 and try fieldValue(db, arena, j.target.title_key, try shapeField(arena, j.target.field)) == null) {
+                    var again = j;
+                    again.shape_for = c;
+                    try jobs.append(arena, again);
+                } else unchanged += 1;
+                continue :next;
             }
         };
         // Other MP4s to try for a cover, if its own has none: its own
@@ -271,11 +285,7 @@ pub fn plan(db: *Db, arena: std.mem.Allocator, crawled: []const Crawled) !Plan {
         // from a file as good: kept.
         if (try fieldValue(db, arena, first.target.title_key, first.target.field)) |old| if (Cover.parse(old)) |c| {
             if (!crawled_ids.contains(c.source)) {
-                if (known == null) {
-                    known = .empty;
-                    for (try sources_.sources(freightOf(db), arena)) |s| try known.?.put(arena, try arena.dupe(u8, &s.id), s);
-                }
-                if (known.?.get(c.source)) |at| if (fileRank(c.path) * 2 + @intFromBool(steady(at)) >= rank(best)) {
+                if ((try knownSources(db, arena, &known)).get(c.source)) |at| if (fileRank(c.path) * 2 + @intFromBool(steady(at)) >= rank(best)) {
                     unchanged += 1;
                     continue :next;
                 };
@@ -290,6 +300,15 @@ pub fn plan(db: *Db, arena: std.mem.Allocator, crawled: []const Crawled) !Plan {
         }
     }.less);
     return .{ .jobs = jobs.items, .unchanged = unchanged };
+}
+
+/// The library's sources by ID, read once a plan (`known`).
+fn knownSources(db: *Db, arena: std.mem.Allocator, known: *?std.StringHashMapUnmanaged(sources_.Source)) !*std.StringHashMapUnmanaged(sources_.Source) {
+    if (known.* == null) {
+        known.* = .empty;
+        for (try sources_.sources(freightOf(db), arena)) |s| try known.*.?.put(arena, try arena.dupe(u8, &s.id), s);
+    }
+    return &known.*.?;
 }
 
 fn isMp4(path: []const u8) bool {
@@ -341,6 +360,11 @@ fn describeJob(arena: std.mem.Allocator, client: *std.http.Client, device: [32]u
     const scope = reach.scopeOf(source, device);
     // A device's own source whose device hasn't said where: next crawl.
     if (source.at() == null) return;
+    if (job.carried) |c| {
+        var moved = c;
+        moved.source = &source.id;
+        return writes.append(arena, .{ .key = t.title_key, .field = t.field, .value = try moved.format(arena) });
+    }
     if (job.shape_for) |c| {
         const shape = fetchShape(client, scope, try urlOf(arena, source, c.path), c.offset, c.length) catch |err| {
             try passCanceled(err);
@@ -1095,6 +1119,43 @@ test "a cover from a source not crawled now stays, unless a better file is crawl
     try r.write(5, "t/m/network-effect/2020", "art", try (Cover{ .source = &nas_id, .path = "Network Effect (2020).m4v", .offset = 9, .length = 9, .stamp = "2\tt\t" ++ reads }).format(arena));
     _ = try sources_.removeSource(freightOf(fx.c), arena, &nas_id);
     try std.testing.expectEqual(@as(usize, 1), (try plan(fx.c, arena, &mkv)).jobs.len);
+}
+
+test "a moved source's covers are carried to the new once the old is gone, nothing read" {
+    const io = std.testing.io;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const fx = try Fixture.open(io);
+    defer fx.close();
+    const r = fx.replica();
+    const old_id = try video.addSource(fx.c, "http://nas/tv/", .{});
+    const new_id = try video.addSource(fx.c, "http://nas2/tv/", .{});
+    const new = try sources_.findSource(freightOf(fx.c), arena, &new_id);
+    try r.write(2, "t/m/network-effect/2020", "art", try (Cover{ .source = &old_id, .path = "Network Effect (2020).m4v", .offset = 9, .length = 9, .stamp = "2\tt\t" ++ reads }).format(arena));
+    try r.write(2, "t/m/network-effect/2020", "shape", "667x1000");
+    // The move's crawl of the new, the old still there: kept as it is.
+    const crawled = [_]Crawled{.{ .source = new, .entries = &.{.{ .url = "http://nas2/tv/Network%20Effect%20(2020).m4v", .parent = "http://nas2/tv/", .is_dir = false, .size = 2, .mtime = "t" }} }};
+    const moving = try plan(fx.c, arena, &crawled);
+    try std.testing.expectEqual(@as(usize, 0), moving.jobs.len);
+    try std.testing.expectEqual(@as(usize, 1), moving.unchanged);
+    // The old removed: carried to the new, its range and shape as they were.
+    _ = try sources_.removeSource(freightOf(fx.c), arena, &old_id);
+    const moved = try plan(fx.c, arena, &crawled);
+    try std.testing.expectEqual(@as(usize, 1), moved.jobs.len);
+    try std.testing.expect(moved.jobs[0].carried != null);
+    var client: std.http.Client = .{ .allocator = std.testing.allocator, .io = io };
+    defer client.deinit();
+    const stats = try run(io, fx.c, arena, &client, moved.jobs, .{ .workers = 1 });
+    try std.testing.expectEqual(@as(usize, 0), stats.described + stats.covers + stats.failed);
+    const reads_ = @import("ferry").testkit.internals.reads;
+    const now_ = Cover.parse((try reads_.fieldValue(r, arena, "t/m/network-effect/2020", "art")).?).?;
+    try std.testing.expectEqualStrings(&new_id, now_.source);
+    try std.testing.expectEqual(@as(u64, 9), now_.offset);
+    try std.testing.expectEqualStrings("667x1000", (try reads_.fieldValue(r, arena, "t/m/network-effect/2020", "shape")).?);
+    const settled = try plan(fx.c, arena, &crawled);
+    try std.testing.expectEqual(@as(usize, 0), settled.jobs.len);
+    try std.testing.expectEqual(@as(usize, 1), settled.unchanged);
 }
 
 test "a movie with a poster is described again when its video changes, as a tool adding a sort name changes it" {

@@ -3,16 +3,19 @@ import Foundation
 import ImageIO
 
 /// A cover (art): a byte range of a copy, as an app's content type names
-/// it, fetched by one range request.
+/// it, fetched by one range request: from `url`, else from each of
+/// `others` in turn, the same file at other sources.
 public struct Cover: Hashable, Sendable {
     public let url: String
+    public let others: [String]
     public let offset: Int
     public let length: Int
     /// Changes when the file does.
     public let stamp: String
 
-    public init(url: String, offset: Int, length: Int, stamp: String) {
+    public init(url: String, others: [String] = [], offset: Int, length: Int, stamp: String) {
         self.url = url
+        self.others = others
         self.offset = offset
         self.length = length
         self.stamp = stamp
@@ -49,6 +52,9 @@ public actor ArtCache {
     static let largestPixels = 100_000_000
     /// How long a cover that failed isn't asked for again.
     static let retry: Duration = .seconds(30)
+    /// The most places a cover is tried at, its own included: its others
+    /// are other devices' word.
+    static let mostPlaces = 4
     /// Covers saved between prunings of the disk, besides the launch's.
     static let pruneEvery = 64
 
@@ -122,13 +128,24 @@ public actor ArtCache {
         failed[name] = now
     }
 
-    /// The cover's bytes, from where `reach` allows alone (a redirect
-    /// followed only within its origin, by `Fetching`'s session), and no
-    /// more than the cover, whatever a server sends: its address and range
-    /// are other devices' word. Paced as `FileCache`'s fetches are, a step
-    /// (`Fetching.step`) to answer and one for each mebibyte after.
+    /// The cover's bytes, from its first place that gives them (its `url`,
+    /// then its `others`, `mostPlaces` in all), as a copy this device may
+    /// not fetch, or can't reach, may be held by another source.
     static func fetch(_ cover: Cover, session: URLSession, reach: Reach, step: Duration = Fetching.step) async -> Data? {
-        guard let range = range(cover), let url = URL(string: cover.url), await reach.allows(url) else { return nil }
+        for place in ([cover.url] + cover.others).prefix(mostPlaces) {
+            if Task.isCancelled { return nil }
+            if let data = await fetch(cover, at: place, session: session, reach: reach, step: step) { return data }
+        }
+        return nil
+    }
+
+    /// The cover's bytes at `place`, from where `reach` allows alone (a
+    /// redirect followed only within its origin, by `Fetching`'s session),
+    /// and no more than the cover, whatever a server sends: its address and
+    /// range are other devices' word. Paced as `FileCache`'s fetches are, a
+    /// step (`Fetching.step`) to answer and one for each mebibyte after.
+    private static func fetch(_ cover: Cover, at place: String, session: URLSession, reach: Reach, step: Duration) async -> Data? {
+        guard let range = range(cover), let url = URL(string: place), await reach.allows(url) else { return nil }
         var asked = URLRequest(url: url)
         asked.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range")
         let request = asked

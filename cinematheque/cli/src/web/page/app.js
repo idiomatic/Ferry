@@ -91,9 +91,19 @@ async function reload() {
 /// A tile's key on a list: a movie's title key, or `<key>#<season>`.
 function listKey(tile) { return tile.season == null ? tile.key : `${tile.key}#${tile.season}`; }
 
-function coverURL(cover) {
-  const q = new URLSearchParams({ url: cover.url, offset: cover.offset, length: cover.length, stamp: cover.stamp });
+function coverURL(cover, url = cover.url) {
+  const q = new URLSearchParams({ url, offset: cover.offset, length: cover.length, stamp: cover.stamp });
   return "api/cover?" + q;
+}
+
+/// Loads a cover into `img` from its place, then each of its others (the
+/// same file at other sources) as one fails, as the apps do; then
+/// `failed`.
+function loadCover(img, cover, failed) {
+  const places = [cover.url, ...(cover.others || [])];
+  let i = 0;
+  img.onerror = () => { if (++i < places.length) img.src = coverURL(cover, places[i]); else failed(); };
+  img.src = coverURL(cover);
 }
 
 
@@ -247,11 +257,10 @@ function coverView(tile, title = tile.name) {
         if (img.naturalHeight) cover.closest(".tile")?.style.setProperty("--shape", nearestShape(img.naturalWidth / img.naturalHeight));
         done();
       };
-      img.onerror = () => { img.remove(); done(); };
       // Clearing its address cancels the request; its cover waits to load
       // again as it nears the screen, its page put back (see `kept`).
-      img.stop = () => { img.removeAttribute("src"); img.remove(); done(); nearScreen.observe(cover); };
-      img.src = coverURL(tile.cover);
+      img.stop = () => { img.onerror = null; img.removeAttribute("src"); img.remove(); done(); nearScreen.observe(cover); };
+      loadCover(img, tile.cover, () => { img.remove(); done(); });
       // Under its progress, which comes before it.
       cover.prepend(img);
     };
@@ -870,10 +879,10 @@ async function titlePage(key, season) {
   const art = el("div", { class: `art${isSeries ? " square" : ""}` });
   if (artCover) {
     // As a tile's: shown once loaded, else gone.
-    const img = el("img", { alt: "", src: coverURL(artCover) });
+    const img = el("img", { alt: "" });
     img.style.visibility = "hidden";
     img.onload = () => { img.style.visibility = ""; };
-    img.onerror = () => img.remove();
+    loadCover(img, artCover, () => img.remove());
     art.append(img);
   }
 

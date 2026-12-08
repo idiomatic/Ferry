@@ -8,13 +8,16 @@ const video = @import("../video/video.zig");
 const art = @import("../art/art.zig");
 const url = @import("ferry").net.url;
 const order = @import("order.zig");
+const tiles_ = @import("tiles.zig");
 const sources_ = @import("freight").sources;
 const titles = @import("../video/titles.zig");
 const height = video.height;
 /// Freight over a collection, as Cinematheque gives it.
 const freightOf = @import("../app/app.zig").freight;
 
-pub const CoverJson = struct { url: []const u8, offset: u64, length: u64, stamp: []const u8 };
+/// A cover: its byte range at `url`, and the same range at `others`, in
+/// order, the same file at other sources (see `coverJson`).
+pub const CoverJson = struct { url: []const u8, others: []const []const u8, offset: u64, length: u64, stamp: []const u8 };
 pub const TileJson = struct { key: []const u8, name: []const u8, year: ?u16, kind: titles.TitleKind, season: ?u16, cover: ?CoverJson, aspect: ?f64, watched: bool, progress: f64, elapsed: u64, runtime: u64, started: bool, items: usize, unavailable: bool, order: order.Order };
 
 pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]const TileJson {
@@ -28,7 +31,7 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]const TileJson {
         .year = t.year,
         .kind = t.kind,
         .season = t.season,
-        .cover = if (t.cover) |c| try coverJson(arena, bases, c) else null,
+        .cover = if (t.cover) |c| try coverJson(arena, bases, c, t.holders) else null,
         .aspect = t.aspect,
         .watched = t.watched,
         .progress = t.progress,
@@ -48,9 +51,46 @@ fn sourceBases(db: *Db, arena: std.mem.Allocator) !std.StringHashMapUnmanaged(so
     return bases;
 }
 
-fn coverJson(arena: std.mem.Allocator, bases: std.StringHashMapUnmanaged(sources_.Source), c: art.Cover) !?CoverJson {
-    const rp = bases.get(c.source) orelse return null;
-    return .{ .url = (try rp.fileUrl(arena, c.path)) orelse return null, .offset = c.offset, .length = c.length, .stamp = c.stamp };
+/// How many places a cover gives, at most: its own and three others.
+const max_cover_places = 4;
+
+/// A cover's places: its own source's, if that's still in the library and
+/// reached; then the same path at other sources holding its title's
+/// copies (`holders`) there: an MP4's at the same path, an image in the
+/// same folder or one holding it (a sidecar beside its videos), as a
+/// source moved, or another holding the same files, has them. Available
+/// ones first, servers' before devices'; at most `max_cover_places`, none
+/// if there's no place.
+fn coverJson(arena: std.mem.Allocator, bases: std.StringHashMapUnmanaged(sources_.Source), c: art.Cover, holders: []const tiles_.Holder) !?CoverJson {
+    var places: std.ArrayList([]const u8) = .empty;
+    var tried: std.StringHashMapUnmanaged(void) = .empty;
+    try tried.put(arena, c.source, {});
+    if (bases.get(c.source)) |rp| if (try rp.fileUrl(arena, c.path)) |u| try places.append(arena, u);
+    const dir = std.fs.path.dirname(c.path) orelse "";
+    const image = art.isImage(c.path);
+    const sorted = try arena.dupe(tiles_.Holder, holders);
+    std.mem.sort(tiles_.Holder, sorted, bases, struct {
+        fn less(b: std.StringHashMapUnmanaged(sources_.Source), x: tiles_.Holder, y: tiles_.Holder) bool {
+            if (x.unavailable != y.unavailable) return !x.unavailable;
+            const x_device = if (b.get(x.source)) |s| s.device else true;
+            const y_device = if (b.get(y.source)) |s| s.device else true;
+            return !x_device and y_device;
+        }
+    }.less);
+    for (sorted) |h| {
+        if (places.items.len == max_cover_places) break;
+        if (tried.contains(h.source)) continue;
+        const there = if (image)
+            dir.len == 0 or (std.mem.startsWith(u8, h.path, dir) and h.path.len > dir.len and h.path[dir.len] == '/')
+        else
+            std.mem.eql(u8, h.path, c.path);
+        if (!there) continue;
+        try tried.put(arena, h.source, {});
+        const rp = bases.get(h.source) orelse continue;
+        if (try rp.fileUrl(arena, c.path)) |u| try places.append(arena, u);
+    }
+    if (places.items.len == 0) return null;
+    return .{ .url = places.items[0], .others = places.items[1..], .offset = c.offset, .length = c.length, .stamp = c.stamp };
 }
 
 pub const CopyJson = struct { url: []const u8, size: u64, mtime: []const u8, source: []const u8, unavailable: bool };
@@ -271,11 +311,15 @@ pub fn title(db: *Db, arena: std.mem.Allocator, key: []const u8) !Title {
     markAfter(items);
     var fields: std.StringArrayHashMapUnmanaged([]const u8) = .empty;
     var covers: std.StringArrayHashMapUnmanaged(CoverJson) = .empty;
+    // Its copies, for its covers' other places.
+    var holders: std.ArrayList(tiles_.Holder) = .empty;
+    for (d.items.items) |item| for (item.qualities.items) |q| for (q.copies.items) |h|
+        try holders.append(arena, .{ .source = h.source, .path = h.path, .unavailable = h.unavailable });
     for (d.fields.keys(), d.fields.values()) |k, v| {
         if (std.mem.startsWith(u8, k, "art")) {
             const c = art.Cover.parse(v) orelse continue;
             if (c.length == 0) continue;
-            if (try coverJson(arena, bases, c)) |cj| try covers.put(arena, k, cj);
+            if (try coverJson(arena, bases, c, holders.items)) |cj| try covers.put(arena, k, cj);
         } else try fields.put(arena, k, v);
     }
     return .{
@@ -386,6 +430,41 @@ fn shortNames(arena: std.mem.Allocator, items: []ItemJson) !void {
 /// taken as its label.
 pub fn shortName(arena: std.mem.Allocator, label: []const u8) ![]const u8 {
     return short(arena, label, label);
+}
+
+test "a cover gives the same file at other sources, its own first, a moved one's once its own is gone" {
+    const Fixture = @import("../fixture.zig").Fixture;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const fx = try Fixture.open(std.testing.io);
+    defer fx.close();
+    const r = fx.replica();
+    const old = try video.addSource(fx.c, "http://nas/tv/", .{});
+    const new = try video.addSource(fx.c, "http://nas2/tv/", .{});
+    const elsewhere = try video.addSource(fx.c, "http://nas3/tv/", .{});
+    const item = "t/m/alien/1979/v/-/r/-";
+    try r.write(1, "t/m/alien/1979", "name", "Alien");
+    for ([_][]const u8{ &old, &new }) |s|
+        try r.write(1, item, try std.fmt.allocPrint(arena, "held:{s}", .{s}), "Alien (1979)/Alien (1979).m4v\t2\tt");
+    // Another path there: not the same file.
+    try r.write(1, item, try std.fmt.allocPrint(arena, "held:{s}", .{&elsewhere}), "Alien.m4v\t2\tt");
+    try r.write(1, "t/m/alien/1979", "art", try (art.Cover{ .source = &old, .path = "Alien (1979)/Alien (1979).m4v", .offset = 9, .length = 9, .stamp = "2\tt" }).format(arena));
+    const before = (try tiles(fx.c, arena))[0].cover.?;
+    try std.testing.expectEqualStrings("http://nas/tv/Alien%20%281979%29/Alien%20%281979%29.m4v", before.url);
+    try std.testing.expectEqual(@as(usize, 1), before.others.len);
+    try std.testing.expectEqualStrings("http://nas2/tv/Alien%20%281979%29/Alien%20%281979%29.m4v", before.others[0]);
+    // Its source removed (moved): the new's, at once.
+    _ = try sources_.removeSource(freightOf(fx.c), arena, &old);
+    const after = (try tiles(fx.c, arena))[0].cover.?;
+    try std.testing.expectEqualStrings("http://nas2/tv/Alien%20%281979%29/Alien%20%281979%29.m4v", after.url);
+    try std.testing.expectEqual(@as(usize, 0), after.others.len);
+    // A sidecar's: at any source holding a copy in its folder or under it.
+    try r.write(2, "t/m/alien/1979", "art", try (art.Cover{ .source = &old, .path = "Alien (1979)/poster.jpg", .offset = 0, .length = 9, .stamp = "9\tp\t2\tt" }).format(arena));
+    const detail = try title(fx.c, arena, "t/m/alien/1979");
+    const poster = detail.covers.map.get("art").?;
+    try std.testing.expectEqualStrings("http://nas2/tv/Alien%20%281979%29/poster.jpg", poster.url);
+    try std.testing.expectEqual(@as(usize, 0), poster.others.len);
 }
 
 test "a quality's short name by its label alone" {

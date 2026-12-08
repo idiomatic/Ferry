@@ -188,10 +188,14 @@ typedef struct {
     size_t failed;
 } cq_described;
 
-// Browsing. A cover: a byte range of a file at url, and what changes when
-// the file does (stamp).
+// Browsing. A cover: a byte range of a file at url, the same range at
+// others (other_count of them, the same file at other sources, to try in
+// order where url can't be had), and what changes when the file does
+// (stamp).
 typedef struct {
     const char *url;
+    const char *const *others;
+    size_t other_count;
     unsigned long long offset;
     unsigned long long length;
     const char *stamp;

@@ -65,6 +65,22 @@ private func trickling(_ count: Int) async throws -> TestServer {
     #expect(had?.count == 100)
 }
 
+@Test func aCoverIsHadFromItsOtherPlacesWhereItsOwnIsRefusedOrFails() async throws {
+    let missing = try await TestServer { _ in TestServer.Answer(status: 404) }
+    defer { missing.stop() }
+    let good = try await TestServer { _ in TestServer.Answer(chunks: [Data(count: 100)]) }
+    defer { good.stop() }
+    let reach = Reach()
+    reach.update(own: [missing.base + "/", good.base + "/"])
+    // Its own not allowed (not http), the next not there, the last had.
+    let cover = Cover(url: "file:///a.m4v", others: ["\(missing.base)/a.m4v", "\(good.base)/a.m4v"], offset: 0, length: 100, stamp: "")
+    #expect(await ArtCache.fetch(cover, session: Fetching.session, reach: reach)?.count == 100)
+    #expect(missing.paths.count == 1)
+    // Past `mostPlaces`, none is tried.
+    let far = Cover(url: "file:///a.m4v", others: Array(repeating: "file:///b.m4v", count: ArtCache.mostPlaces - 1) + ["\(good.base)/a.m4v"], offset: 0, length: 100, stamp: "")
+    #expect(await ArtCache.fetch(far, session: Fetching.session, reach: reach) == nil)
+}
+
 @Test func aFileTricklingInIsGivenUpOnOnceAStepPassesWithoutAMebibyteItsPartDeleted() async throws {
     let server = try await trickling(100)
     defer { server.stop() }

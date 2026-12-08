@@ -321,10 +321,7 @@ if (( ${which[(Ie)video]} )); then
     # (the mock's http://127.0.0.1:$port/media/) only from the device that
     # wrote it.
     cp -R $tmp/data $tmp/va
-    # Crawled again, as a move leaves its titles described from the old
-    # source, gone, so coverless, until a crawl describes them anew.
     $cq --data $tmp/va source move http://127.0.0.1:$port/media/ http://$host:$port/media/ > /dev/null
-    $cq --data $tmp/va crawl > /dev/null
     # The Apple TV's side done, joined, once it exits.
     $cq --data $tmp/vb person pair > $tmp/pair.log 2>&1 &
     pairing=$!

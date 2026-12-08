@@ -53,7 +53,13 @@ pub const Tile = struct {
     added_ms: ?u64 = null,
     modified_ms: ?u64 = null,
     watched_ms: ?u64 = null,
+    /// Its copies, for its cover's other places (views.zig's `coverJson`).
+    holders: []const Holder = &.{},
 };
+
+/// A copy, as a cover's other places are found by: its source, its path
+/// in it, and whether it's under an unavailable directory.
+pub const Holder = struct { source: []const u8, path: []const u8, unavailable: bool };
 
 /// The grid's tiles: titles some source holds, a series' by season,
 /// each with its cover, a season without one taking its series'.
@@ -74,6 +80,8 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]Tile {
     // its copies' earliest record).
     var first: std.StringHashMapUnmanaged(u64) = .empty;
     var modified: std.StringHashMapUnmanaged(u64) = .empty;
+    // Each tile's copies.
+    var holders: std.StringHashMapUnmanaged(std.ArrayList(Holder)) = .empty;
     {
         // In one pass over the titles' keys, by range (as `LIKE` can't use
         // the key's index), as this runs on each reload, every second of a
@@ -100,6 +108,9 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]Tile {
             const held = (titles.copyOf(whole) orelse continue).item;
             if (tileOf(held)) |id| {
                 const tile = try std.fmt.allocPrint(arena, "{s}#{d}", .{ id.title, id.season });
+                const h = try holders.getOrPut(arena, tile);
+                if (!h.found_existing) h.value_ptr.* = .empty;
+                try h.value_ptr.append(arena, .{ .source = copy.source, .path = copy.copy.path, .unavailable = !here });
                 const file_ms = crawl.timeMs(copy.copy.mtime);
                 const at = file_ms orelse @as(u64, @intCast(@max(0, f.written_ms)));
                 const g = try first.getOrPut(arena, tile);
@@ -148,7 +159,7 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]Tile {
         switch (t.kind) {
             .movie => {
                 const id = try std.fmt.allocPrint(arena, "{s}#0", .{t.key});
-                var tile: Tile = .{ .key = t.key, .name = t.name, .year = t.year, .kind = t.kind, .cover = own, .aspect = own_aspect, .unavailable = !present.contains(id), .sort = sort, .released = released, .added_ms = came orelse first.get(id), .modified_ms = modified.get(id), .watched_ms = watched.get(id) };
+                var tile: Tile = .{ .key = t.key, .name = t.name, .year = t.year, .kind = t.kind, .cover = own, .aspect = own_aspect, .unavailable = !present.contains(id), .sort = sort, .released = released, .added_ms = came orelse first.get(id), .modified_ms = modified.get(id), .watched_ms = watched.get(id), .holders = if (holders.get(id)) |l| l.items else &.{} };
                 progress(&tile, &items, &heads, &durations, id);
                 try out.append(arena, tile);
             },
@@ -159,7 +170,7 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]Tile {
                     const field = try std.fmt.allocPrint(arena, "art:s{d:0>2}", .{n});
                     const cover = coverOf(try coverField(arena, &covers, t.key, field));
                     const id = try std.fmt.allocPrint(arena, "{s}#{d}", .{ t.key, n });
-                    var tile: Tile = .{ .key = t.key, .name = t.name, .year = t.year, .kind = t.kind, .season = n, .cover = cover orelse own, .aspect = if (cover != null) aspectOf(try coverField(arena, &covers, t.key, try shapeField(arena, field))) else own_aspect, .unavailable = !present.contains(id), .sort = sort, .released = released, .added_ms = came orelse first.get(id), .modified_ms = modified.get(id), .watched_ms = watched.get(id) };
+                    var tile: Tile = .{ .key = t.key, .name = t.name, .year = t.year, .kind = t.kind, .season = n, .cover = cover orelse own, .aspect = if (cover != null) aspectOf(try coverField(arena, &covers, t.key, try shapeField(arena, field))) else own_aspect, .unavailable = !present.contains(id), .sort = sort, .released = released, .added_ms = came orelse first.get(id), .modified_ms = modified.get(id), .watched_ms = watched.get(id), .holders = if (holders.get(id)) |l| l.items else &.{} };
                     progress(&tile, &items, &heads, &durations, id);
                     try out.append(arena, tile);
                 }

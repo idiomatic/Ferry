@@ -127,7 +127,9 @@ fn int(v: anytype) c_int {
 }
 
 fn coverOf(arena: std.mem.Allocator, v: views.CoverJson) !c.cq_cover {
-    return .{ .url = try z(arena, v.url), .offset = v.offset, .length = v.length, .stamp = try z(arena, v.stamp) };
+    const others = try arena.alloc([*c]const u8, v.others.len);
+    for (v.others, others) |u, *o| o.* = try z(arena, u);
+    return .{ .url = try z(arena, v.url), .others = others.ptr, .other_count = others.len, .offset = v.offset, .length = v.length, .stamp = try z(arena, v.stamp) };
 }
 
 fn fieldsOf(arena: std.mem.Allocator, fields: std.json.ArrayHashMap([]const u8)) ![]c.cq_field {
