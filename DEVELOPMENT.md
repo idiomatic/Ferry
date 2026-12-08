@@ -11,7 +11,8 @@ When each routine task was last done, for which part, and the commit it looked a
 | Security audit | Ferry and Freight: the whole codebase, to genesis; then what came after `e287964` (collaborative lists, sync's bounds, Freight's crawl budget and volumes), with the builds and workflows; then after `9358062`, with the tools, workflows, and release path | 2026-12-07 | `c238a91` |
 | Security audit | Cinematheque: the whole codebase, to genesis; then the monorepo's, from `32ae7c0`; then after `9358062` | 2026-12-07 | `c238a91` |
 | Fuzzing | Ferry and Freight: every parser of untrusted input ([ferry/SECURITY.md](ferry/SECURITY.md), [freight/SECURITY.md](freight/SECURITY.md)), each target about 100 seconds | 2026-12-01 | `31f0488` |
-| Fuzzing | Cinematheque: every target in [its SECURITY.md](cinematheque/SECURITY.md), 300K runs each (`--fuzz=300K`) | 2026-12-01 | `a245353` |
+| Fuzzing | Cinematheque: every target in [its SECURITY.md](cinematheque/SECURITY.md), 300K runs each (`--fuzz=300K`) | 2026-12-08 | `e7c8238` |
+| Fuzzing | Phonotheque: every target in [its SECURITY.md](phonotheque/SECURITY.md), 300K runs each (`--fuzz=300K`), as [its DEVELOPMENT.md](phonotheque/DEVELOPMENT.md#routine) records | 2026-12-08 | `e7c8238` |
 | Documentation audit | Ferry, Freight, and the monorepo's own: the whole of it, to genesis; then from `32ae7c0`; then from `9358062` | 2026-12-08 | `d156ac8` |
 | Documentation audit | Cinematheque: the whole of it, to genesis; then from `32ae7c0`; then from `9358062` | 2026-12-08 | `d156ac8` |
 | Code review | Ferry and Freight: the whole codebase, to genesis; then what came after `e287964`, with the builds, tools/layers.zig, and the workflows; then after `62d8453` (the moves of what the apps shared: FerryKit, FreightKit, crawl outcomes, keep, mp4, failover, the command line); then after `47da64c`, with the monorepo's tools, build, and workflows | 2026-12-07 | `3a6149e` |

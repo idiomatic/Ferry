@@ -9,6 +9,7 @@ Plans and open questions; what ships moves into [AGENTS.md](AGENTS.md), which wi
 | Security audit | Phonotheque: the whole of it, before it joined Git; then since `7f9e3b1` | 2026-12-07 | `c238a91` |
 | Documentation audit | Phonotheque: the whole of it, before it joined Git; then all of it again | 2026-12-08 | `d156ac8` |
 | Code review | Phonotheque: the whole of it, before it joined Git; then since `7f9e3b1` | 2026-12-07 | `3a6149e` |
+| Fuzzing | Phonotheque: every target in [its SECURITY.md](SECURITY.md), 300K runs each (`--fuzz=300K`); the first, 1M runs each, as `cf4c0e1` added them | 2026-12-08 | `e7c8238` |
 | Screenshots | Phonotheque: the Mac's library and player windows, the iPhone's player and a book's page, the hero | 2026-12-07 | `8ad5691`, with its debug launch options added |
 
 ## Plan
