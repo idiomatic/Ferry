@@ -23,14 +23,6 @@ When each routine task was last done, for which part, and the commit it looked a
 
 ## Findings
 
-From the security audit of 2026-12-07 (since `9358062`; Phonotheque's since `7f9e3b1`), its High and Mediums fixed then; by severity, each to fix, or to accept as a `Limit:` where it applies.
-
-* **Low: no protection on `main` or the release tags (a GitHub setting, the developer's):** `idiomatic/Ferry` has no ruleset, so a leaked write token could force-push `main` or move a `*-v*` tag, which the storefronts' stubs build from (`@main`) and release daily, unasked ([phonotheque-release.yml:49](.github/workflows/phonotheque-release.yml:49)); the release now builds the commit the tag names when its run begins, and its notes name it, but a moved tag still releases. Fix, by the developer, two rulesets, no actor bypassing them (an agent applies neither):
-  * `main`, no force-push or deletion: `gh api -X POST repos/idiomatic/Ferry/rulesets --input - <<<'{"name":"main","target":"branch","enforcement":"active","conditions":{"ref_name":{"include":["refs/heads/main"],"exclude":[]}},"rules":[{"type":"non_fast_forward"},{"type":"deletion"}]}'`
-  * Release tags, created but never moved or deleted: `gh api -X POST repos/idiomatic/Ferry/rulesets --input - <<<'{"name":"release tags","target":"tag","enforcement":"active","conditions":{"ref_name":{"include":["refs/tags/cinematheque-v*","refs/tags/phonotheque-v*"],"exclude":[]}},"rules":[{"type":"update"},{"type":"deletion"}]}'`
-  * Optionally, an environment needing approval on each storefront's release job.
-* **Low: SHA pinning not enforced (a GitHub setting, the developer's):** every workflow pins its actions by commit, but nothing refuses one that doesn't. Fix, by the developer, "Require actions to be pinned to a full-length commit SHA" on each repository (`gh api -X PUT repos/idiomatic/REPO/actions/permissions -F enabled=true -f allowed_actions=all -F sha_pinning_required=true`, for `Ferry`, `Cinematheque`, and `Phonotheque`; each now `enabled`, `all`, `false`). Unknown whether it also refuses the storefronts' stubs calling `idiomatic/Ferry/…@main` (a reusable workflow, not an action): after setting it on a storefront, run its workflows by hand, and pin the stubs to a commit or leave the setting off there if they're refused.
-
 The monorepo's own, from the code review and security audit of its builds and CI of 2026-12-03 (since `e287964`), by severity.
 
 * **Medium: tag pushes likely get no CI run:** [ferry.yml:9](.github/workflows/ferry.yml:9), [freight.yml:8](.github/workflows/freight.yml:8), [cinematheque.yml:10](.github/workflows/cinematheque.yml:10), [phonotheque.yml:10](.github/workflows/phonotheque.yml:10), [check.yml:10](.github/workflows/check.yml:10) filter pushes by `paths` alone, and a release commit is Markdown alone (inferred from GitHub's behavior). Add `branches` and `tags`, or test in the release's build jobs.
