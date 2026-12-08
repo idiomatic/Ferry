@@ -27,15 +27,20 @@ jobs:
             runner: ubuntu-24.04
           - name: Ubuntu aarch64
             runner: ubuntu-24.04-arm
+          # Each image pinned by its multi-architecture index's digest, so
+          # every runner's architecture finds its own; to refresh, take the
+          # index's: `docker buildx imagetools inspect alpine:3.24` (Digest),
+          # or the Docker-Content-Digest Docker Hub answers a HEAD of
+          # /v2/library/alpine/manifests/3.24 with an OCI index Accept header.
           - name: Alpine
             runner: ubuntu-24.04
-            container: alpine:3.24
+            container: alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
           - name: Fedora
             runner: ubuntu-24.04
-            container: fedora:45
+            container: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
           - name: Debian
             runner: ubuntu-24.04
-            container: debian:13
+            container: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
     runs-on: ${{ matrix.runner }}
     # None where the matrix names none.
     container: ${{ matrix.container }}

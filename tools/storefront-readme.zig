@@ -209,20 +209,39 @@ fn absolute(arena: std.mem.Allocator, target: []const u8, where: Where) ![]const
 }
 
 /// The part's directory joined with a relative path, `.` and `..`
-/// resolved; a `..` past the repository's root, `PastRoot`.
+/// resolved as a browser resolves them (WHATWG URL's path parsing: `\`
+/// a separator too, and `%2e` a dot, so `%2e%2e/` climbs as `../` does);
+/// a `..` past the repository's root, `PastRoot`.
 fn resolve(arena: std.mem.Allocator, part: []const u8, relative: []const u8) ![]const u8 {
     var segments: std.ArrayList([]const u8) = .empty;
     try segments.append(arena, part);
-    var rest = std.mem.splitScalar(u8, relative, '/');
+    var rest = std.mem.splitAny(u8, relative, "/\\");
     while (rest.next()) |s| {
-        if (s.len == 0 or std.mem.eql(u8, s, ".")) continue;
-        if (std.mem.eql(u8, s, "..")) {
+        if (s.len == 0 or dots(s) == 1) continue;
+        if (dots(s) == 2) {
             _ = segments.pop() orelse return error.PastRoot;
             continue;
         }
         try segments.append(arena, s);
     }
     return std.mem.join(arena, "/", segments.items);
+}
+
+/// How many dots a path segment is, as a URL's path reads it (`.` or
+/// `%2e`; `..`, `.%2e`, `%2e.`, or `%2e%2e`, either case), else 0.
+fn dots(segment: []const u8) u2 {
+    var n: u2 = 0;
+    var i: usize = 0;
+    while (i < segment.len) {
+        if (n == 2) return 0;
+        if (segment[i] == '.') {
+            i += 1;
+        } else if (segment.len - i >= 3 and std.ascii.eqlIgnoreCase(segment[i .. i + 3], "%2e")) {
+            i += 3;
+        } else return 0;
+        n += 1;
+    }
+    return n;
 }
 
 fn image(path: []const u8) bool {
@@ -298,6 +317,14 @@ test "a path past the repository's root fails" {
     try std.testing.expectEqualStrings("[up](https://github.com/idiomatic/Ferry/blob/main/AGENTS.md)", try storefront(arena, "[up](../AGENTS.md)", where));
     try std.testing.expectError(error.PastRoot, storefront(arena, "[up](../../AGENTS.md)", where));
     try std.testing.expectError(error.PastRoot, storefront(arena, "[up]: ../../../x.md", where));
+    // Encoded dots and backslashes, as a browser resolves them.
+    try std.testing.expectError(error.PastRoot, storefront(arena, "[up](%2e%2e/%2e%2e/x.md)", where));
+    try std.testing.expectError(error.PastRoot, storefront(arena, "[up](.%2E/%2E./x.md)", where));
+    try std.testing.expectError(error.PastRoot, storefront(arena, "[up](..\\..\\x.md)", where));
+    try std.testing.expectError(error.PastRoot, storefront(arena, "[up](%2e/../%2e/../x.md)", where));
+    try std.testing.expectEqualStrings("[up](https://github.com/idiomatic/Ferry/blob/main/ferry/x.md)", try storefront(arena, "[up](%2E%2e/ferry/%2e/x.md)", where));
+    // Three dots, or a dot beside other text, is a name.
+    try std.testing.expectEqualStrings("[n](https://github.com/idiomatic/Ferry/blob/main/cinematheque/.../%2e%2e%2e/.x/x%2e.md)", try storefront(arena, "[n](.../%2e%2e%2e/.x/x%2e.md)", where));
 }
 
 test "any part's README, and only a part's name" {

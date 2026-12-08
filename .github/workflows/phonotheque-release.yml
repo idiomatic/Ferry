@@ -2,11 +2,13 @@
 # into the repository calling it, Phonotheque's storefront
 # (phonotheque/storefront/README.md), as its release `v0.1`: the
 # command-line app for macOS and Linux, and the Mac app, each with its
-# checksum, with the version's section of phonotheque/CHANGELOG.md as its
-# notes. Called, not run here: the release, and the token making it, are
-# the caller's. The version, from a dispatch input or a tag's name, is
-# refused unless it's digits and dots, and reaches scripts only through
-# `env:`; no checkout keeps the token.
+# checksum and signed build provenance, with the version's section of
+# phonotheque/CHANGELOG.md as its notes, naming the commit built. The tag
+# is resolved to its commit once, in `check`, and every job builds that
+# commit. Called, not run here: the release, and the token making it, are
+# the caller's, as are the attestations. The version, from a dispatch input
+# or a tag's name, is refused unless it's digits and dots, and reaches
+# scripts only through `env:`; no checkout keeps the token.
 name: Phonotheque release
 
 on:
@@ -32,6 +34,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
+      sha: ${{ steps.sha.outputs.sha }}
     steps:
       - name: The version, else the newest tagged and not yet released
         id: version
@@ -60,15 +63,33 @@ jobs:
         if: steps.version.outputs.version != ''
         with:
           repository: ${{ env.MONOREPO }}
-          ref: ${{ steps.version.outputs.tag }}
+          ref: refs/tags/${{ steps.version.outputs.tag }}
           persist-credentials: false
+      # The tag's commit, resolved once here (by its full name, so no
+      # branch of the same name can win), which every job builds, so a tag
+      # moved mid-run can't mix commits; the notes name it.
+      - name: The tag's commit
+        id: sha
+        if: steps.version.outputs.version != ''
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          sha=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          if [ "$sha" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::the checkout isn't the tag's commit"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       # The tag's build.zig.zon and Version.xcconfig say the version, and
       # its changelog has its section, which is the release's notes.
       - name: The version's checks and notes
         if: steps.version.outputs.version != ''
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: tools/release-check.sh phonotheque "$VERSION" > notes.md
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          tools/release-check.sh phonotheque "$VERSION" > notes.md
+          printf '\nBuilt from %s@%s.\n' "$MONOREPO" "$SHA" >> notes.md
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.version.outputs.version != ''
         with:
@@ -88,6 +109,11 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: aarch64
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      # Provenance, attested by actions/attest-build-provenance.
+      id-token: write
+      attestations: write
     env:
       VERSION: ${{ needs.check.outputs.version }}
       ARCH: ${{ matrix.arch }}
@@ -95,7 +121,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: ${{ env.MONOREPO }}
-          ref: ${{ needs.check.outputs.tag }}
+          ref: ${{ needs.check.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       # The tag's own pinned Zig (.github/actions/zig).
@@ -116,6 +142,13 @@ jobs:
           mkdir -p "dist/$name"
           cp phonotheque/zig-out/bin/phonotheque LICENSE "dist/$name/"
           tar -czf "dist/$name.tar.gz" -C dist "$name"
+      # Signed provenance (Sigstore), stored with the caller's
+      # attestations, tying each file to the caller's run of this workflow
+      # (signed as this file, at main's commit); the notes name the tag's
+      # commit. The storefront's README says how to check it.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cli-linux-${{ matrix.arch }}
@@ -126,13 +159,18 @@ jobs:
     needs: check
     if: needs.check.outputs.version != ''
     runs-on: xcode-27
+    permissions:
+      contents: read
+      # Provenance, attested by actions/attest-build-provenance.
+      id-token: write
+      attestations: write
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: ${{ env.MONOREPO }}
-          ref: ${{ needs.check.outputs.tag }}
+          ref: ${{ needs.check.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       # The tag's own pinned Zig (.github/actions/zig).
@@ -151,6 +189,13 @@ jobs:
             tar -czf "dist/$name.tar.gz" -C dist "$name"
           done
           "dist/phonotheque-$VERSION-macos-aarch64/phonotheque" --version
+      # Signed provenance (Sigstore), stored with the caller's
+      # attestations, tying each file to the caller's run of this workflow
+      # (signed as this file, at main's commit); the notes name the tag's
+      # commit. The storefront's README says how to check it.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cli-macos
@@ -161,13 +206,18 @@ jobs:
     needs: check
     if: needs.check.outputs.version != ''
     runs-on: xcode-27
+    permissions:
+      contents: read
+      # Provenance, attested by actions/attest-build-provenance.
+      id-token: write
+      attestations: write
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: ${{ env.MONOREPO }}
-          ref: ${{ needs.check.outputs.tag }}
+          ref: ${{ needs.check.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       # The tag's own pinned Zig (.github/actions/zig).
@@ -186,6 +236,13 @@ jobs:
           app=build/DerivedData/Build/Products/Release/Phonotheque.app
           codesign --verify --verbose "$app"
           ditto -c -k --keepParent "$app" "dist/Phonotheque-$VERSION-macos.zip"
+      # Signed provenance (Sigstore), stored with the caller's
+      # attestations, tying each file to the caller's run of this workflow
+      # (signed as this file, at main's commit); the notes name the tag's
+      # commit. The storefront's README says how to check it.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mac-app

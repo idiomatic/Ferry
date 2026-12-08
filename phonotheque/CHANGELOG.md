@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Releases name the commit they're built from, and each file carries signed build provenance, which `gh attestation verify` checks (the storefront's README says how).
 * Settings › Sources on the Mac has a switch, Share this Mac's folders, downloads, and transcripts on your network, on by default; off, only this Mac plays them, and other devices show them away, while they still catch up with this Mac.
 * The Mac's shared folders, downloads, and transcripts are read without a token, as a NAS's are: anyone on the network who reaches their port can read them, refused only by a host another site could take. A device on this version reading folders served by an earlier one, which still demands a token, can't until that device updates too.
 * Damaged tags or headers in a source's audio files are refused or passed over rather than stopping a crawl, the file filed unparsed; a tag's text longer than 16 KiB is dropped, as an MP4's is; and lengths and times synced from other devices are kept within range.

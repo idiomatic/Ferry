@@ -3,8 +3,11 @@
 # main: its README, made from cinematheque/README.md with every link into
 # this repository by tools/storefront-readme.zig, and the license. Called,
 # not run here; commits only when something changed, never its workflows
-# (which a workflow's token can't change). No checkout keeps the token, so
-# the monorepo's code runs without it; only the push uses it.
+# (which a workflow's token can't change). Two jobs, as the release's: one
+# reading, which runs the monorepo's code and hands README and LICENSE on
+# as an artifact, and one writing, which runs none of it, only commits and
+# pushes them, so no hook or $GITHUB_ENV the code might plant reaches the
+# token.
 name: Cinematheque storefront
 
 on:
@@ -14,8 +17,41 @@ permissions:
   contents: read
 
 jobs:
-  storefront:
-    name: README and license
+  make:
+    name: Make README and license
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: idiomatic/Ferry
+          path: monorepo
+          persist-credentials: false
+      - name: The commit they're made from
+        id: sha
+        run: echo "sha=$(git -C monorepo rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # The monorepo's pinned Zig (.github/actions/zig).
+      - uses: ./monorepo/.github/actions/zig
+      - name: Make them
+        run: |
+          mkdir out
+          zig run monorepo/tools/storefront-readme.zig -- \
+            cinematheque monorepo/cinematheque/README.md out/README.md idiomatic/Ferry main
+          cp monorepo/LICENSE out/LICENSE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: storefront
+          path: |
+            out/README.md
+            out/LICENSE
+          if-no-files-found: error
+
+  commit:
+    name: Commit what changed
+    needs: make
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -24,30 +60,24 @@ jobs:
         with:
           path: storefront
           persist-credentials: false
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          repository: idiomatic/Ferry
-          path: monorepo
-          persist-credentials: false
-      # The monorepo's pinned Zig (.github/actions/zig).
-      - uses: ./monorepo/.github/actions/zig
-      - name: Make them
-        run: |
-          zig run monorepo/tools/storefront-readme.zig -- \
-            cinematheque monorepo/cinematheque/README.md storefront/README.md idiomatic/Ferry main
-          cp monorepo/LICENSE storefront/LICENSE
-      - name: Commit what changed
+          name: storefront
+          path: made
+      - name: Commit and push
         working-directory: storefront
         env:
           GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.make.outputs.sha }}
         run: |
+          cp ../made/README.md ../made/LICENSE .
           git add README.md LICENSE
           if git diff --cached --quiet; then
             echo "Already up to date."
             exit 0
           fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "README and license as of idiomatic/Ferry@$(git -C ../monorepo rev-parse --short=12 HEAD)"
+            commit -q -m "README and license as of idiomatic/Ferry@${SHA:0:12}"
           # gh as git's credential helper, reading the token as it pushes.
           gh auth setup-git
           git push -q
