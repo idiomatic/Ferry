@@ -109,16 +109,13 @@ pub const App = struct {
         try content_type.check(self.types);
     }
 
-    const suite_roles = strings_.membership_roles ++ .{strings_.signed_role};
-
     /// Every separator: the suite's, the app's, the suite's membership's
-    /// (`<name> batch` and on), and a signed request's (`<name> signed`,
-    /// signed.zig), built in `buffers`.
-    fn all(self: App, buffers: *Buffers) [9 + suite_roles.len][]const u8 {
+    /// (`<name> batch` and on), built in `buffers`.
+    fn all(self: App, buffers: *Buffers) [9 + strings_.membership_roles.len][]const u8 {
         const s = self.suite.separators(&buffers.suite);
         const a = self.separators(&buffers.app);
-        var out: [9 + suite_roles.len][]const u8 = .{ s.person, s.device, s.private, s.pairing, a.batch, a.frames, a.removed, a.request, a.response } ++ @as([suite_roles.len][]const u8, @splat(""));
-        for (&buffers.membership, suite_roles, 9..) |*b, role, i| {
+        var out: [9 + strings_.membership_roles.len][]const u8 = .{ s.person, s.device, s.private, s.pairing, a.batch, a.frames, a.removed, a.request, a.response } ++ @as([strings_.membership_roles.len][]const u8, @splat(""));
+        for (&buffers.membership, strings_.membership_roles, 9..) |*b, role, i| {
             b.* = .of(&.{ self.suite.name, role });
             out[i] = b.bytes();
         }
@@ -128,7 +125,7 @@ pub const App = struct {
     const Buffers = struct {
         suite: [4]strings_.Separator = undefined,
         app: [5]strings_.Separator = undefined,
-        membership: [suite_roles.len]strings_.Separator = undefined,
+        membership: [strings_.membership_roles.len]strings_.Separator = undefined,
     };
 
     fn stringsValid(self: App) bool {

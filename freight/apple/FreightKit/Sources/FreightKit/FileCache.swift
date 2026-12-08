@@ -52,8 +52,7 @@ public actor FileCache {
     }
 
     /// A copy's file here, fetched if it isn't; a download's, where it is.
-    /// Kept by its URL without its query, as a device's folder's copy's
-    /// token (`?ferry=`) changes each time it's read.
+    /// Kept by its URL without its fragment.
     public func file(for url: URL) async throws -> URL {
         if url.isFileURL { return url }
         let key = Self.key(url)
@@ -122,7 +121,6 @@ public actor FileCache {
     /// `url` without its query or fragment.
     static func key(_ url: URL) -> String {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
-        parts.query = nil
         parts.fragment = nil
         return parts.string ?? url.absoluteString
     }

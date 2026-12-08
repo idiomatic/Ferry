@@ -22,18 +22,9 @@ extension Library {
         return p.tracks.map { t in
             // Its key: a copy's at its URL, or a download's at its path in
             // the folder.
-            guard let key = all.first(where: { Self.same($0.url, t.url) || (t.url.isFileURL && t.url.path.hasSuffix("/" + $0.path)) })?.key else { return [t.url] }
-            let others = all.filter { $0.key == key && !Self.same($0.url, t.url) }
+            guard let key = all.first(where: { $0.url == t.url || (t.url.isFileURL && t.url.path.hasSuffix("/" + $0.path)) })?.key else { return [t.url] }
+            let others = all.filter { $0.key == key && $0.url != t.url }
             return [t.url] + (others.filter { !$0.unavailable } + others.filter(\.unavailable)).map(\.url)
         }
-    }
-
-    /// Whether two URLs are one copy's, but for their queries: a device's
-    /// folder's token (`?ferry=`) is minted each time it's read.
-    private static func same(_ a: URL, _ b: URL) -> Bool {
-        var x = URLComponents(url: a, resolvingAgainstBaseURL: false), y = URLComponents(url: b, resolvingAgainstBaseURL: false)
-        x?.query = nil
-        y?.query = nil
-        return x != nil && x?.url == y?.url
     }
 }

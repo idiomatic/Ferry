@@ -143,19 +143,17 @@ pub const Web = struct {
         if (!w.in_library) return error.NoLibrary;
     }
 
-    /// Whether a request for its media may be answered, as `mediaAccess`
-    /// says, a token checked on a collection of its own.
+    /// Whether a request for its media may be answered: anyone's, as a
+    /// device's folders are, by a host no other site can take, so a site
+    /// rebinding its name here can't read it through a visitor's browser.
     pub fn mediaAllowed(context: ?*anyopaque, io: Io, gpa: std.mem.Allocator, request: *http.Server.Request, peer: Io.net.IpAddress, prefix: []const u8) bool {
+        _ = io;
+        _ = gpa;
         const w: *Web = @ptrCast(@alignCast(context.?));
-        return switch (mediaAccess(w.permissive, peer, header(request, "host") orelse "")) {
-            .open => true,
-            .refused => false,
-            .token => {
-                const f = ferry(w, io, gpa) catch return false;
-                defer f.close();
-                return core.files_access.allowed(f.c, gpa, request, prefix);
-            },
-        };
+        // Its name as its address is recorded (setup.zig), `hal.local`.
+        var buf: [256]u8 = undefined;
+        const own = std.fmt.bufPrint(&buf, "{s}.local", .{w.host_name}) catch return false;
+        return core.files_access.decide(null, own, request, peer, prefix);
     }
 
     /// While serving: a second after a browser's change, once changes stop,
@@ -365,28 +363,6 @@ fn local(peer: Io.net.IpAddress) bool {
         .ip6 => |a| std.mem.eql(u8, &a.bytes, &loopback6) or
             (std.mem.eql(u8, a.bytes[0..12], &mapped4) and a.bytes[12] == 127),
     };
-}
-
-/// Who may read the media, as Ferry's Freight asks: a browser, as the web
-/// client's are (on this computer, or any with `--permissive`), by a host
-/// no other site can take, so a site rebinding its name here can't read it
-/// through a visitor's browser; else the library's devices, by a folder's
-/// token.
-fn mediaAccess(permissive: bool, peer: Io.net.IpAddress, host: []const u8) core.files_access.Access {
-    return if ((permissive or local(peer)) and core.web_checks.privateHost(host)) .open else .token;
-}
-
-test "media is open to this computer's browsers by a private host alone" {
-    const here: Io.net.IpAddress = .{ .ip4 = .loopback(8008) };
-    const there = try Io.net.IpAddress.parse("192.168.1.20", 8008);
-    try std.testing.expectEqual(.open, mediaAccess(false, here, "localhost:8008"));
-    try std.testing.expectEqual(.token, mediaAccess(false, here, "skynet.example.com:8008"));
-    try std.testing.expectEqual(.token, mediaAccess(false, here, ""));
-    try std.testing.expectEqual(.token, mediaAccess(false, there, "192.168.1.10:8008"));
-    try std.testing.expectEqual(.open, mediaAccess(true, there, "192.168.1.10:8008"));
-    // Another host's `.local` name, which it could answer as this one's.
-    try std.testing.expectEqual(.token, mediaAccess(true, there, "skynet.local:8008"));
-    try std.testing.expectEqual(.token, mediaAccess(true, there, "skynet.example.com"));
 }
 
 /// `::1`, and the prefix of an IPv4 address mapped into IPv6.

@@ -162,6 +162,7 @@ Ferry's ([its](../ferry/AGENTS.md#trust)) and Freight's ([its](../freight/AGENTS
 
 * **Audio files and listings read:** a source's (a NAS's, another member's device's folder) bytes are untrusted: each reader bounded and in checked arithmetic, a damaged file filed unparsed and the crawl going on, never stopping it.
 * **Transcripts:** a source's `.vtt.gz` untrusted, bounded as [Transcripts](#transcripts)' Shared says.
+* **Folders, downloads, and transcripts served:** anyone's who reaches their port, by a host no other site can take ([Freight's Who may read](../freight/AGENTS.md#folders-served), and its Limit: anyone on the network, a removed member too).
 * **Fields written by other devices** (durations, markers, chapters, sizes, `art`): untrusted, added saturating and given the app no larger than the C interface's `int64_t`.
 * **Parsers:** each of what others send has a fuzz target (or, for TranscriptKit's Swift, tests of damaged input) and a row in [SECURITY.md](SECURITY.md), with its bounds and how to report a vulnerability.
 

@@ -136,7 +136,6 @@ const Worker = struct {
     /// What its listings in flight may hold, shared with every worker.
     budget: *Budget,
     scope: reach.Scope,
-    token: ?[]const u8 = null,
     next: std.ArrayList(Dir) = .empty,
     entries: std.ArrayList(Entry) = .empty,
     result: Result = .{},
@@ -193,7 +192,7 @@ const Worker = struct {
         // requests (e.g., Apache after 100), so retry on a fresh one.
         var attempts: usize = 0;
         const got = while (true) : (attempts += 1) {
-            break get(scratch, held, w.client, w.scope, dir, try headersOf(scratch, json, w.token)) catch |err| switch (err) {
+            break get(scratch, held, w.client, w.scope, dir, headersOf(json)) catch |err| switch (err) {
                 error.HttpConnectionClosing, error.ConnectionResetByPeer, error.ReadFailed, error.WriteFailed => {
                     if (attempts == 3) return err;
                     w.result.retries += 1;
@@ -335,21 +334,15 @@ pub const Options = struct {
     prev: ?*const Snapshot = null,
     /// Where to append every entry found.
     entries: ?*std.ArrayList(Entry) = null,
-    /// A device's folder's token (server.zig), sent with every request, as
-    /// a device's own folders answer the library's devices alone.
-    token: ?[]const u8 = null,
     /// The most its listings in flight may hold at once, across its
     /// workers (`Budget`).
     listings_budget: usize = max_listings_in_flight,
 };
 
-/// What a request sends: a JSON listing asked for, if `json`; a device's
-/// folder's token, if given.
-fn headersOf(arena: std.mem.Allocator, json: bool, token: ?[]const u8) ![]const http.Header {
-    var out: std.ArrayList(http.Header) = .empty;
-    if (json) try out.append(arena, .{ .name = "accept", .value = "application/json" });
-    if (token) |t| try out.append(arena, .{ .name = @import("access.zig").token_header, .value = t });
-    return out.items;
+/// What a request sends: a JSON listing asked for, if `json`.
+fn headersOf(json: bool) []const http.Header {
+    const accept: []const http.Header = &.{.{ .name = "accept", .value = "application/json" }};
+    return if (json) accept else &.{};
 }
 
 /// Crawls `base`, reusing `prev`'s listings of unchanged leaf directories,
@@ -360,9 +353,9 @@ pub fn crawl(io: Io, arena: std.mem.Allocator, client: *http.Client, base: []con
     const entries = options.entries;
     var format = options.format;
     if (format == .auto or format == .index) {
-        if (try crawlIndex(arena, client, options.scope, base, entries, options.token)) |r| return r;
+        if (try crawlIndex(arena, client, options.scope, base, entries)) |r| return r;
         if (format == .index) return error.NoIndex;
-        format = try sniff(arena, client, options.scope, base, options.token);
+        format = try sniff(arena, client, options.scope, base);
     }
     var result: Result = .{};
     var level: []const Dir = &.{.{ .url = base }};
@@ -389,7 +382,6 @@ pub fn crawl(io: Io, arena: std.mem.Allocator, client: *http.Client, base: []con
                 .listed = &listed,
                 .budget = &budget,
                 .scope = options.scope,
-                .token = options.token,
             };
             try group.concurrent(io, Worker.run, .{w});
         }
@@ -663,8 +655,8 @@ fn isPage(got: Fetched) bool {
 }
 
 /// Asks for a listing as JSON and sees whether that's what came back.
-fn sniff(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, base: []const u8, token: ?[]const u8) !Format {
-    const got = try get(arena, arena, client, scope, base, try headersOf(arena, true, token));
+fn sniff(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, base: []const u8) !Format {
+    const got = try get(arena, arena, client, scope, base, headersOf(true));
     if (got.status != .ok) return statusError(got.status);
     return if (isJsonListing(got.body)) .json else .html;
 }
@@ -673,8 +665,8 @@ fn sniff(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, bas
 /// to the base (as `find .` writes them, `./` and all), optionally followed
 /// by a tab, the size, a tab, and the modification time. Returns null when
 /// there's none.
-fn crawlIndex(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, base: []const u8, entries: ?*std.ArrayList(Entry), token: ?[]const u8) !?Result {
-    const got = try get(arena, arena, client, scope, try std.mem.concat(arena, u8, &.{ base, "INDEX" }), try headersOf(arena, false, token));
+fn crawlIndex(arena: std.mem.Allocator, client: *http.Client, scope: reach.Scope, base: []const u8, entries: ?*std.ArrayList(Entry)) !?Result {
+    const got = try get(arena, arena, client, scope, try std.mem.concat(arena, u8, &.{ base, "INDEX" }), headersOf(false));
     const status = got.status;
     // A server that refuses or rejects the probe (403, 405) has no INDEX to
     // give; only a refusal to be asked at all (401) or a failure is one.
@@ -850,7 +842,6 @@ fn noteCrawl(db: *api.Collection, arena: std.mem.Allocator, id: [16]u8, outcome:
 fn reached(db: *api.Collection, io: Io, arena: std.mem.Allocator, client: *std.http.Client, source: library.Source, workers: usize, prev: ?*const Snapshot, entries: *std.ArrayList(Entry)) !Result {
     return crawl(io, arena, client, source.at() orelse return error.DeviceAway, .{
         .scope = reach.scopeOf(source, try db.suite.store.device()),
-        .token = source.token,
         .workers = workers,
         .prev = prev,
         .entries = entries,

@@ -32,7 +32,6 @@ Terms between Ferry and the apps that embed it, binding them and [Freight](../fr
 ## Interface and releases
 
 * **Conventions:** each language's own constructs, never JSON (Zig's types; C's, imported by Swift), as its [C interface](AGENTS.md#c-interface) has them. A front-end's routes speak what it chooses (JSON, the web's own).
-* **Signed requests** (`ferry_sign`, `ferry_check_signed`) can be sent again by anyone who saw one while it's fresh, as Ferry keeps none it checked: an app (Freight among them) authorizes a read by one alone, never a change, unless it keeps those it has taken.
 * **Releases:** semantic versioning, with a [CHANGELOG.md](CHANGELOG.md). An app in this repository depends on Ferry and Freight by path, changing in the same commit as a change of theirs; an app outside it vendors the repository, or pins a release (a `ferry-v…` tag) or a commit. On Apple platforms, one XCFramework is to serve every app, each slice exporting only the C interface ([DEVELOPMENT.md](DEVELOPMENT.md#building-for-an-app)).
 * **Lexicon:** Ferry's words, defined in its [AGENTS.md](AGENTS.md#lexicon), and Freight's, in [its](../freight/AGENTS.md#lexicon), are every app's.
 * **License:** BSD 3-Clause, nothing GPL linked (GPL tools run as separate processes).

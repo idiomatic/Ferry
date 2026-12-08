@@ -501,7 +501,7 @@ const answer_ms = head_ms + 60 * 1000;
 const max_logged = 256;
 
 /// Logs an answer that failed, as its address's `Failures` allow: its
-/// path alone (`pathOf`), as a query may hold a token (`?ferry=`), at most
+/// path alone (`pathOf`), as a query may hold a secret (`?key=`), at most
 /// `max_logged` bytes of it, shown on one line as the command line shows
 /// output (`shown.line`), as the client sent it.
 fn failed(ctx: *const Context, slot: usize, path: []const u8, err: anyerror) void {
@@ -579,7 +579,7 @@ fn pathOf(target: []const u8) []const u8 {
 }
 
 test "a request's target is logged without its query" {
-    try std.testing.expectEqualStrings("/media/a.smp", pathOf("/media/a.smp?ferry=c2VjcmV0"));
+    try std.testing.expectEqualStrings("/media/a.smp", pathOf("/media/a.smp?key=c2VjcmV0"));
     try std.testing.expectEqualStrings("/", pathOf("/"));
 }
 

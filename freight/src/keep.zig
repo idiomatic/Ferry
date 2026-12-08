@@ -37,7 +37,7 @@ pub const Copy = struct {
 };
 
 /// What copies are read by, read once for any number of keys: every
-/// source, by ID (a device's own with its token, minted as it's read), and
+/// source, by ID, and
 /// their unavailable directories.
 pub const Resolver = struct {
     by_id: std.StringHashMapUnmanaged(sources_.Source) = .empty,

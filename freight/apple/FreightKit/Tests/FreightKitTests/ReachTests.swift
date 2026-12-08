@@ -46,8 +46,8 @@ import Testing
     #expect(ArtCache.range(Cover(url: "", offset: .max, length: 2, stamp: "")) == nil)
 }
 
-@Test func aFileIsKeptWithoutItsToken() {
-    let url = URL(string: "http://perihelion.local:8008/f/a/b.m4a?ferry=abc#x")!
+@Test func aFileIsKeptByItsURLWithoutItsFragment() {
+    let url = URL(string: "http://perihelion.local:8008/f/a/b.m4a#x")!
     #expect(FileCache.key(url) == "http://perihelion.local:8008/f/a/b.m4a")
 }
 

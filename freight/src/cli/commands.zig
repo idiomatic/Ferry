@@ -364,7 +364,7 @@ pub fn Commands(comptime hooks: Hooks) type {
         }
 
         /// `serve [--media DIR]`: the library to devices on Ferry's port,
-        /// and DIR to the library's devices (by a member's device's token)
+        /// and DIR to anyone reaching it (by a host no other site can take)
         /// on a port of its own, at `/media/`, its address recorded for
         /// them; until stopped.
         fn serveRun(c: *Context, cmd: Command) anyerror!void {

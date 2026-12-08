@@ -10,7 +10,6 @@ const App = ferry.api.App;
 const Suite = ferry.api.Suite;
 const Collection = ferry.api.Collection;
 const cresult = ferry.cresult;
-const signed_len = ferry.api.signed_len;
 const Prefix = cresult.Prefix;
 const Result = cresult.Result;
 const free = cresult.free;
@@ -658,28 +657,6 @@ fn countsOf(arena: std.mem.Allocator, out: *c.FerryFieldCounts, comptime T: type
 }
 export fn ferry_open_reader(collection: ?*Collection) ?*Collection {
     return (collection orelse return fail(?*Collection, error.InvalidArgument, null)).openReader() catch |e| fail(?*Collection, e, null);
-}
-
-// Signed requests.
-
-comptime {
-    if (c.FERRY_SIGNED_LEN != signed_len) @compileError("FERRY_SIGNED_LEN is the interface's");
-}
-
-export fn ferry_sign(collection: ?*Collection, recipient: ?[*:0]const u8, bytes: ?[*]const u8, len: usize, out: ?[*]u8) c_int {
-    const col = collection orelse return fail(c_int, error.InvalidArgument, -1);
-    const to = out orelse return fail(c_int, error.InvalidArgument, -1);
-    const word = col.sign(span(recipient) catch |e| return fail(c_int, e, -1), bytesOf(bytes, len) catch |e| return fail(c_int, e, -1)) catch |e| return fail(c_int, e, -1);
-    to[0..signed_len].* = word;
-    return 0;
-}
-export fn ferry_check_signed(collection: ?*Collection, signed: ?[*]const u8, bytes: ?[*]const u8, len: usize) ?*const c.FerrySigner {
-    return made(c.FerrySigner, checkSigned, .{ Collection, collection, signed, bytes, len });
-}
-fn checkSigned(arena: std.mem.Allocator, out: *c.FerrySigner, comptime T: type, of: ?*T, signed: ?[*]const u8, bytes: ?[*]const u8, len: usize) !void {
-    const word = (signed orelse return error.InvalidArgument)[0..signed_len].*;
-    const by = try (of orelse return error.InvalidArgument).checkSigned(arena, word, try bytesOf(bytes, len));
-    out.* = .{ .device = (try arena.dupeSentinel(u8, by.device, 0)).ptr, .person = (try arena.dupeSentinel(u8, by.person, 0)).ptr };
 }
 
 export fn ferry_sync(collection: ?*Collection) ?*const c.FerrySyncs {

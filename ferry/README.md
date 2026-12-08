@@ -34,7 +34,7 @@ Ferry, module `ferry` ([root.zig](src/root.zig)), its files by layer; Freight's,
 | [names](src/library/names.zig) | People's and devices' names, models, and forms |
 | [lists](src/library/lists.zig) | A person's lists (the first named by its app), private, and lists shared with every member |
 | [model](src/library/model.zig) | What kind of device one is, shown under its name |
-| [browsers](src/library/browsers.zig), [signed](src/library/signed.zig), [pairing](src/library/pairing.zig) | Browsers paired as this device's person's; requests signed as a device for another; pairing's code and the secrets it sends |
+| [browsers](src/library/browsers.zig), [pairing](src/library/pairing.zig) | Browsers paired as this device's person's; pairing's code and the secrets it sends |
 | **[sync](src/net/sync.zig)** | Sync in sessions, gzipped: requests signed by the device and certified by its person, served only to members, without other people's private streams; syncing with each device in turn, and leaving |
 | [session](src/net/session.zig) | Ferry's port's sessions over TCP: a hello of one round trip, signed by the device answering, agreeing a key each way; messages sealed with ChaCha20-Poly1305, numbered |
 | [discover](src/net/discover.zig) | DNS-SD: advertising and browsing devices |

@@ -26,7 +26,7 @@ A device's own (`local`): what it keeps (`want:<book>`, the encoding a book's ke
 
 ## On the network
 
-As Cinematheque's ([its ARCHITECTURE.md](../cinematheque/ARCHITECTURE.md#on-the-network)) but no web client: Ferry's port; `/pair`; Freight's folders on a port of their own (the Mac's folders by name, `/downloads/`, `/transcripts/`; the command-line app's `--media`), by a folder's token alone. A session's version answers `app` as `macOS app`, `iOS app`, or `command-line app`.
+As Cinematheque's ([its ARCHITECTURE.md](../cinematheque/ARCHITECTURE.md#on-the-network)) but no web client: Ferry's port; `/pair`; Freight's folders on a port of their own (the Mac's folders by name, `/downloads/`, `/transcripts/`; the command-line app's `--media`), open to anyone reaching the port, by a host no other site can take. A session's version answers `app` as `macOS app`, `iOS app`, or `command-line app`.
 
 ## Building
 

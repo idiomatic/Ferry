@@ -102,18 +102,11 @@ pub const Source = struct {
 
     /// Whether it's a device's own (its URL the app's `device_scheme`'s).
     device: bool = false,
-    /// A device's own source's token (server.zig), minted as it's read, for
-    /// its device's server to answer this device: sent with a crawl, and in
-    /// its copies' URLs (`fileUrl`).
-    token: ?[]const u8 = null,
-
-    /// A copy's URL, `path` within it, where it's reached now, with its
-    /// token if it's a device's own; null if it can't be reached.
+    /// A copy's URL, `path` within it, where it's reached now; null if it
+    /// can't be reached.
     pub fn fileUrl(source: Source, arena: std.mem.Allocator, path: []const u8) !?[]const u8 {
         const base = source.at() orelse return null;
-        const plain = try url.fileUrl(arena, base, path);
-        const t = source.token orelse return plain;
-        return try std.fmt.allocPrint(arena, "{s}?{s}={s}", .{ plain, @import("access.zig").token_param, t });
+        return try url.fileUrl(arena, base, path);
     }
 
     /// Where it's reached now: its address; or, read without one, its URL
@@ -622,7 +615,6 @@ pub fn sources(freight: Freight, arena: std.mem.Allocator) ![]Source {
             const gop = try served.getOrPut(arena, d.key);
             if (!gop.found_existing) gop.value_ptr.* = try servedBy(db, arena, d.key);
             r.address = if (gop.value_ptr.*) |at| try source_url.reach(arena, at, d.path) else null;
-            if (r.address != null) r.token = try @import("access.zig").token(db, arena, d.key, try @import("access.zig").mountOf(arena, d.path));
         } else r.address = r.url;
         try out.append(arena, r);
         try shown.append(arena, try std.ascii.allocLowerString(arena, try std.mem.join(arena, " › ", try shownPath(arena, r))));

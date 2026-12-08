@@ -93,7 +93,6 @@ None open.
 
 ### Low
 
-* **`--check` prints tracks' URLs with their tokens** (security audit, 2026-12-07): [Check.swift:15](apple/Phonotheque/App/Check.swift:15) prints each track's URL whole, and the cover's last path component keeps the query, so a folder's token, good for a day, lands in transcripts and logs. Fix: print URLs without their queries, as `FileCache.key` does.
 * **The speed menu's two steps:** the player's speed menu holds a Speed submenu rather than the speeds themselves (its `Picker` not `.inline`, as the chapters menu's is), seen in a VM while checking the player window (2026-12-04).
 * **A library window not key, once:** in a VM, after View › Keep Player on Top was turned on and TextEdit came forward and back, the library window drew as not key though Phonotheque was in front, until it was clicked; not seen again (2026-12-04, unexplained).
 * **The live transcriber looks while hidden:** [LiveTranscriber.swift](apple/Phonotheque/Transcripts/LiveTranscriber.swift) looks every 5 to 10 seconds (no longer every second) while the transcript's closed or paused; stop it while hidden, or wait on the player.

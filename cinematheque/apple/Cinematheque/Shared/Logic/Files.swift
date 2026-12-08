@@ -11,7 +11,7 @@ nonisolated extension URL {
 }
 
 /// A copy's file in a folder of this device, from the copy's URL as served
-/// (`url`, a token in its query or not) and the address the folder's served
+/// (`url`) and the address the folder's served
 /// at (`base`); nil if it isn't under `base`, or would climb out of `folder`.
 /// What Show in Finder reveals, and a download plays from.
 nonisolated func servedFile(_ url: String, at base: String, in folder: String) -> URL? {

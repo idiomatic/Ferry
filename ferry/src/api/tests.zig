@@ -240,21 +240,6 @@ test "a device pairs as another of a person's, and the person names, models, and
         try std.testing.expectEqual(@as(usize, 0), (try at_b.deviceAddresses(arena)).len);
     }
 
-    // b signs a request for a, which a takes as b's; and for b itself, not.
-    {
-        const at_a = try Collection.open(a, id);
-        defer at_a.close();
-        const at_b = try Collection.open(b, id);
-        defer at_b.close();
-        const word = try at_b.sign(a_device, "GET /hal/");
-        const by = try at_a.checkSigned(arena, word, "GET /hal/");
-        try std.testing.expectEqualStrings(paired.device, by.device);
-        try std.testing.expectEqualStrings(paired.person, by.person);
-        try std.testing.expectError(error.BadSignature, at_a.checkSigned(arena, word, "GET /skynet/"));
-        try std.testing.expectError(error.BadSignature, at_a.checkSigned(arena, try at_b.sign(paired.device, "GET /hal/"), "GET /hal/"));
-        try std.testing.expectError(error.InvalidArgument, at_b.sign("skynet", "GET /hal/"));
-    }
-
     // The library named, a member added and removed for good.
     try a.nameLibrary(id, "Home");
     try std.testing.expectEqualStrings("Home", (try a.libraries(arena))[0].name.?);

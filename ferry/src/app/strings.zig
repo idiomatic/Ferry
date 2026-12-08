@@ -89,10 +89,6 @@ pub const max_len = 64;
 /// as the app's `batch` to `response` are.
 pub const membership_roles = [5][]const u8{ " batch", " frames", " removed", " request", " response" };
 
-/// What follows the suite's name in a signed request's separator
-/// (`library/signed.zig`).
-pub const signed_role = " signed";
-
 /// The longest a suite's name may be, for every separator of it (the
 /// longest, a libraries-in-common ask's, `<suite> libraries`) to fit
 /// `max_len`.

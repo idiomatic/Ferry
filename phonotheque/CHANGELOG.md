@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* The Mac's shared folders, downloads, and transcripts are read without a token, as a NAS's are: anyone on the network who reaches their port can read them, refused only by a host another site could take. A device on this version reading folders served by an earlier one, which still demands a token, can't until that device updates too.
 * Damaged tags or headers in a source's audio files are refused or passed over rather than stopping a crawl, the file filed unparsed; a tag's text longer than 16 KiB is dropped, as an MP4's is; and lengths and times synced from other devices are kept within range.
 * A track whose read fails for the network (its source slow, busy, or away) keeps its book while its file is unchanged, else waits for the next crawl, rather than being filed unparsed; only a damaged file is.
 * A transcript's damaged times are passed over, and a time's milliseconds read only as WebVTT writes them, three digits (`.48` read as 48 ms).

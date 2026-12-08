@@ -316,14 +316,13 @@ int freight_unwant(FreightFetcher *fetcher, const char *key);
 // This device's own folders, served as its sources, on a port of their own
 // (Ferry's answers syncs): files with byte ranges, listings, and any
 // directory's INDEX (its tree, each file's size and time), made as it's asked
-// for. Who may read is the app's policy's,
-// asked of each request with its mount and where it came from (from, its
-// address, and local, whether it's this computer's): anyone (FREIGHT_OPEN), the library's
-// devices by a folder's token (FREIGHT_TOKEN), or no one
-// (FREIGHT_REFUSED); with no policy, a token every time. A token is
-// signed by a member's device for this device and the folder (its mount, as
-// /downloads/), within a day, as a header (x-ferry-token, as crawls send it)
-// or in the URL (?ferry=, as copies' URLs from freight_copies carry it).
+// for. Who may read: anyone reaching the port, as a NAS's folders are, by a
+// Host no other site can take (an address, localhost, this computer's own
+// name, or host below), so a site rebinding its name to this device can't
+// read them through a browser; then as the app's policy says, asked of each
+// request with its mount and where it came from (from, its address, and
+// local, whether it's this computer's): anyone (FREIGHT_OPEN) or no one
+// (FREIGHT_REFUSED); with no policy, anyone.
 // The policy is called from the server's threads. Long, but returns once
 // listening, on the port it last served on (this device's own), else any
 // free port, recording where, at host (this device's, as only the app knows
@@ -337,7 +336,6 @@ typedef struct {
 } FreightFolder;
 typedef enum {
     FREIGHT_OPEN = 0,
-    FREIGHT_TOKEN,
     FREIGHT_REFUSED,
 } FreightAccess;
 typedef FreightAccess (*FreightPolicy)(void *context, const char *mount, const char *from, bool local);

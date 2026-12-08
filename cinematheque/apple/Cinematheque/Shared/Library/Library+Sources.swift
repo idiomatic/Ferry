@@ -367,8 +367,8 @@ extension Library {
     }
 
     #if os(macOS)
-    /// This Mac's folders and downloads, on Freight's port, to the library's
-    /// devices alone (no policy: a folder's token, every time), where
+    /// This Mac's folders and downloads, on Freight's port, to anyone
+    /// reaching it (no policy: by a host no other site can take), where
     /// Freight records it's reached, at this Mac's name; changed in place
     /// if served already, so a crawl under way finishes.
     private func serveFolders() -> Bool {

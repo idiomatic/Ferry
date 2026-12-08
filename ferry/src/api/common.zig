@@ -11,7 +11,6 @@ const Entry = api.Entry;
 const Scan = api.Scan;
 const Page = api.Page;
 const Changes = api.Changes;
-const Signer = api.Signer;
 const Suite = @import("suite.zig").Suite;
 
 pub const store_ = @import("../library/store.zig");
@@ -20,7 +19,6 @@ pub const strings_ = @import("../app/strings.zig");
 pub const reads_ = @import("../replica/reads.zig");
 pub const names_ = @import("../library/names.zig");
 pub const id_ = @import("../app/id.zig");
-pub const signed_ = @import("../library/signed.zig");
 pub const progress_ = @import("progress.zig");
 
 /// An error as the API names it: its own, else `Storage`, the device's
@@ -137,18 +135,6 @@ pub fn changesOf(r: *replica_.Replica, arena: std.mem.Allocator, app: App, since
         };
     }
     return .{ .version = version, .keys = keys.items, .next = null };
-}
-
-pub fn signerOf(arena: std.mem.Allocator, r: *replica_.Replica, signed: [signed_.len]u8, bytes: []const u8, now_ms: u64, within_ms: u64) Error!Signer {
-    const by = signed_.checkWithin(arena, r, signed, bytes, now_ms, within_ms) catch |e| return wrap(e);
-    return .{ .device = try hex(arena, by.device), .person = try hex(arena, by.person) };
-}
-
-pub fn parseHex32(text: []const u8) ?[32]u8 {
-    if (text.len != 64) return null;
-    var out: [32]u8 = undefined;
-    _ = std.fmt.hexToBytes(&out, text) catch return null;
-    return out;
 }
 
 /// A 32-byte key or 16-byte ID in hex.

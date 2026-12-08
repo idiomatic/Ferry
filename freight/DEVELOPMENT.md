@@ -7,7 +7,6 @@ Unbuilt work and open questions for Freight (accepted limits are [AGENTS.md](AGE
 From the security audit of 2026-12-07 (since `9358062`; Phonotheque's since `7f9e3b1`), its High and Mediums fixed then; by severity, each to fix, or to accept as a `Limit:` where it applies.
 
 * **Low: `url.normalized` parses members' URLs unfuzzed:** [url.zig:80](src/url.zig:80), from `addMoved`, parses every source's URL without a fuzz target or a SECURITY.md row; no trap was found by reading. Fix: call `normalized` and `typed` in [fuzzSourceUrl](src/url.zig:162), and add them to the `url.fitForSource` row.
-* **Low: the apps' own fetches carry the token in the URL:** `Source.fileUrl` puts `?ferry=` in every copy's URL, which FreightKit's `Fetching`, `ArtCache`, and `FileCache` send as is, though crawls use the `x-ferry-token` header, so a proxy or another server logging request lines records a token good for a day. Fix: move `ferry=` into the header for FreightKit's own fetches, keeping the URL only for players that can't set headers.
 
 From the code review and security audit of 2026-12-03 (since `e287964`), by severity; each to fix, or to accept as a `Limit:` where it applies.
 

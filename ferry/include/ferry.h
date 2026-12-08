@@ -654,27 +654,6 @@ const FerryFieldCounts *ferry_count_fields(FerryCollection *collection, const ch
 // follows ferry_changes to catch up. ferry_close_collection it.
 FerryCollection *ferry_open_reader(FerryCollection *collection);
 
-// Signed requests: bytes Ferry leaves unread (a request a layer over it
-// sends), signed as this device for another (recipient, its ID in hex), now,
-// in this collection, as FERRY_SIGNED_LEN bytes: the device's ID (32), its
-// certificate (96), the time (8, Unix milliseconds, little-endian), and the
-// signature (64), over the suite's "<suite> signed", the collection's ID, the
-// recipient's ID, the time, and the bytes. ferry_sign is any thread's.
-// ferry_check_signed says who signed one for this device: a member's device,
-// not removed, within ten minutes of now; FERRY_ERROR_BAD_SIGNATURE,
-// FERRY_ERROR_STALE, or FERRY_ERROR_NOT_A_MEMBER if not. Ferry keeps none it
-// has checked, so one seen (over plain HTTP, say) can be sent again while
-// fresh: one alone mustn't authorize a change, only a read (as Freight's
-// folder tokens are reused on purpose within their day), unless the app
-// keeps those it has taken.
-#define FERRY_SIGNED_LEN 200
-typedef struct {
-    const char *device; // IDs in hex
-    const char *person;
-} FerrySigner;
-int ferry_sign(FerryCollection *collection, const char *recipient, const uint8_t *bytes, size_t len, uint8_t *out);
-const FerrySigner *ferry_check_signed(FerryCollection *collection, const uint8_t *signed_request, const uint8_t *bytes, size_t len);
-
 // Long, and any thread's, beside the collection's own, each on connections of
 // its own: syncs the collection, and its library's membership, with every
 // device found.

@@ -1,6 +1,7 @@
 //! This device's own folders, served as its sources on a port of their own
-//! (Ferry's answers syncs), each request answered as the app's policy, else
-//! a folder's token, says (access.zig); refused, 403.
+//! (Ferry's answers syncs), to anyone reaching it by a host no other site
+//! can take, each request answered as the app's policy says (access.zig);
+//! refused, 403.
 
 const std = @import("std");
 const Io = std.Io;
@@ -25,10 +26,10 @@ pub const Server = struct {
     /// The collection it was opened on, recording its folders on network
     /// volumes as they change (`sources.recordNetwork`), on its thread.
     collection: *api.Collection,
-    /// Its checks' reads, one request at a time.
-    reader: *api.Collection,
-    mutex: Io.Mutex = .init,
     policy: ?Policy,
+    /// The name its folders are recorded at (`hal.local`), which requests
+    /// may name as their host.
+    name: []const u8,
     folders: folders_.Folders,
     host: ferry.net.host.Host,
     /// What a C caller's server keeps beside it, freed by its C interface.
@@ -36,10 +37,9 @@ pub const Server = struct {
 
     /// Long, but returns once listening: serves `folders` on the port it
     /// last served on (this device's own, `port_key`), else any free port,
-    /// its requests answered as the app's policy says, else by a folder's
-    /// token, and records where, at `host` (this device's, as only the app
-    /// knows it: `hal.local`), for the library's devices. On the
-    /// collection's thread.
+    /// its requests answered as the app's policy says, and records where,
+    /// at `host` (this device's, as only the app knows it: `hal.local`),
+    /// for the library's devices. On the collection's thread.
     pub fn open(c: *api.Collection, host: []const u8, folders: []const Folder, options: Options) api.Error!*Server {
         var arena_state: std.heap.ArenaAllocator = .init(c.suite.gpa);
         defer arena_state.deinit();
@@ -48,7 +48,7 @@ pub const Server = struct {
             error.NoSuchKey => null,
             else => return e,
         };
-        const s = try openOn(c, last, folders, options);
+        const s = try openOn(c, last, host, folders, options);
         errdefer s.close();
         var buf: [8]u8 = undefined;
         const port_text = std.fmt.bufPrint(&buf, "{d}", .{s.port()}) catch unreachable;
@@ -76,13 +76,12 @@ pub const Server = struct {
     /// This device's own value of the port its folders were last served on.
     pub const port_key = "folders/port";
 
-    fn openOn(c: *api.Collection, at_port: ?u16, folders: []const Folder, options: Options) api.Error!*Server {
+    fn openOn(c: *api.Collection, at_port: ?u16, name: []const u8, folders: []const Folder, options: Options) api.Error!*Server {
         const gpa = c.suite.gpa;
         const s = try gpa.create(Server);
         errdefer gpa.destroy(s);
-        s.* = .{ .gpa = gpa, .collection = c, .reader = undefined, .policy = options.policy, .folders = undefined, .host = undefined };
-        s.reader = try c.openReader();
-        errdefer s.reader.close();
+        s.* = .{ .gpa = gpa, .collection = c, .policy = options.policy, .name = try gpa.dupe(u8, name), .folders = undefined, .host = undefined };
+        errdefer gpa.free(s.name);
         // Its folders, copied.
         s.folders = folders_.Folders.init(c.suite.io, gpa, folders, .{ .authorize = .{ .context = s, .function = authorize } }) catch return error.OutOfMemory;
         errdefer s.folders.deinit();
@@ -109,21 +108,21 @@ pub const Server = struct {
     pub fn close(s: *Server) void {
         s.host.stop();
         s.folders.deinit();
-        s.reader.close();
+        s.gpa.free(s.name);
         s.gpa.destroy(s);
     }
 };
 
-/// Whether `request` may be answered, as the server's policy says, its
-/// tokens checked one at a time on its reader.
+/// Whether `request` may be answered: by its host, then as the server's
+/// policy says.
 fn authorize(context: ?*anyopaque, io: Io, gpa: std.mem.Allocator, request: *http.Server.Request, from: Io.net.IpAddress, prefix: []const u8) bool {
+    _ = io;
+    _ = gpa;
     const s: *Server = @ptrCast(@alignCast(context.?));
-    s.mutex.lockUncancelable(io);
-    defer s.mutex.unlock(io);
-    return access.decide(s.policy, s.reader, gpa, request, from, prefix);
+    return access.decide(s.policy, s.name, request, from, prefix);
 }
 
-test "a device's folder answers a copy's URL with its token, and refuses one without" {
+test "a device's folder answers a copy's URL, with no token, and refuses a host another site could take" {
     const io = std.testing.io;
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
@@ -142,7 +141,7 @@ test "a device's folder answers a copy's URL with its token, and refuses one wit
     defer s.close();
     try freight_api.fileDownload(f, .{ .path = "Hal/03 Daisy.smp", .key = "s/hal/03-daisy/hq" });
     const copy = (try freight_api.copies(f, arena, "s/hal/03-daisy"))[0].url;
-    try std.testing.expect(std.mem.indexOf(u8, copy, "?" ++ access.token_param ++ "=") != null);
+    try std.testing.expect(std.mem.indexOfScalar(u8, copy, '?') == null);
 
     var client: std.http.Client = .{ .allocator = std.testing.allocator, .io = io };
     defer client.deinit();
@@ -150,19 +149,16 @@ test "a device's folder answers a copy's URL with its token, and refuses one wit
     const answered = try client.fetch(.{ .location = .{ .url = copy }, .response_writer = &body.writer });
     try std.testing.expectEqual(std.http.Status.ok, answered.status);
     try std.testing.expectEqualStrings("daisy", body.written());
-    const bare = copy[0..std.mem.indexOfScalar(u8, copy, '?').?];
-    try std.testing.expectEqual(std.http.Status.forbidden, (try client.fetch(.{ .location = .{ .url = bare } })).status);
-    // A token for another folder, or forged, is no token.
-    var forged = try arena.dupe(u8, copy);
-    forged[forged.len - 1] = if (forged[forged.len - 1] == '0') '1' else '0';
-    try std.testing.expectEqual(std.http.Status.forbidden, (try client.fetch(.{ .location = .{ .url = forged } })).status);
-    // A crawl sends it as a header.
     const listing = try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/{s}/", .{ s.port(), freight_api.downloads_prefix });
-    const tok = (try sources_.findSource(f, arena, (try freight_api.downloads(f, arena)).source)).token.?;
-    try std.testing.expectEqual(std.http.Status.ok, (try client.fetch(.{ .location = .{ .url = listing }, .extra_headers = &.{.{ .name = access.token_header, .value = tok }} })).status);
+    try std.testing.expectEqual(std.http.Status.ok, (try client.fetch(.{ .location = .{ .url = listing } })).status);
+    // By the name its folders are recorded at, too.
+    try std.testing.expectEqual(std.http.Status.ok, (try client.fetch(.{ .location = .{ .url = listing }, .headers = .{ .host = .{ .override = "127.0.0.1" } } })).status);
+    // A site rebinding its name to this device, read through a browser.
+    try std.testing.expectEqual(std.http.Status.forbidden, (try client.fetch(.{ .location = .{ .url = listing }, .headers = .{ .host = .{ .override = "skynet.example" } } })).status);
+    try std.testing.expectEqual(std.http.Status.forbidden, (try client.fetch(.{ .location = .{ .url = copy }, .headers = .{ .host = .{ .override = "skynet.local:8008" } } })).status);
 }
 
-test "a device's own folder named with a space is crawled by the token Freight mints for it" {
+test "a device's own folder named with a space is crawled by its source's URL" {
     const io = std.testing.io;
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
@@ -185,7 +181,7 @@ test "a device's own folder named with a space is crawled by the token Freight m
     try std.testing.expect(crawled.outcome == .crawled);
 }
 
-test "an app's policy opens a folder to some, refuses others, and leaves the rest to a token; any directory's INDEX made as it's asked for" {
+test "an app's policy opens a folder to some and refuses others; any directory's INDEX made as it's asked for" {
     const io = std.testing.io;
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
@@ -199,7 +195,7 @@ test "an app's policy opens a folder to some, refuses others, and leaves the res
     const Rules = struct {
         fn access(_: ?*anyopaque, from: Io.net.IpAddress, mount: []const u8) Access {
             if (std.mem.eql(u8, mount, "shut")) return .refused;
-            return if (ferry.net.web.local(from)) .open else .token;
+            return if (ferry.net.web.local(from)) .open else .refused;
         }
     };
     const s = try Server.open(t.c, "127.0.0.1", &.{

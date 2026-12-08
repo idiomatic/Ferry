@@ -4,8 +4,8 @@
 // added as it's first served, so the library's devices read and download
 // the transcripts this Mac makes): each at /<its name>/, by this device's
 // port-free address (`pqdevice://<device>/<name>/`), so a new port is one
-// field, not every copy written again; to the library's devices alone, a
-// token every time (no policy). Kept, by library, in this Mac's
+// field, not every copy written again; to anyone reaching the port, by a
+// host no other site can take (no policy). Kept, by library, in this Mac's
 // preferences, as Cinematheque keeps its own.
 
 import CFerry

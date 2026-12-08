@@ -15,7 +15,6 @@ const Page = api.Page;
 const Write = api.Write;
 const Changes = api.Changes;
 const CollectionStatus = api.CollectionStatus;
-const Signer = api.Signer;
 const Synced = api.Synced;
 const Phase = api.Phase;
 const Steps = api.Steps;
@@ -26,7 +25,6 @@ const List = api.List;
 const replica_ = common.replica_;
 const reads_ = common.reads_;
 const names_ = common.names_;
-const signed_ = common.signed_;
 const progress_ = common.progress_;
 const wrap = common.wrap;
 const lists_ = common.lists_;
@@ -36,8 +34,6 @@ const common_dir_ = common.common_dir_;
 const progress_field = common.progress_field;
 const isProgress = common.isProgress;
 const changesOf = common.changesOf;
-const signerOf = common.signerOf;
-const parseHex32 = common.parseHex32;
 const hex = common.hex;
 const writerOf = common.writerOf;
 const countsOf = common.countsOf;
@@ -352,30 +348,6 @@ pub const Collection = struct {
         reader.replica.read_only = true;
         reader.membership.read_only = true;
         return reader;
-    }
-
-    // Signed requests (signed.zig): bytes Ferry leaves unread, signed as
-    // this device for another, as a layer over Ferry sends them.
-
-    /// `bytes`, signed as this device for `recipient` (a device's ID in
-    /// hex), now: `signed.len` bytes. Any thread, as it reads no storage.
-    pub fn sign(self: *Collection, recipient: []const u8, bytes: []const u8) Error![signed_.len]u8 {
-        var arena_state: std.heap.ArenaAllocator = .init(self.suite.gpa);
-        defer arena_state.deinit();
-        const key = parseHex32(recipient) orelse return error.InvalidArgument;
-        return signed_.sign(arena_state.allocator(), &self.replica, key, self.now(), bytes) catch |e| wrap(e);
-    }
-
-    /// Who signed `signed` over `bytes` for this device: a member's device,
-    /// not removed, within ten minutes of now.
-    pub fn checkSigned(self: *Collection, arena: std.mem.Allocator, signed: [signed_.len]u8, bytes: []const u8) Error!Signer {
-        return signerOf(arena, &self.replica, signed, bytes, self.now(), signed_.freshness_ms);
-    }
-
-    /// As `checkSigned`, within `within_ms` of now, as a token a layer
-    /// issues for longer is.
-    pub fn checkSignedWithin(self: *Collection, arena: std.mem.Allocator, signed: [signed_.len]u8, bytes: []const u8, within_ms: u64) Error!Signer {
-        return signerOf(arena, &self.replica, signed, bytes, self.now(), within_ms);
     }
 
     // Syncing, long: any thread, beside the collection's, each on

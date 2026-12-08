@@ -84,10 +84,6 @@ pub const limits = struct {
     pub const batch_writes = 1024;
 };
 
-/// A signed request's length in bytes (`Collection.sign`; the header's
-/// `FERRY_SIGNED_LEN`).
-pub const signed_len = signed_.len;
-
 // Arguments.
 
 pub const Method = web_.Method;
@@ -271,12 +267,6 @@ pub const Paired = struct {
     device: []const u8,
 };
 
-/// Who signed a request: a device, and its person, each a key in hex.
-pub const Signer = struct {
-    device: []const u8,
-    person: []const u8,
-};
-
 pub const Synced = struct {
     url: []const u8,
     name: ?[]const u8,
@@ -380,7 +370,6 @@ const strings_ = common.strings_;
 const reads_ = common.reads_;
 const names_ = common.names_;
 const id_ = common.id_;
-const signed_ = common.signed_;
 const progress_ = common.progress_;
 const wrap = common.wrap;
 const dupeApp = common.dupeApp;
@@ -397,8 +386,6 @@ const Serving = common.Serving;
 const progress_field = common.progress_field;
 const isProgress = common.isProgress;
 const changesOf = common.changesOf;
-const signerOf = common.signerOf;
-const parseHex32 = common.parseHex32;
 const hex = common.hex;
 const writerOf = common.writerOf;
 const countsOf = common.countsOf;

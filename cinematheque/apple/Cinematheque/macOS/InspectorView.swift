@@ -682,8 +682,8 @@ extension Library {
         return out
     }
 
-    /// The folder's listing a copy's URL is in, without its query (a
-    /// device's folder's token, `?ferry=`, not for a browser) or fragment.
+    /// The folder's listing a copy's URL is in, without its query or
+    /// fragment.
     static func listing(of copy: String) -> URL? {
         guard let url = URL(web: copy)?.deletingLastPathComponent(),
               var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }

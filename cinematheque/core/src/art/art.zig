@@ -975,8 +975,7 @@ fn crawlOne(io: Io, db: *Db, arena: std.mem.Allocator, client: *std.http.Client,
     return .{ .crawled = stats };
 }
 
-/// A copy's URL, `path` within `source`, with its token if it's a
-/// device's own; refused if it can't be reached.
+/// A copy's URL, `path` within `source`; refused if it can't be reached.
 fn urlOf(arena: std.mem.Allocator, source: sources_.Source, path: []const u8) ![]const u8 {
     return (try source.fileUrl(arena, path)) orelse error.ConnectionRefused;
 }

@@ -55,7 +55,6 @@ test {
     _ = @import("app/id.zig");
     _ = @import("app/content_type.zig");
     _ = @import("app/owned.zig");
-    _ = @import("library/signed.zig");
     _ = @import("api/api.zig");
     _ = @import("app/service.zig");
     _ = @import("app/suite_name.zig");
