@@ -10,7 +10,6 @@ All notable changes to Freight are recorded here.
 * Fixed: a download tried again in a pass kept each attempt's allocations until the pass ended, and could be tried again as often as its size allowed; each attempt's are freed as it ends, and a file's tried again 64 times a pass at most.
 * Fixed: FreightKit's `ArtCache` decoded a cover whatever pixel size it said; one over 100 megapixels, or not saying, isn't decoded now.
 * Fixed: FreightKit's `FileCache` and `ArtCache` fetches had only `URLSession`'s idle timeout; they're paced as Freight's downloads are now, a minute to answer and a minute a mebibyte.
-
 * Fixed: `source move` and `freight_add_moved_source` refused only an address byte for byte a source's, so `HTTP://NAS.local/x/` or `http://nas.local:80/x/` made a second source for one server; addresses are compared as FreightKit's `sourceAddress` compares them now (scheme and host in any case, a scheme's own port or none).
 * Fixed: an address added or moved to through the C interface was trimmed of spaces and line feeds, the command line's not at all, so one address typed made two sources; both trim spaces, tabs, and line breaks now (`url.typed`).
 * Fixed: a download canceled or stopped before its server answered left an empty `.part` behind; none is left however a fetch ends.

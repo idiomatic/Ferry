@@ -6,15 +6,19 @@ Unbuilt work and open questions for Freight (accepted limits are [AGENTS.md](AGE
 
 From the code review and security audit of 2026-12-03 (since `e287964`), by severity; each to fix, or to accept as a `Limit:` where it applies.
 
-* **Medium: the crawl budget counts a listing about twice:** [crawl.zig:513](src/crawl.zig:513)'s `Lease.alloc` counts a growing buffer's new allocation while its old one is still counted, and its spare capacity, so a listing alone is refused past about 25 MiB of the 64 MiB budget, fetched again alone, and may hold about 96 MiB, not the 64 MiB AGENTS.md says. Count bytes read, not capacity, with a test that fails on the double count.
-* **Medium: a folder whose volume can't be checked is recorded as local:** [volumes.zig:63](src/volumes.zig:63)'s `onNetwork` is false when `statfs` fails (a share not mounted as the server opens), and [sources.zig:525](src/sources.zig:525)'s `onDisk` takes this device's sources as on disk while `folders/network` is missing or stale, so a NAS's items stop downloading. Record local folders positively, treat unknown as not on disk, and record again as volumes change.
-* **Medium: a hung share can freeze `freight_serve` and `freight_set_folders`:** [volumes.zig:66](src/volumes.zig:66)'s `statfs` blocks on an unresponsive mount, on the collection's thread (inferred); read flags from `getfsstat(MNT_NOWAIT)` as the same file does elsewhere.
-* **Low: `freight_set_folders` writes the collection, its thread unsaid:** [freight.h:320](include/freight.h:320); say "on the collection's thread", as `freight_serve` does.
-* **Low: `setFolders` serves the new folders yet may report failure:** [server.zig:105](src/server.zig:105): it records the network folders after serving; record first.
-* **Low: no test of `recordNetwork` and `onDisk`:** [sources.zig:525](src/sources.zig:525): a folder on disk, one on a network volume, and the record missing.
-* **Low: the budget test may never refuse a listing:** [crawl.zig:857](src/crawl.zig:857): count refusals and require one.
+* **Medium: the crawl budget counts a listing about twice:** [crawl.zig:505](src/crawl.zig:505)'s `Lease.alloc` counts a growing buffer's new allocation while its old one is still counted, and its spare capacity, so a listing alone is refused past about 25 MiB of the 64 MiB budget, fetched again alone, and may hold about 96 MiB, not the 64 MiB AGENTS.md says. Count bytes read, not capacity, with a test that fails on the double count.
+* **Medium: a folder whose volume can't be checked is recorded as local:** [volumes.zig:64](src/volumes.zig:64)'s `onNetwork` is false when `statfs` fails (a share not mounted as the server opens), and [sources.zig:567](src/sources.zig:567)'s `onDisk` takes this device's sources as on disk while `folders/network` is missing or stale, so a NAS's items stop downloading. Record local folders positively, treat unknown as not on disk, and record again as volumes change.
+* **Medium: a hung share can freeze `freight_serve` and `freight_set_folders`:** [volumes.zig:67](src/volumes.zig:67)'s `statfs` blocks on an unresponsive mount, on the collection's thread (inferred); read flags from `getfsstat(MNT_NOWAIT)` as the same file does elsewhere.
+* **Low: `freight_set_folders` writes the collection, its thread unsaid:** [freight.h:335](include/freight.h:335); say "on the collection's thread", as `freight_serve` does.
+* **Low: `setFolders` serves the new folders yet may report failure:** [server.zig:126](src/server.zig:126): it records the network folders after serving; record first.
+* **Low: no test of `recordNetwork` and `onDisk`:** [sources.zig:567](src/sources.zig:567): a folder on disk, one on a network volume, and the record missing.
+* **Low: the budget test may never refuse a listing:** [crawl.zig:939](src/crawl.zig:939): count refusals and require one.
 * **Low: `refuse` takes a status to pick its body:** [folders.zig:189](src/folders.zig:189), a control flag; two functions.
-* **Low: Cinematheque decides `onDisk` in Swift:** its [Library+Sources.swift:245](../cinematheque/apple/Cinematheque/Shared/Library/Library+Sources.swift:245) checks `volumeIsLocal` itself, so its button and Freight's plan can disagree; expose `onDisk` in freight.h.
+* **Low: Cinematheque decides `onDisk` in Swift:** its [Library+Sources.swift:239](../cinematheque/apple/Cinematheque/Shared/Library/Library+Sources.swift:239) checks `volumeIsLocal` itself, so its button and Freight's plan can disagree; expose `onDisk` in freight.h.
+
+From the documentation audit of 2026-12-08 (since `9358062`):
+
+* **Low: `FileCache.key` says it drops a URL's query, but keeps it:** [FileCache.swift:121](apple/FreightKit/Sources/FreightKit/FileCache.swift:121)'s comment says "without its query or fragment", while it clears the fragment alone, as AGENTS.md's FreightKit section and `file(for:)`'s comment say (a query once carried a folder's token, `?ferry=`, now gone); say "without its fragment", or drop the query too if two copies' URLs differing by query alone are one file.
 
 ## To come
 
