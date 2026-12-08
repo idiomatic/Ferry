@@ -18,7 +18,6 @@ From the code review and security audit of 2026-12-03 (since `e287964`), by seve
 
 From the documentation audit of 2026-12-08 (since `9358062`):
 
-* **Low: `FileCache.key` says it drops a URL's query, but keeps it:** [FileCache.swift:121](apple/FreightKit/Sources/FreightKit/FileCache.swift:121)'s comment says "without its query or fragment", while it clears the fragment alone, as AGENTS.md's FreightKit section and `file(for:)`'s comment say (a query once carried a folder's token, `?ferry=`, now gone); say "without its fragment", or drop the query too if two copies' URLs differing by query alone are one file.
 
 ## To come
 

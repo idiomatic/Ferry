@@ -118,7 +118,7 @@ public actor FileCache {
         return true
     }
 
-    /// `url` without its query or fragment.
+    /// `url` without its fragment, which a server never sees.
     static func key(_ url: URL) -> String {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
         parts.fragment = nil
