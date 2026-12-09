@@ -305,6 +305,8 @@ private struct PlayerView: View {
     @AppStorage(TranscriptText.showsConfidenceKey) private var showsConfidence = TranscriptText.showsConfidenceByDefault
     /// Where the transcript's text is, as its view says.
     @State private var columnEdges: TranscriptColumnEdges?
+    /// Whether the transcript's column's edge is being dragged.
+    @State private var resizingColumn = false
     @State private var cover: PlatformImage?
     /// Whether the pointer's over the window: the window buttons and the
     /// title row's capsule shown, its title hidden, as Music's MiniPlayer
@@ -448,11 +450,11 @@ private struct PlayerView: View {
     /// the person's, and its status in FerryKit's status bar over its foot.
     @ViewBuilder private var transcript: some View {
         if let t = model.transcript, let text = t.text, let player = model.player, t.key == player.playable?.book.key {
-            TranscriptView(text: text, player: player, columnWidth: transcriptColumn, showsConfidence: showsConfidence) { columnEdges = $0 }
+            TranscriptView(text: text, player: player, columnWidth: transcriptColumn, showsConfidence: showsConfidence, onColumn: { columnEdges = $0 }, resizingColumn: resizingColumn)
                 .transcriptFade()
                 .id(t.key)
                 .waitingForWords(t.waiting, status: t.status, progress: t.progress)
-                .overlay { TranscriptColumn(width: $transcriptColumn, edges: columnEdges) }
+                .overlay { TranscriptColumn(width: $transcriptColumn, edges: columnEdges, dragging: $resizingColumn) }
                 .statusBar(Self.statusLine(t))
                 .frame(maxHeight: .infinity)
         } else {

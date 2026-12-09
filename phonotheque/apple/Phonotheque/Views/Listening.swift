@@ -451,7 +451,9 @@ struct TranscriptColumn: View {
     static let grab: CGFloat = 20
     static let outside: CGFloat = 4
     @State private var hovering = false
-    @State private var dragging = false
+    /// Whether an edge is being dragged: the player's, which tells the
+    /// text view beneath, so the cursor stays across till it's let go.
+    @Binding var dragging: Bool
 
     /// Each margin, of the column `column` wide centered in `width`: what
     /// it leaves, `margin` at least. The text view's (TranscriptView.swift)
@@ -459,6 +461,23 @@ struct TranscriptColumn: View {
     /// dragged, not once the text view's said so after.
     static func side(in width: CGFloat, column: Double) -> CGFloat {
         max(CGFloat(margin), (width - CGFloat(column)) / 2).rounded()
+    }
+
+    /// How wide an edge is to grab, its margin `side` wide: what the
+    /// margin has over its least, `grab` at most, so it narrows with the
+    /// window and, the margins at their least (the text as wide as the
+    /// view allows), is none, the edges not grabbed, nor over the scroller.
+    static func grabWidth(side: CGFloat) -> CGFloat {
+        min(grab, max(0, side - CGFloat(margin)))
+    }
+
+    /// Where each edge is grabbed, across: wholly in the margin, beside
+    /// the text, its hairline `outside` from it; none at the least
+    /// margins. The edges' and the text view's cursor alike.
+    static func grips(_ edges: TranscriptColumnEdges) -> [ClosedRange<CGFloat>] {
+        let wide = grabWidth(side: edges.left - edges.padding)
+        guard wide > 0 else { return [] }
+        return [(edges.left - outside - wide)...(edges.left - outside), (edges.right + outside)...(edges.right + outside + wide)]
     }
 
     var body: some View {
@@ -469,9 +488,13 @@ struct TranscriptColumn: View {
                 let margin = Self.side(in: edges.width, column: width)
                 let left = margin + edges.padding, right = edges.width - margin - edges.padding
                 let center = (left + right) / 2
-                let most = max(Self.least, Double(edges.width) - 2 * Self.margin)
+                let wide = Self.grabWidth(side: margin)
+                // Dragged no wider than leaves each edge its whole grab
+                // area, so an edge never shrinks away under the pointer.
+                let most = max(Self.least, Double(edges.width) - 2 * (Self.margin + Double(Self.grab)))
                 let lit = hovering || dragging
-                ForEach([-1.0, 1.0], id: \.self) { side in
+                // None at the least margins: the text as wide as it goes.
+                if wide > 0 { ForEach([-1.0, 1.0], id: \.self) { side in
                     let line = side < 0 ? left - Self.outside : right + Self.outside
                     ZStack(alignment: side < 0 ? .trailing : .leading) {
                         Rectangle()
@@ -479,18 +502,17 @@ struct TranscriptColumn: View {
                             .frame(width: 1)
                         Capsule()
                             .fill(Color(nsColor: .tertiaryLabelColor))
-                            .frame(width: 4, height: 36)
-                            .frame(width: Self.grab)
+                            .frame(width: min(4, wide), height: 36)
+                            .frame(width: wide)
                     }
-                    .frame(width: Self.grab, alignment: side < 0 ? .trailing : .leading)
+                    .frame(width: wide, alignment: side < 0 ? .trailing : .leading)
                     .opacity(lit ? 1 : 0)
                     .animation(.easeOut(duration: 0.15), value: lit)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
-                    .onHover { inside in
-                        hovering = inside
-                        if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
-                    }
+                    // The cursor's the text view's, beneath, which sets it over
+                    // the whole transcript (TranscriptView.swift).
+                    .onHover { hovering = $0 }
                     .gesture(DragGesture(coordinateSpace: .named("column"))
                         .onChanged { g in
                             dragging = true
@@ -503,10 +525,10 @@ struct TranscriptColumn: View {
                         .onEnded { _ in dragging = false })
                     .onTapGesture(count: 2) { width = Self.standard }
                     // Wholly in the margin, its hairline at its inner side.
-                    .position(x: line + side * Self.grab / 2, y: geo.size.height / 2)
+                    .position(x: line + side * wide / 2, y: geo.size.height / 2)
                     .help("Drag to set the column's width; double-click for the standard")
                     .accessibilityLabel("Column width")
-                }
+                } }
             }
             .coordinateSpace(name: "column")
         }

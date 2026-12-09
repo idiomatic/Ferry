@@ -1,8 +1,9 @@
 // What the Mac's and the iPhone's transcript views share (TranscriptView.swift,
 // TranscriptView+iOS.swift): the word being spoken marked at the display's
 // rate, followed by gliding, the place kept as the text changes, and a word
-// played from; each view's coordinator saying how its text view lays out,
-// scrolls, and colors a word.
+// played from; each view's coordinator saying where its text view's lines
+// are (the Mac's by TextKit 2, the iPhone's by TextKit 1), and how it
+// scrolls and colors a word.
 
 #if os(macOS)
 import AppKit
@@ -27,13 +28,9 @@ class TranscriptFollower: NSObject {
     private static let glideSeconds: CFTimeInterval = 1
     private static let easing = CAMediaTimingFunction(name: .easeInEaseOut)
 
-    /// A text view's layout as followed: its layout manager and container,
-    /// where its container sits in it, the part of it in view, and the
+    /// What of a text view is in view, in its coordinates, and the
     /// furthest it scrolls.
-    struct Layout {
-        let manager: NSLayoutManager
-        let container: NSTextContainer
-        let origin: CGPoint
+    struct Viewport {
         let visible: CGRect
         var maxOffset = CGFloat.greatestFiniteMagnitude
     }
@@ -45,14 +42,28 @@ class TranscriptFollower: NSObject {
 
     // MARK: What each view's coordinator says
 
-    /// Its text view's layout; nil without one.
-    var layout: Layout? { nil }
+    /// Its text view's part in view; nil without one.
+    var viewport: Viewport? { nil }
+
+    /// The rect, in the text view, of the line holding `range`'s start,
+    /// laid out first; nil without one.
+    func lineRect(_ range: NSRange) -> CGRect? { nil }
+
+    /// The first character of the first line in view, wholly or in part.
+    func firstShownCharacter() -> Int? { nil }
 
     /// A display link calling `step`; nil until there can be one.
     func makeLink() -> CADisplayLink? { nil }
 
     /// Scrolls its text view to `y`.
     func scroll(to y: CGFloat) {}
+
+    /// Scrolls so the line holding character `i` is `y` below the view's
+    /// top, as far as it scrolls.
+    func show(character i: Int, at y: CGFloat) {
+        guard let viewport, let line = lineRect(NSRange(location: i, length: 0)) else { return }
+        scroll(to: min(viewport.maxOffset, max(0, line.minY - y)))
+    }
 
     /// Colors `old` as words not spoken and `new` as the word spoken.
     func recolor(unmarking old: NSRange?, marking new: NSRange?) {}
@@ -117,15 +128,13 @@ class TranscriptFollower: NSObject {
     /// A change made, the first line shown kept where it was: its
     /// character, and how far above the view's top its line began.
     func keepingPlace(_ change: () -> Void) {
-        guard let layout, text.text.length > 0 else { return change() }
-        let top = layout.visible.minY
-        let glyph = layout.manager.glyphIndex(for: CGPoint(x: 0, y: max(0, top - layout.origin.y)), in: layout.container)
-        let char = layout.manager.characterIndexForGlyph(at: glyph)
+        guard let viewport, text.text.length > 0, let char = firstShownCharacter() else { return change() }
+        let top = viewport.visible.minY
         let before = lineRect(NSRange(location: char, length: 0))
         change()
-        guard let before, let after = lineRect(NSRange(location: min(char, text.text.length - 1), length: 0)) else { return }
+        guard let before, text.text.length > 0 else { return }
         glide = nil
-        scroll(to: max(0, top + after.minY - before.minY))
+        show(character: min(char, text.text.length - 1), at: before.minY - top)
     }
 
     /// Before the text changes: the marked word unmarked where it is.
@@ -137,7 +146,7 @@ class TranscriptFollower: NSObject {
     }
 
     @objc func step(_ link: CADisplayLink) {
-        guard layout != nil else { return }
+        guard viewport != nil else { return }
         advanceGlide(link.timestamp)
         let w = text.word(at: player.preciseMs())
         guard w?.range != marked else {
@@ -178,11 +187,11 @@ class TranscriptFollower: NSObject {
     /// begins there; sooner if the word nears the view's foot; a jump if
     /// it's out of view (a seek).
     private func follow(_ range: NSRange, at now: CFTimeInterval) {
-        guard let layout, let line = lineRect(range) else { return }
-        let visible = layout.visible
-        let target = min(layout.maxOffset, max(0, line.minY - visible.height / 3))
+        guard let viewport, let line = lineRect(range) else { return }
+        let visible = viewport.visible
+        let target = min(viewport.maxOffset, max(0, line.minY - visible.height / 3))
         if !visible.intersects(line), glide == nil {
-            scroll(to: target)
+            show(character: range.location, at: visible.height / 3)
             return
         }
         let word = (text.text.string as NSString).substring(with: range)
@@ -190,15 +199,5 @@ class TranscriptFollower: NSObject {
         let nearFoot = line.maxY > visible.maxY - visible.height * 0.2
         guard endsSentence || nearFoot, glide == nil, abs(target - visible.minY) > line.height / 2 else { return }
         glide = (visible.minY, target, now)
-    }
-
-    /// The rect, in the text view, of the line holding `range`'s start,
-    /// laid out first.
-    func lineRect(_ range: NSRange) -> CGRect? {
-        guard let layout, range.location < text.text.length else { return nil }
-        let glyphs = layout.manager.glyphRange(forCharacterRange: NSRange(location: range.location, length: max(1, range.length)), actualCharacterRange: nil)
-        layout.manager.ensureLayout(forGlyphRange: glyphs)
-        let line = layout.manager.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
-        return line.offsetBy(dx: layout.origin.x, dy: layout.origin.y)
     }
 }

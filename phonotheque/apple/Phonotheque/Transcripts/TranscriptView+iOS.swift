@@ -1,5 +1,5 @@
-// A book's transcript on the iPhone, as the Mac's (TranscriptView.swift):
-// TextKit 1, the word being spoken at full color and the rest dimmed,
+// A book's transcript on the iPhone, as the Mac's (TranscriptView.swift),
+// but in TextKit 1, the word being spoken at full color and the rest dimmed,
 // marked at the display's rate and glided to at a sentence's end; tapping a
 // word plays from it; a long press selects, to copy. UIKit's layout manager
 // has no temporary attributes, so the word's color is set in the text: in TextKit 1 that relays its
@@ -54,12 +54,30 @@ struct TranscriptView: UIViewRepresentable {
     final class Coordinator: TranscriptFollower, UITextViewDelegate, UIGestureRecognizerDelegate {
         weak var textView: UITextView?
 
-        override var layout: Layout? {
+        override var viewport: Viewport? {
             guard let view = textView else { return nil }
-            return Layout(manager: view.layoutManager, container: view.textContainer,
-                          origin: CGPoint(x: view.textContainerInset.left, y: view.textContainerInset.top),
-                          visible: CGRect(origin: view.contentOffset, size: view.bounds.size),
-                          maxOffset: max(0, view.contentSize.height - view.bounds.height))
+            return Viewport(visible: CGRect(origin: view.contentOffset, size: view.bounds.size),
+                            maxOffset: max(0, view.contentSize.height - view.bounds.height))
+        }
+
+        private var origin: CGPoint {
+            CGPoint(x: textView?.textContainerInset.left ?? 0, y: textView?.textContainerInset.top ?? 0)
+        }
+
+        override func lineRect(_ range: NSRange) -> CGRect? {
+            guard let view = textView, range.location < text.text.length else { return nil }
+            let manager = view.layoutManager
+            let glyphs = manager.glyphRange(forCharacterRange: NSRange(location: range.location, length: max(1, range.length)), actualCharacterRange: nil)
+            manager.ensureLayout(forGlyphRange: glyphs)
+            let line = manager.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
+            return line.offsetBy(dx: origin.x, dy: origin.y)
+        }
+
+        override func firstShownCharacter() -> Int? {
+            guard let view = textView else { return nil }
+            let top = CGPoint(x: 0, y: max(0, view.contentOffset.y - origin.y))
+            let glyph = view.layoutManager.glyphIndex(for: top, in: view.textContainer)
+            return view.layoutManager.characterIndexForGlyph(at: glyph)
         }
 
         override func makeLink() -> CADisplayLink? { CADisplayLink(target: self, selector: #selector(step)) }
