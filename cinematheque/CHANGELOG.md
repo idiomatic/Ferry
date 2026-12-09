@@ -5,6 +5,7 @@ All notable changes to Cinematheque are recorded here.
 ## Unreleased
 
 * The Mac's About window says who holds its copyright, links the app's storefront, and names its license.
+* `zig build run-mac` and `zig build run-sim` build and run the Apple apps from the command line, on the Mac or in a simulator.
 
 ## 0.1
 

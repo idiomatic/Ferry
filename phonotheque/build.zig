@@ -3,6 +3,11 @@
 //!
 //!   zig build          the command-line app
 //!   zig build run      the command-line app, run (`-- ARGS`)
+//!   zig build run-mac  the Mac app, built (Debug) and run here (`-- ARGS`;
+//!                      `-Ddata=DIR`, its data directory)
+//!   zig build run-sim  the Apple app built for a simulator and run there
+//!                      (`-Dsim=NAME`, default "Mockup iPhone 17"; `-- ARGS`;
+//!                      `-Ddata=DIR`)
 //!   zig build test     the core's, its C interface's, and the app's tests
 //!                      (`-Dtest-filter=TEXT`, those named with it; with
 //!                      `--fuzz`, to fuzz one target)
@@ -81,6 +86,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = cli, .filters = filters })).step);
 
     xcode(b, version, optimize);
+    appleRun(b);
     checkStep(b, optimize);
 }
 
@@ -306,4 +312,45 @@ fn release(comptime semantic: []const u8) []const u8 {
         std.fmt.comptimePrint("{d}.{d}", .{ v.major, v.minor })
     else
         semantic;
+}
+
+/// `run-mac` and `run-sim`: the Apple app built (Debug, into `zig-out/xcode`) and run from
+/// the command line, by the monorepo's tools/apple-run.zig, built here:
+/// on this Mac, in the foreground, its output in the terminal; or in the
+/// simulator `-Dsim` names ("Mockup iPhone 17" unless named), booted and
+/// shown, its console attached. `-- ARGS` go to the app; `-Ddata=DIR` (from
+/// here) is its `PHONOTHEQUE_DATA`.
+fn appleRun(b: *std.Build) void {
+    const tool = b.addExecutable(.{ .name = "apple-run", .root_module = b.createModule(.{
+        .root_source_file = b.path("../tools/apple-run.zig"),
+        .target = b.graph.host,
+    }) });
+    const simulator = b.option([]const u8, "sim", "The simulator `run-sim` runs it in (default \"Mockup iPhone 17\")") orelse "Mockup iPhone 17";
+    const data = if (b.option([]const u8, "data", "The app's data directory, for `run-mac` and `run-sim`")) |d|
+        std.fs.path.resolveAlloc(b.allocator, &.{ b.root.joinString(b.allocator, ".") catch @panic("OOM"), d }) catch @panic("OOM")
+    else
+        null;
+
+    // Its data directory by apple-run's `--env`, as a run step's own
+    // variable fixes the rest of its environment as it was configured.
+    const mac = b.addRunArtifact(tool);
+    if (data) |d| mac.addArgs(&.{ "--env", b.fmt("PHONOTHEQUE_DATA={s}", .{d}) });
+    mac.addArgs(&.{ "mac", "apple/Phonotheque.xcodeproj", "Phonotheque", "zig-out/xcode/mac" });
+    b.step("run-mac", "Build the Mac app and run it here (`-- ARGS`, -Ddata=DIR)").dependOn(&appleRunStep(b, mac, "run Phonotheque's Mac app").step);
+
+    const in_sim = b.addRunArtifact(tool);
+    if (data) |d| in_sim.addArgs(&.{ "--env", b.fmt("SIMCTL_CHILD_PHONOTHEQUE_DATA={s}", .{d}) });
+    in_sim.addArgs(&.{ "sim", "apple/Phonotheque.xcodeproj", "Phonotheque", "com.rbrian.phonotheque", "zig-out/xcode/sim", simulator });
+    b.step("run-sim", "Build the app for a simulator and run it there (-Dsim=NAME, `-- ARGS`, -Ddata=DIR)").dependOn(&appleRunStep(b, in_sim, b.fmt("run Phonotheque in {s}", .{simulator})).step);
+}
+
+/// A run of apple-run: from here, its output the terminal's, the app's
+/// arguments after `--`, run every time.
+fn appleRunStep(b: *std.Build, run: *std.Build.Step.Run, name: []const u8) *std.Build.Step.Run {
+    run.addPassthruArgs();
+    run.setCwd(b.path("."));
+    run.setName(name);
+    run.stdio = .inherit;
+    run.has_side_effects = true;
+    return run;
 }

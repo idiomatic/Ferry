@@ -91,7 +91,15 @@ pub fn build(b: *std.Build) void {
     // it's built for that alone, and checked for x86_64 too.
     const vm_prompts = b.step("vm-prompts", "Build tools/vm-prompts.zig for a macOS VM (aarch64), into zig-out/bin");
     vm_prompts.dependOn(&b.addInstallArtifact(vmPrompts(b, .aarch64, optimize orelse .ReleaseSafe), .{}).step);
-    for ([_]std.Target.Cpu.Arch{ .aarch64, .x86_64 }) |arch| check.dependOn(&vmPrompts(b, arch, optimize orelse .Debug).step);
+    for ([_]std.Target.Cpu.Arch{ .aarch64, .x86_64 }) |arch| {
+        check.dependOn(&vmPrompts(b, arch, optimize orelse .Debug).step);
+        // tools/apple-run.zig, which the apps' `run-mac` and `run-sim` build and run.
+        check.dependOn(&b.addExecutable(.{ .name = "apple-run", .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/apple-run.zig"),
+            .target = b.resolveTargetQuery(.{ .cpu_arch = arch, .os_tag = .macos }),
+            .optimize = optimize orelse .Debug,
+        }) }).step);
+    }
 
     if (apple) appleSteps(b, topsOf(b, parts), test_step) catch |err| std.debug.panic("finding the Apple builds: {t}", .{err});
 }

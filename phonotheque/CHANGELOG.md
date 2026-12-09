@@ -5,6 +5,7 @@
 * The Mac's About window says which build it is ("Version 0.1 (<revision>, <mode>)", as Cinematheque's does, its build number no longer "1"), who holds its copyright, links the app's storefront, and names its license; the C interface tells the build (`pq_version`).
 * The Mac's player window, simpler, as Music's MiniPlayer: the book's title and its authors in its title bar, and, while the pointer's over the window, its buttons and the transcript, speed, sleep, and AirPlay in one capsule in their place; beneath, the cover, as tall as what's beside it, and beside it the book's gauge, the chapter's title (the chapters' menu) and the book's time left, the chapter's slider, and the controls and the chapter's time left, each time left beneath its bar's end (the time into it in its help); the window shorter and narrower (142 points high without the transcript, 334 wide at the least, the cover never narrowed).
 * The transcript fades out at its view's top and bottom, on the Mac and the iPhone.
+* `zig build run-mac` and `zig build run-sim` build and run the Apple app from the command line, on the Mac or in a simulator.
 
 ## 0.1
 

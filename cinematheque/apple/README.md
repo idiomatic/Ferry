@@ -4,7 +4,16 @@ The players for Apple devices, in SwiftUI, on the [core](../core/README.md) thro
 
 ## Building
 
-Open [Cinematheque.xcodeproj](Cinematheque.xcodeproj) in Xcode and run the Cinematheque scheme on My Mac, an Apple TV, or a tvOS simulator; Product › Show Build Folder in Finder finds the app in DerivedData. Or, from the command line:
+Open [Cinematheque.xcodeproj](Cinematheque.xcodeproj) in Xcode and run the Cinematheque scheme on My Mac, an Apple TV, or a tvOS simulator; Product › Show Build Folder in Finder finds the app in DerivedData. Or, from `cinematheque/`:
+
+```sh
+zig build run-mac                             # the Mac app, its output here
+zig build run-sim                             # in "Mockup Apple TV 4K"
+zig build run-sim -Dsim="iPhone 17"           # in another simulator
+zig build run-mac -Ddata=/tmp/scratch -- ARGS # a scratch library, the app's arguments
+```
+
+Each builds Debug into `zig-out/xcode`; `run-mac` runs the app in the foreground (Ctrl-C quits it), and `run-sim` boots and shows the simulator and runs the app there with its console attached (the monorepo's [tools/apple-run.zig](../../tools/apple-run.zig), which the app's build builds). Run in the foreground, the Mac app's privacy prompts (Local Network, folders) are the terminal's, as for any program it runs; `open zig-out/xcode/mac/Build/Products/Debug/Cinematheque.app` runs it as Finder would, asking as itself. `xcodebuild` alone only builds:
 
 ```sh
 xcodebuild -scheme Cinematheque -configuration Release build

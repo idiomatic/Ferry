@@ -193,7 +193,7 @@ How they're built is in [apple/README.md](apple/README.md#in-detail).
 ## Debugging
 
 * The apps log under `com.rbrian.cinematheque`: playback steps' times (`playback`); each Top Shelf written (`topshelf`); each sync's exchanges that changed something (`sync`); and each crawl's sources and describing (`crawl`).
-* Debug builds take launch options (`open --env` in a VM; `SIMCTL_CHILD_`-prefixed in simulators): `CINEMATHEQUE_DATA` (a data directory to run on; on tvOS, the Keychain untouched), `CINEMATHEQUE_SELECT` (a tile or series to open), `CINEMATHEQUE_TAB` (a tab, section, or setup's `join`), and `CINEMATHEQUE_APPEARANCE` (`dark` or `light`). Any build: `CINEMATHEQUE_DNSSD` (see Discovery) and `CINEMATHEQUE_DOWNLOAD_FLOOR` (Freight's free-space floor, for a VM's disk).
+* Debug builds take launch options (`open --env` in a VM; `SIMCTL_CHILD_`-prefixed in simulators): `CINEMATHEQUE_DATA` (on tvOS, the Keychain untouched), `CINEMATHEQUE_SELECT` (a tile or series to open), `CINEMATHEQUE_TAB` (a tab, section, or setup's `join`), and `CINEMATHEQUE_APPEARANCE` (`dark` or `light`). Any build: `CINEMATHEQUE_DNSSD` (see Discovery) and `CINEMATHEQUE_DOWNLOAD_FLOOR` (Freight's free-space floor). `zig build run-mac` and `run-sim` ([apple-run.zig](../tools/apple-run.zig)) run them; agents run neither.
 
 ## Implementation
 
