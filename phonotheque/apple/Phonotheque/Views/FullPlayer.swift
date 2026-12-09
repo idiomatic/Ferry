@@ -89,6 +89,7 @@ struct FullPlayer: View {
                                 }
                                 // Its status above, not by the spinner.
                                 TranscriptView(text: text, player: player, showsConfidence: showsConfidence)
+                                    .transcriptFade()
                                     .id(t.key)
                                     .waitingForWords(t.waiting, status: nil, progress: t.progress)
                             }
@@ -108,6 +109,7 @@ struct FullPlayer: View {
                     .padding(.top, -8)
                 VStack(spacing: 12) {
                     ChaptersMenu(player: player, playable: p, titled: true)
+                        .font(.headline)
                     ChapterSlider(player: player, playable: p)
                     VStack(spacing: 2) {
                         BookGauge(player: player, playable: p)

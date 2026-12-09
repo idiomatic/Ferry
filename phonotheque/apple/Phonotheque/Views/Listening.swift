@@ -107,6 +107,33 @@ struct TranscriptButton: View {
     }
 }
 
+extension View {
+    /// The transcript's text fading out over its view's top and bottom
+    /// 32 points, as Music's lyrics do, so lines go rather than being cut;
+    /// on the Mac, not its scroller, at the trailing edge, which stays whole.
+    func transcriptFade() -> some View {
+        mask {
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: TranscriptFade.height)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: TranscriptFade.height)
+                }
+                #if os(macOS)
+                Color.black.frame(width: NSScroller.scrollerWidth(for: .regular, scrollerStyle: NSScroller.preferredScrollerStyle))
+                #endif
+            }
+        }
+    }
+}
+
+/// The transcript's fade's height, at its top and its bottom.
+enum TranscriptFade {
+    static let height: CGFloat = 32
+}
+
 /// Time as a person waits it: "6 h 12 m", "8 m", "40 s".
 func remaining(_ ms: Int64) -> String {
     let s = max(0, ms) / 1000
@@ -134,6 +161,21 @@ struct BookGauge: View {
     /// player; its hit area taller, for the pointer.
     var thickness: CGFloat = 3
     @State private var hover: (x: CGFloat, chapter: Int)?
+    /// The hover's label's width, as it's laid out.
+    @State private var labelWidth: CGFloat = 0
+    /// Its height, its hit area's.
+    static let height: CGFloat = 9
+
+    /// Where the hover's label, `label` wide, is centered for the pointer
+    /// at `pointer` on a gauge `width` wide: on the pointer in the middle,
+    /// sliding across it toward either end, its left edge at the pointer at
+    /// the left end and its right at the right, so it follows the pointer
+    /// all the way and never runs past the gauge.
+    static func labelCenter(pointer: CGFloat, label: CGFloat, width: CGFloat) -> CGFloat {
+        guard width > 0 else { return pointer }
+        let x = min(max(pointer, 0), width)
+        return x + label / 2 * (1 - 2 * x / width)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -156,10 +198,15 @@ struct BookGauge: View {
                     Text("\(c.title) · \(clock(c.startMs))")
                         .font(.caption).lineLimit(1)
                         .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
+                        // Opaque, as a tooltip, over the text beneath it.
+                        .background(.background, in: RoundedRectangle(cornerRadius: 4))
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.separator))
+                        .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
                         .fixedSize()
-                        // Above the pointer, kept within the gauge's width.
-                        .position(x: min(max(hover.x, 110), max(110, width - 110)), y: -12)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { labelWidth = $0 }
+                        // Above the pointer, over the Mac player's title row (its
+                        // capsule drawn beneath it), following it to either end.
+                        .position(x: Self.labelCenter(pointer: hover.x, label: labelWidth, width: width), y: -12)
                         .allowsHitTesting(false)
                 }
             }
@@ -178,7 +225,7 @@ struct BookGauge: View {
             .accessibilityLabel("Book")
             .accessibilityValue("\(Int(Double(player.positionMs) / total * 100)) percent")
         }
-        .frame(height: 9)
+        .frame(height: Self.height)
     }
 
 }
@@ -188,22 +235,18 @@ extension Array {
 }
 
 /// The chapter playing's slider: its span alone, so a point is seconds, not
-/// minutes; its time in it and left (at the speed playing) beside it, in
-/// one line (the Mac's player window), or beneath it (the
-/// iPhone's full player).
-struct ChapterSlider: View {
+/// minutes; moved, `scrubbing` holds where it's dragged to until it's let
+/// go, so times shown with it follow it. Its help says how far into the
+/// chapter it is.
+struct ChapterScrubber: View {
     let player: Player
     let playable: Playable
-    /// Its times beside it, not beneath.
-    var inline = false
-    @State private var scrubbing: Double?
+    @Binding var scrubbing: Double?
 
     var body: some View {
         let span = player.chapterSpan ?? (0, playable.durationMs)
         let at = scrubbing.map { Int64($0) } ?? player.positionMs
-        let elapsed = Text(clock(at - span.start))
-        let left = Text(timeLeft(span.end - at, at: player.speed))
-        let slider = Slider(value: Binding(
+        Slider(value: Binding(
             get: { scrubbing ?? Double(min(max(player.positionMs, span.start), span.end)) },
             set: { scrubbing = $0 }
         ), in: Double(span.start)...Double(max(span.start + 1, span.end))) { editing in
@@ -213,63 +256,52 @@ struct ChapterSlider: View {
             }
         }
         .controlSize(.small)
+        .help("\(clock(at - span.start)) into the chapter, of \(clock(span.end - span.start))")
         .accessibilityLabel("Chapter")
-        if inline {
-            TimeGutters {
-                elapsed.help("Into the chapter")
-            } bar: {
-                slider
-            } left: {
-                left.help("Left in the chapter")
-            }
-        } else {
-            VStack(spacing: 1) {
-                slider
-                HStack {
-                    elapsed
-                    Spacer()
-                    left.help("Left in the chapter")
-                }
-                .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
-            }
-        }
     }
 }
 
-/// The gutters' widths, room for "12:53:07" and "−12:53:07" in the
-/// caption's monospaced digits, and the space either side of the bar.
-enum TimeGutter {
-    static let elapsedWidth: CGFloat = 46
-    static let leftWidth: CGFloat = 54
-    static let spacing: CGFloat = 8
-    /// Where the bar begins: titles above it, there, line up with it.
-    static let barInset = elapsedWidth + spacing
-    /// Where the bar ends, from the right.
-    static let barTrailing = leftWidth + spacing
-}
-
-/// A bar with its times beside it, in gutters of fixed widths, so bars
-/// laid out alike (the Mac's player's book gauge and chapter slider) line
-/// up exactly, whatever their times say: the time into it, right-aligned,
-/// to its left; the time left, left-aligned, to its right.
-struct TimeGutters<Elapsed: View, Bar: View, Left: View>: View {
-    @ViewBuilder let elapsed: Elapsed
-    @ViewBuilder let bar: Bar
-    @ViewBuilder let left: Left
+/// The chapter's time left, at the speed playing ("−8:41"), where the
+/// slider's dragged to while it is.
+struct ChapterTimeLeft: View {
+    let player: Player
+    let playable: Playable
+    var scrubbing: Double?
 
     var body: some View {
-        HStack(spacing: TimeGutter.spacing) {
-            elapsed.frame(width: TimeGutter.elapsedWidth, alignment: .trailing)
-            bar
-            left.frame(width: TimeGutter.leftWidth, alignment: .leading)
+        let span = player.chapterSpan ?? (0, playable.durationMs)
+        let at = scrubbing.map { Int64($0) } ?? player.positionMs
+        Text(timeLeft(span.end - at, at: player.speed))
+            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            .help("Left in the chapter; \(clock(at - span.start)) into it")
+            .accessibilityLabel("Left in the chapter")
+    }
+}
+
+/// The iPhone's chapter slider: the slider, the full width, its time in
+/// the chapter and left beneath it.
+struct ChapterSlider: View {
+    let player: Player
+    let playable: Playable
+    @State private var scrubbing: Double?
+
+    var body: some View {
+        let span = player.chapterSpan ?? (0, playable.durationMs)
+        let at = scrubbing.map { Int64($0) } ?? player.positionMs
+        VStack(spacing: 1) {
+            ChapterScrubber(player: player, playable: playable, scrubbing: $scrubbing)
+            HStack {
+                Text(clock(at - span.start))
+                Spacer()
+                Text(timeLeft(span.end - at, at: player.speed)).help("Left in the chapter")
+            }
+            .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
         }
-        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-        .lineLimit(1)
     }
 }
 
 /// The book's time left, at the speed playing, as the chapter's is
-/// written ("−12:53:07").
+/// written ("−12:53:07"); its help how far into the book it is.
 struct BookTimeLeft: View {
     let player: Player
     let playable: Playable
@@ -277,7 +309,7 @@ struct BookTimeLeft: View {
     var body: some View {
         Text(timeLeft(playable.durationMs - player.positionMs, at: player.speed))
             .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-            .help("Left in the book")
+            .help("Left in the book; \(clock(player.positionMs)) into it, of \(clock(playable.durationMs))")
             .accessibilityLabel("Left in the book")
     }
 }
@@ -330,8 +362,9 @@ struct SleepMenu: View {
 }
 
 /// The book's chapters, the one playing checked; choosing one goes to its
-/// start. Titled, its label the chapter playing's name (the transcript's
-/// header); else a symbol (the player's).
+/// start. Titled, its label the chapter playing's name, in the font and
+/// style around it (the iPhone's full player's, over its slider; the Mac's
+/// player's, over its own); else a symbol.
 struct ChaptersMenu: View {
     let player: Player
     let playable: Playable
@@ -350,15 +383,38 @@ struct ChaptersMenu: View {
             .labelsHidden()
         } label: {
             if titled {
-                Text(player.chapter?.title ?? playable.book.name).font(.headline).lineLimit(1)
+                HStack(spacing: 3) {
+                    Text(player.chapter?.title ?? playable.book.name).lineLimit(1)
+                    #if os(macOS)
+                    // Its chevron, as a plain button's menu shows none.
+                    Image(systemName: "chevron.down").imageScale(.small).fontWeight(.semibold)
+                    #endif
+                }
             } else {
                 Label("Chapters", systemImage: "list.bullet").labelStyle(.iconOnly)
             }
         }
-        .menuStyle(.borderlessButton)
+        .chaptersMenuStyle(titled: titled)
         .fixedSize(horizontal: !titled, vertical: true)
         .help(titled ? (player.chapter?.title ?? "") : "Chapters")
         .disabled(playable.chapters.count < 2)
+    }
+}
+
+private extension View {
+    /// A titled chapters menu's label drawn as SwiftUI's, in the font and
+    /// style around it, on the Mac, whose borderless menu draws its label
+    /// in its own font; else borderless.
+    @ViewBuilder func chaptersMenuStyle(titled: Bool) -> some View {
+        #if os(macOS)
+        if titled {
+            menuStyle(.button).buttonStyle(.plain)
+        } else {
+            menuStyle(.borderlessButton)
+        }
+        #else
+        menuStyle(.borderlessButton)
+        #endif
     }
 }
 

@@ -281,7 +281,10 @@ if (( ${which[(Ie)mac]} )); then
         squeeze $out/mac-library-$a.png
         # The player, loaded as it was last time, its transcript shown.
         launch $a playing $mac_book -- --env PHONOTHEQUE_TRANSCRIPT=$mac_book
-        place 360 360 100 720 720
+        # Grabbed just past its traffic lights, as its title bar's
+        # trailing end holds its buttons; moved up first, as its corner
+        # opens under the Dock (720 points and its toolbar's title bar).
+        place 80 360 40 720 720
         take $out/mac-player-$a.png 16
         squeeze $out/mac-player-$a.png
     done

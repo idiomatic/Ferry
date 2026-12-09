@@ -1,7 +1,9 @@
 // The Mac's player, a window of its own beside the library's, as Music's
-// MiniPlayer is: at its top the cover, the book and the chapter, the
-// book's gauge, the chapter's slider, and the controls, speed, sleep,
-// chapters, the transcript, and AirPlay; below, the transcript, shown or
+// MiniPlayer is: its title the book's, the transcript, speed, sleep, and
+// AirPlay in its title bar; at its top the cover, as tall as what's beside
+// it: the book's gauge, the chapter (its menu) and the book's time left,
+// the chapter's slider, and the controls and the chapter's time left;
+// below, the transcript, shown or
 // hidden, the window growing to read in as it shows. An ordinary window: a
 // click on it makes it key and the app active, as on any window, and acts
 // at once (its first click not spent bringing it forward); the menus then
@@ -29,15 +31,19 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
 
     private weak var model: Model?
     private var window: NSWindow?
-    /// The top's height, as its view reports it: the whole window's while
-    /// the transcript's hidden.
+    /// The top's height, as its view reports it, and the title bar's, as
+    /// the content's under it: the whole window's while the transcript's
+    /// hidden.
     private var top: CGFloat = 0
     /// Whether the transcript shows.
     private var transcript = false
     /// Set while the window's frame is set here, so it isn't kept as the
     /// person's.
     private var arranging = false
-    private var titles = ("Not Playing", "")
+    private var title = "Not Playing"
+    /// The title bar's height, and where its window buttons end: the
+    /// title row's, which lies under it, level with the buttons.
+    private(set) var titleBar = (height: CGFloat(52), buttonsStart: CGFloat(20), buttonsEnd: CGFloat(76), buttonsMid: CGFloat(26))
 
     init(model: Model) {
         self.model = model
@@ -58,13 +64,13 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
         window?.level = on ? .floating : .normal
     }
 
-    /// Its title, the book's, and subtitle, the chapter's: kept, as its
-    /// view tells them as it's first laid out, before the window's made.
-    func titled(_ title: String, _ subtitle: String) {
-        titles = (title, subtitle)
+    /// Its title, the book's, in its title bar (the chapter in the
+    /// window, as its menu): kept, as its view tells it as it's first laid
+    /// out, before the window's made.
+    func titled(_ title: String) {
+        self.title = title
         guard let window else { return }
         if window.title != title { window.title = title }
-        if window.subtitle != subtitle { window.subtitle = subtitle }
     }
 
     /// The transcript shown or hidden: the size kept for the state left,
@@ -78,6 +84,41 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
 
     /// The top's height, as laid out: the window's least height, and its
     /// whole while the transcript's hidden.
+    /// The title row double-clicked, as the title bar's would be: as the
+    /// person's Desktop & Dock setting says (zoom, unless minimize or
+    /// nothing).
+    func titleBarDoubleClicked() {
+        guard let window else { return }
+        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick").flatMap(DoubleClick.init(rawValue:)) {
+        case .minimize: window.miniaturize(nil)
+        case .none?: break
+        case .maximize, .fill, nil: window.performZoom(nil)
+        }
+    }
+
+    /// What double-clicking a title bar does, as the global domain's
+    /// `AppleActionOnDoubleClick` says.
+    private enum DoubleClick: String {
+        case maximize = "Maximize"
+        case fill = "Fill"
+        case minimize = "Minimize"
+        case none = "None"
+    }
+
+    /// How long the window buttons and the title row take to appear or go.
+    static let revealSeconds = 0.5
+
+    /// The window buttons shown, fading in, while the pointer's over the
+    /// window, else hidden, as Music's MiniPlayer's are, key or not.
+    func showWindowButtons(_ shown: Bool) {
+        guard let window else { return }
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.revealSeconds
+            for button in buttons { button.animator().alphaValue = shown ? 1 : 0 }
+        }
+    }
+
     func topChanged(_ height: CGFloat) {
         let height = height.rounded(.up)
         guard height > 0, abs(height - top) >= 1 else { return }
@@ -87,9 +128,35 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
 
     private func make() -> NSWindow {
         let window = LeastTellingWindow(contentRect: NSRect(x: 0, y: 0, width: Self.firstWidth, height: 160),
-                                        styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                                        styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                         backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
+        // Its content under its title bar, which shows only its buttons: the
+        // title row its view's (the book's title, cut short as it narrows,
+        // and the transcript, speed, sleep, and AirPlay), as Music's
+        // MiniPlayer has its buttons there; not toolbar items, which AppKit
+        // put in the toolbar's overflow menu (») with room to spare, as it
+        // keeps a title whole and room besides.
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        // An empty toolbar, so the bar's a toolbar's height, its buttons
+        // inset and centered in it, as Music's MiniPlayer's are; nothing in
+        // it to overflow.
+        window.toolbar = NSToolbar(identifier: "player")
+        window.toolbarStyle = .unified
+        window.titlebarSeparatorStyle = .none
+        window.layoutIfNeeded()
+        // Where the buttons lie, from the window's top left.
+        let frames = [NSWindow.ButtonType.closeButton, .zoomButton].map { window.standardWindowButton($0).map { $0.convert($0.bounds, to: nil) } }
+        let barHeight = window.frame.height - window.contentLayoutRect.height
+        titleBar = (barHeight,
+                    frames[0]?.minX ?? 20,
+                    frames[1]?.maxX ?? 76,
+                    frames[1].map { window.frame.height - $0.midY } ?? barHeight / 2)
+        // Hidden until the pointer's over it.
+        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(type)?.alphaValue = 0
+        }
         window.tabbingMode = .disallowed
         // No full screen, as Music's MiniPlayer has none: the green button
         // zooms (windowWillUseStandardFrame).
@@ -121,7 +188,7 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
             window.center()
         }
         self.window = window
-        titled(titles.0, titles.1)
+        titled(title)
         fit()
         return window
     }
@@ -239,9 +306,14 @@ private struct PlayerView: View {
     /// Where the transcript's text is, as its view says.
     @State private var columnEdges: TranscriptColumnEdges?
     @State private var cover: PlatformImage?
-    /// The cover's side, about the height of the titles, bars, and
-    /// controls beside it.
-    private static let cover: CGFloat = 96
+    /// Whether the pointer's over the window: the window buttons and the
+    /// title row's capsule shown, its title hidden, as Music's MiniPlayer
+    /// shows its own only then, key or not.
+    @State private var hovering = false
+    /// Where the chapter's slider is dragged to, while it is.
+    @State private var scrubbing: Double?
+    /// The chapter's slider's height, as it's laid out.
+    @State private var sliderHeight: CGFloat = 0
     /// The transcript's least height.
     private static let transcriptHeight: CGFloat = 200
 
@@ -249,10 +321,18 @@ private struct PlayerView: View {
         VStack(spacing: 0) {
             top
                 .fixedSize(horizontal: false, vertical: true)
-                // Its height the window's least (and whole while the
-                // transcript's hidden): it lies in one-line rows, so its
-                // height doesn't follow the window's.
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { window.topChanged($0) }
+                // Its height and the title bar's the window's least (and
+                // whole while the transcript's hidden): it lies in one-line
+                // rows, so its height doesn't follow the window's.
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { window.topChanged($0 + window.titleBar.height) }
+                // The title row in the title bar above it, level with its
+                // buttons, the content beneath it where SwiftUI puts it;
+                // drawn behind the content, so the gauge's hover label shows
+                // over its capsule (it overlaps nothing else, so its clicks
+                // and drags still reach it).
+                .background(alignment: .top) {
+                    TitleRow(window: window, revealed: hovering).offset(y: -window.titleBar.height)
+                }
             if model.showingTranscript, model.player?.playable != nil {
                 Divider()
                 transcript
@@ -260,93 +340,90 @@ private struct PlayerView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onChange(of: titles, initial: true) { _, t in window.titled(t[0], t[1]) }
+        .onChange(of: windowTitle, initial: true) { _, t in window.titled(t) }
+        .onHover { over in
+            withAnimation(.easeInOut(duration: PlayerWindow.revealSeconds)) { hovering = over }
+            window.showWindowButtons(over)
+        }
     }
 
-    /// The window's title and subtitle: the book and the chapter.
-    private var titles: [String] {
-        guard let player = model.player, let p = player.playable else { return ["Not Playing", ""] }
-        return [p.book.name, player.chapter?.title ?? ""]
+    /// The window's title: the book.
+    private var windowTitle: String {
+        model.player?.playable?.book.name ?? "Not Playing"
     }
 
     @ViewBuilder private var top: some View {
         if let player = model.player, let p = player.playable {
             VStack(alignment: .leading, spacing: 10) {
-                // The cover, then the bars' gutter for the times into them.
-                HStack(alignment: .top, spacing: 6) {
+                CoverBeside(spacing: 12) {
                     // The book selected in the library, brought forward
                     // with the app, its page shown.
                     Button { model.showPlaying() } label: {
                         CoverView(image: cover, name: p.book.name)
-                            .frame(width: Self.cover, height: Self.cover)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Show in Library")
                     .accessibilityLabel("Show in Library")
-                    VStack(spacing: 8) {
-                        // Each bar under its title, the titles lined up
-                        // with the bars, the times in gutters beside them.
-                        VStack(alignment: .leading, spacing: 2) {
-                            // Its page, in the library, brought forward.
-                            Button { model.showPlaying() } label: {
-                                Text(p.book.name).font(.headline).lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .contentShape(Rectangle())
+                    VStack(alignment: .leading, spacing: 4) {
+                        // Each bar with its time left beneath its end: the
+                        // book's beside the chapter's menu (or why it isn't
+                        // playing), heading the chapter's slider; the
+                        // chapter's beside the controls.
+                        BookGauge(player: player, playable: p)
+                            // Its hover's label drawn over the lines below.
+                            .zIndex(1)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Group {
+                                if player.trouble != nil {
+                                    ChapterOrTrouble(player: player)
+                                        .help(player.trouble ?? "")
+                                } else {
+                                    ChaptersMenu(player: player, playable: p, titled: true)
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .help("\(p.book.name): show its page in the library")
-                            .padding(.leading, TimeGutter.barInset)
-                            TimeGutters {
-                                Text(clock(player.positionMs)).help("Into the book")
-                            } bar: {
-                                BookGauge(player: player, playable: p)
-                            } left: {
-                                BookTimeLeft(player: player, playable: p)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            BookTimeLeft(player: player, playable: p)
+                                .fixedSize()
+                        }
+                        ChapterScrubber(player: player, playable: p, scrubbing: $scrubbing)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sliderHeight = $0 }
+                            .padding(.top, 4)
+                        // The controls from the bars' start, making room
+                        // for the chapter's time left at their end, at
+                        // their top, so it's as far below the slider as the
+                        // book's is below the gauge.
+                        HStack(alignment: .top, spacing: 8) {
+                            HStack(spacing: 18) {
+                                ControlButton(.previousChapter, player)
+                                ControlButton(.back, player)
+                                ControlButton(.playPause, player) { $0.font(.title2).frame(width: 26) }
+                                ControlButton(.ahead, player)
+                                ControlButton(.nextChapter, player)
+                                    .disabled(player.chapterIndex.map { $0 + 1 >= p.chapters.count } ?? true)
                             }
-                            ChapterOrTrouble(player: player)
-                                .help(player.trouble ?? player.chapter?.title ?? "")
-                                .padding(.leading, TimeGutter.barInset)
-                                .padding(.top, 6)
-                            ChapterSlider(player: player, playable: p, inline: true)
+                            .font(.title3)
+                            .fixedSize()
+                            Spacer(minLength: 0)
+                            ChapterTimeLeft(player: player, playable: p, scrubbing: scrubbing)
+                                .fixedSize()
+                                // Raised by the slider's height over the
+                                // gauge's, halved, as each bar's middle is
+                                // its line's.
+                                .padding(.top, -max(0, sliderHeight - BookGauge.height) / 2)
                         }
-                        // The controls, centered under the bars: centered
-                        // in the column less the gutters' difference at its
-                        // right, so they may reach into the gutters as the
-                        // window narrows: their least width theirs and 8
-                        // points, not theirs and both gutters'.
-                        HStack(spacing: 18) {
-                            ControlButton(.previousChapter, player)
-                            ControlButton(.back, player)
-                            ControlButton(.playPause, player) { $0.font(.title2).frame(width: 26) }
-                            ControlButton(.ahead, player)
-                            ControlButton(.nextChapter, player)
-                                .disabled(player.chapterIndex.map { $0 + 1 >= p.chapters.count } ?? true)
-                        }
-                        .font(.title3)
-                        .fixedSize()
-                        .frame(maxWidth: .infinity)
-                        .padding(.trailing, TimeGutter.barTrailing - TimeGutter.barInset)
                     }
-                }
-                // The rest in a row of their own, from the cover's left to
-                // the window's margin.
-                HStack(spacing: 12) {
-                    SpeedMenu(player: player)
-                    SleepMenu(player: player)
-                    Spacer(minLength: 8)
-                    ChaptersMenu(player: player, playable: p)
-                    TranscriptButton()
-                    RoutePicker(player: player)
-                        .frame(width: 22, height: 22)
-                        .help("AirPlay")
-                        .accessibilityLabel("AirPlay")
                 }
             }
             .buttonStyle(.borderless)
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 10)
+            // The cover as far from the window's side and bottom as the
+            // title is from its side, 8 below the title row.
+            .padding([.horizontal, .bottom], 16)
+            // Right below the title row (the window buttons' row, twice
+            // their middle, so they and the capsule are centered in it), not
+            // below the toolbar's bar, which reaches lower.
+            .padding(.top, -(window.titleBar.height - 2 * window.titleBar.buttonsMid))
             .task(id: "\(p.book.key) \(model.covers?.art(p.book.key) ?? "")") { cover = await model.covers?.image(p.book.key) }
         } else {
             VStack(spacing: 8) {
@@ -372,6 +449,7 @@ private struct PlayerView: View {
     @ViewBuilder private var transcript: some View {
         if let t = model.transcript, let text = t.text, let player = model.player, t.key == player.playable?.book.key {
             TranscriptView(text: text, player: player, columnWidth: transcriptColumn, showsConfidence: showsConfidence) { columnEdges = $0 }
+                .transcriptFade()
                 .id(t.key)
                 .waitingForWords(t.waiting, status: t.status, progress: t.progress)
                 .overlay { TranscriptColumn(width: $transcriptColumn, edges: columnEdges) }
@@ -394,6 +472,135 @@ extension PlayerView {
         case .trouble: return StatusLine(problem: t.status)
         case .progress: return StatusLine(rest: t.status, activity: t.progress.map { StatusActivity("", progress: $0) })
         }
+    }
+}
+
+/// The title row, under the transparent title bar, level with its window
+/// buttons, as Music's MiniPlayer's: while the pointer's away, the book's
+/// title and its authors beneath as a caption, from the window's margin
+/// (each cut short as the window narrows, their whole in their help); while it's over the window, key or not, the
+/// window buttons and the transcript, speed, sleep, and AirPlay as one
+/// capsule (the system's glass where there is one), as Music's lyrics,
+/// queue, AirPlay, and volume, the title gone; nothing with nothing
+/// loaded. Dragged, it moves the window; double-clicked, it acts as a title
+/// bar does.
+private struct TitleRow: View {
+    @Environment(Model.self) private var model
+    let window: PlayerWindow
+    /// Whether the pointer's over the window, showing the buttons.
+    let revealed: Bool
+    /// The capsule's height, as Music's MiniPlayer's.
+    static let capsule: CGFloat = 34
+
+    /// The capsule's margin from the window's top and right edges, its
+    /// middle the window buttons'.
+    private var margin: CGFloat { max(4, window.titleBar.buttonsMid - Self.capsule / 2) }
+
+    var body: some View {
+        ZStack {
+            if let player = model.player, let p = player.playable {
+                // The title and its authors beneath as a caption, as
+                // Music's song and artist, from the window's margin, while
+                // the window buttons are hidden.
+                VStack(alignment: .leading, spacing: 0) {
+                    // The system's title-bar font, as a window's title.
+                    Text(p.book.name).font(Font(NSFont.titleBarFont(ofSize: 0))).lineLimit(1)
+                    if !p.book.authors.isEmpty {
+                        Text(p.book.authors).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                .help(p.book.authors.isEmpty ? p.book.name : "\(p.book.name), by \(p.book.authors)")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // From where the window buttons begin, centered on them.
+                .padding(.leading, window.titleBar.buttonsStart)
+                .padding(.trailing, margin)
+                .frame(height: 2 * window.titleBar.buttonsMid)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .opacity(revealed ? 0 : 1)
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    HStack(spacing: 14) {
+                        TranscriptButton()
+                        SpeedMenu(player: player)
+                        SleepMenu(player: player)
+                        RoutePicker(player: player)
+                            .frame(width: 22, height: 22)
+                            .help("AirPlay")
+                            .accessibilityLabel("AirPlay")
+                    }
+                    .buttonStyle(.borderless)
+                    .menuStyle(.borderlessButton)
+                    .padding(.horizontal, 12)
+                    .frame(height: Self.capsule)
+                    .capsuleBackground()
+                    .fixedSize()
+                }
+                // Beside the window buttons, its least width the window's
+                // in either state; centered on them, as far from the
+                // window's right edge as from its top.
+                .padding(.leading, window.titleBar.buttonsEnd + 14)
+                .padding(.trailing, margin)
+                .padding(.top, margin)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .opacity(revealed ? 1 : 0)
+                .allowsHitTesting(revealed)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        // The window buttons' row (twice their middle), not the toolbar's
+        // whole bar, which reaches over the gauge below and would take its
+        // clicks to drag the window.
+        .frame(height: 2 * window.titleBar.buttonsMid)
+        .contentShape(Rectangle())
+        .gesture(WindowDragGesture())
+        .onTapGesture(count: 2) { window.titleBarDoubleClicked() }
+    }
+}
+
+private extension View {
+    /// The system's glass in a capsule (macOS 26), else a material.
+    @ViewBuilder func capsuleBackground() -> some View {
+        if #available(macOS 26, *) {
+            glassEffect(.regular, in: .capsule)
+        } else {
+            background(.regularMaterial, in: Capsule())
+        }
+    }
+}
+
+/// The player's cover beside its column (the titles, bars, and controls):
+/// the cover square, as tall as the column, so it reaches from the title's
+/// top to the row's foot; narrowed, as the window is, to `least` at the
+/// least, centered beside the column, the column keeping its own least width, so the window narrows
+/// as far as the column and the least cover allow.
+private struct CoverBeside: Layout {
+    var spacing: CGFloat
+
+    /// The cover's side: the column's height, whatever the width.
+    private func side(_ column: LayoutSubview) -> CGFloat {
+        column.sizeThatFits(.unspecified).height
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let column = subviews[1]
+        let s = side(column)
+        // Never narrower than the cover and the column's least, as the
+        // window's least size is found by proposing none.
+        let columnWidth = proposal.width.map { $0.isFinite ? max(0, $0 - s - spacing) : $0 }
+        let c = column.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil))
+        let width = s + spacing + c.width
+        return CGSize(width: proposal.width.flatMap { $0.isFinite ? max($0, width) : nil } ?? width,
+                      height: max(s, c.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let (cover, column) = (subviews[0], subviews[1])
+        let s = side(column)
+        cover.place(at: bounds.origin, proposal: ProposedViewSize(width: s, height: s))
+        column.place(at: CGPoint(x: bounds.minX + s + spacing, y: bounds.minY),
+                     proposal: ProposedViewSize(width: max(0, bounds.width - s - spacing), height: nil))
     }
 }
 
