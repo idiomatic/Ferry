@@ -78,10 +78,9 @@ struct ContentView: View {
             sidebar
         } detail: {
             bookList
-                // Along the books' foot, over them, to the window's edge
-                // but the scroll bar's column; pointing near the bottom
-                // brings it back once faded.
-                .statusBar(.library(model, counts: Shelf.counts(model.opening ? [] : model.books, shelf: shelf, list: shownList, search: search), state: activeState))
+                // Fixed below the books, as Finder's (View › Show Status
+                // Bar).
+                .libraryStatusBar(.library(model, counts: Shelf.counts(model.opening ? [] : model.books, shelf: shelf, list: shownList, search: search), state: activeState))
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) { ShowInPlayerButton() }
                 }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* FerryKit's Mac status bar is fixed below its view, as Finder's, never over it nor fading: 28 points high under a hairline, its text in the small system font, the counts centered, what runs at its right, an empty strip when it says nothing; a library window's shown or hidden by View › Show Status Bar (⌘/, `StatusBarCommand`), on at first and kept across launches. `StatusFade` and an activity's `hold` are gone.
 * FerryKit's `OneLine`: a page's line of text on one line on the Mac, shortened with "…" where its column's narrow, its whole as help only then; `PageHeading`'s lines are each one; its title, beside its marks while it fits whole on one line, else over them, the whole width, wrapped by words to three lines, so a narrow page never cuts a name to its first letters.
 * Fixed: FerryKit's `pageCover` held its page at the width it was sized for, so an inspector showing a square cover couldn't be dragged narrower.
 * FerryKit's `AboutCommand` gives an app's Mac About panel the build its core was made from, and credits linking its storefront and naming its license.

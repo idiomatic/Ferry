@@ -33,13 +33,11 @@ struct ProblemBar: View {
 }
 
 extension StatusLine {
-    /// The library window's status bar, along the grid's foot (FerryKit's
+    /// The library window's status bar, below the grid (FerryKit's
     /// `StatusBar`): the shelf's counts, what a long operation is doing and
     /// how far it has come, or what went wrong (as `ProblemBar` says it,
     /// unless another of the app's windows is key, Settings, which shows it
-    /// itself, so it's shown once). What runs holds it shown; the sweep of
-    /// episodes, asked for and long, is shown as the pointer nears, not
-    /// kept up.
+    /// itself, so it's shown once).
     @MainActor static func library(_ library: Library, counts: String, state: ControlActiveState) -> StatusLine {
         let problem = state == .active ? nil : library.said ?? library.problem
         var activity: StatusActivity?
@@ -47,7 +45,7 @@ extension StatusLine {
         if let what = library.activity {
             activity = StatusActivity(describe(what, library.steps), progress: fraction(library.steps))
         } else if let steps = library.episodeSteps {
-            activity = StatusActivity(describe("Getting episode details", steps), progress: fraction(steps), hold: .onHover)
+            activity = StatusActivity(describe("Getting episode details", steps), progress: fraction(steps))
         }
         return StatusLine(rest: counts, problem: problem, activity: activity)
     }

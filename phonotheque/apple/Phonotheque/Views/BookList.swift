@@ -88,12 +88,6 @@ struct BookList: View {
                 scrollingTo = nil
             }
         }
-        #if os(macOS)
-        // Room for the status bar over its foot, so the last row scrolls
-        // clear of it, the scroller ending above it: a List's content
-        // margin ran its knob, scrolled to the end, past the window's foot.
-        .safeAreaPadding(.bottom, StatusBar.height)
-        #endif
         // The window's title: the shelf's or list's.
         .navigationTitle(list?.shown ?? shelf.rawValue)
         #if os(iOS)

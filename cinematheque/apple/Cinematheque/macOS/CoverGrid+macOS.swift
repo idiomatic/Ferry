@@ -33,7 +33,7 @@ struct CoverGrid: View {
     /// first of which the grid keeps in place.
     @State private var visible: Range<Int> = 0..<0
     /// What's on screen, in the content's coordinates, and how much of it
-    /// the toolbar and status bar cover; not observed, so scrolling redraws
+    /// the toolbar covers; not observed, so scrolling redraws
     /// only as the rows on screen change.
     @State private var viewport = Viewport()
     @State private var cache = RowCache()
@@ -59,9 +59,8 @@ struct CoverGrid: View {
     final class Viewport {
         var rect: CGRect = .zero
         var insets = EdgeInsets()
-        /// What's seen, clear of the toolbar and the status bar (a content
-        /// margin, which the insets leave out).
-        var clear: (minY: CGFloat, maxY: CGFloat) { (rect.minY + insets.top, rect.maxY - insets.bottom - StatusBar.height) }
+        /// What's seen, clear of the toolbar.
+        var clear: (minY: CGFloat, maxY: CGFloat) { (rect.minY + insets.top, rect.maxY - insets.bottom) }
         /// Scrolls `position` by `delta`: its offsets count from the
         /// content's top at rest, below the toolbar, where the visible
         /// rectangle's count from under it.
@@ -407,8 +406,6 @@ struct CoverGrid: View {
             playNext(tile)
             return .handled
         }
-        // The last row clears the status bar floating over the grid.
-        .contentMargins(.bottom, StatusBar.height, for: .scrollContent)
         // Only when the rows reflow, not at every width an animation (the
         // inspector's) passes through.
         .onGeometryChange(for: Int.self, of: { Self.columns($0.size.width) }) { _, count in
@@ -479,7 +476,7 @@ struct CoverGrid: View {
     }
 
     /// Selects a tile, scrolled just enough to be seen, clear of the
-    /// toolbar and the status bar.
+    /// toolbar.
     private func select(_ tile: Tile) {
         selection = tile.id
         current = tile.id
@@ -487,9 +484,9 @@ struct CoverGrid: View {
         reveal(row.y, row.maxY)
     }
 
-    /// Scrolls just enough to show a span, clear of the toolbar and the
-    /// status bar, its top first if it doesn't fit (a series' row, over
-    /// its band), smoothly if `gliding` (but under Reduce Motion).
+    /// Scrolls just enough to show a span, clear of the toolbar, its top
+    /// first if it doesn't fit (a series' row, over its band), smoothly if
+    /// `gliding` (but under Reduce Motion).
     private func reveal(_ y: CGFloat, _ maxY: CGFloat, gliding: Bool = false) {
         let clear = viewport.clear
         let delta: CGFloat

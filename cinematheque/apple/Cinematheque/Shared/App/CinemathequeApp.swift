@@ -53,6 +53,8 @@ struct CinemathequeApp: App {
                 GroupCommand()
                 SortCommand()
                 Divider()
+                // Show Status Bar (⌘/), as Finder's.
+                StatusBarCommand()
             }
             CommandGroup(after: .newItem) {
                 NewListCommand()

@@ -337,8 +337,9 @@ private struct PlayerView: View {
                 }
             if model.showingTranscript, model.player?.playable != nil {
                 Divider()
+                // Its least, the text's and its status bar's.
                 transcript
-                    .frame(minHeight: Self.transcriptHeight)
+                    .frame(minHeight: Self.transcriptHeight + StatusBar.height)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -451,7 +452,9 @@ private struct PlayerView: View {
     }
 
     /// The playing book's transcript: its text, in a column whose width is
-    /// the person's, and its status in FerryKit's status bar over its foot.
+    /// the person's, and its status in FerryKit's status bar below it,
+    /// always there while it shows (an empty strip with nothing to say),
+    /// not View › Show Status Bar's, which is the library window's.
     @ViewBuilder private var transcript: some View {
         if let t = model.transcript, let text = t.text, let player = model.player, t.key == player.playable?.book.key {
             TranscriptView(text: text, player: player, columnWidth: transcriptColumn, showsConfidence: showsConfidence, onColumn: { columnEdges = $0 }, resizingColumn: resizingColumn)
@@ -469,8 +472,8 @@ private struct PlayerView: View {
 
 extension PlayerView {
     /// What the transcript's status bar says: what went wrong; else how far
-    /// it's made, a track's progress beside it holding the bar shown while
-    /// one's transcribed; nothing while the spinner says it, as words are
+    /// it's made, a track's progress beside it while one's transcribed;
+    /// nothing while the spinner says it, as words are
     /// awaited.
     static func statusLine(_ t: OpenTranscript) -> StatusLine {
         guard !t.waiting, !t.status.isEmpty else { return StatusLine() }

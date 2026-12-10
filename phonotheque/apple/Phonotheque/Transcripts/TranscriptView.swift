@@ -34,12 +34,8 @@ struct TranscriptView: NSViewRepresentable {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = true
-        // Room for the status bar over its foot, so the last line scrolls
-        // clear of it; the scroller still the view's height, through the
-        // column the bar leaves it.
+        // To its foot, the status bar below it, not over it.
         scroll.automaticallyAdjustsContentInsets = false
-        scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: StatusBar.height, right: 0)
-        scroll.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: -StatusBar.height, right: 0)
         // TextKit 2, laying out only what's in view, so the text reflows at
         // once as the column's width changes (TextKit 1 laid out from the
         // top to the line in view, 200 ms deep in a long book). The word

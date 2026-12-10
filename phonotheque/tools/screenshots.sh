@@ -249,17 +249,9 @@ allow() {
 # whose names it shows.
 park() { $terrarium move $vm $(( 20 * scale )),$(( 450 * scale )) > /dev/null }
 # The window, once still and with no prompt up, cropped to OUT, its
-# corners' radius RADIUS: `take OUT RADIUS [X Y]`, the pointer parked, or
-# at X,Y, points from the window's corner (hovering at the library's foot
-# holds its status bar, which fades a few seconds after it changes).
+# corners' radius RADIUS: `take OUT RADIUS`, the pointer parked.
 take() {
-    window
-    b=(${=win})
-    if (( $# == 4 )); then
-        $terrarium move $vm $(( (b[1] + $3) * scale )),$(( (b[2] + $4) * scale )) > /dev/null
-    else
-        park
-    fi
+    park
     for i in {1..5}; do
         allow
         settle shoot $tmp/mac.png
@@ -279,7 +271,7 @@ if (( ${which[(Ie)mac]} )); then
         # notices), 1280×700 (above the Dock), the shelf and book chosen.
         launch $a shelf $shelf -- --env PHONOTHEQUE_SELECT=$mac_book
         place 640 80 124 1280 700
-        take $out/mac-library-$a.png 24 430 688
+        take $out/mac-library-$a.png 24
         squeeze $out/mac-library-$a.png
         # The player, loaded as it was last time, its transcript shown.
         launch $a playing $mac_book -- --env PHONOTHEQUE_TRANSCRIPT=$mac_book

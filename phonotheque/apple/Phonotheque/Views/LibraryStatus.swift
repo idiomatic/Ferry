@@ -1,4 +1,4 @@
-// The library window's status bar (the Mac's), along the book list's foot,
+// The library window's status bar (the Mac's), below the book list,
 // FerryKit's: what runs (Look for New Books, Refresh Cover and Details,
 // Transcribe Book, downloads, a sync), else the shelf's counts, or what went
 // wrong, as Cinematheque's says them.
@@ -29,8 +29,8 @@ extension StatusLine {
     }
 
     /// What runs: what was asked for (looking for new books, reading a
-    /// book again, transcribing one) held shown; what goes on by itself
-    /// (downloads, a sync each minute) shown as the pointer nears.
+    /// book again, transcribing one) first, then what goes on by itself
+    /// (downloads, a sync each minute).
     @MainActor private static func activity(_ model: Model) -> StatusActivity? {
         guard let sharing = model.sharing else { return nil }
         if sharing.looking {
@@ -62,10 +62,10 @@ extension StatusLine {
         if let d = sharing.downloads, let f = d.fetching, let w = d.of(f.book) {
             let name = model.books.first { $0.key == f.book }?.name ?? "a book"
             let done = min(w.bytes, w.held + f.done)
-            return StatusActivity("Downloading \(name), \(ByteCount.string(done)) of \(ByteCount.string(w.bytes))…", progress: w.bytes > 0 ? Double(done) / Double(w.bytes) : nil, hold: .onHover)
+            return StatusActivity("Downloading \(name), \(ByteCount.string(done)) of \(ByteCount.string(w.bytes))…", progress: w.bytes > 0 ? Double(done) / Double(w.bytes) : nil)
         }
         if let s = sharing.syncSteps, s.total > 0 {
-            return StatusActivity(syncing(s), progress: Double(s.done) / Double(s.total), hold: .onHover)
+            return StatusActivity(syncing(s), progress: Double(s.done) / Double(s.total))
         }
         return nil
     }

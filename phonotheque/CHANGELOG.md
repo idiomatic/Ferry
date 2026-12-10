@@ -3,7 +3,7 @@
 ## Unreleased
 
 * The Mac library's book page, its inspector, always shows, with no toggle or View › Show Inspector, not even collapsed by dragging its divider past its least; full height, outside the split view, as Cinematheque's; resizable from 200 points (was 300) to 560, its lines (its name, its details, a chapter's title) shortened with "…" where it's narrow (the whole as their help) rather than wrapped, the chapters' times whole.
-* Fixed: the Mac's book list's scroll bar, scrolled to the end, ran its knob past the window's foot, cut off; it now ends above the status bar.
+* The Mac's status bars are fixed, as Finder's, never over what's above them nor fading: the library window's below the books (View › Show Status Bar or Hide Status Bar, ⌘/, on at first, kept across launches), the player's below the transcript, always there while it shows; the counts centered, in Finder's small type; the list's and the transcript's scroll bars end above them (the list's knob, scrolled to the end, ran past the window's foot before).
 * Fixed: the Mac's book page couldn't be dragged narrower than it was, its square cover holding it at its width (FerryKit's fix).
 * The Mac's player window remembers whether its transcript was showing, and shows it again at launch.
 * The Mac's About window says which build it is ("Version 0.1 (<revision>, <mode>)", as Cinematheque's does, its build number no longer "1"), who holds its copyright, links the app's storefront, and names its license; the C interface tells the build (`pq_version`).
