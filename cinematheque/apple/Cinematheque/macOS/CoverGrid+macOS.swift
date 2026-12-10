@@ -935,7 +935,4 @@ nonisolated private struct Band: Shape {
         return path
     }
 }
-
-/// The inspector, attached only while shown, so no collapsed divider is
-/// left to grab.
 #endif

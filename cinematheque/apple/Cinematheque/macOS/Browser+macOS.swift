@@ -28,8 +28,7 @@ struct Browser: View {
     @State private var inspecting = true
     /// The inspector's width as the person last left it (see `Inspecting`).
     @AppStorage("inspectorWidth") private var inspectorWidth: Double = 360
-    /// Whether the sidebar shows: here, not the split view's own, which
-    /// the inspector coming and going (`Inspecting`) makes anew.
+    /// Whether the sidebar shows.
     @State private var columns: NavigationSplitViewVisibility = .all
     /// Each shelf's scroll position, to return to.
     @State private var positions = ScrollMemory()
@@ -62,6 +61,10 @@ struct Browser: View {
             // What the window's least width leaves it beside the
             // sidebar and the inspector, its toolbar's room.
             .navigationSplitViewColumnWidth(min: 480, ideal: 640)
+            // The hidden inspector's divider, at the window's edge, takes
+            // drags 3 to 15 points in (measured), so the scroll bar keeps
+            // clear of it, lest dragging it open the inspector.
+            .contentMargins(.trailing, inspecting ? 0 : 16, for: .scrollIndicators)
             // To the window's edge, faded out before the widest scroll
             // bar's column, so the grid's scroll bar, shown always or
             // while scrolling, runs the window's height through it;
@@ -209,10 +212,8 @@ struct Browser: View {
         // the toggle astride the divider, whose drag area reaches up into
         // the toolbar and took its clicks). The toggle is the app's, one in
         // each section, only one shown: the system's own came and went
-        // between launches.
-        // Attached only while shown: hidden, its collapsed divider still
-        // took the window's last points, over the grid's scroll bar, and
-        // dragging the bar opened it.
+        // between launches. Attached always, so showing and hiding it makes
+        // nothing anew.
         .modifier(Inspecting(shown: $inspecting, width: $inspectorWidth) {
             Group {
                 if let tile = library.tiles.first(where: { $0.id == selection }) {
@@ -312,10 +313,13 @@ struct Browser: View {
         return Self.shelves.contains(shelf)
     }
 
-    /// The inspector's toggle, one of two, as only one shows at a time.
+    /// The inspector's toggle, one of two, as only one shows at a time;
+    /// unanimated, as the inspector's is made as it slides in, and its
+    /// symbol slid in from the toolbar's corner.
     private var inspectorToggle: some View {
         Button(inspecting ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing") { inspecting.toggle() }
             .help(inspecting ? "Hide the inspector" : "Show the inspector")
+            .transaction { $0.animation = nil }
     }
 
     private var shown: [Tile] { (shelf ?? .inProgress).tiles(in: library, search: search, order: orders[shelf ?? .inProgress]) }
@@ -326,8 +330,8 @@ struct Browser: View {
 /// Each shelf's topmost title in view, to return to: a movie's tile or a
 /// series' seasons, by title key (not an offset, which a change in the
 /// grid's width would move); and a search's, and the series whose band was
-/// closed, so the grid made anew (as the inspector comes and goes) is as it
-/// was. Not observed, so scrolling doesn't redraw the view that holds it.
+/// closed, so the grid made anew (as the shelf or grouping changes) is as
+/// it was. Not observed, so scrolling doesn't redraw the view that holds it.
 final class ScrollMemory {
     var tops: [Shelf: String] = [:]
     var searched: [Shelf: (search: String, top: String)] = [:]
@@ -394,34 +398,45 @@ private struct ListRow: View {
     }
 }
 
-/// The inspector, attached only while shown: attached but hidden, its
-/// collapsed divider covered the grid's scroll bar, and dragging the bar
-/// opened it. So the grid, its search field too, is made anew as it comes
-/// and goes, and the covers take the keys (see AGENTS.md's Limit).
+/// The inspector, attached always, sliding in and out as it's shown and
+/// hidden: `presented` follows `shown` in an animation of its own, so the
+/// toolbar's toggles swap at once.
 private struct Inspecting<Inspector: View>: ViewModifier {
     @Binding var shown: Bool
-    /// Its width, as the person last left it, given back as its ideal
-    /// whenever it's attached, as SwiftUI keeps one dragged only till then.
+    /// Its width, as the person last left it, given back as its ideal, so
+    /// it's kept across launches.
     @Binding var width: Double
     @ViewBuilder let inspector: () -> Inspector
+    @State private var presented: Bool
+
+    init(shown: Binding<Bool>, width: Binding<Double>, @ViewBuilder inspector: @escaping () -> Inspector) {
+        _shown = shown
+        _width = width
+        self.inspector = inspector
+        _presented = State(initialValue: shown.wrappedValue)
+    }
 
     func body(content: Content) -> some View {
-        if shown {
-            // Its width set here: set on the content's own views, SwiftUI
-            // ignored it, opening it at its default width.
-            content.inspector(isPresented: $shown) {
-                inspector()
-                    // Measured filling the column, as what's in it may be
-                    // narrower (Choose a Title is at most 400 points).
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .onGeometryChange(for: Double.self) { $0.size.width } action: { new in
-                        let rounded = new.rounded() // A write a point, not a frame.
-                        if rounded >= 300, rounded <= 520, rounded != width { width = rounded }
-                    }
-                    .inspectorColumnWidth(min: 300, ideal: width, max: 520)
-            }
-        } else {
-            content
+        // Its width set here: set on the content's own views, SwiftUI
+        // ignored it, opening it at its default width.
+        content.inspector(isPresented: $presented) {
+            inspector()
+                // Measured filling the column, as what's in it may be
+                // narrower (Choose a Title is at most 400 points).
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onGeometryChange(for: Double.self) { $0.size.width } action: { new in
+                    let rounded = new.rounded() // A write a point, not a frame.
+                    if rounded >= 300, rounded <= 520, rounded != width { width = rounded }
+                }
+                .inspectorColumnWidth(min: 300, ideal: width, max: 520)
+        }
+        .onChange(of: shown) { _, show in
+            withAnimation { presented = show }
+        }
+        // Closed or opened by the person: its divider dragged, or, hidden,
+        // the pointer near the window's edge (AGENTS.md's Limit).
+        .onChange(of: presented) { _, open in
+            if open != shown { shown = open }
         }
     }
 }

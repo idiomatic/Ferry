@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* The Mac's inspector slides in and out as it's shown and hidden, the sidebar and its toggle still, and toggling it no longer takes the keys from search, as it makes nothing anew; while it's hidden, the grid's scroll bar sits 16 points in from the window's edge, clear of its divider. Hidden, it opens as the pointer nears the window's edge, as the sidebar does.
 * The Mac's About window says who holds its copyright, links the app's storefront, and names its license.
 * `zig build run-mac` and `zig build run-sim` build and run the Apple apps from the command line, on the Mac or in a simulator.
 * [tools/screenshots.sh](tools/screenshots.sh) grabs a window's corner 1 point in, not 8, so it can't land on a scroller at the window's foot and scroll instead of resizing.
