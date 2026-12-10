@@ -463,19 +463,26 @@ struct TranscriptColumn: View {
         max(CGFloat(margin), (width - CGFloat(column)) / 2).rounded()
     }
 
-    /// How wide an edge is to grab, its margin `side` wide: what the
-    /// margin has over its least, `grab` at most, so it narrows with the
-    /// window and, the margins at their least (the text as wide as the
-    /// view allows), is none, the edges not grabbed, nor over the scroller.
-    static func grabWidth(side: CGFloat) -> CGFloat {
-        min(grab, max(0, side - CGFloat(margin)))
+    /// How wide an edge is to grab, its margin `side` wide and the text
+    /// `padding` inside it: from the view's edge to the hairline, `grab` at
+    /// most, so it narrows with the window, never past the view's edge nor
+    /// over the scroller; and, the margins at their least (the text as wide
+    /// as the view allows), none, the edges not grabbed.
+    static func grabWidth(side: CGFloat, padding: CGFloat) -> CGFloat {
+        side <= CGFloat(margin) ? 0 : min(grab, max(0, side + padding - outside))
+    }
+
+    /// The margin at which an edge's grab area is whole, running from the
+    /// view's edge to its hairline: the least a drag leaves.
+    static func wholeGrab(padding: CGFloat) -> CGFloat {
+        max(CGFloat(margin) + 1, grab + outside - padding)
     }
 
     /// Where each edge is grabbed, across: wholly in the margin, beside
     /// the text, its hairline `outside` from it; none at the least
     /// margins. The edges' and the text view's cursor alike.
     static func grips(_ edges: TranscriptColumnEdges) -> [ClosedRange<CGFloat>] {
-        let wide = grabWidth(side: edges.left - edges.padding)
+        let wide = grabWidth(side: edges.left - edges.padding, padding: edges.padding)
         guard wide > 0 else { return [] }
         return [(edges.left - outside - wide)...(edges.left - outside), (edges.right + outside)...(edges.right + outside + wide)]
     }
@@ -488,10 +495,11 @@ struct TranscriptColumn: View {
                 let margin = Self.side(in: edges.width, column: width)
                 let left = margin + edges.padding, right = edges.width - margin - edges.padding
                 let center = (left + right) / 2
-                let wide = Self.grabWidth(side: margin)
+                let wide = Self.grabWidth(side: margin, padding: edges.padding)
                 // Dragged no wider than leaves each edge its whole grab
-                // area, so an edge never shrinks away under the pointer.
-                let most = max(Self.least, Double(edges.width) - 2 * (Self.margin + Double(Self.grab)))
+                // area, from the view's edge to its hairline, so an edge
+                // never shrinks away under the pointer.
+                let most = max(Self.least, Double(edges.width - 2 * Self.wholeGrab(padding: edges.padding)))
                 let lit = hovering || dragging
                 // None at the least margins: the text as wide as it goes.
                 if wide > 0 { ForEach([-1.0, 1.0], id: \.self) { side in

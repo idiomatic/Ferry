@@ -88,6 +88,10 @@ final class Model {
     /// Where the book last played is kept, to load it again (paused) on
     /// launching, so the player shows it.
     private static let playingKey = "playing"
+    /// Whether the person left the Mac's transcript showing, by its button
+    /// or ⌘T (not as a book without one hides it), so launching shows it
+    /// again where the book loaded has one.
+    private static let transcriptKey = "transcriptShown"
     #if os(macOS)
     /// The window launching shows, as the model's made: the player's if a
     /// book was loaded last time and the library opened, to load it again;
@@ -355,6 +359,9 @@ final class Model {
 
     /// Opens or closes the playing book's transcript, reading it first.
     func toggleTranscript() {
+        #if os(macOS)
+        UserDefaults.standard.set(!showingTranscript, forKey: Self.transcriptKey)
+        #endif
         if showingTranscript {
             showingTranscript = false
             return
@@ -401,6 +408,13 @@ final class Model {
             load(book)
         }
         #if os(macOS)
+        // Its transcript shown again if the person left it showing, before
+        // the player's window opens, so it opens in that shape.
+        if UserDefaults.standard.bool(forKey: Self.transcriptKey), !showingTranscript, hasTranscript,
+           let player, let p = player.playable, let t = OpenTranscript.open(p, player: player, canTranscribe: canTranscribe) {
+            transcript = t
+            showingTranscript = true
+        }
         if let key = UserDefaults.standard.string(forKey: Self.selectedKey) {
             selected = books.first { $0.key == key }
         }
@@ -450,7 +464,7 @@ final class Model {
         // A book, by key or name, loaded paused at its place, its
         // transcript shown (the Mac's in the player's window, the
         // iPhone's in its full player), for screenshots.
-        if let which = env["PHONOTHEQUE_TRANSCRIPT"], let book = books.first(where: { $0.key == which || $0.name == which }), load(book) {
+        if let which = env["PHONOTHEQUE_TRANSCRIPT"], let book = books.first(where: { $0.key == which || $0.name == which }), load(book), !showingTranscript {
             toggleTranscript()
         }
         #endif
