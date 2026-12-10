@@ -25,11 +25,9 @@ struct Browser: View {
     /// This window's, for its Find action.
     @State private var window = UUID()
     @State private var selection: Tile.ID?
-    /// Whether the inspector shows, as left, again at launch.
-    @AppStorage("inspecting") private var inspecting = true
-    /// The inspector's width, fixed, so it has no divider to drag (see
-    /// AGENTS.md's Inspector): two of the grid's columns, less its divider,
-    /// so hiding it gives the grid two more whole columns.
+    /// The inspector's width at first: two of the grid's columns, less its
+    /// divider, so at the window's least the grid's columns are whole; its
+    /// divider drags it from 300 (nothing truncated, measured) to 520.
     static let inspectorWidth: CGFloat = 2 * CoverGrid.column - divider
     /// A split view's divider between columns.
     static let divider: CGFloat = 1
@@ -39,7 +37,7 @@ struct Browser: View {
     static let gridWidth = CoverGrid.width(columns: 3)
     /// The window's least width: the sidebar, the grid at its least, and
     /// the inspector, with their dividers; so at its least the grid's
-    /// columns are whole, the inspector shown (three) or hidden (five).
+    /// columns are whole (three).
     static let leastWidth = sidebarWidth + divider + gridWidth + divider + inspectorWidth
     /// Whether the sidebar shows.
     @State private var columns: NavigationSplitViewVisibility = .all
@@ -91,7 +89,7 @@ struct Browser: View {
             .focusedSceneValue(\.showsSeries, shelf == .series)
     }
 
-    /// A shelf's own action over the grid, and the inspector's toggle.
+    /// A shelf's own action over the grid.
     @ToolbarContentBuilder
     private func gridToolbar(_ shown: [Tile]) -> some ToolbarContent {
         if shelf == .downloaded {
@@ -108,12 +106,6 @@ struct Browser: View {
                     .help(shown.isEmpty ? "Nothing watched to forget" : "Forget watched titles")
                     .disabled(shown.isEmpty)
             }
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Button(inspecting ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing") {
-                withAnimation { inspecting.toggle() }
-            }
-            .help(inspecting ? "Hide the inspector" : "Show the inspector")
         }
     }
 
@@ -215,9 +207,10 @@ struct Browser: View {
                         : "This Mac holds the only copies of \(only) of them: no source has others, so once they're deleted, they're gone from the library, on every device.")
                 }
         }
-        // Outside the split view, as Apple's own example has it.
-        .inspector(isPresented: $inspecting) {
-            inspector.inspectorColumnWidth(Self.inspectorWidth)
+        // Outside the split view, as Apple's own example has it; always
+        // shown, never collapsed, so it has no toggle.
+        .inspector(isPresented: .constant(true)) {
+            inspector.inspectorColumnWidth(min: 300, ideal: Self.inspectorWidth, max: 520)
         }
         // A download's row in Settings › Downloads opened: its tile, on
         // Downloaded, in front.
@@ -226,7 +219,6 @@ struct Browser: View {
             library.revealing = nil
             shelf = .downloaded
             selection = id
-            inspecting = true
             libraryWindow?.makeKeyAndOrderFront(nil)
         }
         .background(WindowReader(window: $libraryWindow))

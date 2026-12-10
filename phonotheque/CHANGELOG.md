@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-* The Mac library's inspector, as Cinematheque's: one toggle, at the toolbar's far right whether it shows or not, apart from Show in Player (not joined with it as one segmented button, as macOS 26 had them while it was hidden), sliding it in and out; full height, outside the split view; View › Show Inspector the system's.
+* The Mac library's book page, its inspector, always shows, with no toggle or View › Show Inspector; full height, outside the split view, as Cinematheque's.
 * The Mac's player window remembers whether its transcript was showing, and shows it again at launch.
 * The Mac's About window says which build it is ("Version 0.1 (<revision>, <mode>)", as Cinematheque's does, its build number no longer "1"), who holds its copyright, links the app's storefront, and names its license; the C interface tells the build (`pq_version`).
 * The Mac's player window, simpler, as Music's MiniPlayer: the book's title and its authors in its title bar, and, while the pointer's over the window, its buttons and the transcript, speed, sleep, and AirPlay in one capsule in their place; beneath, the cover, as tall as what's beside it, and beside it the book's gauge, the chapter's title (the chapters' menu) and the book's time left, the chapter's slider, and the controls and the chapter's time left, each time left beneath its bar's end (the time into it in its help); the window shorter and narrower (142 points high without the transcript, 334 wide at the least, the cover never narrowed).

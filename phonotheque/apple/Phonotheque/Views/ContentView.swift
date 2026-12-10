@@ -26,7 +26,6 @@ struct ContentView: View {
     #endif
     #if os(macOS)
     /// Whether the book's page shows, as an inspector beside the books.
-    @AppStorage(Inspector.key) private var inspecting = true
     /// SwiftUI's Settings window's identifier, so the library's window is
     /// told from it.
     private static let settingsWindow = "com_apple_SwiftUI_Settings_window"
@@ -83,19 +82,14 @@ struct ContentView: View {
                 // but the scroll bar's column; pointing near the bottom
                 // brings it back once faded.
                 .statusBar(.library(model, counts: Shelf.counts(model.opening ? [] : model.books, shelf: shelf, list: shownList, search: search), state: activeState))
-                // The inspector's one toggle at the toolbar's far right,
-                // open or not, apart from Show in Player, not joined with it
-                // as macOS 26 joins neighbors: they're unrelated.
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) { ShowInPlayerButton() }
-                    if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
-                    ToolbarItem(placement: .primaryAction) { Inspector.toggle($inspecting) }
                 }
         }
         // Outside the split view, as Apple's own example and Cinematheque's
-        // have it: full height, the toolbar the window's width, so its
-        // toggle stays at the far right, open or not.
-        .inspector(isPresented: $inspecting) {
+        // have it: full height, the toolbar the window's width; always
+        // shown, never collapsed, so it has no toggle.
+        .inspector(isPresented: .constant(true)) {
             // One container, so switching between pages isn't taken for
             // the inspector's content leaving.
             ZStack { detail }
@@ -120,7 +114,6 @@ struct ContentView: View {
             }
             model.selected = model.books.first { $0.key == reveal.key }
             scrollingTo = reveal.key
-            inspecting = true
             NSApp.windows.first { $0.isVisible && $0.canBecomeMain && $0.identifier?.rawValue != Self.settingsWindow }?.makeKeyAndOrderFront(nil)
         }
         #else
@@ -262,21 +255,6 @@ struct ShowInPlayerButton: View {
 #endif
 
 #if os(macOS)
-/// The book's page as an inspector: whether it shows, kept across launches
-/// (`inspecting`), and its toolbar toggle, sliding it in and out, as
-/// Cinematheque's; View's Show Inspector (⌃⌘I) is the system's
-/// (`InspectorCommands`).
-enum Inspector {
-    static let key = "inspecting"
-
-    static func toggle(_ inspecting: Binding<Bool>) -> some View {
-        Button(inspecting.wrappedValue ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing") {
-            withAnimation { inspecting.wrappedValue.toggle() }
-        }
-        .help(inspecting.wrappedValue ? "Hide the book's page (⌃⌘I)" : "Show the book's page (⌃⌘I)")
-    }
-}
-
 /// View › Highlight Uncertain Words: the transcript's words the speech
 /// model was less sure of, highlighted, or not; checked while they are.
 struct ConfidenceCommand: View {

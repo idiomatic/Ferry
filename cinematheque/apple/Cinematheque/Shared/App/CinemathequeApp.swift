@@ -46,9 +46,8 @@ struct CinemathequeApp: App {
             // Its version, and in parentheses the build the core was made
             // from, as `/version` serves it; its storefront and license.
             AboutCommand(name: "Cinematheque", info: Self.about)
-            // Show Sidebar (⌃⌘S) and Show Inspector (⌃⌘I), the system's.
+            // Show Sidebar (⌃⌘S), the system's; the inspector always shows.
             SidebarCommands()
-            InspectorCommands()
             CommandGroup(after: .textEditing) { FindCommand() }
             CommandGroup(before: .toolbar) {
                 GroupCommand()
