@@ -6,6 +6,7 @@ All notable changes to Cinematheque are recorded here.
 
 * The Mac's About window says who holds its copyright, links the app's storefront, and names its license.
 * `zig build run-mac` and `zig build run-sim` build and run the Apple apps from the command line, on the Mac or in a simulator.
+* [tools/screenshots.sh](tools/screenshots.sh) grabs a window's corner 1 point in, not 8, so it can't land on a scroller at the window's foot and scroll instead of resizing.
 
 ## 0.1
 

@@ -242,12 +242,14 @@ window() {
 # app could: dragged by its toolbar over the grid, 400 points in (past
 # the sidebar and the shelf's title, and short of the inspector's part,
 # which doesn't move the window, at any width it comes back at), to X,Y,
-# then by its corner to W×H: `place X Y W H`, in points. The corner is taken 8 points
-# in, as macOS 27's rounded corners leave the bounds' last point outside
-# the window; and taken again, the Local Network prompt answered first,
-# until the window's that size (within a few points), as while the prompt
-# is up, which it may be at any moment of a launch, the window moves but
-# doesn't resize.
+# then by its corner to W×H: `place X Y W H`, in points. The corner is
+# taken 1 point in: past macOS 27's rounded corner, in the resize area
+# AppKit keeps around it, so it never lands on the content (a scroller at
+# the window's foot, which 8 points in did, paging it instead); and
+# taken again, the Local Network prompt answered first, until the
+# window's that size (within a few points), as while the prompt is up,
+# which it may be at any moment of a launch, the window moves but doesn't
+# resize.
 place() {
     window
     allow
@@ -258,7 +260,7 @@ place() {
         b=(${=win})
         (( b[3] - $3 <= 4 && $3 - b[3] <= 4 && b[4] - $4 <= 4 && $4 - b[4] <= 4 )) && return
         allow
-        $terrarium click $vm $(( (b[1] + b[3] - 8) * scale )),$(( (b[2] + b[4] - 8) * scale )) --drag-to $(( (b[1] + $3 - 8) * scale )),$(( (b[2] + $4 - 8) * scale )) --duration 600 > /dev/null
+        $terrarium click $vm $(( (b[1] + b[3] - 1) * scale )),$(( (b[2] + b[4] - 1) * scale )) --drag-to $(( (b[1] + $3 - 1) * scale )),$(( (b[2] + $4 - 1) * scale )) --duration 600 > /dev/null
     done
     echo "error: the Mac app's window didn't size to $3×$4 at $1,$2 (it's ${b[3]}×${b[4]} at ${b[1]},${b[2]})" >&2
     exit 1

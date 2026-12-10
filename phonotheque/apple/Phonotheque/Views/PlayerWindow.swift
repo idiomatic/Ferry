@@ -343,8 +343,12 @@ private struct PlayerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onChange(of: windowTitle, initial: true) { _, t in window.titled(t) }
+        // Not withAnimation: an animated update the window's resized in
+        // has the hosting view animate the window's size too, against
+        // the resize, until AppKit gives up (an Update Constraints
+        // exception); the title row animates its own change instead.
         .onHover { over in
-            withAnimation(.easeInOut(duration: PlayerWindow.revealSeconds)) { hovering = over }
+            hovering = over
             window.showWindowButtons(over)
         }
     }
@@ -548,6 +552,7 @@ private struct TitleRow: View {
                 .allowsHitTesting(revealed)
             }
         }
+        .animation(.easeInOut(duration: PlayerWindow.revealSeconds), value: revealed)
         .frame(maxWidth: .infinity)
         // The window buttons' row (twice their middle), not the toolbar's
         // whole bar, which reaches over the gauge below and would take its

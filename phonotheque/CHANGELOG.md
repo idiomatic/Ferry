@@ -7,6 +7,7 @@
 * The transcript fades out at its view's top and bottom, on the Mac and the iPhone.
 * The Mac's transcript reflows at once as the player window's resized, the line being spoken held where it was (it scrolled away before), deep in a long book too; it's laid out by TextKit 2 now, and marking the word as it's spoken costs about what it did. Scrolling it with a mouse's wheel holds following off for five seconds, as a trackpad's scrolling did.
 * `zig build run-mac` and `zig build run-sim` build and run the Apple app from the command line, on the Mac or in a simulator.
+* Fixed: the Mac's player window could quit the app after its edge was dragged, as the pointer came over the window mid-drag: the window grew or shrank on its own, then the app stopped. [tools/screenshots.sh](tools/screenshots.sh) grabs a window's corner 1 point in, not 8, so it no longer lands on the transcript's scroller and pages the text instead of resizing.
 
 ## 0.1
 
