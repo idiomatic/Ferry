@@ -10,7 +10,8 @@ import AppKit
 // Play.
 
 /// An item's page's heading: `title`, then `lines` (a year; "by …"),
-/// each in secondary text, and `marks` at the title's trailing edge.
+/// each in secondary text and each `OneLine`, and `marks` at the title's
+/// trailing edge, whole.
 public struct PageHeading<Marks: View>: View {
     let title: String
     let lines: [String]
@@ -23,28 +24,84 @@ public struct PageHeading<Marks: View>: View {
     }
 
     public var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.title.bold())
-                ForEach(Array(lines.filter { !$0.isEmpty }.enumerated()), id: \.offset) { _, line in
-                    Text(line).foregroundStyle(.secondary)
+        // The marks beside the title alone, so the lines below it take
+        // the page's whole width: beside it while it fits whole on one
+        // line; else on a line of their own below it, the title the whole
+        // width, wrapped by words to three lines and only then cut, as a
+        // name is what the page is (a narrow inspector cut even a one-word
+        // name to its first letters beside them).
+        VStack(alignment: .leading, spacing: 2) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(title).font(.title.bold()).fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    markRow
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.title.bold())
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        #if os(macOS)
+                        .help(title)
+                        #endif
+                    markRow
                 }
             }
-            Spacer(minLength: 0)
-            HStack(spacing: 10) { marks }
-                #if !os(tvOS)
-                .buttonStyle(.borderless)
-                #endif
-                .foregroundStyle(.secondary)
-                .labelStyle(.iconOnly)
-                .fixedSize()
+            ForEach(Array(lines.filter { !$0.isEmpty }.enumerated()), id: \.offset) { _, line in
+                OneLine(line).foregroundStyle(.secondary)
+            }
         }
+    }
+}
+
+extension PageHeading {
+    /// The marks in a row, as symbols.
+    private var markRow: some View {
+        HStack(spacing: 10) { marks }
+            #if !os(tvOS)
+            .buttonStyle(.borderless)
+            #endif
+            .foregroundStyle(.secondary)
+            .labelStyle(.iconOnly)
+            .fixedSize()
     }
 }
 
 extension PageHeading where Marks == EmptyView {
     public init(_ title: String, lines: [String]) {
         self.init(title, lines: lines) { EmptyView() }
+    }
+}
+
+/// A page's line of text (a name, a details line) on the Mac: on one
+/// line, cut short with "…" where its column is too narrow, its whole as
+/// help only then, as help says only what can't be seen; so a narrow
+/// inspector shortens its lines rather than wrapping them, and nothing
+/// below moves as it's resized. Elsewhere, where there's no pointer to
+/// show help, it wraps, whole. Its font and style are its caller's.
+public struct OneLine: View {
+    let text: Text
+    let whole: String
+
+    public init(_ string: String) {
+        self.init(Text(string), whole: string)
+    }
+
+    /// `text`, styled in parts, whose words are `whole`.
+    public init(_ text: Text, whole: String) {
+        self.text = text
+        self.whole = whole
+    }
+
+    public var body: some View {
+        #if os(macOS)
+        ViewThatFits(in: .horizontal) {
+            text.fixedSize(horizontal: true, vertical: false)
+            text.lineLimit(1).help(whole)
+        }
+        #else
+        text
+        #endif
     }
 }
 
@@ -202,9 +259,12 @@ private struct PageCoverFrame: ViewModifier {
             .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
         if let available {
             let size = PageCover.size(aspect: aspect, width: available)
+            // Its least width none, so a cover sized from its page's width
+            // never holds the page at it (a square one kept its inspector
+            // from narrowing).
             cover
                 .frame(width: size.width, height: size.height)
-                .frame(maxWidth: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity)
         } else {
             cover
                 .frame(maxHeight: PageCover.height)

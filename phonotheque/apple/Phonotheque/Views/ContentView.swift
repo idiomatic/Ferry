@@ -88,13 +88,15 @@ struct ContentView: View {
         }
         // Outside the split view, as Apple's own example and Cinematheque's
         // have it: full height, the toolbar the window's width; always
-        // shown, never collapsed, so it has no toggle.
+        // shown, never collapsed (not by its divider dragged past its
+        // least either), so it has no toggle.
         .inspector(isPresented: .constant(true)) {
             // One container, so switching between pages isn't taken for
             // the inspector's content leaving.
             ZStack { detail }
                 .unfocusesOnClick()
-                .inspectorColumnWidth(min: 300, ideal: 380, max: 560)
+                .inspectorColumnWidth(min: 200, ideal: 380, max: 560)
+                .interactiveDismissDisabled()
         }
         // A book revealed (a download's row in Settings › Downloads
         // opened, on Downloaded; the player's cover or title clicked, where

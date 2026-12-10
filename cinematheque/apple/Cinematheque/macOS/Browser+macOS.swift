@@ -27,7 +27,7 @@ struct Browser: View {
     @State private var selection: Tile.ID?
     /// The inspector's width at first: two of the grid's columns, less its
     /// divider, so at the window's least the grid's columns are whole; its
-    /// divider drags it from 300 (nothing truncated, measured) to 520.
+    /// divider drags it from 200 (its lines shortened, `OneLine`) to 520.
     static let inspectorWidth: CGFloat = 2 * CoverGrid.column - divider
     /// A split view's divider between columns.
     static let divider: CGFloat = 1
@@ -208,9 +208,12 @@ struct Browser: View {
                 }
         }
         // Outside the split view, as Apple's own example has it; always
-        // shown, never collapsed, so it has no toggle.
+        // shown, never collapsed (not by its divider dragged past its
+        // least either), so it has no toggle.
         .inspector(isPresented: .constant(true)) {
-            inspector.inspectorColumnWidth(min: 300, ideal: Self.inspectorWidth, max: 520)
+            inspector
+                .inspectorColumnWidth(min: 200, ideal: Self.inspectorWidth, max: 520)
+                .interactiveDismissDisabled()
         }
         // A download's row in Settings › Downloads opened: its tile, on
         // Downloaded, in front.

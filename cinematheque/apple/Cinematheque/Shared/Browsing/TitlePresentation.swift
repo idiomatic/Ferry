@@ -242,9 +242,10 @@ struct ListActions: View {
 
 /// Start Over (partway) before Play or Resume, as a player's timeline
 /// starts at its leading edge: on the Mac and iPhone, Start Over by its
-/// symbol (named as help), Play filling the row; `playFocus`, if given,
-/// follows Play's focus. `named`, a season's name, names what Play plays,
-/// as a series' does.
+/// symbol (named as help), Play filling the row, on the Mac its symbol
+/// alone (its words as help) where its words don't fit; `playFocus`, if
+/// given, follows Play's focus. `named`, a season's name, names what Play
+/// plays, as a series' does.
 struct PlayButtons: View {
     let detail: TitleDetail
     let season: Int?
@@ -268,10 +269,19 @@ struct PlayButtons: View {
         let button = Button {
             if let request = Playback.next(in: detail, season: season, quality: quality) { play(request) }
         } label: {
-            Label(Playback.playLabel(next, in: detail, quality: quality, season: named), systemImage: "play.fill")
-                #if !os(tvOS)
+            let title = Playback.playLabel(next, in: detail, quality: quality, season: named)
+            #if os(macOS)
+            ViewThatFits(in: .horizontal) {
+                Label(title, systemImage: "play.fill")
+                Label(title, systemImage: "play.fill").labelStyle(.iconOnly).help(title)
+            }
+            .frame(maxWidth: .infinity)
+            #elseif os(iOS)
+            Label(title, systemImage: "play.fill")
                 .frame(maxWidth: .infinity)
-                #endif
+            #else
+            Label(title, systemImage: "play.fill")
+            #endif
         }
         #if !os(tvOS)
         .buttonStyle(.borderedProminent)

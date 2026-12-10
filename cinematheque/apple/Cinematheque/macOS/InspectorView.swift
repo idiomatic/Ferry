@@ -91,6 +91,7 @@ struct InspectorView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+                .fixedSize()
         }
     }
 
@@ -106,7 +107,7 @@ struct InspectorView: View {
             let chosen = library.downloadChoice(detail.key)
             let size = seasonSizes.choices[chosen]
             HStack {
-                Text([facts, SeasonDownload.said(chosen), chosen == .nothing ? nil : size.map { bytes($0.size) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                OneLine([facts, SeasonDownload.said(chosen), chosen == .nothing ? nil : size.map { bytes($0.size) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .foregroundStyle(.secondary)
                 Spacer()
                 FactsMenu(items: items, title: detail.key)
@@ -116,7 +117,7 @@ struct InspectorView: View {
             }
         } else {
             HStack {
-                Text([facts, movieSize.map { bytes($0.size) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                OneLine([facts, movieSize.map { bytes($0.size) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .foregroundStyle(.secondary)
                 Spacer()
                 FactsMenu(items: items, title: detail.key)
@@ -152,14 +153,17 @@ struct InspectorView: View {
     /// own above Play; its full name, as its sources give it, is its help.
     /// Of one quality, it's said, not offered, so a title still says what
     /// it plays in. Where the inspector's narrow, the picker gives up its
-    /// label.
+    /// label, then its name is cut short.
     @ViewBuilder
     private func qualityPicker(_ items: [TitleDetail.Item]) -> some View {
         let labels = QualityChoice.labels(items)
         if labels.count == 1, let label = labels.first {
-            LabeledContent("Quality", value: QualityChoice.shortNames(labels, in: items)[label] ?? label)
-                .fixedSize()
-                .help(QualityChoice.name(label, in: items))
+            let short = QualityChoice.shortNames(labels, in: items)[label] ?? label
+            ViewThatFits(in: .horizontal) {
+                LabeledContent("Quality", value: short).fixedSize()
+                Text(short).lineLimit(1)
+            }
+            .help(QualityChoice.name(label, in: items))
         } else if labels.count > 1 {
             let short = QualityChoice.shortNames(labels, in: items)
             let picker = Picker("Quality", selection: $quality) {
@@ -171,6 +175,7 @@ struct InspectorView: View {
             ViewThatFits(in: .horizontal) {
                 picker.fixedSize()
                 picker.labelsHidden().fixedSize()
+                picker.labelsHidden()
             }
         }
     }
@@ -233,7 +238,7 @@ struct SeriesInspectorView: View {
                     // A series' (no runtime, which a movie's facts give as
                     // its first item's).
                     let facts = detail.facts(season: 0)
-                    if !facts.isEmpty { Text(facts).foregroundStyle(.secondary) }
+                    if !facts.isEmpty { OneLine(facts).foregroundStyle(.secondary) }
                     if let description = detail.fields["description"] {
                         Text(description).textSelection(.enabled)
                     }
@@ -245,10 +250,11 @@ struct SeriesInspectorView: View {
                         Button { select(season.id) } label: {
                             // Marked as its tile is: downloaded, on a list,
                             // and watched at its line's end, partway by a
-                            // thin bar.
+                            // thin bar; its name cut short before its
+                            // count.
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
-                                    Text(season.seasonName ?? "")
+                                    OneLine(season.seasonName ?? "")
                                     Spacer()
                                     if library.downloadedTiles.contains(season.id) { DownloadedMark() }
                                     if library.isListed(season) { ListedMark() }
@@ -256,6 +262,7 @@ struct SeriesInspectorView: View {
                                     Text("\(season.items) \(season.items == 1 ? "episode" : "episodes")")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
+                                        .fixedSize()
                                 }
                                 if season.started, !season.watched {
                                     ProgressView(value: season.progress).controlSize(.mini)
@@ -300,13 +307,14 @@ private struct ItemRow: View {
             .buttonStyle(.borderless)
             .help("Play")
             VStack(alignment: .leading, spacing: 2) {
+                // Its name cut short before its runtime, whose column
+                // stays whole.
                 HStack {
                     StandIn(text: item.name, item: item, quality: quality, detail: detail)
-                        .lineLimit(item.season == nil ? nil : 1)
                     Spacer()
                     DownloadMark(key: "\(detail.key)/\(item.key)")
                     if item.watched { WatchedMark() }
-                    RuntimeText(runtime: item.runtime, widest: widest).font(.caption).foregroundStyle(.secondary)
+                    RuntimeText(runtime: item.runtime, widest: widest).font(.caption).foregroundStyle(.secondary).fixedSize()
                 }
                 if item.inProgress, item.duration > 0 {
                     ProgressView(value: Double(item.position), total: Double(item.duration)).controlSize(.mini)
@@ -492,7 +500,7 @@ private struct FactsMenu: View {
 }
 
 /// An item's name, and if it lacks the chosen quality, the one it plays
-/// instead, dimmed: "Standard (720p Very Fast)".
+/// instead, dimmed: "Standard (720p Very Fast)"; on one line (`OneLine`).
 private struct StandIn: View {
     let text: String
     let item: TitleDetail.Item
@@ -501,10 +509,9 @@ private struct StandIn: View {
 
     var body: some View {
         if let q = Playback.standIn(item, for: quality, in: detail) {
-            // Its spaces unbreaking, so it wraps whole, if at all.
-            Text(text) + Text(" (\(q.short.replacingOccurrences(of: " ", with: "\u{00A0}")))").foregroundStyle(.secondary)
+            OneLine(Text(text) + Text(" (\(q.short))").foregroundStyle(.secondary), whole: "\(text) (\(q.short))")
         } else {
-            Text(text)
+            OneLine(text)
         }
     }
 }

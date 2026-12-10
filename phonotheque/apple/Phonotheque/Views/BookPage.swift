@@ -63,7 +63,7 @@ struct BookPage: View {
                     // actions, its download's, its transcript's, and its
                     // chapters'.
                     HStack {
-                        Text([Encoding.shown(p.encoding), "\(p.tracks.count) \(p.tracks.count == 1 ? "track" : "tracks")", ItemLength.string(ms: p.durationMs), p.bytes > 0 ? ByteCount.string(p.bytes) : nil].compactMap { $0 }.joined(separator: " · "))
+                        OneLine([Encoding.shown(p.encoding), "\(p.tracks.count) \(p.tracks.count == 1 ? "track" : "tracks")", ItemLength.string(ms: p.durationMs), p.bytes > 0 ? ByteCount.string(p.bytes) : nil].compactMap { $0 }.joined(separator: " · "))
                             .foregroundStyle(.secondary)
                         Spacer()
                         moreMenu(p)
@@ -100,15 +100,17 @@ struct BookPage: View {
 
 private extension BookPage {
     /// The chapters' heading, then each chapter, its start or its length,
-    /// the one playing marked.
+    /// the one playing marked; a title cut short before its time, whose
+    /// column stays whole.
     @ViewBuilder func chapters(_ p: Playable) -> some View {
         HStack {
-            // Its options by it, then what finding them says; the times'
-            // switch at the end, over their column.
-            Text("Chapters").font(.headline)
+            // Its options by it, then what finding them says, cut short
+            // first; the times' switch at the end, over their column.
+            Text("Chapters").font(.headline).fixedSize()
             chaptersNote(p)
             Spacer()
             Button(chapterLengths ? "Length" : "Start") { chapterLengths.toggle() }
+                .fixedSize()
                 .buttonStyle(.plain)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -119,9 +121,9 @@ private extension BookPage {
                 model.play(book, from: c.startMs)
             } label: {
                 HStack {
-                    Text(c.title)
+                    OneLine(c.title)
                     Spacer()
-                    Text(clock(chapterLengths ? max(0, p.end(ofChapter: i) - c.startMs) : c.startMs)).monospacedDigit().foregroundStyle(.secondary)
+                    Text(clock(chapterLengths ? max(0, p.end(ofChapter: i) - c.startMs) : c.startMs)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
                 }
                 .contentShape(Rectangle())
             }
@@ -173,12 +175,12 @@ private extension BookPage {
     @ViewBuilder func chaptersNote(_ p: Playable) -> some View {
         let survey = model.survey.flatMap { $0.variant == p.variantKey ? $0 : nil }
         if let s = survey, s.outcome == nil {
-            ProgressView(value: Double(s.read), total: Double(max(1, s.total))).frame(width: 80)
-            Text("Finding chapters… \(s.read) of \(s.total) tracks heard").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            ProgressView(value: Double(s.read), total: Double(max(1, s.total))).frame(minWidth: 24, maxWidth: 80)
+            OneLine("Finding chapters… \(s.read) of \(s.total) tracks heard").font(.caption).foregroundStyle(.secondary).monospacedDigit()
         } else if let outcome = survey?.outcome {
-            Text(outcome).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            OneLine(outcome).font(.caption).foregroundStyle(.secondary)
         } else if p.chaptersBy != .tracks {
-            Text(p.chaptersBy == .hand ? "Set by hand" : "Found by what's said").font(.caption).foregroundStyle(.secondary)
+            OneLine(p.chaptersBy == .hand ? "Set by hand" : "Found by what's said").font(.caption).foregroundStyle(.secondary)
         }
     }
 

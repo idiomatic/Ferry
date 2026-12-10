@@ -4,8 +4,9 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
-* The Mac's inspector always shows, with no toggle, 331 points wide at first (two grid columns), resizable from 300 to 520; the library window is at least 1033 points wide, room for the sidebar, the grid's three whole columns, and the inspector.
+* The Mac's inspector always shows, with no toggle, not even collapsed by dragging its divider past its least, 331 points wide at first (two grid columns), resizable from 200 to 520, its lines shortened with "…" where it's narrow (the whole as their help) rather than wrapped, and Play its symbol alone where its words don't fit; the library window is at least 1033 points wide, room for the sidebar, the grid's three whole columns, and the inspector.
 * The Mac's About window says who holds its copyright, links the app's storefront, and names its license.
+* Fixed: the Mac's inspector couldn't be dragged narrower while it showed a series or a season, whose square cover held it at its width (FerryKit's fix).
 * `zig build run-mac` and `zig build run-sim` build and run the Apple apps from the command line, on the Mac or in a simulator.
 * [tools/screenshots.sh](tools/screenshots.sh) grabs a window's corner 1 point in, not 8, so it can't land on a scroller at the window's foot and scroll instead of resizing.
 
