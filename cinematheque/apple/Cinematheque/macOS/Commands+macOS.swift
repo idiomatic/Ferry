@@ -9,9 +9,6 @@ extension FocusedValues {
     @Entry var find: WindowAction?
     /// The library window's shelf and its order, as View › Sort By sets it.
     @Entry var shelfOrder: (shelf: Shelf, order: Binding<ShelfOrder>)?
-    /// Whether the library window's inspector is shown, as View › Show
-    /// Inspector sets it.
-    @Entry var inspecting: Binding<Bool>?
     /// Whether the Series shelf is shown, for View › Group by Series.
     @Entry var showsSeries: Bool?
     /// Makes a list in the library window, as File › New List does.
@@ -80,17 +77,6 @@ struct GroupCommand: View {
         // Its state even while dimmed, on another shelf.
         Toggle("Group by Series", isOn: $groupsSeries)
             .disabled(showsSeries != true)
-    }
-}
-
-/// View › Show Inspector or Hide Inspector (⌃⌘I, as the system's).
-struct InspectorCommand: View {
-    @FocusedValue(\.inspecting) private var inspecting
-
-    var body: some View {
-        Button(inspecting?.wrappedValue == true ? "Hide Inspector" : "Show Inspector") { inspecting?.wrappedValue.toggle() }
-            .keyboardShortcut("i", modifiers: [.control, .command])
-            .disabled(inspecting == nil)
     }
 }
 

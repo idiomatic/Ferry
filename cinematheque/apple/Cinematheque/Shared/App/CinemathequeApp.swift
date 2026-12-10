@@ -46,11 +46,9 @@ struct CinemathequeApp: App {
             // Its version, and in parentheses the build the core was made
             // from, as `/version` serves it; its storefront and license.
             AboutCommand(name: "Cinematheque", info: Self.about)
-            // Show Inspector and Hide Inspector in the View menu (the
-            // system's goes with the inspector, which isn't there hidden).
-            // Show Sidebar, ⌃⌘S, the system's.
+            // Show Sidebar (⌃⌘S) and Show Inspector (⌃⌘I), the system's.
             SidebarCommands()
-            CommandGroup(after: .sidebar) { InspectorCommand() }
+            InspectorCommands()
             CommandGroup(after: .textEditing) { FindCommand() }
             CommandGroup(before: .toolbar) {
                 GroupCommand()
@@ -181,12 +179,10 @@ private struct PhaseWatcher: View {
 
 extension View {
     /// The library window's least size, on the Mac (setup's is its own):
-    /// wide enough, with the sidebar and the inspector shown, for the grid's
-    /// toolbar to hold a shelf's action and search beside its name, which
-    /// SwiftUI drops, not shrinks, when it's short.
+    /// Browser's `leastWidth`, so the grid's columns are whole at it.
     func browsingSize() -> some View {
         #if os(macOS)
-        frame(minWidth: 960, minHeight: 560)
+        frame(minWidth: Browser.leastWidth, minHeight: 560)
         #else
         self
         #endif

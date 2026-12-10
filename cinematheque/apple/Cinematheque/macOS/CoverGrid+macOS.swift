@@ -628,6 +628,16 @@ struct CoverGrid: View {
     nonisolated fileprivate static let cell: CGFloat = 148
     nonisolated private static let gutter: CGFloat = 18
     nonisolated private static let margin: CGFloat = 20
+
+    /// The grid's width that holds `columns` tiles exactly, its margins
+    /// beside them: the library window's least widths are made of these, so
+    /// at its least the grid's columns are whole, the inspector shown or not.
+    nonisolated static func width(columns: Int) -> CGFloat {
+        2 * margin + CGFloat(columns) * (cell + gutter) - gutter
+    }
+
+    /// What each column adds to the grid's width.
+    nonisolated static var column: CGFloat { cell + gutter }
     /// The grid's background, opaque, as rows cover a band with it.
     private static let background = Color(nsColor: .textBackgroundColor)
 

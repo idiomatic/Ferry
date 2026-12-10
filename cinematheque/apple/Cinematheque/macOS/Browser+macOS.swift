@@ -26,8 +26,20 @@ struct Browser: View {
     @State private var window = UUID()
     @State private var selection: Tile.ID?
     @State private var inspecting = true
-    /// The inspector's width as the person last left it (see `Inspecting`).
-    @AppStorage("inspectorWidth") private var inspectorWidth: Double = 360
+    /// The inspector's width, fixed, so it has no divider to drag (see
+    /// AGENTS.md's Inspector): two of the grid's columns, less its divider,
+    /// so hiding it gives the grid two more whole columns.
+    static let inspectorWidth: CGFloat = 2 * CoverGrid.column - divider
+    /// A split view's divider between columns.
+    static let divider: CGFloat = 1
+    /// The sidebar's width at first, and the grid's least: three whole
+    /// columns.
+    static let sidebarWidth: CGFloat = 180
+    static let gridWidth = CoverGrid.width(columns: 3)
+    /// The window's least width: the sidebar, the grid at its least, and
+    /// the inspector, with their dividers; so at its least the grid's
+    /// columns are whole, the inspector shown (three) or hidden (five).
+    static let leastWidth = sidebarWidth + divider + gridWidth + divider + inspectorWidth
     /// Whether the sidebar shows.
     @State private var columns: NavigationSplitViewVisibility = .all
     /// Each shelf's scroll position, to return to.
@@ -60,11 +72,7 @@ struct Browser: View {
             }
             // What the window's least width leaves it beside the
             // sidebar and the inspector, its toolbar's room.
-            .navigationSplitViewColumnWidth(min: 480, ideal: 640)
-            // The hidden inspector's divider, at the window's edge, takes
-            // drags 3 to 15 points in (measured), so the scroll bar keeps
-            // clear of it, lest dragging it open the inspector.
-            .contentMargins(.trailing, inspecting ? 0 : 16, for: .scrollIndicators)
+            .navigationSplitViewColumnWidth(min: Self.gridWidth, ideal: 640)
             // To the window's edge, faded out before the widest scroll
             // bar's column, so the grid's scroll bar, shown always or
             // while scrolling, runs the window's height through it;
@@ -79,13 +87,10 @@ struct Browser: View {
             .focusedSceneValue(\.newList, WindowAction(window: window) { newList() })
             .focusedSceneValue(\.shownList, shownList)
             .focusedSceneValue(\.shelfOrder, (shelf ?? .inProgress, $orders[shelf ?? .inProgress]))
-            .focusedSceneValue(\.inspecting, $inspecting)
             .focusedSceneValue(\.showsSeries, shelf == .series)
     }
 
-    /// A shelf's own action over the grid; and the
-    /// inspector's toggle at the window's far right while it's hidden,
-    /// where its own is while it's shown, as Xcode's.
+    /// A shelf's own action over the grid, and the inspector's toggle.
     @ToolbarContentBuilder
     private func gridToolbar(_ shown: [Tile]) -> some ToolbarContent {
         if shelf == .downloaded {
@@ -103,8 +108,11 @@ struct Browser: View {
                     .disabled(shown.isEmpty)
             }
         }
-        if !inspecting {
-            ToolbarItem(placement: .primaryAction) { inspectorToggle }
+        ToolbarItem(placement: .primaryAction) {
+            Button(inspecting ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing") {
+                withAnimation { inspecting.toggle() }
+            }
+            .help(inspecting ? "Hide the inspector" : "Show the inspector")
         }
     }
 
@@ -171,7 +179,7 @@ struct Browser: View {
             }
             // Bounded, as is the grid below: dragged wider without, it took
             // the grid down to nothing, its own rows sliding out of sight.
-            .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 320)
+            .navigationSplitViewColumnWidth(min: 160, ideal: Self.sidebarWidth, max: 320)
         } detail: {
             // In parts, each type-checked alone: as one chain of two dozen
             // modifiers, it was the slowest expression to compile.
@@ -206,41 +214,10 @@ struct Browser: View {
                         : "This Mac holds the only copies of \(only) of them: no source has others, so once they're deleted, they're gone from the library, on every device.")
                 }
         }
-        // Outside the split view, as Apple's own example has it: full
-        // height, its toggle at the start of its section of the toolbar,
-        // following its divider (an inspector inside the detail column left
-        // the toggle astride the divider, whose drag area reaches up into
-        // the toolbar and took its clicks). The toggle is the app's, one in
-        // each section, only one shown: the system's own came and went
-        // between launches. Attached always, so showing and hiding it makes
-        // nothing anew.
-        .modifier(Inspecting(shown: $inspecting, width: $inspectorWidth) {
-            Group {
-                if let tile = library.tiles.first(where: { $0.id == selection }) {
-                    InspectorView(tile: tile)
-                        .id(tile.id)
-                } else if let key = selection, let wanted = library.wanted(key) {
-                    // A placeholder, not in the library yet.
-                    WantedInspectorView(wanted: wanted)
-                        .id(key)
-                } else if let key = selection, let series = library.perTitle(library.tiles.filter { $0.key == key }).first {
-                    // A series, selected by its key on the Series shelf.
-                    SeriesInspectorView(series: series) { selection = $0 }
-                        .id(key)
-                } else {
-                    ContentUnavailableView("Choose a Title", systemImage: "film")
-                }
-            }
-            // At the end of its section, the window's far right, where the
-            // grid's is while it's hidden.
-            .toolbar {
-                if inspecting {
-                    // Before macOS 26, at its section's start.
-                    if #available(macOS 26, *) { ToolbarSpacer(.flexible) }
-                    ToolbarItem(placement: .primaryAction) { inspectorToggle }
-                }
-            }
-        })
+        // Outside the split view, as Apple's own example has it.
+        .inspector(isPresented: $inspecting) {
+            inspector.inspectorColumnWidth(Self.inspectorWidth)
+        }
         // A download's row in Settings › Downloads opened: its tile, on
         // Downloaded, in front.
         .onChange(of: library.revealing) { _, id in
@@ -261,6 +238,27 @@ struct Browser: View {
             }
         }
         #endif
+    }
+
+    /// What the inspector shows: the title selected, else a prompt to
+    /// choose one.
+    private var inspector: some View {
+        Group {
+            if let tile = library.tiles.first(where: { $0.id == selection }) {
+                InspectorView(tile: tile)
+                    .id(tile.id)
+            } else if let key = selection, let wanted = library.wanted(key) {
+                // A placeholder, not in the library yet.
+                WantedInspectorView(wanted: wanted)
+                    .id(key)
+            } else if let key = selection, let series = library.perTitle(library.tiles.filter { $0.key == key }).first {
+                // A series, selected by its key on the Series shelf.
+                SeriesInspectorView(series: series) { selection = $0 }
+                    .id(key)
+            } else {
+                ContentUnavailableView("Choose a Title", systemImage: "film")
+            }
+        }
     }
 
     /// The list shown, with what the File menu does to it (dimmed if it's
@@ -311,15 +309,6 @@ struct Browser: View {
     private func shown(_ shelf: Shelf) -> Bool {
         if case .list(let id) = shelf { return library.lists.contains { $0.id == id } }
         return Self.shelves.contains(shelf)
-    }
-
-    /// The inspector's toggle, one of two, as only one shows at a time;
-    /// unanimated, as the inspector's is made as it slides in, and its
-    /// symbol slid in from the toolbar's corner.
-    private var inspectorToggle: some View {
-        Button(inspecting ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing") { inspecting.toggle() }
-            .help(inspecting ? "Hide the inspector" : "Show the inspector")
-            .transaction { $0.animation = nil }
     }
 
     private var shown: [Tile] { (shelf ?? .inProgress).tiles(in: library, search: search, order: orders[shelf ?? .inProgress]) }
@@ -395,49 +384,6 @@ private struct ListRow: View {
         renaming = nil
         let typed = name.trimmingCharacters(in: .whitespaces)
         if !typed.isEmpty, typed != list.name { library.renameList(list.id, to: typed) }
-    }
-}
-
-/// The inspector, attached always, sliding in and out as it's shown and
-/// hidden: `presented` follows `shown` in an animation of its own, so the
-/// toolbar's toggles swap at once.
-private struct Inspecting<Inspector: View>: ViewModifier {
-    @Binding var shown: Bool
-    /// Its width, as the person last left it, given back as its ideal, so
-    /// it's kept across launches.
-    @Binding var width: Double
-    @ViewBuilder let inspector: () -> Inspector
-    @State private var presented: Bool
-
-    init(shown: Binding<Bool>, width: Binding<Double>, @ViewBuilder inspector: @escaping () -> Inspector) {
-        _shown = shown
-        _width = width
-        self.inspector = inspector
-        _presented = State(initialValue: shown.wrappedValue)
-    }
-
-    func body(content: Content) -> some View {
-        // Its width set here: set on the content's own views, SwiftUI
-        // ignored it, opening it at its default width.
-        content.inspector(isPresented: $presented) {
-            inspector()
-                // Measured filling the column, as what's in it may be
-                // narrower (Choose a Title is at most 400 points).
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onGeometryChange(for: Double.self) { $0.size.width } action: { new in
-                    let rounded = new.rounded() // A write a point, not a frame.
-                    if rounded >= 300, rounded <= 520, rounded != width { width = rounded }
-                }
-                .inspectorColumnWidth(min: 300, ideal: width, max: 520)
-        }
-        .onChange(of: shown) { _, show in
-            withAnimation { presented = show }
-        }
-        // Closed or opened by the person: its divider dragged, or, hidden,
-        // the pointer near the window's edge (AGENTS.md's Limit).
-        .onChange(of: presented) { _, open in
-            if open != shown { shown = open }
-        }
     }
 }
 
