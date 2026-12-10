@@ -69,6 +69,11 @@ struct BookList: View {
                 rows(books)
             }
         }
+        // A list of its own for each shelf or list, as switching between
+        // them changed one in place, AppKit's table resizing itself as it
+        // measured the new rows ("reentrant operation in its NSTableView
+        // delegate", whatever their heights; measured in a VM).
+        .id(list?.id ?? shelf.rawValue)
         .confirmingDeletingDownload($deleting, model)
         .overlay {
             if model.opening {

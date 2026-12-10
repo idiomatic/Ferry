@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: switching shelves or lists on the Mac logged AppKit's warning of a reentrant operation in its table's delegate; each now has a list of its own.
 * The Mac library's book page, its inspector, always shows, with no toggle or View › Show Inspector, not even collapsed by dragging its divider past its least; full height, outside the split view, as Cinematheque's; resizable from 200 points (was 300) to 560, its lines (its name, its details, a chapter's title) shortened with "…" where it's narrow (the whole as their help) rather than wrapped, the chapters' times whole.
 * The Mac's status bars are fixed, as Finder's, never over what's above them nor fading: the library window's below the books (View › Show Status Bar or Hide Status Bar, ⌘/, on at first, kept across launches), the player's below the transcript, always there while it shows; the counts centered, in Finder's small type; the list's and the transcript's scroll bars end above them (the list's knob, scrolled to the end, ran past the window's foot before).
 * Fixed: the Mac's book page couldn't be dragged narrower than it was, its square cover holding it at its width (FerryKit's fix).
