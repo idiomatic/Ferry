@@ -83,28 +83,24 @@ struct ContentView: View {
                 // but the scroll bar's column; pointing near the bottom
                 // brings it back once faded.
                 .statusBar(.library(model, counts: Shelf.counts(model.opening ? [] : model.books, shelf: shelf, list: shownList, search: search), state: activeState))
-                // One toggle at a time: the books' while the inspector's
-                // hidden, its own while it shows (SwiftUI keeps a hidden
-                // inspector's toolbar items, so each is guarded).
+                // The inspector's one toggle at the toolbar's far right,
+                // open or not, apart from Show in Player, not joined with it
+                // as macOS 26 joins neighbors: they're unrelated.
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) { ShowInPlayerButton() }
-                    if !inspecting { ToolbarItem(placement: .primaryAction) { Inspector.toggle($inspecting) } }
+                    if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
+                    ToolbarItem(placement: .primaryAction) { Inspector.toggle($inspecting) }
                 }
-                .inspector(isPresented: $inspecting) {
-                    // One container, so switching between pages isn't
-                    // taken for the inspector's content leaving.
-                    ZStack { detail }
-                        .unfocusesOnClick()
-                        .inspectorColumnWidth(min: 300, ideal: 380, max: 560)
-                        // At the end of its section, the window's far
-                        // right, where the books' is while it's hidden.
-                        .toolbar {
-                            if inspecting {
-                                if #available(macOS 26, *) { ToolbarSpacer(.flexible) }
-                                ToolbarItem(placement: .primaryAction) { Inspector.toggle($inspecting) }
-                            }
-                        }
-                }
+        }
+        // Outside the split view, as Apple's own example and Cinematheque's
+        // have it: full height, the toolbar the window's width, so its
+        // toggle stays at the far right, open or not.
+        .inspector(isPresented: $inspecting) {
+            // One container, so switching between pages isn't taken for
+            // the inspector's content leaving.
+            ZStack { detail }
+                .unfocusesOnClick()
+                .inspectorColumnWidth(min: 300, ideal: 380, max: 560)
         }
         // A book revealed (a download's row in Settings › Downloads
         // opened, on Downloaded; the player's cover or title clicked, where
@@ -267,17 +263,17 @@ struct ShowInPlayerButton: View {
 
 #if os(macOS)
 /// The book's page as an inspector: whether it shows, kept across launches
-/// (`inspecting`), and its toggle, the toolbar's and View's (⌃⌘I, as the
-/// system's), as Cinematheque's.
+/// (`inspecting`), and its toolbar toggle, sliding it in and out, as
+/// Cinematheque's; View's Show Inspector (⌃⌘I) is the system's
+/// (`InspectorCommands`).
 enum Inspector {
     static let key = "inspecting"
 
-    /// Its toggle's title, as it is.
-    static func title(_ inspecting: Bool) -> LocalizedStringKey { inspecting ? "Hide Inspector" : "Show Inspector" }
-
     static func toggle(_ inspecting: Binding<Bool>) -> some View {
-        Button(title(inspecting.wrappedValue), systemImage: "sidebar.trailing") { inspecting.wrappedValue.toggle() }
-            .help(inspecting.wrappedValue ? "Hide the book's page (⌃⌘I)" : "Show the book's page (⌃⌘I)")
+        Button(inspecting.wrappedValue ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing") {
+            withAnimation { inspecting.wrappedValue.toggle() }
+        }
+        .help(inspecting.wrappedValue ? "Hide the book's page (⌃⌘I)" : "Show the book's page (⌃⌘I)")
     }
 }
 
@@ -288,16 +284,6 @@ struct ConfidenceCommand: View {
 
     var body: some View {
         Toggle("Highlight Uncertain Words", isOn: $showsConfidence)
-    }
-}
-
-/// View › Show Inspector or Hide Inspector (⌃⌘I).
-struct InspectorCommand: View {
-    @AppStorage(Inspector.key) private var inspecting = true
-
-    var body: some View {
-        Button(Inspector.title(inspecting)) { inspecting.toggle() }
-            .keyboardShortcut("i", modifiers: [.control, .command])
     }
 }
 #endif

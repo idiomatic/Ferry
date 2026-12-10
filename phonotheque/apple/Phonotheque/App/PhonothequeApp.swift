@@ -63,9 +63,10 @@ struct PhonothequeApp: App {
                     Divider()
                     SaveTranscriptItem(model: model)
                 }
+                // View › Show Inspector (⌃⌘I), the system's.
+                InspectorCommands()
                 CommandGroup(after: .sidebar) {
                     TranscriptCommand(model: model)
-                    InspectorCommand()
                     ConfidenceCommand()
                     KeepPlayerOnTopCommand(model: model)
                 }
