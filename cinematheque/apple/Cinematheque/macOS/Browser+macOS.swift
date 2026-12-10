@@ -25,7 +25,8 @@ struct Browser: View {
     /// This window's, for its Find action.
     @State private var window = UUID()
     @State private var selection: Tile.ID?
-    @State private var inspecting = true
+    /// Whether the inspector shows, as left, again at launch.
+    @AppStorage("inspecting") private var inspecting = true
     /// The inspector's width, fixed, so it has no divider to drag (see
     /// AGENTS.md's Inspector): two of the grid's columns, less its divider,
     /// so hiding it gives the grid two more whole columns.

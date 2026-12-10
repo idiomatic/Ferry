@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* The Mac's library window remembers whether its inspector was showing.
 * The Mac's inspector slides in and out as it's shown and hidden, by its toolbar button or View › Show Inspector (⌃⌘I), the sidebar and its toggle still, and toggling it no longer takes the keys from search, as it makes nothing anew. Hidden, it opens as the pointer rests just inside the window's edge, as the sidebar does at its own.
 * The Mac's inspector is a fixed 331 points wide (two grid columns), with no divider to drag, so the hidden one's no longer takes drags meant for the grid's scroll bar; the library window is at least 1033 points wide, room for the sidebar, the grid's three whole columns, and the inspector (five columns with it hidden), so opening it at the least width no longer pushes the sidebar out.
 * The Mac's About window says who holds its copyright, links the app's storefront, and names its license.
