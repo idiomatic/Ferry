@@ -122,7 +122,10 @@ public final class StatusFade {
 
 /// The status bar, over the foot of the view it's given to
 /// (`statusBar(_:)`), whose scroll view leaves it `StatusBar.height` at its
-/// foot (`contentMargins(.bottom, StatusBar.height, for: .scrollContent)`).
+/// foot (`contentMargins(.bottom, StatusBar.height, for: .scrollContent)`;
+/// a `List`'s, `safeAreaPadding(.bottom, StatusBar.height)`, its scroller
+/// ending above the bar, as a `List`'s content margin runs its knob, scrolled
+/// to the end, past the view's foot).
 public struct StatusBar: View {
     let line: StatusLine
     let hovering: Bool
