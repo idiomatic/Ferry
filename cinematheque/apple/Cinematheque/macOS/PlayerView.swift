@@ -38,9 +38,10 @@ struct WindowPlayer: View {
     @State private var fullScreen = false
     @State private var lastMove = Date.distantPast
     @State private var curtain = Curtain()
+    @State private var chrome = PlayerChrome.Phase.dimming
 
     var body: some View {
-        FadingIn(curtain: curtain) {
+        FadingIn(curtain: curtain, onBlack: { if chrome == .dimming { chrome = .hidden } }) {
             Player(request: request, library: library, title: $title, finished: leave, curtain: curtain) {
                 lastMove = .now
                 showsBack = true
@@ -53,7 +54,7 @@ struct WindowPlayer: View {
             }
             .overlay(alignment: .top) {
                 // The title bar's row, as QuickTime Player's: the window's
-                // buttons (faded with it, by HidesToolbar), Back, and what's
+                // buttons (faded with it, by PlayerChrome), Back, and what's
                 // playing after it, where macOS puts a window's title, over a
                 // gradient to read over any picture; still there, unseen, for
                 // Escape.
@@ -90,18 +91,23 @@ struct WindowPlayer: View {
                 }
                 // In the title bar's row, not beneath it.
                 .ignoresSafeArea()
-                .opacity(showsBack ? 1 : 0)
-                .allowsHitTesting(showsBack)
-                .animation(.easeInOut(duration: 0.25), value: showsBack)
+                .opacity(showsBack && chrome == .hidden ? 1 : 0)
+                .allowsHitTesting(showsBack && chrome == .hidden)
+                .animation(.easeInOut(duration: 0.25), value: showsBack && chrome == .hidden)
             }
-            .background(HidesToolbar(showsButtons: showsBack, buttonsMid: $buttonsMid, fullScreen: $fullScreen))
+            .background(PlayerChrome(phase: chrome, showsButtons: showsBack, buttonsMid: $buttonsMid, fullScreen: $fullScreen))
             .navigationTitle(title.isEmpty ? request.first.title : title)
+            // Its black fading away, to the library.
+            .opacity(chrome == .returning ? 0 : 1)
     }
 
     /// Leaves playback, its picture fading to black as its sound falls,
-    /// then for the library.
+    /// then, the toolbar and title back, its black to the library.
     private func leave() {
-        curtain.lower(then: close)
+        showsBack = false
+        curtain.lower {
+            withAnimation(.easeOut(duration: Platform.fade)) { chrome = .returning } completion: { close() }
+        }
     }
 }
 
@@ -135,11 +141,24 @@ private struct NowPlaying: View {
 }
 
 /// Hides its window's toolbar, and its title bar's title and background,
-/// while it's there, keeping the window's buttons over the picture (which
-/// SwiftUI's hiding a toolbar takes with it). SwiftUI may show the toolbar
-/// or title again as it updates the window (its title showing over the
-/// picture), so it watches them, and hides them again at once.
-private struct HidesToolbar: NSViewRepresentable {
+/// while it plays, keeping the window's buttons over the picture (which
+/// SwiftUI's hiding a toolbar takes with it); its title bar fades with the
+/// black before it, and back with the black's going, so the library never
+/// shifts in sight. SwiftUI may show the toolbar or title again as it
+/// updates the window (its title showing over the picture), so it watches
+/// them, and hides them again at once.
+private struct PlayerChrome: NSViewRepresentable {
+    enum Phase {
+        /// The title bar fading out as the black fades in.
+        case dimming
+        /// Black or playing: the toolbar and title hidden.
+        case hidden
+        /// Black: the toolbar and title back, the title bar fading in as
+        /// the black fades out.
+        case returning
+    }
+
+    let phase: Phase
     /// Whether the window's buttons show, fading as playback's controls do.
     let showsButtons: Bool
     /// How far below the window's top its buttons' centers are, as the
@@ -152,16 +171,57 @@ private struct HidesToolbar: NSViewRepresentable {
     @MainActor
     final class Coordinator {
         weak var window: NSWindow?
+        var applied: Phase?
         /// The title bar as it was, to put back.
         var transparent = false
         var title = NSWindow.TitleVisibility.visible
         var watching: [NSKeyValueObservation] = []
+
+        /// The title bar's container, holding its background, the toolbar,
+        /// and the window's buttons (in a view of its own); in full screen,
+        /// elsewhere, so none.
+        var titlebar: NSView? {
+            guard let close = window?.standardWindowButton(.closeButton), close.window === window else { return nil }
+            return close.superview?.superview
+        }
 
         func hide() {
             guard let window, !watching.isEmpty else { return }
             if window.toolbar?.isVisible == true { window.toolbar?.isVisible = false }
             if window.titleVisibility != .hidden { window.titleVisibility = .hidden }
             if !window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = true }
+        }
+
+        func watch() {
+            guard let window else { return }
+            // Ended (breaking the cycle) as the toolbar comes back.
+            let again: @Sendable () -> Void = { Task { @MainActor in self.hide() } }
+            watching = [
+                window.observe(\.titleVisibility) { _, _ in again() },
+                window.observe(\.titlebarAppearsTransparent) { _, _ in again() },
+                window.observe(\.toolbar) { _, _ in again() },
+            ]
+            if let toolbar = window.toolbar {
+                watching.append(toolbar.observe(\.isVisible) { _, _ in again() })
+            }
+            hide()
+        }
+
+        func restore() {
+            watching = []
+            guard let window else { return }
+            for type in PlayerChrome.buttons { window.standardWindowButton(type)?.alphaValue = 1 }
+            window.toolbar?.isVisible = true
+            window.titlebarAppearsTransparent = transparent
+            window.titleVisibility = title
+        }
+
+        func fade(to alpha: CGFloat) {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Platform.fade
+                context.timingFunction = CAMediaTimingFunction(name: alpha == 0 ? .easeInEaseOut : .easeOut)
+                titlebar?.animator().alphaValue = alpha
+            }
         }
     }
 
@@ -176,20 +236,28 @@ private struct HidesToolbar: NSViewRepresentable {
                 coordinator.window = window
                 coordinator.transparent = window.titlebarAppearsTransparent
                 coordinator.title = window.titleVisibility
-                // Ended (breaking the cycle) when playback is.
-                let again: @Sendable () -> Void = { Task { @MainActor in coordinator.hide() } }
-                coordinator.watching = [
-                    window.observe(\.titleVisibility) { _, _ in again() },
-                    window.observe(\.titlebarAppearsTransparent) { _, _ in again() },
-                    window.observe(\.toolbar) { _, _ in again() },
-                ]
-                if let toolbar = window.toolbar {
-                    coordinator.watching.append(toolbar.observe(\.isVisible) { _, _ in again() })
+            }
+            if coordinator.applied != phase {
+                let was = coordinator.applied
+                coordinator.applied = phase
+                switch phase {
+                case .dimming:
+                    coordinator.fade(to: 0)
+                case .hidden:
+                    coordinator.watch()
+                    for type in Self.buttons { window.standardWindowButton(type)?.alphaValue = 0 }
+                    coordinator.titlebar?.alphaValue = 1
+                case .returning:
+                    // Left before the black was, it fades back from where it is.
+                    if was == .hidden { coordinator.titlebar?.alphaValue = 0 }
+                    coordinator.restore()
+                    // From 0 once it's drawn so, not from the 1 it was.
+                    DispatchQueue.main.async { coordinator.fade(to: 1) }
                 }
             }
-            coordinator.hide()
             let full = window.styleMask.contains(.fullScreen)
             if full != fullScreen { fullScreen = full }
+            guard phase == .hidden else { return }
             // In full screen the buttons are in a window of their own, over
             // the menu bar's place, whose coordinates aren't this one's: the
             // row keeps a title bar's height.
@@ -206,13 +274,11 @@ private struct HidesToolbar: NSViewRepresentable {
         }
     }
 
+    /// The window as it was, however playback ends (its window closed
+    /// too).
     static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
-        coordinator.watching = []
-        guard let window = coordinator.window else { return }
-        for type in buttons { window.standardWindowButton(type)?.alphaValue = 1 }
-        window.toolbar?.isVisible = true
-        window.titlebarAppearsTransparent = coordinator.transparent
-        window.titleVisibility = coordinator.title
+        coordinator.restore()
+        coordinator.titlebar?.alphaValue = 1
     }
 }
 

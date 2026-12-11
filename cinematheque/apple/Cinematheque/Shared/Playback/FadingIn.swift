@@ -30,6 +30,8 @@ struct FadingIn<Player: View>: View {
     /// black instead.
     var fadesToBlack = true
     let curtain: Curtain
+    /// Called once the screen is black, before the picture fades in.
+    var onBlack: (() -> Void)? = nil
     @ViewBuilder let player: () -> Player
     @State private var black = false
 
@@ -38,6 +40,6 @@ struct FadingIn<Player: View>: View {
             Color.black.opacity(black || !fadesToBlack ? 1 : 0)
             player().opacity(curtain.raised ? 1 : 0)
         }
-        .onAppear { withAnimation(.easeInOut(duration: Platform.fade)) { black = true } }
+        .onAppear { withAnimation(.easeInOut(duration: Platform.fade)) { black = true } completion: { onBlack?() } }
     }
 }

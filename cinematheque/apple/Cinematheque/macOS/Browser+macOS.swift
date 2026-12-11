@@ -110,10 +110,9 @@ struct Browser: View {
         ZStack {
             browser
             if let playing {
-                // Its black fading away, to the library.
-                WindowPlayer(request: playing) { withAnimation(.easeOut(duration: Platform.fade)) { self.playing = nil } }
+                // Gone once its black has faded away, to the library.
+                WindowPlayer(request: playing) { self.playing = nil }
                     .id(playing)
-                    .transition(.opacity)
             }
         }
         .environment(\.play, PlayAction(inWindow: { playing = $0 }, newWindow: { openWindow(value: $0) }))
