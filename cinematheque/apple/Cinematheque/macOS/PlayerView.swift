@@ -19,207 +19,138 @@ extension EnvironmentValues {
     @Entry var play = PlayAction(inWindow: { _ in }, newWindow: { _ in })
 }
 
+/// The library window's toolbar while it plays, from the black on entering
+/// to the black on leaving: Back, and what's playing as the window's title
+/// (so the Window menu, Mission Control, and VoiceOver name it), in place of
+/// the library's items, as Finder's back button and title sit.
+@Observable final class PlayingBar {
+    var shown = false
+    /// What's playing: a movie's name, or a series' with the episode (its
+    /// code and name) after it, as `Playback.name` joins them.
+    var title = ""
+    /// Whether the pointer rests on Back, which keeps the bar showing.
+    var onBack = false
+    @ObservationIgnored var back: () -> Void = {}
+}
+
+/// The library's toolbar item while it plays: a chevron alone, in the
+/// system's glass, as Finder's back button.
+struct PlayingBack: ToolbarContent {
+    let bar: PlayingBar
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            Button("Back to the Library", systemImage: "chevron.backward") { bar.back() }
+                .help("Back to the library (Escape)")
+                .onHover { bar.onBack = $0 }
+        }
+    }
+}
+
 /// Playing in the library's window, filling it, over the browser (which
 /// keeps its place): Back, or Escape, or the end of the last it plays on
 /// to, returns to it.
 struct WindowPlayer: View {
     let request: PlayRequest
+    let bar: PlayingBar
     let close: () -> Void
     @Environment(Library.self) private var library
-    @State private var title = ""
-    /// Back shows, as the player's own controls do, while the pointer moves
-    /// over the picture, and for 3 seconds after, or while it rests on Back.
-    @State private var showsBack = false
-    @State private var onBack = false
-    /// How far below the window's top its buttons' centers are, which the
-    /// row's text centers on.
-    @State private var buttonsMid: CGFloat = 14
-    /// Whether the window is full screen, where its buttons are elsewhere.
-    @State private var fullScreen = false
+    /// The window's toolbar shows, as the player's own controls do, while
+    /// the pointer moves over the picture, and for 3 seconds after, or while
+    /// it rests on Back.
+    @State private var showsBar = false
     @State private var lastMove = Date.distantPast
     @State private var curtain = Curtain()
     @State private var chrome = PlayerChrome.Phase.dimming
 
     var body: some View {
-        FadingIn(curtain: curtain, onBlack: { if chrome == .dimming { chrome = .hidden } }) {
-            Player(request: request, library: library, title: $title, finished: leave, curtain: curtain) {
+        @Bindable var bar = bar
+        FadingIn(curtain: curtain, onBlack: {
+            guard chrome == .dimming else { return }
+            chrome = .playing
+            bar.shown = true
+        }) {
+            Player(request: request, library: library, title: $bar.title, finished: leave, curtain: curtain, moved: {
                 lastMove = .now
-                showsBack = true
-            }
+                showsBar = true
+            }, escaped: leave)
         }
             .ignoresSafeArea()
             .task(id: lastMove) {
                 try? await Task.sleep(for: .seconds(3))
-                if !Task.isCancelled, !onBack { showsBack = false }
+                if !Task.isCancelled, !bar.onBack { showsBar = false }
             }
+            .onChange(of: bar.onBack) { if !bar.onBack { lastMove = .now } }
+            // Behind the toolbar, to read over any picture.
             .overlay(alignment: .top) {
-                // The title bar's row, as QuickTime Player's: the window's
-                // buttons (faded with it, by PlayerChrome), Back, and what's
-                // playing after it, where macOS puts a window's title, over a
-                // gradient to read over any picture; still there, unseen, for
-                // Escape.
-                ZStack(alignment: .top) {
-                    LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 72)
-                        .allowsHitTesting(false)
-                    ZStack {
-                        HStack(spacing: 6) {
-                            // A round button of a chevron alone, as the
-                            // system's apps' Back is beside a window's
-                            // buttons, the height of their row.
-                            Button(action: leave) {
-                                Image(systemName: "chevron.backward")
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: buttonsMid * 2, height: buttonsMid * 2)
-                                    .modifier(RoundBack())
-                                    .contentShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Back")
-                            .keyboardShortcut(.cancelAction)
-                            .help("Back to the library (Escape)")
-                            .onHover { onBack = $0 }
-                            NowPlaying(title: title.isEmpty ? request.first.title : title)
-                            Spacer(minLength: 16)
-                        }
-                        // Past the window's buttons, but in full screen,
-                        // where they're in the menu bar's place.
-                        .padding(.leading, fullScreen ? 12 : 76)
-                    }
-                    .frame(height: buttonsMid * 2)
-                }
-                // In the title bar's row, not beneath it.
-                .ignoresSafeArea()
-                .opacity(showsBack && chrome == .hidden ? 1 : 0)
-                .allowsHitTesting(showsBack && chrome == .hidden)
-                .animation(.easeInOut(duration: 0.25), value: showsBack && chrome == .hidden)
+                LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 72)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .opacity(showsBar && chrome == .playing ? 1 : 0)
+                    .animation(.easeInOut(duration: PlayerChrome.controls), value: showsBar && chrome == .playing)
             }
-            .background(PlayerChrome(phase: chrome, showsButtons: showsBack, buttonsMid: $buttonsMid, fullScreen: $fullScreen))
-            .navigationTitle(title.isEmpty ? request.first.title : title)
+            .background(PlayerChrome(phase: chrome, shows: showsBar))
+            .onAppear {
+                bar.title = request.first.title
+                bar.back = leave
+            }
             // Its black fading away, to the library.
             .opacity(chrome == .returning ? 0 : 1)
     }
 
     /// Leaves playback, its picture fading to black as its sound falls,
-    /// then, the toolbar and title back, its black to the library.
+    /// then, the library's toolbar and title back, its black to the
+    /// library.
     private func leave() {
-        showsBack = false
+        showsBar = false
         curtain.lower {
+            bar.shown = false
+            bar.onBack = false
             withAnimation(.easeOut(duration: Platform.fade)) { chrome = .returning } completion: { close() }
         }
     }
 }
 
-/// Back's circle: glass, where macOS has it, else a material.
-private struct RoundBack: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content.glassEffect(.regular.interactive(), in: .circle)
-        } else {
-            content.background(.regularMaterial, in: .circle)
-        }
-    }
-}
-
-/// What's playing, as a window's title says it, in its place after Back:
-/// a movie's name, or a series' with the episode (its code and name) after
-/// it, as `Playback.name` joins them, in one weight.
-private struct NowPlaying: View {
-    let title: String
-
-    var body: some View {
-        Text(title)
-            // A window's title's size and weight.
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .shadow(color: .black.opacity(0.4), radius: 2)
-            .allowsHitTesting(false)
-    }
-}
-
-/// Hides its window's toolbar, and its title bar's title and background,
-/// while it plays, keeping the window's buttons over the picture (which
-/// SwiftUI's hiding a toolbar takes with it); its title bar fades with the
-/// black before it, and back with the black's going, so the library never
-/// shifts in sight. SwiftUI may show the toolbar or title again as it
-/// updates the window (its title showing over the picture), so it watches
-/// them, and hides them again at once.
+/// Fades its window's title bar (its buttons and toolbar) as a whole: out
+/// with the black before playing, with the player's controls while it
+/// plays, and back with the black's going, so the toolbar's items change
+/// only unseen and the library never shifts in sight (the toolbar stays,
+/// so nothing beneath it moves). While it plays, the title bar is dark, as
+/// a player's is, so its title reads over the picture in light appearance
+/// too (SwiftUI's toolbar color scheme reaches Back but not the title).
 private struct PlayerChrome: NSViewRepresentable {
     enum Phase {
         /// The title bar fading out as the black fades in.
         case dimming
-        /// Black or playing: the toolbar and title hidden.
-        case hidden
-        /// Black: the toolbar and title back, the title bar fading in as
+        /// Black or playing: the title bar the player's, shown with its
+        /// controls.
+        case playing
+        /// Black: the library's toolbar back, the title bar fading in as
         /// the black fades out.
         case returning
     }
 
-    let phase: Phase
-    /// Whether the window's buttons show, fading as playback's controls do.
-    let showsButtons: Bool
-    /// How far below the window's top its buttons' centers are, as the
-    /// window lays them out (not a guess at the title bar's height).
-    @Binding var buttonsMid: CGFloat
-    @Binding var fullScreen: Bool
+    /// How long the bar takes to show or fade with the controls.
+    static let controls = 0.25
 
-    private static let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+    let phase: Phase
+    let shows: Bool
 
     @MainActor
     final class Coordinator {
         weak var window: NSWindow?
-        var applied: Phase?
-        /// The title bar as it was, to put back.
-        var transparent = false
-        var title = NSWindow.TitleVisibility.visible
-        var watching: [NSKeyValueObservation] = []
+        var applied: (phase: Phase, shows: Bool)?
 
         /// The title bar's container, holding its background, the toolbar,
-        /// and the window's buttons (in a view of its own); in full screen,
-        /// elsewhere, so none.
-        var titlebar: NSView? {
-            guard let close = window?.standardWindowButton(.closeButton), close.window === window else { return nil }
-            return close.superview?.superview
-        }
+        /// and the window's buttons; in full screen, the window of its own
+        /// they're in, over the menu bar's place.
+        var titlebar: NSView? { window?.standardWindowButton(.closeButton)?.superview?.superview }
 
-        func hide() {
-            guard let window, !watching.isEmpty else { return }
-            if window.toolbar?.isVisible == true { window.toolbar?.isVisible = false }
-            if window.titleVisibility != .hidden { window.titleVisibility = .hidden }
-            if !window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = true }
-        }
-
-        func watch() {
-            guard let window else { return }
-            // Ended (breaking the cycle) as the toolbar comes back.
-            let again: @Sendable () -> Void = { Task { @MainActor in self.hide() } }
-            watching = [
-                window.observe(\.titleVisibility) { _, _ in again() },
-                window.observe(\.titlebarAppearsTransparent) { _, _ in again() },
-                window.observe(\.toolbar) { _, _ in again() },
-            ]
-            if let toolbar = window.toolbar {
-                watching.append(toolbar.observe(\.isVisible) { _, _ in again() })
-            }
-            hide()
-        }
-
-        func restore() {
-            watching = []
-            guard let window else { return }
-            for type in PlayerChrome.buttons { window.standardWindowButton(type)?.alphaValue = 1 }
-            window.toolbar?.isVisible = true
-            window.titlebarAppearsTransparent = transparent
-            window.titleVisibility = title
-        }
-
-        func fade(to alpha: CGFloat) {
+        func fade(to alpha: CGFloat, over duration: Double, _ timing: CAMediaTimingFunctionName) {
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = Platform.fade
-                context.timingFunction = CAMediaTimingFunction(name: alpha == 0 ? .easeInEaseOut : .easeOut)
+                context.duration = duration
+                context.timingFunction = CAMediaTimingFunction(name: timing)
                 titlebar?.animator().alphaValue = alpha
             }
         }
@@ -232,44 +163,22 @@ private struct PlayerChrome: NSViewRepresentable {
         let coordinator = context.coordinator
         DispatchQueue.main.async {
             guard let window = view.window else { return }
-            if coordinator.window == nil {
-                coordinator.window = window
-                coordinator.transparent = window.titlebarAppearsTransparent
-                coordinator.title = window.titleVisibility
-            }
-            if coordinator.applied != phase {
-                let was = coordinator.applied
-                coordinator.applied = phase
-                switch phase {
-                case .dimming:
-                    coordinator.fade(to: 0)
-                case .hidden:
-                    coordinator.watch()
-                    for type in Self.buttons { window.standardWindowButton(type)?.alphaValue = 0 }
-                    coordinator.titlebar?.alphaValue = 1
-                case .returning:
-                    // Left before the black was, it fades back from where it is.
-                    if was == .hidden { coordinator.titlebar?.alphaValue = 0 }
-                    coordinator.restore()
-                    // From 0 once it's drawn so, not from the 1 it was.
-                    DispatchQueue.main.async { coordinator.fade(to: 1) }
-                }
-            }
-            let full = window.styleMask.contains(.fullScreen)
-            if full != fullScreen { fullScreen = full }
-            guard phase == .hidden else { return }
-            // In full screen the buttons are in a window of their own, over
-            // the menu bar's place, whose coordinates aren't this one's: the
-            // row keeps a title bar's height.
-            var mid: CGFloat = 14
-            if let close = window.standardWindowButton(.closeButton), close.window === window {
-                let center = close.convert(NSPoint(x: close.bounds.midX, y: close.bounds.midY), to: nil)
-                mid = (window.frame.height - center.y).rounded()
-            }
-            if abs(mid - buttonsMid) >= 0.5 { buttonsMid = mid }
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.25
-                for type in Self.buttons { window.standardWindowButton(type)?.animator().alphaValue = showsButtons ? 1 : 0 }
+            coordinator.window = window
+            let was = coordinator.applied
+            guard was?.phase != phase || was?.shows != shows else { return }
+            coordinator.applied = (phase, shows)
+            switch phase {
+            case .dimming:
+                coordinator.fade(to: 0, over: Platform.fade, .easeInEaseOut)
+            case .playing:
+                if was?.phase != .playing { coordinator.titlebar?.appearance = NSAppearance(named: .darkAqua) }
+                coordinator.fade(to: shows ? 1 : 0, over: Self.controls, .easeInEaseOut)
+            case .returning:
+                guard was?.phase != .returning else { return }
+                coordinator.titlebar?.appearance = nil
+                // From 0 once it's drawn so, not from where it was.
+                coordinator.titlebar?.alphaValue = 0
+                DispatchQueue.main.async { coordinator.fade(to: 1, over: Platform.fade, .easeOut) }
             }
         }
     }
@@ -277,7 +186,7 @@ private struct PlayerChrome: NSViewRepresentable {
     /// The window as it was, however playback ends (its window closed
     /// too).
     static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
-        coordinator.restore()
+        coordinator.titlebar?.appearance = nil
         coordinator.titlebar?.alphaValue = 1
     }
 }
@@ -301,12 +210,14 @@ struct PlayerView: View {
 }
 
 /// AppKit's player view, taking the keyboard as it appears: Space plays or
-/// pauses, F toggles full screen, M mutes, C toggles captions, and the left
-/// and right arrows skip back and forward 10 seconds. It tells of the pointer's
-/// moving over it itself, since SwiftUI's hover tracking over it keeps its
-/// own controls from showing.
+/// pauses, F toggles full screen, M mutes, C toggles captions, the left
+/// and right arrows skip back and forward 10 seconds, and Escape leaves, if
+/// it's in the library's window. It tells of the pointer's moving over it
+/// itself, since SwiftUI's hover tracking over it keeps its own controls
+/// from showing.
 private final class KeyedPlayerView: AVPlayerView {
     var moved: (() -> Void)?
+    var escaped: (() -> Void)?
     private var tracking: NSTrackingArea?
 
     override var acceptsFirstResponder: Bool { true }
@@ -361,6 +272,7 @@ private final class KeyedPlayerView: AVPlayerView {
         case "f": window?.toggleFullScreen(nil)
         case "m": player.isMuted.toggle()
         case "c": toggleCaptions(player)
+        case "\u{1b}" where escaped != nil: escaped?()
         default: return false
         }
         return true
@@ -404,6 +316,7 @@ private struct Player: NSViewRepresentable {
     /// Raised once it plays, warmed up.
     let curtain: Curtain
     var moved: (() -> Void)? = nil
+    var escaped: (() -> Void)? = nil
 
     @MainActor
     final class Coordinator {
@@ -415,6 +328,7 @@ private struct Player: NSViewRepresentable {
     func makeNSView(context: Context) -> AVPlayerView {
         let view = KeyedPlayerView()
         view.moved = moved
+        view.escaped = escaped
         view.controlsStyle = .floating
         view.showsFullScreenToggleButton = true
         view.allowsPictureInPicturePlayback = true

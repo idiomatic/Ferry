@@ -46,8 +46,9 @@ struct Browser: View {
     @Environment(\.controlActiveState) private var activeState
     @Environment(\.openWindow) private var openWindow
 
-    /// What plays in the library's window, filling it.
+    /// What plays in the library's window, filling it, and its toolbar.
     @State private var playing: PlayRequest?
+    @State private var bar = PlayingBar()
     /// The window it's in, to bring to the front.
     @State private var libraryWindow: NSWindow?
 
@@ -60,7 +61,7 @@ struct Browser: View {
             // Anew as grouping changes too, opening the series selected,
             // and keeping its place by its topmost title.
             .id("\(shelf?.rawValue ?? "") \(groupsSeries)")
-            .navigationTitle(shelf?.name(in: library) ?? "Cinematheque")
+            .navigationTitle(bar.shown ? bar.title : shelf?.name(in: library) ?? "Cinematheque")
             // Search over the grid it filters, the covers scrolling
             // beneath it, as controls go by what they affect.
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -111,7 +112,7 @@ struct Browser: View {
             browser
             if let playing {
                 // Gone once its black has faded away, to the library.
-                WindowPlayer(request: playing) { self.playing = nil }
+                WindowPlayer(request: playing, bar: bar) { self.playing = nil }
                     .id(playing)
             }
         }
@@ -169,6 +170,7 @@ struct Browser: View {
             // Bounded, as is the grid below: dragged wider without, it took
             // the grid down to nothing, its own rows sliding out of sight.
             .navigationSplitViewColumnWidth(min: 160, ideal: Self.sidebarWidth, max: 320)
+            .toolbar(removing: bar.shown ? .sidebarToggle : nil)
         } detail: {
             // In parts, each type-checked alone: as one chain of two dozen
             // modifiers, it was the slowest expression to compile.
@@ -179,7 +181,11 @@ struct Browser: View {
                     library.listPrompt = nil
                     newList(adding: keys)
                 }
-                .toolbar { gridToolbar(shown) }
+                // While it plays, Back alone, as Finder's, in place of the
+                // shelf's action and the sidebar's toggle.
+                .toolbar {
+                    if bar.shown { PlayingBack(bar: bar) } else { gridToolbar(shown) }
+                }
                 // Hard to undo: every watched mark, on all this person's
                 // devices.
                 .confirmationDialog("Forget the titles you've watched?", isPresented: $forgetting) {
@@ -221,6 +227,8 @@ struct Browser: View {
             libraryWindow?.makeKeyAndOrderFront(nil)
         }
         .background(WindowReader(window: $libraryWindow))
+        // Over the picture while it plays, the player's gradient behind it.
+        .toolbarBackgroundVisibility(bar.shown ? .hidden : .automatic, for: .windowToolbar)
         #if DEBUG
         .onAppear {
             if let id = Launch.selection {
