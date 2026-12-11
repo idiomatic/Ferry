@@ -4,7 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
-* The Mac's status bar is fixed below the grid, as Finder's, never over it nor fading: the counts centered, in Finder's small type, what runs at its right; View › Show Status Bar or Hide Status Bar (⌘/) shows or hides it, on at first, kept across launches.
+* The Mac's status bar is fixed at the grid's foot, as Finder's, never fading, the covers scrolling beneath it, the last row clear of it at the end: the counts centered, in Finder's small type, what runs at its right; hidden until View › Show Status Bar (⌘/) shows it, kept across launches.
 * The Mac's inspector always shows, with no toggle, not even collapsed by dragging its divider past its least, 331 points wide at first (two grid columns), resizable from 200 to 520, its lines shortened with "…" where it's narrow (the whole as their help) rather than wrapped, and Play its symbol alone where its words don't fit; the library window is at least 1033 points wide, room for the sidebar, the grid's three whole columns, and the inspector.
 * The Mac's About window says who holds its copyright, links the app's storefront, and names its license.
 * Fixed: the Mac's inspector couldn't be dragged narrower while it showed a series or a season, whose square cover held it at its width (FerryKit's fix).

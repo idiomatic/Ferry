@@ -2,13 +2,15 @@
 import AppKit
 import SwiftUI
 
-// A window's status bar, as Finder's (View › Show Status Bar, ⌘/): fixed
-// at the foot of the view it's given to, below it, never over it, under a
-// hairline on the window's background; what it says at rest (counts)
-// centered, what's running at its right with its progress, or what went
-// wrong in the counts' place. It never fades or hides by itself: while
-// shown, it's there, an empty strip when it says nothing, so nothing
-// jumps. What it says is the app's (`StatusLine`).
+// A library window's status bar, as Finder's (View › Show Status Bar,
+// ⌘/): fixed at the foot of the view it's given to, the view's content
+// scrolling beneath it, as Finder's list does, under the system's hard
+// scroll edge (macOS 26's), its scroller ending above it; what it says at
+// rest (counts) centered, what's running at its right with its progress,
+// or what went wrong in the counts' place. Hidden until the person shows
+// it; while shown, it never fades or hides by itself, an empty strip when
+// it says nothing, so nothing jumps. What it says is the app's
+// (`StatusLine`).
 
 /// What a status bar says.
 public struct StatusLine: Equatable, Sendable {
@@ -42,17 +44,18 @@ public struct StatusActivity: Equatable, Sendable {
     }
 }
 
-/// The status bar, at the foot of the view it's given to (`statusBar(_:)`),
-/// below it, so a scroll view above it ends, its scroller too, at its
-/// hairline.
+/// The status bar, at the foot of the view it's given to
+/// (`libraryStatusBar(_:)`), over its content, which scrolls beneath it.
 public struct StatusBar: View {
     let line: StatusLine
 
-    /// Its height, its hairline included: 27 points below it, as Finder's.
+    /// Its height, from its hairline to the window's foot, as Finder's.
     public static let height: CGFloat = 28
     /// Whether the library window's shows, as View › Show Status Bar sets
     /// it (`StatusBarCommand`), kept across launches.
     public static let shownKey = "showsStatusBar"
+    /// Whether it shows before the person's said: no, as Finder's.
+    public static let shownAtFirst = false
 
     public init(_ line: StatusLine) {
         self.line = line
@@ -97,54 +100,41 @@ public struct StatusBar: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            Divider()
-            // What's at rest (counts) centered and what runs at its right,
-            // each whole, where both fit (what runs mirrored, unseen, at
-            // its left, so the counts are the bar's middle); else what runs
-            // alone, shortening only if it must, as it's what changes and
-            // the counts can wait (a narrow column's bar); with nothing
-            // running, what's at rest centered, shortened.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 0) {
-                    running(whole: true).hidden()
+        // What's at rest (counts) centered and what runs at its right,
+        // each whole, where both fit (what runs mirrored, unseen, at its
+        // left, so the counts are the bar's middle); else what runs alone,
+        // shortening only if it must, as it's what changes and the counts
+        // can wait (a narrow column's bar); with nothing running, what's at
+        // rest centered, shortened.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                running(whole: true).hidden()
+                Spacer(minLength: 12)
+                leading(whole: true)
+                Spacer(minLength: 12)
+                running(whole: true)
+            }
+            HStack(spacing: 8) {
+                if line.activity == nil {
+                    leading(whole: false)
+                } else {
+                    if line.problem != nil { leading(whole: false) }
                     Spacer(minLength: 12)
-                    leading(whole: true)
-                    Spacer(minLength: 12)
-                    running(whole: true)
-                }
-                HStack(spacing: 8) {
-                    if line.activity == nil {
-                        leading(whole: false)
-                    } else {
-                        if line.problem != nil { leading(whole: false) }
-                        Spacer(minLength: 12)
-                        running(whole: false)
-                    }
+                    running(whole: false)
                 }
             }
-            .font(.system(size: NSFont.smallSystemFontSize))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity)
-            .frame(height: Self.height - 1)
         }
-        .background(Color(nsColor: .controlBackgroundColor))
+        .font(.system(size: NSFont.smallSystemFontSize))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity)
     }
 }
 
 extension View {
-    /// A status bar saying `line` below this view, at its foot, the view
-    /// left the rest of the height.
-    public func statusBar(_ line: StatusLine) -> some View {
-        VStack(spacing: 0) {
-            self
-            StatusBar(line)
-        }
-    }
-
-    /// The library window's status bar, saying `line` below this view
-    /// while View › Show Status Bar has it shown (`StatusBarCommand`).
+    /// The library window's status bar, saying `line` at this view's foot,
+    /// its content scrolling beneath it, while View › Show Status Bar has
+    /// it shown (`StatusBarCommand`).
     public func libraryStatusBar(_ line: StatusLine) -> some View {
         modifier(LibraryStatusBar(line: line))
     }
@@ -153,21 +143,42 @@ extension View {
 /// The library window's status bar, as View › Show Status Bar has it.
 private struct LibraryStatusBar: ViewModifier {
     let line: StatusLine
-    @AppStorage(StatusBar.shownKey) private var shown = true
+    @AppStorage(StatusBar.shownKey) private var shown = StatusBar.shownAtFirst
 
     func body(content: Content) -> some View {
-        VStack(spacing: 0) {
+        if #available(macOS 26, *) {
+            // A bar of the safe area, as Finder's: the scroll view's
+            // content and scroller kept clear of it at its end, its
+            // content scrolling beneath it under the system's hard edge
+            // (a dividing line, the content faint behind the bar's
+            // ground), which it draws for the bar, so the bar has none of
+            // its own.
             content
-            if shown { StatusBar(line) }
+                .scrollEdgeEffectStyle(.hard, for: .bottom)
+                .safeAreaBar(edge: .bottom, spacing: 0) {
+                    if shown { StatusBar(line).frame(height: StatusBar.height) }
+                }
+        } else {
+            // Before macOS 26, no scroll edge effect: the bar's own
+            // hairline and the bar material.
+            content.safeAreaInset(edge: .bottom, spacing: 0) {
+                if shown {
+                    VStack(spacing: 0) {
+                        Divider()
+                        StatusBar(line).frame(height: StatusBar.height - 1)
+                    }
+                    .background(.bar)
+                }
+            }
         }
     }
 }
 
 /// View › Show Status Bar or Hide Status Bar (⌘/), as Finder's: the
-/// library window's status bar shown or hidden, on at first, kept across
-/// launches (`StatusBar.shownKey`).
+/// library window's status bar shown or hidden, hidden at first, kept
+/// across launches (`StatusBar.shownKey`).
 public struct StatusBarCommand: View {
-    @AppStorage(StatusBar.shownKey) private var shown = true
+    @AppStorage(StatusBar.shownKey) private var shown = StatusBar.shownAtFirst
 
     public init() {}
 

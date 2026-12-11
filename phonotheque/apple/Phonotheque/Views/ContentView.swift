@@ -78,8 +78,8 @@ struct ContentView: View {
             sidebar
         } detail: {
             bookList
-                // Fixed below the books, as Finder's (View › Show Status
-                // Bar).
+                // Fixed at the books' foot, the books scrolling beneath
+                // it, as Finder's (View › Show Status Bar).
                 .libraryStatusBar(.library(model, counts: Shelf.counts(model.opening ? [] : model.books, shelf: shelf, list: shownList, search: search), state: activeState))
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) { ShowInPlayerButton() }

@@ -1,4 +1,4 @@
-// The library window's status bar (the Mac's), below the book list,
+// The library window's status bar (the Mac's), at the book list's foot,
 // FerryKit's: what runs (Look for New Books, Refresh Cover and Details,
 // Transcribe Book, downloads, a sync), else the shelf's counts, or what went
 // wrong, as Cinematheque's says them.

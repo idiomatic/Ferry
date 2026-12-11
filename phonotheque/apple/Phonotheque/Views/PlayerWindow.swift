@@ -337,9 +337,8 @@ private struct PlayerView: View {
                 }
             if model.showingTranscript, model.player?.playable != nil {
                 Divider()
-                // Its least, the text's and its status bar's.
                 transcript
-                    .frame(minHeight: Self.transcriptHeight + StatusBar.height)
+                    .frame(minHeight: Self.transcriptHeight)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -452,9 +451,9 @@ private struct PlayerView: View {
     }
 
     /// The playing book's transcript: its text, in a column whose width is
-    /// the person's, and its status in FerryKit's status bar below it,
-    /// always there while it shows (an empty strip with nothing to say),
-    /// not View › Show Status Bar's, which is the library window's.
+    /// the person's, to the window's foot, with no status bar (as Music's
+    /// MiniPlayer has none); its spinner says what it's doing while words
+    /// are awaited.
     @ViewBuilder private var transcript: some View {
         if let t = model.transcript, let text = t.text, let player = model.player, t.key == player.playable?.book.key {
             TranscriptView(text: text, player: player, columnWidth: transcriptColumn, showsConfidence: showsConfidence, onColumn: { columnEdges = $0 }, resizingColumn: resizingColumn)
@@ -462,24 +461,9 @@ private struct PlayerView: View {
                 .id(t.key)
                 .waitingForWords(t.waiting, status: t.status, progress: t.progress)
                 .overlay { TranscriptColumn(width: $transcriptColumn, edges: columnEdges, dragging: $resizingColumn) }
-                .statusBar(Self.statusLine(t))
                 .frame(maxHeight: .infinity)
         } else {
             ProgressView("Opening the Transcript…").frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}
-
-extension PlayerView {
-    /// What the transcript's status bar says: what went wrong; else how far
-    /// it's made, a track's progress beside it while one's transcribed;
-    /// nothing while the spinner says it, as words are
-    /// awaited.
-    static func statusLine(_ t: OpenTranscript) -> StatusLine {
-        guard !t.waiting, !t.status.isEmpty else { return StatusLine() }
-        switch t.saying {
-        case .trouble: return StatusLine(problem: t.status)
-        case .progress: return StatusLine(rest: t.status, activity: t.progress.map { StatusActivity("", progress: $0) })
         }
     }
 }

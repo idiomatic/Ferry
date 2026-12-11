@@ -33,7 +33,7 @@ struct ProblemBar: View {
 }
 
 extension StatusLine {
-    /// The library window's status bar, below the grid (FerryKit's
+    /// The library window's status bar, at the grid's foot (FerryKit's
     /// `StatusBar`): the shelf's counts, what a long operation is doing and
     /// how far it has come, or what went wrong (as `ProblemBar` says it,
     /// unless another of the app's windows is key, Settings, which shows it
