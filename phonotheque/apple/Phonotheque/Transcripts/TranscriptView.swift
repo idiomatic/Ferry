@@ -34,7 +34,7 @@ struct TranscriptView: NSViewRepresentable {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = true
-        // To the window's foot, no bar over it.
+        // To its foot, the status bar below it, not over it.
         scroll.automaticallyAdjustsContentInsets = false
         // TextKit 2, laying out only what's in view, so the text reflows at
         // once as the column's width changes (TextKit 1 laid out from the

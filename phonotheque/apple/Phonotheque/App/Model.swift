@@ -101,6 +101,8 @@ final class Model {
     private(set) var launchWindow: LaunchWindow = .library
     /// The player's window.
     @ObservationIgnored private(set) var playerWindow: PlayerWindow?
+    /// Whether it's the key window, as it tells.
+    var playerKey = false
     #endif
 
     /// Whether the app's in the background, as its scene says.

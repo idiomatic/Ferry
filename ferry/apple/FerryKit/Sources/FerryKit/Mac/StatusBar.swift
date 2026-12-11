@@ -2,15 +2,14 @@
 import AppKit
 import SwiftUI
 
-// A library window's status bar, as Finder's (View › Show Status Bar,
-// ⌘/): fixed at the foot of the view it's given to, the view's content
-// scrolling beneath it, as Finder's list does, under the system's hard
-// scroll edge (macOS 26's), its scroller ending above it; what it says at
-// rest (counts) centered, what's running at its right with its progress,
-// or what went wrong in the counts' place. Hidden until the person shows
-// it; while shown, it never fades or hides by itself, an empty strip when
-// it says nothing, so nothing jumps. What it says is the app's
-// (`StatusLine`).
+// A window's status bar, as Finder's (View › Show Status Bar, ⌘/, acting
+// on the key window): fixed at the foot of the view it's given to, below
+// it, never over it, under a hairline on the window's background; what it
+// says at rest (counts) centered, what's running at its right with its
+// progress, or what went wrong in the counts' place. Hidden until the
+// person shows it, sliding up from the window's foot; while shown, it
+// never fades or hides by itself, an empty strip when it says nothing, so
+// nothing jumps. What it says is the app's (`StatusLine`).
 
 /// What a status bar says.
 public struct StatusLine: Equatable, Sendable {
@@ -45,17 +44,20 @@ public struct StatusActivity: Equatable, Sendable {
 }
 
 /// The status bar, at the foot of the view it's given to
-/// (`libraryStatusBar(_:)`), over its content, which scrolls beneath it.
+/// (`statusBar(_:shown:)`), below it, so a scroll view above it ends, its
+/// scroller too, at its hairline.
 public struct StatusBar: View {
     let line: StatusLine
 
-    /// Its height, from its hairline to the window's foot, as Finder's.
+    /// Its height, its hairline included: 27 points below it, as Finder's.
     public static let height: CGFloat = 28
     /// Whether the library window's shows, as View › Show Status Bar sets
     /// it (`StatusBarCommand`), kept across launches.
     public static let shownKey = "showsStatusBar"
-    /// Whether it shows before the person's said: no, as Finder's.
+    /// Whether one shows before the person's said: no, as Finder's.
     public static let shownAtFirst = false
+    /// How it slides in or out as it's shown or hidden.
+    public static let slide = Animation.easeInOut(duration: 0.2)
 
     public init(_ line: StatusLine) {
         self.line = line
@@ -100,41 +102,92 @@ public struct StatusBar: View {
     }
 
     public var body: some View {
-        // What's at rest (counts) centered and what runs at its right,
-        // each whole, where both fit (what runs mirrored, unseen, at its
-        // left, so the counts are the bar's middle); else what runs alone,
-        // shortening only if it must, as it's what changes and the counts
-        // can wait (a narrow column's bar); with nothing running, what's at
-        // rest centered, shortened.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 0) {
-                running(whole: true).hidden()
-                Spacer(minLength: 12)
-                leading(whole: true)
-                Spacer(minLength: 12)
-                running(whole: true)
-            }
-            HStack(spacing: 8) {
-                if line.activity == nil {
-                    leading(whole: false)
-                } else {
-                    if line.problem != nil { leading(whole: false) }
+        VStack(spacing: 0) {
+            Divider()
+            // What's at rest (counts) centered and what runs at its right,
+            // each whole, where both fit (what runs mirrored, unseen, at
+            // its left, so the counts are the bar's middle); else what runs
+            // alone, shortening only if it must, as it's what changes and
+            // the counts can wait (a narrow column's bar); with nothing
+            // running, what's at rest centered, shortened.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    running(whole: true).hidden()
                     Spacer(minLength: 12)
-                    running(whole: false)
+                    leading(whole: true)
+                    Spacer(minLength: 12)
+                    running(whole: true)
+                }
+                HStack(spacing: 8) {
+                    if line.activity == nil {
+                        leading(whole: false)
+                    } else {
+                        if line.problem != nil { leading(whole: false) }
+                        Spacer(minLength: 12)
+                        running(whole: false)
+                    }
                 }
             }
+            .font(.system(size: NSFont.smallSystemFontSize))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.height - 1)
         }
-        .font(.system(size: NSFont.smallSystemFontSize))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity)
+        .background(Color(nsColor: .controlBackgroundColor))
     }
 }
 
+/// A window's status bar, as View › Show Status Bar (`StatusBarCommand`)
+/// finds it in the key window: whether it shows, and why it can't now,
+/// if it can't.
+public struct StatusBarToggle {
+    /// Whether it shows.
+    public var shown: Binding<Bool>
+    /// Why there's none to show or hide now (the menu item disabled, this
+    /// its help); nil while there is.
+    public var unavailable: String?
+
+    public init(shown: Binding<Bool>, unavailable: String? = nil) {
+        self.shown = shown
+        self.unavailable = unavailable
+    }
+}
+
+extension FocusedValues {
+    /// The key window's status bar, for View › Show Status Bar.
+    @Entry public var statusBar: StatusBarToggle?
+}
+
 extension View {
-    /// The library window's status bar, saying `line` at this view's foot,
-    /// its content scrolling beneath it, while View › Show Status Bar has
-    /// it shown (`StatusBarCommand`).
+    /// A status bar saying `line` below this view, at its foot, while
+    /// `shown`, the view left the rest of the height; shown or hidden, it
+    /// slides up from the foot or down past it, the view shrinking or
+    /// growing in step (`StatusBar.slide`).
+    public func statusBar(_ line: StatusLine, shown: Bool) -> some View {
+        VStack(spacing: 0) {
+            self
+            if shown {
+                StatusBar(line).transition(.move(edge: .bottom))
+            }
+        }
+        // Scoped to the bar's state, not withAnimation's whole update, so
+        // nothing else animates with it (a window resized by its least
+        // size changing, which AppKit refuses during a live resize).
+        .animation(StatusBar.slide, value: shown)
+    }
+
+    /// This window's status bar, as View › Show Status Bar finds it while
+    /// the window's key: `shown`, or, with a reason, none to toggle now; a
+    /// SwiftUI scene's window's alone (`StatusBarCommand`'s `appKitWindow`
+    /// for AppKit's).
+    public func statusBarToggle(_ shown: Binding<Bool>, unavailable: String? = nil) -> some View {
+        focusedSceneValue(\.statusBar, StatusBarToggle(shown: shown, unavailable: unavailable))
+    }
+
+    /// The library window's status bar, saying `line` below this view
+    /// while View › Show Status Bar has it shown, kept across launches
+    /// (`StatusBar.shownKey`).
     public func libraryStatusBar(_ line: StatusLine) -> some View {
         modifier(LibraryStatusBar(line: line))
     }
@@ -146,45 +199,33 @@ private struct LibraryStatusBar: ViewModifier {
     @AppStorage(StatusBar.shownKey) private var shown = StatusBar.shownAtFirst
 
     func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            // A bar of the safe area, as Finder's: the scroll view's
-            // content and scroller kept clear of it at its end, its
-            // content scrolling beneath it under the system's hard edge
-            // (a dividing line, the content faint behind the bar's
-            // ground), which it draws for the bar, so the bar has none of
-            // its own.
-            content
-                .scrollEdgeEffectStyle(.hard, for: .bottom)
-                .safeAreaBar(edge: .bottom, spacing: 0) {
-                    if shown { StatusBar(line).frame(height: StatusBar.height) }
-                }
-        } else {
-            // Before macOS 26, no scroll edge effect: the bar's own
-            // hairline and the bar material.
-            content.safeAreaInset(edge: .bottom, spacing: 0) {
-                if shown {
-                    VStack(spacing: 0) {
-                        Divider()
-                        StatusBar(line).frame(height: StatusBar.height - 1)
-                    }
-                    .background(.bar)
-                }
-            }
-        }
+        content
+            .statusBar(line, shown: shown)
+            .statusBarToggle($shown)
     }
 }
 
-/// View › Show Status Bar or Hide Status Bar (⌘/), as Finder's: the
-/// library window's status bar shown or hidden, hidden at first, kept
-/// across launches (`StatusBar.shownKey`).
+/// View › Show Status Bar or Hide Status Bar (⌘/), as Finder's: the key
+/// window's status bar shown or hidden (`statusBarToggle`); disabled with
+/// none to toggle (no such window key, or one saying why it has none now).
 public struct StatusBarCommand: View {
-    @AppStorage(StatusBar.shownKey) private var shown = StatusBar.shownAtFirst
+    @FocusedValue(\.statusBar) private var focused
+    let appKitWindow: StatusBarToggle?
 
-    public init() {}
+    /// `appKitWindow`, the bar of the key window while it's AppKit's own
+    /// (a window hosting SwiftUI in an `NSHostingView`), whose focused
+    /// values never reach the menu bar, as only a SwiftUI scene's do.
+    public init(appKitWindow: StatusBarToggle? = nil) {
+        self.appKitWindow = appKitWindow
+    }
 
     public var body: some View {
-        Button(shown ? "Hide Status Bar" : "Show Status Bar") { shown.toggle() }
+        let bar = appKitWindow ?? focused
+        let shown = bar?.unavailable == nil && bar?.shown.wrappedValue == true
+        Button(shown ? "Hide Status Bar" : "Show Status Bar") { bar?.shown.wrappedValue.toggle() }
             .keyboardShortcut("/")
+            .disabled(bar == nil || bar?.unavailable != nil)
+            .help(bar?.unavailable ?? "")
     }
 }
 #endif

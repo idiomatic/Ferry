@@ -63,8 +63,8 @@ struct PhonothequeApp: App {
                     Divider()
                     SaveTranscriptItem(model: model)
                 }
-                // Show Status Bar (⌘/), as Finder's.
-                CommandGroup(before: .toolbar) { StatusBarCommand() }
+                // Show Status Bar (⌘/), as Finder's: the key window's.
+                CommandGroup(before: .toolbar) { PlayerStatusBarCommand(model: model) }
                 CommandGroup(after: .sidebar) {
                     TranscriptCommand(model: model)
                     ConfidenceCommand()

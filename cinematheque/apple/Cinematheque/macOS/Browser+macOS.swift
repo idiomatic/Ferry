@@ -52,7 +52,7 @@ struct Browser: View {
     @State private var libraryWindow: NSWindow?
 
     /// The grid of the shelf shown, sized and laid out in its column, with
-    /// the status bar at its foot.
+    /// the status bar below it.
     private func grid(_ shown: [Tile]) -> some View {
         // A scroll view per shelf: one left scrolled past the end of a
         // shorter shelf shows nothing until scrolled.
@@ -72,8 +72,7 @@ struct Browser: View {
             // What the window's least width leaves it beside the
             // sidebar and the inspector, its toolbar's room.
             .navigationSplitViewColumnWidth(min: Self.gridWidth, ideal: 640)
-            // Fixed at the grid's foot, the covers scrolling beneath it,
-            // as Finder's (View › Show Status Bar).
+            // Fixed below the grid, as Finder's (View › Show Status Bar).
             .libraryStatusBar(.library(library, counts: counts, state: activeState))
     }
 

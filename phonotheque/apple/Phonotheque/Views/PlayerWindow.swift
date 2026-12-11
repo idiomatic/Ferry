@@ -22,6 +22,8 @@ import SwiftUI
 final class PlayerWindow: NSObject, NSWindowDelegate {
     /// View › Keep Player on Top, kept across launches.
     static let onTopKey = "playerOnTop"
+    /// Whether the transcript's status bar shows, kept across launches.
+    static let statusBarKey = "playerShowsStatusBar"
     /// Where each state's frame is kept.
     private static let frameKeys = (compact: "playerFrame", transcript: "playerFrameTranscript")
     /// The transcript's first size, and the top's first width. Its least
@@ -274,6 +276,11 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
     }
 
     func windowDidMove(_ notification: Notification) { if !arranging { keep() } }
+
+    /// Key or not, for View › Show Status Bar, which acts on its bar while
+    /// it's key (`PlayerStatusBarCommand`).
+    func windowDidBecomeKey(_ notification: Notification) { model?.playerKey = true }
+    func windowDidResignKey(_ notification: Notification) { model?.playerKey = false }
 }
 
 /// The player's window, telling as its least size changes: the hosting view
@@ -316,7 +323,11 @@ private struct PlayerView: View {
     @State private var scrubbing: Double?
     /// The chapter's slider's height, as it's laid out.
     @State private var sliderHeight: CGFloat = 0
-    /// The transcript's least height.
+    /// Whether the transcript's status bar shows, as View › Show Status
+    /// Bar sets it while this window's key, kept across launches.
+    @AppStorage(PlayerWindow.statusBarKey) private var statusBarShown = StatusBar.shownAtFirst
+    /// The transcript's least height, its status bar's included, so
+    /// showing or hiding the bar never changes the window's least size.
     private static let transcriptHeight: CGFloat = 200
 
     var body: some View {
@@ -451,9 +462,9 @@ private struct PlayerView: View {
     }
 
     /// The playing book's transcript: its text, in a column whose width is
-    /// the person's, to the window's foot, with no status bar (as Music's
-    /// MiniPlayer has none); its spinner says what it's doing while words
-    /// are awaited.
+    /// the person's, and its status in FerryKit's status bar below it while
+    /// View › Show Status Bar has it shown (an empty strip with nothing to
+    /// say), the text's fade ending above it.
     @ViewBuilder private var transcript: some View {
         if let t = model.transcript, let text = t.text, let player = model.player, t.key == player.playable?.book.key {
             TranscriptView(text: text, player: player, columnWidth: transcriptColumn, showsConfidence: showsConfidence, onColumn: { columnEdges = $0 }, resizingColumn: resizingColumn)
@@ -461,9 +472,23 @@ private struct PlayerView: View {
                 .id(t.key)
                 .waitingForWords(t.waiting, status: t.status, progress: t.progress)
                 .overlay { TranscriptColumn(width: $transcriptColumn, edges: columnEdges, dragging: $resizingColumn) }
+                .statusBar(Self.statusLine(t), shown: statusBarShown)
                 .frame(maxHeight: .infinity)
         } else {
             ProgressView("Opening the Transcript…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+extension PlayerView {
+    /// What the transcript's status bar says: what went wrong; else how far
+    /// it's made, a track's progress beside it while one's transcribed;
+    /// nothing while the spinner says it, as words are awaited.
+    static func statusLine(_ t: OpenTranscript) -> StatusLine {
+        guard !t.waiting, !t.status.isEmpty else { return StatusLine() }
+        switch t.saying {
+        case .trouble: return StatusLine(problem: t.status)
+        case .progress: return StatusLine(rest: t.status, activity: t.progress.map { StatusActivity("", progress: $0) })
         }
     }
 }
@@ -610,6 +635,19 @@ private struct RoutePicker: NSViewRepresentable {
     }
 
     func updateNSView(_ view: AVRoutePickerView, context: Context) {}
+}
+
+/// View › Show Status Bar or Hide Status Bar (⌘/), FerryKit's, acting on
+/// the player's transcript's status bar while its window's key (an AppKit
+/// window, so told here, its focused values not reaching the menu bar),
+/// disabled while no transcript shows; else on the library's.
+struct PlayerStatusBarCommand: View {
+    let model: Model
+    @AppStorage(PlayerWindow.statusBarKey) private var shown = StatusBar.shownAtFirst
+
+    var body: some View {
+        StatusBarCommand(appKitWindow: model.playerKey ? StatusBarToggle(shown: $shown, unavailable: model.showingTranscript && model.player?.playable != nil ? nil : "Shown with the transcript") : nil)
+    }
 }
 
 /// View › Keep Player on Top: the player's window floating over other
