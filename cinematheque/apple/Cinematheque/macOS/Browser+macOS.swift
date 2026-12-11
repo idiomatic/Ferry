@@ -181,10 +181,10 @@ struct Browser: View {
                     library.listPrompt = nil
                     newList(adding: keys)
                 }
-                // While it plays, Back alone, as Finder's, in place of the
-                // shelf's action and the sidebar's toggle.
+                // The shelf's action, but for while it plays, as
+                // `WindowPlayer` gives the toolbar its own.
                 .toolbar {
-                    if bar.shown { PlayingBack(bar: bar) } else { gridToolbar(shown) }
+                    if !bar.shown { gridToolbar(shown) }
                 }
                 // Hard to undo: every watched mark, on all this person's
                 // devices.

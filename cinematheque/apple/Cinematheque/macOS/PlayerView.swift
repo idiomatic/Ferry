@@ -20,9 +20,9 @@ extension EnvironmentValues {
 }
 
 /// The library window's toolbar while it plays, from the black on entering
-/// to the black on leaving: Back, and what's playing as the window's title
-/// (so the Window menu, Mission Control, and VoiceOver name it), in place of
-/// the library's items, as Finder's back button and title sit.
+/// to the black on leaving: Back, and what's playing (still the window's
+/// title, so the Window menu, Mission Control, and VoiceOver name it), in
+/// place of the library's items.
 @Observable final class PlayingBar {
     var shown = false
     /// What's playing: a movie's name, or a series' with the episode (its
@@ -31,20 +31,140 @@ extension EnvironmentValues {
     /// Whether the pointer rests on Back, which keeps the bar showing.
     var onBack = false
     @ObservationIgnored var back: () -> Void = {}
+
+    /// Where the group may go, from its items' places in the window:
+    /// Back's start with no pad before it, the group's width, the title's
+    /// start in it, and the window's width; none of them moved by the pad.
+    private(set) var place = Place()
+    struct Place {
+        var lead: CGFloat = 0
+        var width: CGFloat = 0
+        var titleStart: CGFloat = 0
+        var window: CGFloat = 0
+
+        func near(_ other: Place) -> Bool {
+            [lead - other.lead, width - other.width, titleStart - other.titleStart, window - other.window].allSatisfy { abs($0) < 1 }
+        }
+    }
+    /// The items' probes (`ItemPlace`), held weakly, as they go with them.
+    @ObservationIgnored var views: [PlayingBack.Part: Weak] = [:]
+    struct Weak { weak var view: NSView? }
+
+    /// The pad before Back that centers the group on the window (never
+    /// none, as the toolbar may drop an empty item).
+    var pad: CGFloat { max(1, (place.window / 2 - place.width / 2 - place.lead).rounded()) }
+    /// The title's most: the group centered, starting no sooner than Back
+    /// can (past the window buttons, by the toolbar's own room for them);
+    /// none until measured, under the black, as a title too long for the
+    /// toolbar is dropped whole.
+    var titleWidth: CGFloat { max(0, place.window - 2 * place.lead - place.titleStart) }
+
+    /// Reads the items' places, all at one moment, so their sum is whole.
+    /// A title not in the toolbar (yet, or dropped as too long) counts at
+    /// its most, so the pad is at its least as it comes, and it fits;
+    /// its start then Back's end and the toolbar's gap past it.
+    func measure() {
+        guard let pad = views[.pad]?.view, let back = views[.back]?.view, let window = pad.window, back.window == window else { return }
+        func frame(_ view: NSView) -> NSRect { view.convert(view.bounds, to: nil) }
+        let p = frame(pad), b = frame(back)
+        var now = Place(lead: b.minX - p.width, titleStart: b.width + b.minX - p.maxX, window: window.frame.width)
+        if let title = views[.title]?.view, title.window == window {
+            let t = frame(title)
+            now.titleStart = t.minX - b.minX
+            now.width = t.maxX - b.minX
+        } else {
+            now.width = now.window - 2 * now.lead
+        }
+        // Whole points: the toolbar's rounding moved the group a point
+        // back and forth, each move measured anew.
+        if !now.near(place) { place = now }
+    }
 }
 
-/// The library's toolbar item while it plays: a chevron alone, in the
-/// system's glass, as Finder's back button.
+/// The library's toolbar while it plays: Back, a chevron in the system's
+/// glass as Finder's back button, just before what's playing, the two
+/// centered on the window as one, as QuickTime Player centers its title
+/// over the video. The toolbar lays its items out in the grid column's
+/// part (centering `.principal` ones there, not on the window), whose
+/// start the sidebar and the system's insets set, so the group follows
+/// Back's start with a pad before it, from where its items are
+/// (`PlayingBar.measure`). The title is drawn here, in the window title's
+/// font (15 points, semibold, as measured in macOS 27.2), the window's own
+/// removed while it plays (`toolbar(removing: .title)`).
 struct PlayingBack: ToolbarContent {
+    enum Part { case pad, back, title }
     let bar: PlayingBar
 
     var body: some ToolbarContent {
+        bare(ToolbarItem(placement: .navigation) {
+            Color.clear
+                .frame(width: bar.pad, height: 1)
+                .background(ItemPlace(bar: bar, part: .pad))
+                .accessibilityHidden(true)
+        })
         ToolbarItem(placement: .navigation) {
             Button("Back to the Library", systemImage: "chevron.backward") { bar.back() }
-                .help("Back to the library (Escape)")
                 .onHover { bar.onBack = $0 }
+                .background(ItemPlace(bar: bar, part: .back))
+                .environment(\.colorScheme, .dark)
+                .help("Back to the library (Escape)")
         }
+        // Shortened with "…" as the window narrows (a title too long for
+        // the toolbar was dropped whole), whole in its help.
+        bare(ToolbarItem(placement: .navigation) {
+            Text(bar.title)
+                .font(.title3.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: bar.titleWidth)
+                .background(ItemPlace(bar: bar, part: .title))
+                .help(bar.title)
+                .accessibilityAddTraits(.isHeader)
+                // Over the dark title bar, light in light appearance too.
+                .environment(\.colorScheme, .dark)
+        })
     }
+
+    /// An item drawn without the toolbar's glass.
+    @ToolbarContentBuilder private func bare(_ item: some ToolbarContent) -> some ToolbarContent {
+        if #available(macOS 26, *) { item.sharedBackgroundVisibility(.hidden) } else { item }
+    }
+}
+
+/// Tells the bar where its item is in the window, as a toolbar item's
+/// SwiftUI coordinate spaces end at the item; again as the item resizes or
+/// the window does.
+private struct ItemPlace: NSViewRepresentable {
+    let bar: PlayingBar
+    let part: PlayingBack.Part
+
+    final class Probe: NSView {
+        weak var bar: PlayingBar?
+
+        @objc func remeasure() { DispatchQueue.main.async { [weak self] in self?.bar?.measure() } }
+        override func setFrameSize(_ size: NSSize) {
+            super.setFrameSize(size)
+            remeasure()
+        }
+        override func viewWillMove(toWindow next: NSWindow?) {
+            super.viewWillMove(toWindow: next)
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didResizeNotification, object: nil)
+            if let next { NotificationCenter.default.addObserver(self, selector: #selector(remeasure), name: NSWindow.didResizeNotification, object: next) }
+        }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            remeasure()
+        }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.bar = bar
+        bar.views[part] = .init(view: probe)
+        return probe
+    }
+    func updateNSView(_ probe: Probe, context: Context) {}
 }
 
 /// Playing in the library's window, filling it, over the browser (which
@@ -91,6 +211,12 @@ struct WindowPlayer: View {
                     .animation(.easeInOut(duration: PlayerChrome.controls), value: showsBar && chrome == .playing)
             }
             .background(PlayerChrome(phase: chrome, shows: showsBar))
+            // In place of the window's title (which still names it), the
+            // shelf's action, and the sidebar's toggle.
+            .toolbar {
+                if bar.shown { PlayingBack(bar: bar) }
+            }
+            .toolbar(removing: bar.shown ? .title : nil)
             .onAppear {
                 bar.title = request.first.title
                 bar.back = leave
@@ -117,8 +243,8 @@ struct WindowPlayer: View {
 /// plays, and back with the black's going, so the toolbar's items change
 /// only unseen and the library never shifts in sight (the toolbar stays,
 /// so nothing beneath it moves). While it plays, the title bar is dark, as
-/// a player's is, so its title reads over the picture in light appearance
-/// too (SwiftUI's toolbar color scheme reaches Back but not the title).
+/// a player's is, in light appearance too (its items' SwiftUI content is
+/// darkened apart, as the appearance doesn't reach it).
 private struct PlayerChrome: NSViewRepresentable {
     enum Phase {
         /// The title bar fading out as the black fades in.

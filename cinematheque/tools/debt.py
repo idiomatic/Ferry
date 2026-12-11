@@ -26,6 +26,7 @@ CALLED = {
     "format", "CinemathequeApp", "makeUIView", "updateUIView",
     "textFieldShouldReturn", "textFieldDidEndEditing", "placeSubviews",
     "makeUIViewController", "updateUIViewController", "controlTextDidChange",
+    "hitTest",
 }
 
 files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "core/src", "cli/src", "apple/Cinematheque"],
