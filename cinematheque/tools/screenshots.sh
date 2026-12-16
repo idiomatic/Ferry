@@ -4,7 +4,8 @@
 # the Mac in a terrarium VM, the Apple TV and the iPhone in their
 # simulators, and the web client by WebKit; with the Mac's and the Apple
 # TV's, the hero. With names (mac, tv, iphone, web), only those; `video`,
-# not among them unless named, also records the loop. See README.md.
+# not among them unless named, also records the loop. Options (PREBUILT,
+# CINEMATHEQUE_MOCK, KEEP_VM, APPEARANCES) are README.md's.
 set -eu
 
 # The mock library's devices announce and look for their own service type,
@@ -25,8 +26,9 @@ which=($@)
 for w in $which; do
     [[ $w == (mac|tv|iphone|web|video) ]] || { echo "usage: $0 [mac] [tv] [iphone] [web] [video]" >&2; exit 2 }
 done
-appearances=(dark light)
+appearances=(${=APPEARANCES:-dark light})
 bundle=com.rbrian.cinematheque
+app=Cinematheque
 # What each shows: the Mac's Series shelf, its band open on a season
 # partway through, in the inspector; the Apple TV's page of that season,
 # opened by its Top Shelf link, as a person's press opens it (Play focused
@@ -35,29 +37,39 @@ bundle=com.rbrian.cinematheque
 # the web client's Movies, wide.
 season='t/s/the-rise-and-fall-of-sanctuary-moon/-#2'
 
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 tmp=$(mktemp -d)
 pids=()
-vm=
+# The VM's helpers, shared with Phonotheque's script.
+source ${root:h}/tools/mac-vm.zsh
 cleanup() {
     (( ${#pids} )) && kill $pids 2> /dev/null || true
     pids=()
-    [[ -z $vm ]] || $terrarium stop $vm > /dev/null 2>&1 || true
-    vm=
+    vm_end
+    # Every app built here unregistered, as building one registers it
+    # with Launch Services, which would offer it after $tmp is gone.
+    local app
+    for app in $tmp/dd/Build/Products/*/*.app(N); do
+        $lsregister -u $app 2> /dev/null || true
+    done
     rm -rf -- $tmp
 }
 # On a failure too: zsh skips the EXIT trap when `set -e` stops it within
 # a function.
 trap cleanup EXIT
-trap 'cleanup; exit 1' ZERR
+trap 'vm_forget; cleanup; exit 1' ZERR
 mkdir -p $out
 
 cq=$root/zig-out/bin/cinematheque
 (cd $root && zig build cli)
 # The mock library, made anew, or copied from CINEMATHEQUE_MOCK (a
 # directory holding the `media` and `data` mock-library.sh made with
-# `--port 8649`), as making it takes a quarter of an hour.
+# `--port 8649`; made there first if it's not there yet), as making it
+# takes a quarter of an hour; its files' times kept, so the VM's copy is
+# reused while they're unchanged.
 if [[ -n ${CINEMATHEQUE_MOCK:-} ]]; then
-    cp -R $CINEMATHEQUE_MOCK/media $CINEMATHEQUE_MOCK/data $tmp/
+    [[ -d $CINEMATHEQUE_MOCK/data ]] || zsh $here/mock-library.sh --port $port --data $CINEMATHEQUE_MOCK/data $CINEMATHEQUE_MOCK/media > /dev/null
+    cp -Rpc $CINEMATHEQUE_MOCK/media $CINEMATHEQUE_MOCK/data $tmp/
 else
     zsh $here/mock-library.sh --port $port --data $tmp/data $tmp/media > /dev/null
 fi
@@ -65,9 +77,15 @@ $cq --data $tmp/serve library create > /dev/null
 $cq --data $tmp/serve serve --port $port --media $tmp/media > $tmp/serve.log 2>&1 &
 pids+=($!)
 
-# A tool of tools/screenshots/, built once.
+# A tool of tools/screenshots/ in $tmp, built once, and kept in KEEP_VM's
+# directory (mac-vm.zsh) for the next run, unless its source is newer.
 tool() {
-    [[ -x $tmp/$1 ]] || swiftc -O $here/screenshots/$1.swift -o $tmp/$1 ${@:2}
+    local src=$here/screenshots/$1.swift built=$vm_state/tools/$1
+    if [[ ! -x $built || $src -nt $built ]]; then
+        mkdir -p $built:h
+        swiftc -O $src -o $built ${@:2}
+    fi
+    cp $built $tmp/$1
 }
 
 # Builds the app, Debug, as its launch options are debug builds' alone.
@@ -177,43 +195,41 @@ if (( ${which[(Ie)web]} )); then
     cp -R $tmp/data $tmp/web-data
     $cq --data $tmp/web-data serve --port $web_port > $tmp/web.log 2>&1 &
     pids+=($!)
-    sleep 1
+    for i in {1..100}; do curl -sf -o /dev/null http://127.0.0.1:$web_port/ && break; sleep 0.1; done
     for a in $appearances; do
         $tmp/web "http://127.0.0.1:$web_port/#movies" 960x720 $a $out/web-$a.png
         squeeze $out/web-$a.png
     done
 fi
 
-# The Mac's VM, for its shots and the video: started once, the app and
-# the mock library in it, the library's media served as on the host.
-guest() { $terrarium exec $vm -- /bin/zsh -c $1 }
-shoot() { $terrarium shot $vm > $1 }
+# The VM (mac-vm.zsh), readied once for its shots and the video: the app
+# and the mock library copied in unless they're there already (a kept
+# VM's), the library's media served as on the host. The app built here,
+# or PREBUILT's (a Debug build).
 mac_vm() {
-    [[ -z $vm ]] || return 0
+    [[ -z ${scale:-} ]] || return 0
     tool frame
     tool windows -target arm64-apple-macos14
-    build 'platform=macOS,arch=arm64'
-    (cd $tmp/dd/Build/Products/Debug && ditto -c -k --keepParent Cinematheque.app $tmp/app.zip)
+    local built=${PREBUILT:-$tmp/dd/Build/Products/Debug/Cinematheque.app}
+    [[ -n ${PREBUILT:-} ]] || build 'platform=macOS,arch=arm64'
+    (cd ${built:h} && ditto -c -k --keepParent ${built:t} $tmp/app.zip)
     tar -czf $tmp/mock.tgz -C $tmp media data
-    # 4 GB, as more pushes the host into swap; Retina, 1440×900 points.
-    # From the developer's `ferry-macos` if there is one (its privacy
-    # prompts answered), else `macos-27.2-quiet`; ephemeral, either way
-    # left as it was.
-    local layer=macos-27.2-quiet
-    $terrarium layers | awk '$1 == "ferry-macos" {found = 1} END {exit !found}' && layer=ferry-macos
-    vm=$($terrarium start $layer --ephemeral --memory 4096 --retina --by screenshots)
-    $terrarium wait $vm > /dev/null
-    $terrarium resize $vm 2880x1800 > /dev/null 2>&1 || true
-    for f in app.zip mock.tgz windows; do $terrarium put $vm $tmp/$f /tmp/$f > /dev/null; done
-    $terrarium put $vm $cq /tmp/cinematheque > /dev/null
-    guest "cd /tmp && ditto -x -k app.zip /Applications && mkdir m && tar -xzf mock.tgz -C m && chmod +x cinematheque windows
-        ./cinematheque --data /tmp/serve library create > /dev/null
-        (CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD nohup ./cinematheque --data /tmp/serve serve --port $port --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
-    # The shot's pixels a point.
-    shoot $tmp/mac.png
-    guest /tmp/windows > $tmp/windows.txt
-    screen=(${=$(awk -F'\t' '$1 == "screen" {print $2}' $tmp/windows.txt)})
-    scale=$(( $(sips -g pixelWidth $tmp/mac.png | awk '/pixelWidth/ {print $2}') / screen[1] ))
+    vm_up screenshots
+    if vm_put $tmp/app.zip /tmp/app.zip; then
+        guest "$quitting; rm -rf /Applications/Cinematheque.app; ditto -x -k /tmp/app.zip /Applications"
+    fi
+    local serving="(CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD nohup /tmp/cinematheque --data /tmp/serve serve --port $port --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
+    local fresh=
+    if vm_put $cq /tmp/cinematheque; then fresh=1; fi
+    if vm_put $tmp/mock.tgz /tmp/mock.tgz $(cd $tmp && listing media data); then fresh=1; fi
+    if [[ -n $fresh ]]; then
+        guest "pkill -f '^/tmp/cinematheque '; cd /tmp && rm -rf m serve && mkdir m && tar -xzf mock.tgz -C m && chmod +x cinematheque
+            ./cinematheque --data /tmp/serve library create > /dev/null; $serving"
+    else
+        guest "pgrep -f '^/tmp/cinematheque ' > /dev/null || $serving"
+    fi
+    # A kept VM's caches gone, as a new VM's are, for the same shots.
+    guest "rm -rf ~/Library/Caches/$bundle"
 }
 # Launches the app on a fresh copy of the guest's data directory DATA (in
 # /tmp/m), its windows' places forgotten, with `open`'s options (`--env
@@ -222,68 +238,15 @@ mac_vm() {
 launch() {
     local data=$1
     shift
-    guest "pkill -x Cinematheque; sleep 1; D=~/Library/Application\ Support/Cinematheque; rm -rf \$D; mkdir -p \${D:h}; cp -R /tmp/m/$data \$D
+    guest "$quitting; D=~/Library/Application\ Support/Cinematheque; rm -rf \$D; mkdir -p \${D:h}; cp -R /tmp/m/$data \$D
         defaults delete $bundle 2> /dev/null; rm -rf ~/Library/Saved\ Application\ State/$bundle.savedState
         open --env CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD --env CINEMATHEQUE_DOWNLOAD_FLOOR=0 ${(j: :)${(q)@}} -a /Applications/Cinematheque.app"
 }
-# Its window's bounds, once it's there, in `win`.
-window() {
-    win=
-    for i in {1..60}; do
-        guest /tmp/windows > $tmp/windows.txt
-        win=$(awk -F'\t' '$2 == "Cinematheque" && $3 == 0 {print $4; exit}' $tmp/windows.txt)
-        [[ -z $win ]] || return 0
-        sleep 1
-    done
-    echo "error: the Mac app's window didn't appear" >&2
-    exit 1
-}
-# Sizes the window as a person would, as SwiftUI sizes it again after the
-# app could: dragged by its toolbar over the grid, 400 points in (past
-# the sidebar and the shelf's title, and short of the inspector's part,
-# which doesn't move the window, at any width it comes back at), to X,Y,
-# then by its corner to W×H: `place X Y W H`, in points. The corner is
-# taken 1 point in: past macOS 27's rounded corner, in the resize area
-# AppKit keeps around it, so it never lands on the content (a scroller at
-# the window's foot, which 8 points in did, paging it instead); and
-# taken again, the Local Network prompt answered first, until the
-# window's that size (within a few points), as while the prompt is up,
-# which it may be at any moment of a launch, the window moves but doesn't
-# resize.
-place() {
-    window
-    allow
-    b=(${=win})
-    $terrarium click $vm $(( (b[1] + 400) * scale )),$(( (b[2] + 25) * scale )) --drag-to $(( ($1 + 400) * scale )),$(( ($2 + 25) * scale )) --duration 600 > /dev/null
-    for i in {1..5}; do
-        window
-        b=(${=win})
-        (( b[3] - $3 <= 4 && $3 - b[3] <= 4 && b[4] - $4 <= 4 && $4 - b[4] <= 4 )) && return
-        allow
-        $terrarium click $vm $(( (b[1] + b[3] - 1) * scale )),$(( (b[2] + b[4] - 1) * scale )) --drag-to $(( (b[1] + $3 - 1) * scale )),$(( (b[2] + $4 - 1) * scale )) --duration 600 > /dev/null
-    done
-    echo "error: the Mac app's window didn't size to $3×$4 at $1,$2 (it's ${b[3]}×${b[4]} at ${b[1]},${b[2]})" >&2
-    exit 1
-}
-# Answers macOS's Local Network prompt if it's up, as it comes when it
-# will in a launch, until a build has been allowed: Allow, at its foot's
-# right, inside its shadow, until it's gone (a click as it slides in is
-# lost). Whether it was up, in `asked`.
-allow() {
-    asked=
-    for i in {1..30}; do
-        guest /tmp/windows > $tmp/windows.txt
-        prompt=$(awk -F'\t' '$2 == "UserNotificationCenter" {print $4}' $tmp/windows.txt)
-        [[ -n $prompt ]] || return 0
-        asked=1
-        local p=(${=prompt})
-        $terrarium click $vm $(( (p[1] + p[3] - 146) * scale )),$(( (p[2] + p[4] - 105) * scale )) > /dev/null
-        sleep 1
-    done
-}
-# The pointer off to the desktop's left, out of a shot, and off the Dock,
-# whose names it shows.
-park() { $terrarium move $vm $(( 20 * scale )),$(( 450 * scale )) > /dev/null }
+# Its window placed: dragged by its toolbar over the grid, 400 points in
+# (past the sidebar and the shelf's title, and short of the inspector's
+# part, which doesn't move the window, at any width it comes back at), to
+# X,Y, sized W×H, by mac-vm.zsh's `place`: `place_window X Y W H`.
+place_window() { place 400 25 "$@" }
 
 if (( ${which[(Ie)mac]} )); then
     mac_vm
@@ -291,17 +254,8 @@ if (( ${which[(Ie)mac]} )); then
         launch data --env CINEMATHEQUE_SELECT=$season --env CINEMATHEQUE_APPEARANCE=$a
         # At 80,124 (below the menu bar's notices), 1280×700 (above the
         # Dock).
-        place 80 124 1280 700
-        park
-        # Shot again while the prompt was up when it was taken.
-        for i in {1..5}; do
-            allow
-            settle shoot $tmp/mac.png
-            allow
-            [[ -n $asked ]] || break
-        done
-        window
-        $tmp/frame $tmp/mac.png $out/mac-$a.png ${=win} 24 $scale
+        place_window 80 124 1280 700
+        take $out/mac-$a.png 24
         squeeze $out/mac-$a.png
     done
 fi
@@ -361,36 +315,37 @@ if (( ${which[(Ie)video]} )); then
     # The Mac, which reaches the Apple TV by the host's address on its
     # network, added, as DNS-SD doesn't cross the VM's NAT.
     tar -czf $tmp/va.tgz -C $tmp va
-    $terrarium put $vm $tmp/va.tgz /tmp/va.tgz > /dev/null
-    guest "tar -xzf /tmp/va.tgz -C /tmp/m && /tmp/cinematheque --data /tmp/m/va device add http://$host:$tv_port/ > /dev/null"
+    tm put $vm $tmp/va.tgz /tmp/va.tgz > /dev/null
+    guest "rm -rf /tmp/m/va && tar -xzf /tmp/va.tgz -C /tmp/m && /tmp/cinematheque --data /tmp/m/va device add http://$host:$tv_port/ > /dev/null"
     launch va --env CINEMATHEQUE_APPEARANCE=dark
     # 16:9, as the Apple TV's screen, above the Dock, where the Mac's
     # shot left it, as the app may come back there (and dragged a little
     # upward, a window this wide stays put).
-    place 80 124 1244 700
+    place_window 80 124 1244 700
     park
-    for i in {1..5}; do allow; settle shoot $tmp/mac.png; allow; [[ -n $asked ]] || break; done
+    for i in {1..5}; do allow; still $tmp/mac.png; allow; [[ -n $asked ]] || break; done
     # Movies in the sidebar, its second row (Watching's below, 32 points
     # a row, as measured in the VM), then the movie's tile, first there,
     # in points from the window's corner; Return plays it, as
     # double-clicking does (the inspector's Play is below the window's
-    # foot, under the movie's tall cover).
+    # foot, under the movie's tall cover). Its sleeps are the loop's pace,
+    # a person's, not waits for the app.
     at() { print -- $(( (b[1] + $1) * scale )),$(( (b[2] + $2) * scale )) }
-    $terrarium record $vm $tmp/mac.mp4 --fps 30 --crop $(( b[1] * scale )),$(( b[2] * scale )),$(( b[3] * scale )),$(( b[4] * scale )) > /dev/null
+    tm record $vm $tmp/mac.mp4 --fps 30 --crop $(( b[1] * scale )),$(( b[2] * scale )),$(( b[3] * scale )),$(( b[4] * scale )) > /dev/null
     sleep 1
-    $terrarium click $vm $(at 67 100) --duration 700 > /dev/null
+    tm click $vm $(at 67 100) --duration 700 > /dev/null
     sleep 0.8
-    $terrarium click $vm $(at 274 182) --duration 700 > /dev/null
+    tm click $vm $(at 274 182) --duration 700 > /dev/null
     sleep 1.2
-    $terrarium key $vm return > /dev/null
+    tm key $vm return > /dev/null
     sleep 3.5
     # Ahead 30 seconds, as a person skips past what they've seen, then
     # back to the library, the position saved and synced.
-    for i in 1 2 3; do $terrarium key $vm right > /dev/null; sleep 0.5; done
+    for i in 1 2 3; do tm key $vm right > /dev/null; sleep 0.5; done
     sleep 1
-    $terrarium key $vm escape > /dev/null
+    tm key $vm escape > /dev/null
     sleep 2
-    $terrarium record $vm --stop > /dev/null
+    tm record $vm --stop > /dev/null
 
     # Once the Apple TV has it: Home, then the movie played as its Top
     # Shelf item plays it, resuming.
@@ -411,7 +366,7 @@ if (( ${which[(Ie)video]} )); then
     # out to it (half a second, as the apps fade playing), one after the
     # other, then a looping WebP.
     clip() {
-        local d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 $1)
+        local d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 $1 < /dev/null)
         ffmpeg -v error -nostdin -y -i $1 -an -vf "scale=1280:720,fps=15,format=yuv420p,fade=t=in:d=0.5,fade=t=out:st=$(( d - 0.5 )):d=0.5" $2
     }
     clip $tmp/mac.mp4 $tmp/a.mp4

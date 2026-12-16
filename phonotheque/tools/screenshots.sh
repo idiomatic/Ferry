@@ -3,7 +3,8 @@
 # (mock-library.sh), in dark and light appearance, into docs/screenshots:
 # the Mac's library and player windows in a terrarium VM, the iPhone's
 # player and a book's page in its simulator; with both, the hero. With
-# names (mac, iphone), only those. See README.md.
+# names (mac, iphone), only those. Options (PREBUILT, PHONOTHEQUE_MOCK,
+# KEEP_VM, APPEARANCES) are README.md's.
 set -eu
 
 # The mock library's devices announce and look for their own service type,
@@ -23,8 +24,9 @@ which=($@)
 for w in $which; do
     [[ $w == (mac|iphone) ]] || { echo "usage: $0 [mac] [iphone]" >&2; exit 2 }
 done
-appearances=(dark light)
+appearances=(${=APPEARANCES:-dark light})
 bundle=com.rbrian.phonotheque
+app=Phonotheque
 # What each shows: the Mac's Books shelf, a book partway through
 # selected, its page in the inspector; the Mac's player on that book, its
 # transcript showing; the iPhone's full player on another, its transcript
@@ -36,12 +38,12 @@ phone_book=a/marisol-teague/night-ferry-to-corvane
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 tmp=$(mktemp -d)
 pids=()
-vm=
+# The VM's helpers, shared with Cinematheque's script.
+source ${root:h}/tools/mac-vm.zsh
 cleanup() {
     (( ${#pids} )) && kill $pids 2> /dev/null || true
     pids=()
-    [[ -z $vm ]] || $terrarium stop $vm > /dev/null 2>&1 || true
-    vm=
+    vm_end
     # Every app built here unregistered, as building one registers it
     # with Launch Services, which would offer it after $tmp is gone.
     local app
@@ -53,7 +55,7 @@ cleanup() {
 # On a failure too: zsh skips the EXIT trap when `set -e` stops it within
 # a function.
 trap cleanup EXIT
-trap 'cleanup; exit 1' ZERR
+trap 'vm_forget; cleanup; exit 1' ZERR
 mkdir -p $out
 if (( ${which[(Ie)mac]} )) && [[ ! -x ${terrarium:c} ]]; then
     echo "error: no terrarium: set TERRARIUM to its command, or put it on the PATH" >&2
@@ -62,11 +64,25 @@ fi
 
 pq=$root/zig-out/bin/phonotheque
 (cd $root && zig build)
-zsh $here/mock-library.sh --data $tmp/data --serve $tmp/serve $tmp/media > /dev/null
+# The mock library, made anew, or copied from PHONOTHEQUE_MOCK (made there
+# first if it's not there yet), as making it takes about a minute; its
+# files' times kept, so the VM's copy is reused while they're unchanged.
+if [[ -n ${PHONOTHEQUE_MOCK:-} ]]; then
+    [[ -d $PHONOTHEQUE_MOCK/data ]] || zsh $here/mock-library.sh --data $PHONOTHEQUE_MOCK/data --serve $PHONOTHEQUE_MOCK/serve $PHONOTHEQUE_MOCK/media > /dev/null
+    cp -Rpc $PHONOTHEQUE_MOCK/media $PHONOTHEQUE_MOCK/data $PHONOTHEQUE_MOCK/serve $tmp/
+else
+    zsh $here/mock-library.sh --data $tmp/data --serve $tmp/serve $tmp/media > /dev/null
+fi
 
-# A tool of tools/screenshots/, built once.
+# A tool of tools/screenshots/ in $tmp, built once, and kept in KEEP_VM's
+# directory (mac-vm.zsh) for the next run, unless its source is newer.
 tool() {
-    [[ -x $tmp/$1 ]] || swiftc -O $here/screenshots/$1.swift -o $tmp/$1 ${@:2}
+    local src=$here/screenshots/$1.swift built=$vm_state/tools/$1
+    if [[ ! -x $built || $src -nt $built ]]; then
+        mkdir -p $built:h
+        swiftc -O $src -o $built ${@:2}
+    fi
+    cp $built $tmp/$1
 }
 
 # Builds the app, Debug, as its launch options are debug builds' alone.
@@ -149,31 +165,32 @@ if (( ${which[(Ie)iphone]} )); then
     kill $pids[-1]
 fi
 
-# The Mac's, in a VM from the layer ferry-macos (its privacy prompts
-# answered), discarded as it stops: the app and the mock library in it, its
-# media served as on the host.
-guest() { $terrarium exec $vm -- /bin/zsh -c $1 }
-shoot() { $terrarium shot $vm > $1 }
+# The Mac's, in the VM (mac-vm.zsh), the app and the mock library copied
+# in unless they're there already (a kept VM's), its media served as on
+# the host. The app built here, or PREBUILT's (a Debug build).
 mac_vm() {
     tool frame
     tool windows -target arm64-apple-macos14
-    build 'platform=macOS,arch=arm64'
-    (cd $tmp/dd/Build/Products/Debug && ditto -c -k --keepParent Phonotheque.app $tmp/app.zip)
+    local built=${PREBUILT:-$tmp/dd/Build/Products/Debug/Phonotheque.app}
+    [[ -n ${PREBUILT:-} ]] || build 'platform=macOS,arch=arm64'
+    (cd ${built:h} && ditto -c -k --keepParent ${built:t} $tmp/app.zip)
     # Its tracks sparse, mostly holes, as mock-library.sh pads them.
     tar -czf $tmp/mock.tgz -C $tmp media data serve
-    # 4 GB, as more pushes the host into swap; Retina, 1440×900 points.
-    vm=$($terrarium start ferry-macos --ephemeral --memory 4096 --retina --by phonotheque-screenshots)
-    $terrarium wait $vm > /dev/null
-    $terrarium resize $vm 2880x1800 > /dev/null 2>&1 || true
-    for f in app.zip mock.tgz windows; do $terrarium put $vm $tmp/$f /tmp/$f > /dev/null; done
-    $terrarium put $vm $pq /tmp/phonotheque > /dev/null
-    guest "cd /tmp && ditto -x -k app.zip /Applications && mkdir m && tar -xSzf mock.tgz -C m && chmod +x phonotheque windows
-        (PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD nohup ./phonotheque --data /tmp/m/serve serve --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
-    # The shot's pixels a point.
-    shoot $tmp/mac.png
-    guest /tmp/windows > $tmp/windows.txt
-    screen=(${=$(awk -F'\t' '$1 == "screen" {print $2}' $tmp/windows.txt)})
-    scale=$(( $(sips -g pixelWidth $tmp/mac.png | awk '/pixelWidth/ {print $2}') / screen[1] ))
+    vm_up phonotheque-screenshots
+    if vm_put $tmp/app.zip /tmp/app.zip; then
+        guest "$quitting; rm -rf /Applications/Phonotheque.app; ditto -x -k /tmp/app.zip /Applications"
+    fi
+    local serving="(PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD nohup /tmp/phonotheque --data /tmp/m/serve serve --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
+    local fresh=
+    if vm_put $pq /tmp/phonotheque; then fresh=1; fi
+    if vm_put $tmp/mock.tgz /tmp/mock.tgz $(cd $tmp && listing media data serve); then fresh=1; fi
+    if [[ -n $fresh ]]; then
+        guest "pkill -f '^/tmp/phonotheque '; cd /tmp && rm -rf m && mkdir m && tar -xSzf mock.tgz -C m && chmod +x phonotheque; $serving"
+    else
+        guest "pgrep -f '^/tmp/phonotheque ' > /dev/null || $serving"
+    fi
+    # A kept VM's caches gone, as a new VM's are, for the same shots.
+    guest "rm -rf ~/Library/Caches/$bundle"
 }
 # Launches the app on a fresh copy of the mock library's data, its
 # settings and windows' places forgotten but for `defaults write`'s KEY
@@ -185,83 +202,10 @@ launch() {
     shift
     while [[ $1 != -- ]]; do writes+=("defaults write $bundle ${(q)1} ${(q)2}"); shift 2; done
     shift
-    guest "pkill -x Phonotheque; sleep 1; rm -rf /tmp/m/run; cp -R /tmp/m/data /tmp/m/run
+    guest "$quitting; rm -rf /tmp/m/run; cp -R /tmp/m/data /tmp/m/run
         defaults delete $bundle 2> /dev/null; rm -rf ~/Library/Saved\ Application\ State/$bundle.savedState
         ${(j:; :)writes}
         open --env PHONOTHEQUE_DATA=/tmp/m/run --env PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD --env PHONOTHEQUE_APPEARANCE=$a ${(j: :)${(q)@}} -a /Applications/Phonotheque.app"
-}
-# Its window's bounds, once it's there, in `win`.
-window() {
-    win=
-    for i in {1..60}; do
-        guest /tmp/windows > $tmp/windows.txt
-        win=$(awk -F'\t' '$2 == "Phonotheque" && $3 == 0 {print $4; exit}' $tmp/windows.txt)
-        [[ -z $win ]] || return 0
-        sleep 1
-    done
-    echo "error: the Mac app's window didn't appear" >&2
-    exit 1
-}
-# Sizes the window as a person would, as SwiftUI sizes it again after the
-# app could: dragged by its title bar's empty middle (GRAB points from its
-# left) to X,Y, then by its corner to W×H: `place GRAB X Y W H`, in
-# points. The corner is taken 1 point in: past macOS 27's rounded corner,
-# in the resize area AppKit keeps around it, so it never lands on the
-# content (the transcript's scroller, which runs to the window's foot,
-# and which 8 points in did, paging the text instead); and taken again, the
-# Local Network prompt answered first, until the window's that size
-# (within a few points), as while the prompt is up, which it may be at any
-# moment of a launch, the window moves but doesn't resize.
-place() {
-    local grab=$1
-    shift
-    window
-    allow
-    b=(${=win})
-    $terrarium click $vm $(( (b[1] + grab) * scale )),$(( (b[2] + 14) * scale )) --drag-to $(( ($1 + grab) * scale )),$(( ($2 + 14) * scale )) --duration 600 > /dev/null
-    for i in {1..5}; do
-        window
-        b=(${=win})
-        (( b[3] - $3 <= 4 && $3 - b[3] <= 4 && b[4] - $4 <= 4 && $4 - b[4] <= 4 )) && return
-        allow
-        $terrarium click $vm $(( (b[1] + b[3] - 1) * scale )),$(( (b[2] + b[4] - 1) * scale )) --drag-to $(( (b[1] + $3 - 1) * scale )),$(( (b[2] + $4 - 1) * scale )) --duration 600 > /dev/null
-    done
-    echo "error: the Mac app's window didn't size to $3×$4 (it's ${b[3]}×${b[4]})" >&2
-    exit 1
-}
-# Answers macOS's Local Network prompt if it's up, as it comes when it
-# will in a launch, until a build has been allowed: Allow, at its foot's
-# right, inside its shadow, until it's gone (a click as it slides in is
-# lost). Whether it was up, in `asked`.
-allow() {
-    asked=
-    for i in {1..30}; do
-        guest /tmp/windows > $tmp/windows.txt
-        prompt=$(awk -F'\t' '$2 == "UserNotificationCenter" {print $4}' $tmp/windows.txt)
-        [[ -n $prompt ]] || return 0
-        asked=1
-        local p=(${=prompt})
-        $terrarium click $vm $(( (p[1] + p[3] - 146) * scale )),$(( (p[2] + p[4] - 105) * scale )) > /dev/null
-        sleep 1
-    done
-}
-# The pointer off to the desktop's left, out of a shot, and off the Dock,
-# whose names it shows.
-park() { $terrarium move $vm $(( 20 * scale )),$(( 450 * scale )) > /dev/null }
-# The window, once still and with no prompt up, cropped to OUT, its
-# corners' radius RADIUS: `take OUT RADIUS`, the pointer parked.
-take() {
-    park
-    for i in {1..5}; do
-        allow
-        settle shoot $tmp/mac.png
-        allow
-        [[ -n $asked ]] || break
-    done
-    window
-    $tmp/frame $tmp/mac.png $1 ${=win} $2 $scale
-    # Unsqueezed, for the hero.
-    cp $1 $tmp/$1:t
 }
 
 if (( ${which[(Ie)mac]} )); then
@@ -270,7 +214,7 @@ if (( ${which[(Ie)mac]} )); then
         # The library: its window at 80,124 (below the menu bar's
         # notices), 1280×700 (above the Dock), the shelf and book chosen.
         launch $a shelf $shelf -- --env PHONOTHEQUE_SELECT=$mac_book
-        place 640 80 124 1280 700
+        place 640 14 80 124 1280 700
         take $out/mac-library-$a.png 24
         squeeze $out/mac-library-$a.png
         # The player, loaded as it was last time, its transcript shown.
@@ -278,7 +222,9 @@ if (( ${which[(Ie)mac]} )); then
         # Grabbed just past its traffic lights, as its title bar's
         # trailing end holds its buttons; moved up first, as its corner
         # opens under the Dock (720 points and its toolbar's title bar).
-        place 80 360 40 720 720
+        # Once it's in front of the library window, which opens first,
+        # most of a second before it.
+        place 80 14 360 40 720 720 2
         take $out/mac-player-$a.png 16
         squeeze $out/mac-player-$a.png
     done
