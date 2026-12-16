@@ -31,7 +31,7 @@ struct SetupView: View {
                     .frame(maxWidth: 420)
                 VStack(spacing: 12) {
                     Button { model.sharing?.found() } label: {
-                        Label("Create a Library", systemImage: "plus.rectangle.on.rectangle").frame(maxWidth: 260)
+                        Label("Create a Library", systemImage: "plus.rectangle.on.folder").frame(maxWidth: 260)
                     }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)

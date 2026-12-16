@@ -59,6 +59,7 @@ struct PhonothequeApp: App {
                 // made from; its storefront and license.
                 AboutCommand(name: "Phonotheque", info: Self.about)
                 CommandGroup(after: .newItem) {
+                    NewListItem(model: model)
                     LookForBooksItem(model: model)
                     Divider()
                     SaveTranscriptItem(model: model)
@@ -175,6 +176,23 @@ struct ControlsMenu: Commands {
 
 /// File › Look for New Books (⌘R), off with no library or while it looks:
 /// a view's, so it follows them.
+/// File › New List (⇧⌘N, as Cinematheque's and Notes' New Folder): the
+/// library's window brought forward, opened if closed, and a list named in
+/// place in its sidebar, as Lists' ⊕ makes one.
+struct NewListItem: View {
+    let model: Model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("New List") {
+            openWindow(id: LibraryWindow.id)
+            model.newListAsked = true
+        }
+        .keyboardShortcut("n", modifiers: [.command, .shift])
+        .disabled(model.sharing?.hasLibrary != true)
+    }
+}
+
 struct LookForBooksItem: View {
     let model: Model
 

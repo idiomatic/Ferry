@@ -1,10 +1,13 @@
 // The sidebar: the shelves, then Lists (this person's, then others' shared
-// and collaborative ones). A list is made by Lists' plus, named in place in
-// a row below them; its own ones' menu renames it in place, sets who sees
+// and collaborative ones; on the Mac collapsible, as Music's Playlists). A
+// list is made by Lists' ⊕ (the Mac's shown as the pointer nears, as
+// Photos'; the Mac's File › New List too), named in place in a row below
+// them; its own ones' menu renames it in place, sets who sees
 // and changes it, and deletes it, confirmed by an alert; every list's
 // downloads it all or deletes its downloads (ListDownloads.swift);
 // Downloaded's makes a list of what's downloaded.
 
+import FerryKit
 import SwiftUI
 
 /// What the sidebar shows: a shelf, or a list by its ID.
@@ -19,9 +22,14 @@ struct Sidebar: View {
     /// The list being named, or renamed (its ID; `""` a new one), in place.
     @State private var naming: String?
     @State private var name = ""
-    @FocusState private var typing: Bool
+    /// Each naming's own, so its field is new, with focus of its own.
+    @State private var namings = 0
     /// The list whose deleting is being confirmed, by an alert.
     @State private var deleting: UserList?
+    #if os(macOS)
+    /// Whether Lists are shown, kept across launches.
+    @AppStorage("listsExpanded") private var listsExpanded = true
+    #endif
 
     var body: some View {
         List(selection: $selection) {
@@ -34,27 +42,55 @@ struct Sidebar: View {
                 }
             }
             if let sharing = model.sharing, sharing.hasLibrary {
+                #if os(macOS)
+                Section(isExpanded: $listsExpanded.animation()) {
+                    lists(sharing)
+                } header: {
+                    SidebarHeader("Lists", add: "New List", action: newList)
+                }
+                #else
                 Section {
-                    ForEach(sharing.lists) { row($0, sharing) }
-                    if naming == "" { nameField(sharing) }
+                    lists(sharing)
                 } header: {
                     HStack {
                         Text("Lists")
                         Spacer()
-                        Button { begin(naming: "", as: "") } label: { Image(systemName: "plus") }
+                        Button("New List", systemImage: "plus.circle", action: newList)
+                            .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
-                            .help("New list")
-                            .accessibilityLabel("New List")
                     }
                 }
+                #endif
             }
         }
+        #if os(macOS)
+        // File › New List, the library's window opened for it.
+        .onChange(of: model.newListAsked, initial: true) { _, asked in
+            guard asked else { return }
+            model.newListAsked = false
+            if model.sharing?.hasLibrary == true { newList() }
+        }
+        #endif
         .confirming($deleting, title: { "Delete “\($0.name)”?" },
                     message: { "It goes for good, on every device\($0.mode == .private ? "" : ", and from everyone it's shared with"). Its books stay in the library." },
                     action: "Delete") { list in
             if selection == .list(list.id) { selection = .shelf(.books) }
             model.sharing?.removeList(list.id)
         }
+    }
+
+    @ViewBuilder
+    private func lists(_ sharing: Sharing) -> some View {
+        ForEach(sharing.lists) { row($0, sharing) }
+        if naming == "" { nameField(sharing) }
+    }
+
+    /// A new list, named in a row at Lists' end, Lists shown for it.
+    private func newList() {
+        #if os(macOS)
+        listsExpanded = true
+        #endif
+        begin(naming: "", as: "")
     }
 
     @ViewBuilder
@@ -81,19 +117,14 @@ struct Sidebar: View {
         }
     }
 
-    /// A list's name typed in place: Return makes or renames it; leaving
-    /// the field empty, or Escape, leaves it as it was.
     private func nameField(_ sharing: Sharing) -> some View {
-        TextField("List name", text: $name, prompt: Text("New List"))
-            .focused($typing)
-            .onSubmit { commit(sharing) }
-            .onChange(of: typing) { _, now in if !now { commit(sharing) } }
-            .onExitCommand { naming = nil }
-            .onAppear { typing = true }
+        NameField(name: $name, done: { commit(sharing) }, cancel: { naming = nil })
+            .id(namings)
     }
 
     private func begin(naming id: String, as current: String) {
         name = current
+        namings += 1
         naming = id
     }
 
@@ -116,6 +147,30 @@ struct Sidebar: View {
         case .shared: "person.2"
         case .collaborative: "person.2.badge.gearshape"
         }
+    }
+}
+
+/// A list's name typed in place: Return makes or renames it; leaving the
+/// field, once it's had the keys, too (not as the sidebar takes them back
+/// from the click that asked); leaving it empty, or Escape, leaves it as it
+/// was.
+private struct NameField: View {
+    @Binding var name: String
+    let done: () -> Void
+    let cancel: () -> Void
+    @FocusState private var typing: Bool
+    @State private var began = false
+
+    var body: some View {
+        TextField("List name", text: $name, prompt: Text("New List"))
+            .focused($typing)
+            .onSubmit(done)
+            .onChange(of: typing) { _, now in
+                if now { began = true } else if began { done() }
+            }
+            .onExitCommand(perform: cancel)
+            // Once it's in the sidebar.
+            .onAppear { Task { typing = true } }
     }
 }
 

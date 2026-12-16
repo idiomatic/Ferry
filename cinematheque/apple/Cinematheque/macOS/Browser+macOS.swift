@@ -15,6 +15,8 @@ struct Browser: View {
     @State private var shelf: Shelf?
     /// The list whose name is being edited in the sidebar, if any.
     @State private var renaming: String?
+    /// Whether the sidebar's Lists are shown, kept across launches.
+    @AppStorage("listsExpanded") private var listsExpanded = true
     @AppStorage("orders") private var orders = ShelfOrders()
     @AppStorage("groupsSeries") private var groupsSeries = true
     @State private var search = ""
@@ -138,7 +140,9 @@ struct Browser: View {
                             if shelf == .downloaded { listDownloadsButton }
                         }
                 }
-                Section {
+                // Collapsible, as Music's Playlists (its Library not),
+                // by the system's chevron, shown as the pointer nears.
+                Section(isExpanded: $listsExpanded.animation()) {
                     ForEach(library.lists) { list in
                         ListRow(list: list, renaming: $renaming)
                             .tag(Shelf.list(list.id))
@@ -154,17 +158,9 @@ struct Browser: View {
                             }
                     }
                 } header: {
-                    // Always shown, where Mail and Photos show theirs as
-                    // the pointer nears; named in place, as Notes' New
-                    // Folder is.
-                    HStack {
-                        Text("Lists")
-                        Spacer()
-                        Button("New List", systemImage: "plus.circle", action: newList)
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .help("New list")
-                    }
+                    // Its ⊕ shown as the pointer nears, as Photos'; named
+                    // in place, as Notes' New Folder is.
+                    SidebarHeader("Lists", add: "New List", action: newList)
                 }
             }
             // Bounded, as is the grid below: dragged wider without, it took
@@ -272,6 +268,7 @@ struct Browser: View {
     /// edits its name in place.
     private func newList() {
         guard let id = makeList() else { return }
+        listsExpanded = true
         shelf = .list(id)
         renaming = id
     }
@@ -281,6 +278,7 @@ struct Browser: View {
     /// rather than asking its name in an alert.
     private func newList(adding keys: [String]) {
         guard let id = makeList(holding: keys) else { return }
+        listsExpanded = true
         renaming = id
     }
 

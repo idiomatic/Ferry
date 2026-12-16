@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* The Mac sidebar's Lists collapse by the chevron at their heading, as Music's Playlists, and stay collapsed across launches; the heading's ⊕ (was a plus, on the iPhone too) shows, with the chevron, only while the pointer's over it, as Photos' Albums' control; File › New List (⇧⌘N) names a new list as the ⊕ does, opening the library window if it's closed; making a list expands Lists. Fixed: on the Mac, naming a second list, or one after Escape, ended at once or left the field without the keys.
+* The setup's Create a Library has Cinematheque's symbol.
 * Fixed: switching shelves or lists on the Mac logged AppKit's warning of a reentrant operation in its table's delegate; each now has a list of its own.
 * The Mac library's book page, its inspector, always shows, with no toggle or View › Show Inspector, not even collapsed by dragging its divider past its least; full height, outside the split view, as Cinematheque's; resizable from 200 points (was 300) to 560, its lines (its name, its details, a chapter's title) shortened with "…" where it's narrow (the whole as their help) rather than wrapped, the chapters' times whole.
 * The Mac's status bars are fixed, as Finder's, never over what's above them nor fading: the library window's below the books, the player's below the transcript; hidden until View › Show Status Bar or Hide Status Bar (⌘/) shows the key window's, each kept across launches (the player's only while its transcript shows, ⌘/ disabled otherwise), sliding up from the window's foot as what's above shrinks; the counts centered, in Finder's small type; the list's and the transcript's scroll bars end above them (the list's knob, scrolled to the end, ran past the window's foot before), the transcript's fade too.

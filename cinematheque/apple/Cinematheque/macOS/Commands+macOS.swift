@@ -55,7 +55,7 @@ struct ListCommands: View {
 }
 
 /// File › New List (⇧⌘N, as Notes' New Folder), as the ⊕ at the sidebar's
-/// Lists heading.
+/// Lists heading, Lists shown if collapsed.
 struct NewListCommand: View {
     @FocusedValue(\.newList) private var newList
 

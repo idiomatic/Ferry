@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* The Mac sidebar's Lists collapse by the chevron at their heading, as Music's Playlists, and stay collapsed across launches; the heading's ⊕ shows, with the chevron, only while the pointer's over it, as Photos' Albums' control; making a list expands Lists, so its name can be typed.
 * The Mac's status bar is fixed below the grid, as Finder's, never over it nor fading: the counts centered, in Finder's small type, what runs at its right; hidden until View › Show Status Bar (⌘/) shows it, sliding up from the window's foot as the grid shrinks, kept across launches.
 * The Mac's inspector always shows, with no toggle, not even collapsed by dragging its divider past its least, 331 points wide at first (two grid columns), resizable from 200 to 520, its lines shortened with "…" where it's narrow (the whole as their help) rather than wrapped, and Play its symbol alone where its words don't fit; the library window is at least 1033 points wide, room for the sidebar, the grid's three whole columns, and the inspector.
 * The Mac's About window says who holds its copyright, links the app's storefront, and names its license.

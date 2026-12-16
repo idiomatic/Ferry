@@ -129,6 +129,9 @@ final class Model {
     /// How many times Find (⌘F) was asked: the Mac's search field focused
     /// as it changes.
     var findAsked = 0
+    /// Whether File › New List was asked, until the library's sidebar
+    /// takes it, naming a new list in place.
+    var newListAsked = false
     /// The list whose Delete Downloads is being confirmed, as it loses
     /// books (by its ID).
     var deletingDownloads: String?
