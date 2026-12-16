@@ -157,14 +157,33 @@ private func timeLeft(_ ms: Int64, at speed: Float) -> String {
 struct BookGauge: View {
     let player: Player
     let playable: Playable
-    /// The line's thickness: 3 points on the Mac's player, 2 on the iPhone's mini
-    /// player; its hit area taller, for the pointer.
-    var thickness: CGFloat = 3
+    /// The line's thickness: the chapter slider's track's beside it, unless
+    /// given (the iPhone's mini player's 2, with no slider beside it); its hit
+    /// area taller, for the pointer.
+    var thickness: CGFloat = Self.track
     @State private var hover: (x: CGFloat, chapter: Int)?
     /// The hover's label's width, as it's laid out.
     @State private var labelWidth: CGFloat = 0
     /// Its height, its hit area's.
     static let height: CGFloat = 9
+
+    #if os(macOS)
+    /// The small slider's track's thickness, as AppKit gives it (4 points on
+    /// macOS 27).
+    static let track: CGFloat = {
+        let slider = NSSlider()
+        slider.controlSize = .small
+        return (slider.cell as? NSSliderCell)?.barRect(flipped: true).height ?? 4
+    }()
+    /// The slider's track's unfilled part's color.
+    static let unfilled = Color(nsColor: .quaternaryLabelColor)
+    #else
+    /// The slider's track's thickness, as UIKit gives it (6 points on iOS 26).
+    static let track: CGFloat = UISlider().trackRect(forBounds: CGRect(x: 0, y: 0, width: 100, height: 34)).height
+    /// The slider's track's unfilled part's color, black or white at 10%, as
+    /// measured on iOS 26 (no system color is).
+    static let unfilled = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .white.withAlphaComponent(0.1) : .black.withAlphaComponent(0.1) })
+    #endif
 
     /// Where the hover's label, `label` wide, is centered for the pointer
     /// at `pointer` on a gauge `width` wide: on the pointer in the middle,
@@ -186,7 +205,9 @@ struct BookGauge: View {
                 Canvas { context, size in
                     let y = (size.height - thickness) / 2
                     let line = CGRect(x: 0, y: y, width: size.width, height: thickness)
-                    context.fill(Path(line), with: .color(.secondary.opacity(0.25)))
+                    // Its ends round, as the slider's track's.
+                    context.clip(to: Path(roundedRect: line, cornerRadius: thickness / 2))
+                    context.fill(Path(line), with: .color(Self.unfilled))
                     context.fill(Path(CGRect(x: 0, y: y, width: layout.x(player.positionMs), height: thickness)), with: .color(.accentColor))
                     // The gaps cut out of the line and its fill.
                     context.blendMode = .destinationOut
