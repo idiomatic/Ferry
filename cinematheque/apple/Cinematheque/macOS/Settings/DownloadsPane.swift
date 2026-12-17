@@ -8,6 +8,7 @@ import SwiftUI
 /// a row each movie and season with anything downloaded or coming.
 struct DownloadsSettings: View {
     @Environment(Library.self) private var library
+    @Environment(WindowRequests.self) private var requests
 
     var body: some View {
         DownloadsPane(
@@ -22,7 +23,7 @@ struct DownloadsSettings: View {
             used: Int64(library.downloadedBytes),
             free: library.downloads?.free.map(Int64.init),
             // Asking first if any is an only copy.
-            delete: { library.deleteDownload($0.key) },
+            delete: { library.deleteDownload($0.key, asking: requests) },
             show: { NSWorkspace.shared.activateFileViewerSelecting($0.files) },
             // Its tile, selected in the library's window, as the inspector
             // shows it.

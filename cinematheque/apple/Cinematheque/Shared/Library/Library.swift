@@ -34,14 +34,6 @@ final class Library {
     var onAnyList: Set<String> = []
     /// This person's own lists, which they change.
     var myLists: [UserList] { lists.filter(\.isMine) }
-    /// A list's name asked for (a new one's, or another for one), and a
-    /// list to delete once confirmed, wherever it was asked from (a
-    /// context menu's gone by the time it's answered).
-    var listPrompt: ListPrompt?
-    var deletingList: UserList?
-    /// A list to share once confirmed, as other members' devices keep what
-    /// they receive.
-    var sharingList: UserList?
     private(set) var sources: [Source] = []
     private(set) var members: [Member] = []
     private(set) var devices: [Device] = []
@@ -433,14 +425,9 @@ final class Library {
     /// refresh (`describeEpisodes`), and how far it's come.
     var describing: Task<Void, Never>?
     var episodeSteps: Steps?
-    /// Downloads to delete once confirmed, since they hold only copies.
-    var deleting: String?
     /// A tile to select in the library's window, as Settings › Downloads
     /// asks (Return, or a double click, on a download's row).
     var revealing: String?
-    /// A list whose downloads to delete once confirmed, as some are only
-    /// copies.
-    var deletingListDownloads: UserList?
     /// The tiles (movies, and seasons) with something downloaded, as of the
     /// last reload.
     var downloadedTiles: Set<String> = []

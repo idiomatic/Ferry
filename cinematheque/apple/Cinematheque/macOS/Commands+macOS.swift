@@ -15,6 +15,9 @@ extension FocusedValues {
     @Entry var newList: WindowAction?
     /// The list the library window shows, for the File menu's list items.
     @Entry var shownList: WindowAction?
+    /// What the window in front asks, for the menu bar's commands that
+    /// ask first.
+    @Entry var requests: WindowRequests?
 }
 
 /// A window's action, for a menu command: compared by the window it's for
@@ -37,6 +40,7 @@ struct WindowAction: Equatable {
 /// or another member's, saying why.
 struct ListCommands: View {
     @FocusedValue(\.shownList) private var shown
+    @FocusedValue(\.requests) private var requests
     @Environment(Library.self) private var library
 
     var body: some View {
@@ -45,9 +49,9 @@ struct ListCommands: View {
             if let list = shown?.list, list.isShared {
                 Button("Stop Sharing List") { library.stopSharingList(list.id) }
             } else {
-                Button("Share List…") { library.sharingList = shown?.list }
+                Button("Share List…") { requests?.sharingList = shown?.list }
             }
-            Button("Delete List…") { library.deletingList = shown?.list }
+            Button("Delete List…") { requests?.deletingList = shown?.list }
         }
         .disabled(shown?.list?.isMine != true)
         .help(shown?.list?.unchangeable ?? "")

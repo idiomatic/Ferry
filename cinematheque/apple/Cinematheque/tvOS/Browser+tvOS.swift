@@ -248,6 +248,7 @@ private struct Sections: View {
 /// and Delete in its heading's menu.
 private struct ListsView: View {
     @Environment(Library.self) private var library
+    @Environment(WindowRequests.self) private var requests
 
     var body: some View {
         ScrollView {
@@ -264,7 +265,7 @@ private struct ListsView: View {
                     Row(title: list.shownName, tiles: tiles, list: list.id, shared: list.isShared)
                 }
                 // Rare, so last.
-                Button("New List", systemImage: "plus") { library.listPrompt = .init(kind: .create(adding: [])) }
+                Button("New List", systemImage: "plus") { requests.listPrompt = .init(kind: .create(adding: [])) }
             }
             .padding(.vertical, 40)
         }
@@ -276,6 +277,7 @@ private struct ListsView: View {
 private struct ListPage: View {
     let id: String
     @Environment(Library.self) private var library
+    @Environment(WindowRequests.self) private var requests
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -284,7 +286,7 @@ private struct ListPage: View {
             // Another member's is theirs to change.
             if let list, list.isMine {
                 HStack(spacing: 30) {
-                    Button("Rename…") { library.listPrompt = .init(kind: .rename(list)) }
+                    Button("Rename…") { requests.listPrompt = .init(kind: .rename(list)) }
                     ListActions(list: list)
                 }
                 .labelStyle(.titleOnly)

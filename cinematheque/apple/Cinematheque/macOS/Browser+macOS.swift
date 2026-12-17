@@ -10,6 +10,7 @@ struct Browser: View {
     static let shelves: [Shelf] = [.inProgress, .movies, .series, .watched, .downloaded]
 
     @Environment(Library.self) private var library
+    @Environment(WindowRequests.self) private var requests
     /// The shelf shown last, again at launch; at first, In Progress.
     @AppStorage("shelf") private var lastShelf: Shelf = .inProgress
     @State private var shelf: Shelf?
@@ -172,9 +173,9 @@ struct Browser: View {
             // modifiers, it was the slowest expression to compile.
             publishing(grid(shown))
                 // A tile's Lists › New List…, made here, named in place.
-                .onChange(of: library.listPrompt?.id) {
-                    guard let prompt = library.listPrompt, case .create(let keys) = prompt.kind else { return }
-                    library.listPrompt = nil
+                .onChange(of: requests.listPrompt?.id) {
+                    guard let prompt = requests.listPrompt, case .create(let keys) = prompt.kind else { return }
+                    requests.listPrompt = nil
                     newList(adding: keys)
                 }
                 // The shelf's action, but for while it plays, as
@@ -192,9 +193,9 @@ struct Browser: View {
                 }
                 // A list's Delete Downloads, some of them only copies.
                 .confirmationDialog(
-                    "Delete the downloads of “\(library.deletingListDownloads?.shownName ?? "")”?",
-                    isPresented: Binding(get: { library.deletingListDownloads != nil }, set: { if !$0 { library.deletingListDownloads = nil } }),
-                    presenting: library.deletingListDownloads
+                    "Delete the downloads of “\(requests.deletingListDownloads?.shownName ?? "")”?",
+                    isPresented: Binding(get: { requests.deletingListDownloads != nil }, set: { if !$0 { requests.deletingListDownloads = nil } }),
+                    presenting: requests.deletingListDownloads
                 ) { list in
                     Button("Delete", role: .destructive) { library.downloading(library.downloadKeys(list)).forEach(library.removeDownload) }
                     Button("Cancel", role: .cancel) {}
@@ -391,6 +392,7 @@ private struct ListRow: View {
 struct ListDownloadActions: View {
     let list: UserList
     @Environment(Library.self) private var library
+    @Environment(WindowRequests.self) private var requests
 
     /// Whether either has something to do.
     static func acts(_ list: UserList, _ library: Library) -> Bool {
@@ -404,7 +406,7 @@ struct ListDownloadActions: View {
             Button("Download All", systemImage: "arrow.down.circle") { library.downloadAll(keys) }
         }
         if !library.downloading(keys).isEmpty {
-            Button("Delete Downloads", systemImage: "trash") { library.deleteDownloads(of: list) }
+            Button("Delete Downloads", systemImage: "trash") { library.deleteDownloads(of: list, asking: requests) }
         }
     }
 }

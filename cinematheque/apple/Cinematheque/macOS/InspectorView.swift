@@ -376,6 +376,7 @@ private struct SeasonDownload: View {
     let season: Int
     let sizes: SeasonSizes
     @Environment(Library.self) private var library
+    @Environment(WindowRequests.self) private var requests
 
     private static let counts = [1, 3, 10]
 
@@ -399,7 +400,7 @@ private struct SeasonDownload: View {
         let key = ItemKey.download(title: detail.key, season: season)
         let whose = season == 0 ? "Specials'" : "Season's"
         let held = keys.contains(where: library.isDownloaded)
-        let actions: [DownloadAction] = held ? [DownloadAction("Delete \(whose) Downloads" + (library.onlyCopies(key) > 0 ? "…" : "")) { library.deleteDownload(key) }]
+        let actions: [DownloadAction] = held ? [DownloadAction("Delete \(whose) Downloads" + (library.onlyCopies(key) > 0 ? "…" : "")) { library.deleteDownload(key, asking: requests) }]
             : pending ? [DownloadAction("Cancel \(whose) Downloads") { library.removeDownload(key) }] : []
         PageDownloadChooser(status: status, prompt: "Choose episodes to download", options: Self.choices(chosen).map { choice in
             let size = choice == .nothing ? nil : sizes.choices[choice]
@@ -449,6 +450,7 @@ private struct MovieDownload: View {
     let quality: String?
     let size: Library.DownloadSize?
     @Environment(Library.self) private var library
+    @Environment(WindowRequests.self) private var requests
 
     var body: some View {
         let key = target.key
@@ -467,7 +469,7 @@ private struct MovieDownload: View {
         PageDownload(status: status, fits: fits, name: name.isEmpty ? nil : name,
                      help: fits ? nil : library.availableForDownloads.map { "More than the \(bytes($0)) available for downloads" },
                      download: { library.download(key, quality: quality) }, cancel: { library.removeDownload(key) },
-                     delete: DownloadAction(library.onlyCopies(key) > 0 ? "Delete Only Copy…" : "Delete Download") { library.deleteDownload(key) }) {
+                     delete: DownloadAction(library.onlyCopies(key) > 0 ? "Delete Only Copy…" : "Delete Download") { library.deleteDownload(key, asking: requests) }) {
             DownloadSection(key: key, items: target.items)
         }
     }
@@ -538,6 +540,7 @@ struct DownloadMenuItems: View {
     let items: [TitleDetail.Item]
     let title: String
     @Environment(Library.self) private var library
+    @Environment(WindowRequests.self) private var requests
 
     /// Whether it has any item, so a divider after it is wanted.
     static func shows(_ items: [TitleDetail.Item], title: String, _ library: Library) -> Bool {
@@ -555,7 +558,7 @@ struct DownloadMenuItems: View {
         let downloaded = Self.downloaded(items, title: title, library)
         if !library.places(items, title: title).isEmpty, downloaded || library.offersDownload(items) { Divider() }
         if downloaded {
-            Button(library.onlyCopies(key) > 0 ? "Delete Only Copy…" : "Delete Download") { library.deleteDownload(key) }
+            Button(library.onlyCopies(key) > 0 ? "Delete Only Copy…" : "Delete Download") { library.deleteDownload(key, asking: requests) }
         } else {
             // A quality waiting is canceled where it was chosen.
             DownloadSection(key: key, items: items)
@@ -728,10 +731,9 @@ struct PlaceItems: View {
     }
 }
 extension View {
-    /// Confirms deleting downloads that hold only copies (`deleting`), in
-    /// this window if it was the one in front when they were asked for, so
-    /// the inspector and Settings › Downloads, each of which may ask, ask
-    /// once between them.
+    /// Confirms deleting downloads that hold only copies, as the window
+    /// asks (`WindowRequests.deletingDownloads`): in the library window's
+    /// inspector, and in Settings › Downloads, each its window's.
     func confirmsDeletingDownloads() -> some View {
         modifier(ConfirmsDeletingDownloads())
     }
@@ -739,19 +741,14 @@ extension View {
 
 private struct ConfirmsDeletingDownloads: ViewModifier {
     @Environment(Library.self) private var library
-    @Environment(\.appearsActive) private var active
-    /// What this window asks about, of `deleting`.
-    @State private var asking: String?
+    @Environment(WindowRequests.self) private var requests
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: library.deleting) { _, key in
-                if key == nil || active { asking = key }
-            }
             .confirmationDialog(
                 title,
-                isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil; library.deleting = nil } }),
-                presenting: asking
+                isPresented: Binding(get: { requests.deletingDownloads != nil }, set: { if !$0 { requests.deletingDownloads = nil } }),
+                presenting: requests.deletingDownloads
             ) { key in
                 Button("Delete", role: .destructive) { library.removeDownload(key) }
                 Button("Cancel", role: .cancel) {}
@@ -763,7 +760,7 @@ private struct ConfirmsDeletingDownloads: ViewModifier {
     }
 
     private var title: String {
-        guard let key = asking else { return "" }
+        guard let key = requests.deletingDownloads else { return "" }
         let n = library.onlyCopies(key)
         return n == 1 ? "Delete the only copy?" : "Delete \(n) only copies?"
     }

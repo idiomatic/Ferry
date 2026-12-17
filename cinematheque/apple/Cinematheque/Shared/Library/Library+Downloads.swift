@@ -219,12 +219,12 @@ extension Library {
         downloads?.held.filter { $0.only && Self.holds(wanted: key, $0.item) }.count ?? 0
     }
 
-    /// Deletes downloads, asking first (`deleting`) if any is the only
-    /// copy: once deleted, it's gone from the library for everyone. If its
+    /// Deletes downloads, asking first, in the window that asked
+    /// (`WindowRequests.deletingDownloads`), if any is the only copy: once deleted, it's gone from the library for everyone. If its
     /// series' choice asks for any of them, the choice becomes Nothing, so
     /// they aren't fetched again.
-    func deleteDownload(_ key: String) {
-        if onlyCopies(key) > 0 { deleting = key } else { removeDownload(key) }
+    func deleteDownload(_ key: String, asking requests: WindowRequests) {
+        if onlyCopies(key) > 0 { requests.deletingDownloads = key } else { removeDownload(key) }
     }
 
     /// Which of a series' episodes this Mac downloads as it's watched (see
@@ -270,10 +270,11 @@ extension Library {
     }
 
     /// Deletes a list's downloads, and stops wanting them, asking first
-    /// (`deletingListDownloads`) if any is an only copy.
-    func deleteDownloads(of list: UserList) {
+    /// in the window that asked (`WindowRequests.deletingListDownloads`),
+    /// if any is an only copy.
+    func deleteDownloads(of list: UserList, asking requests: WindowRequests) {
         let keys = downloading(downloadKeys(list))
-        if keys.contains(where: { onlyCopies($0) > 0 }) { deletingListDownloads = list } else { keys.forEach(removeDownload) }
+        if keys.contains(where: { onlyCopies($0) > 0 }) { requests.deletingListDownloads = list } else { keys.forEach(removeDownload) }
     }
 
     /// What New List from Downloads names its list: "Downloads on firefly",

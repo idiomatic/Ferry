@@ -88,6 +88,7 @@ struct CinemathequeApp: App {
             if let request {
                 PlayerView(request: request)
                     .environment(library)
+                    .windowRequests()
             }
         }
         // A player isn't reopened at launch, playing on its own (and, with
@@ -99,6 +100,7 @@ struct CinemathequeApp: App {
         Settings {
             ManageView()
                 .environment(library)
+                .windowRequests()
         }
         #endif
     }
@@ -143,6 +145,9 @@ struct RootView: View {
         }
         .background { PhaseWatcher() }
         .modifier(ListRequests())
+        // Outermost, so `ListRequests` and every view in the window read
+        // the window's own.
+        .windowRequests()
     }
 }
 

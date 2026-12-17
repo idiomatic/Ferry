@@ -225,18 +225,19 @@ struct WatchedItems: View {
 struct ListActions: View {
     let list: UserList
     @Environment(Library.self) private var library
+    @Environment(WindowRequests.self) private var requests
 
     var body: some View {
         if list.isShared {
             Button("Stop Sharing", systemImage: "person.2.slash") { library.stopSharingList(list.id) }
         } else {
-            Button("Share…", systemImage: "person.2") { library.sharingList = list }
+            Button("Share…", systemImage: "person.2") { requests.sharingList = list }
         }
         // In a menu, apart from the rest; on the Apple TV, a row of buttons.
         #if !os(tvOS)
         Divider()
         #endif
-        Button("Delete List…", systemImage: "trash", role: .destructive) { library.deletingList = list }
+        Button("Delete List…", systemImage: "trash", role: .destructive) { requests.deletingList = list }
     }
 }
 
@@ -453,13 +454,14 @@ struct ListsMenu: View {
 struct ListToggles: View {
     let key: String
     @Environment(Library.self) private var library
+    @Environment(WindowRequests.self) private var requests
 
     var body: some View {
         ForEach(library.myLists) { list in
             Toggle(list.name, isOn: Binding(get: { list.titles.contains(key) }, set: { $0 ? library.addToList(key, list.id) : library.removeFromList(key, list.id) }))
         }
         if !library.myLists.isEmpty { Divider() }
-        Button("New List…") { library.listPrompt = .init(kind: .create(adding: [key])) }
+        Button("New List…") { requests.listPrompt = .init(kind: .create(adding: [key])) }
     }
 }
 
@@ -475,18 +477,63 @@ struct ListPrompt: Identifiable {
     let kind: Kind
 }
 
-/// Answers the library's requests about lists, from wherever they came:
-/// a list's name (on tvOS, the full-screen keyboard at once, as Settings'
-/// names, an alert's field bringing up the keyboard over it; on iOS, a
-/// sheet, as Reminders' Add List, a menu holding no field; on the Mac, the
-/// browser makes it, named in place in the sidebar), and deleting one,
-/// confirmed first, as it's for good.
-struct ListRequests: ViewModifier {
-    @Environment(Library.self) private var library
+/// What a window asks of the person: a list's name, or a confirmation;
+/// each window's own (`windowRequests`), as the library is every
+/// window's, and a dialog shown from its state showed in every library
+/// window at once, the system moving it between them. Whatever asks (a
+/// context menu, the menu bar's command for the window in front, a
+/// Library method needing a confirmation) sets it in its window's.
+@MainActor @Observable
+final class WindowRequests {
+    /// A list's name asked for (a new one's, or another for one), and a
+    /// list to delete once confirmed, wherever in the window it was asked
+    /// from (a context menu's gone by the time it's answered).
+    var listPrompt: ListPrompt?
+    var deletingList: UserList?
+    /// A list to share once confirmed, as other members' devices keep what
+    /// they receive.
+    var sharingList: UserList?
+    /// Downloads to delete once confirmed, since they hold only copies
+    /// (`Library.deleteDownload`).
+    var deletingDownloads: String?
+    /// A list whose downloads to delete once confirmed, as some are only
+    /// copies (`Library.deleteDownloads(of:)`).
+    var deletingListDownloads: UserList?
+}
+
+extension View {
+    /// The window's own requests (`WindowRequests`), at its root: in its
+    /// environment, and on the Mac the menu bar's, while it's in front.
+    func windowRequests() -> some View {
+        modifier(OwnRequests())
+    }
+}
+
+private struct OwnRequests: ViewModifier {
+    @State private var requests = WindowRequests()
 
     func body(content: Content) -> some View {
-        let renaming: UserList? = if case .rename(let list) = library.listPrompt?.kind { list } else { nil }
-        let prompting = Binding(get: { library.listPrompt != nil }, set: { if !$0 { library.listPrompt = nil } })
+        content
+            .environment(requests)
+            #if os(macOS)
+            .focusedSceneValue(\.requests, requests)
+            #endif
+    }
+}
+
+/// Answers the window's requests about lists (`WindowRequests`): a
+/// list's name (on tvOS, the full-screen keyboard at once, as Settings'
+/// names, an alert's field bringing up the keyboard over it; on iOS, a
+/// sheet, as Reminders' Add List, a menu holding no field; on the Mac, the
+/// browser makes it, named in place in the sidebar), and deleting or
+/// sharing one, confirmed first, as it's for good.
+struct ListRequests: ViewModifier {
+    @Environment(Library.self) private var library
+    @Environment(WindowRequests.self) private var requests
+
+    func body(content: Content) -> some View {
+        let renaming: UserList? = if case .rename(let list) = requests.listPrompt?.kind { list } else { nil }
+        let prompting = Binding(get: { requests.listPrompt != nil }, set: { if !$0 { requests.listPrompt = nil } })
         content
             #if os(tvOS)
             .background {
@@ -498,20 +545,16 @@ struct ListRequests: ViewModifier {
                 ListNameSheet(title: renaming == nil ? "New List" : "Rename List", action: renaming == nil ? "Create" : "Rename", name: renaming?.name ?? "") { answer($0) }
             }
             #endif
-            .confirmationDialog("Delete “\(library.deletingList?.name ?? "")”?", isPresented: Binding(get: { library.deletingList != nil }, set: { if !$0 { library.deletingList = nil } }), titleVisibility: .visible) {
-                Button("Delete List", role: .destructive) {
-                    if let list = library.deletingList { library.removeList(list.id) }
-                }
+            .confirmationDialog("Delete “\(requests.deletingList?.name ?? "")”?", isPresented: Binding(get: { requests.deletingList != nil }, set: { if !$0 { requests.deletingList = nil } }), titleVisibility: .visible, presenting: requests.deletingList) { list in
+                Button("Delete List", role: .destructive) { library.removeList(list.id) }
                 Button("Cancel", role: .cancel) {}
-            } message: {
+            } message: { _ in
                 Text("Its titles stay in the library. This can’t be undone.")
             }
-            .confirmationDialog("Share “\(library.sharingList?.name ?? "")” with everyone in the library?", isPresented: Binding(get: { library.sharingList != nil }, set: { if !$0 { library.sharingList = nil } }), titleVisibility: .visible) {
-                Button("Share") {
-                    if let list = library.sharingList { library.shareList(list.id) }
-                }
+            .confirmationDialog("Share “\(requests.sharingList?.name ?? "")” with everyone in the library?", isPresented: Binding(get: { requests.sharingList != nil }, set: { if !$0 { requests.sharingList = nil } }), titleVisibility: .visible, presenting: requests.sharingList) { list in
+                Button("Share") { library.shareList(list.id) }
                 Button("Cancel", role: .cancel) {}
-            } message: {
+            } message: { _ in
                 Text("They’ll see its titles, and only you can change it. If you stop sharing it, their devices keep what they’ve already received.")
             }
     }
@@ -519,7 +562,7 @@ struct ListRequests: ViewModifier {
     /// A blank name is ignored, as the keyboard can't refuse one.
     private func answer(_ typed: String) {
         let named = typed.trimmingCharacters(in: .whitespaces)
-        guard let prompt = library.listPrompt, !named.isEmpty else { return }
+        guard let prompt = requests.listPrompt, !named.isEmpty else { return }
         switch prompt.kind {
         case .create(let keys):
             library.createList(named: named, holding: keys)

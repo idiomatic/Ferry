@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Fixed: on the Mac, with two library windows open, a confirmation (sharing or deleting a list, deleting a list's downloads or an only copy) or a new list's name showed in both, the windows moving as it went between them; each shows once, in the window that asked.
 * The Mac's File menu no longer has New Player Window, which opened an empty window.
 * Settings' captions shortened and rewritten in plain words, on the Mac, the iPhone, and the Apple TV; Downloads' says what downloads are for, what's deleted, the space kept free, and what changing the folder does.
 * [tools/screenshots.sh](tools/screenshots.sh)'s Mac shots take 30 seconds in a kept VM, where every run took 135: it reuses a Debug build (`PREBUILT`), a mock library made in `CINEMATHEQUE_MOCK` if it isn't there, and its VM (`KEEP_VM`), copying in only what changed; it shoots a window once a recording of it holds still, not after three alike shots, waits on the app's windows, not sleeps, and unregisters the app it builds from Launch Services; it shares its VM helpers with Phonotheque's ([mac-vm.zsh](../tools/mac-vm.zsh)), every `terrarium` call's standard input closed.
