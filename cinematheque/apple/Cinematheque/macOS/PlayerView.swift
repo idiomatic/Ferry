@@ -55,9 +55,9 @@ extension EnvironmentValues {
     var pad: CGFloat { max(1, (place.window / 2 - place.width / 2 - place.lead).rounded()) }
     /// The title's most: the group centered, starting no sooner than Back
     /// can (past the window buttons, by the toolbar's own room for them);
-    /// none until measured, under the black, as a title too long for the
-    /// toolbar is dropped whole.
-    var titleWidth: CGFloat { max(0, place.window - 2 * place.lead - place.titleStart) }
+    /// a point until measured, under the black, as a title too long for the
+    /// toolbar is dropped whole, and AppKit warns of an item none wide.
+    var titleWidth: CGFloat { max(1, place.window - 2 * place.lead - place.titleStart) }
 
     /// Reads the items' places, all at one moment, so their sum is whole.
     /// A title not in the toolbar (yet, or dropped as too long) counts at
@@ -116,7 +116,7 @@ struct PlayingBack: ToolbarContent {
                 .font(.title3.weight(.semibold))
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(maxWidth: bar.titleWidth)
+                .frame(minWidth: 1, maxWidth: bar.titleWidth)
                 .background(ItemPlace(bar: bar, part: .title))
                 .help(bar.title)
                 .accessibilityAddTraits(.isHeader)
