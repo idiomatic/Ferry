@@ -533,8 +533,10 @@ fn crawl(arena: std.mem.Allocator, out: *c.pq_crawled, lib: *Library) !void {
         lib.crawl_steps.in(lib.io(), sources.shownPath(arena, s) catch &.{});
         defer lib.crawl_steps.step(lib.io());
         // Each source's outcome noted by Freight's crawl (`LastCrawl`),
-        // as its Settings show it; away no failure.
-        switch (crawl_.crawlOutcome(db, lib.io(), arena, &client, s, .{ .stop = &lib.crawl_stop }) catch |err| {
+        // as its Settings show it; away no failure. Asked for (Look for
+        // New Books), every folder listed afresh, as a file retagged in
+        // place leaves its folder's time.
+        switch (crawl_.crawlOutcome(db, lib.io(), arena, &client, s, .{ .listing = .afresh, .stop = &lib.crawl_stop }) catch |err| {
             if (err == error.Stopped) {
                 out.stopped = true;
                 return;

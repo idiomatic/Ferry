@@ -28,7 +28,7 @@ extension Library {
     func addServer(_ typed: String, quality: Source.Quality = .path, skip: String = "") -> Bool {
         guard let url = webAddress(typed) else { return false }
         addSource(url, skip: skip.isEmpty ? nil : skip, quality: quality)
-        Task { await crawl() }
+        Task { await crawl(url) }
         return true
     }
 
@@ -279,7 +279,7 @@ extension Library {
         saveFolders()
         serve()
         addSource(url, skip: nil)
-        await crawl()
+        await crawl(url)
     }
 
     /// Serves a folder's source from another folder of this device (a drive
@@ -294,7 +294,7 @@ extension Library {
         folders[i] = Folder(prefix: folder.prefix, path: path, url: folder.url)
         saveFolders()
         serve()
-        await crawl()
+        await crawl(folder.url)
     }
 
     /// Removes a source, and if it's one of this device's folders, stops
@@ -444,19 +444,15 @@ extension Library {
         return turn
     }
 
-    /// Syncs with devices found or added, then crawls every source: what
-    /// devices have crawled and described arrives first, so crawling then
-    /// finds little to do. Shown as looking for new videos throughout, as
-    /// catching up goes on by itself anyway.
-    func refresh() async { await refresh { cq_crawl($0) } }
-
-    /// As `refresh`, listing every folder afresh, as a folder's time doesn't
-    /// change as a file in it is rewritten in place (retagged).
-    func refreshFully() async { await refresh { cq_crawl_full($0) } }
-
-    private func refresh(crawling crawl: @escaping @Sendable (OpaquePointer) -> UnsafePointer<cq_crawls>?) async {
+    /// Refresh Library, asked for: syncs with devices found or added, then
+    /// crawls every source, listing every folder afresh (`cq_crawl`), as a
+    /// folder's time doesn't change as a file in it is retagged in place.
+    /// What devices have crawled and described arrives first, so describing
+    /// then finds little to do. Shown as looking for new videos throughout,
+    /// as catching up goes on by itself anyway.
+    func refresh() async {
         let synced = await longSync("Looking for new videos", results: noteReceived, unreported: \.isAway) { ferry_sync($0) }
-        let crawled = await crawlSources(crawl)
+        let crawled = await crawlSources { cq_crawl($0) }
         endRefresh(asked: synced, crawled)
         #if os(macOS)
         reconcileSoon()
@@ -501,13 +497,14 @@ extension Library {
     }
     #endif
 
-    /// Crawls every source: if another long operation holds the library
-    /// (a refresh under way, which may have listed a source just added
-    /// before it was), once that's done. What failed stays with its source
-    /// (`Source.last`), unsaid.
-    func crawl() async {
+    /// Crawls a source just added or moved to another folder
+    /// (`cq_crawl_source`, reusing what's unchanged): if another long
+    /// operation holds the library (a refresh under way, which may have
+    /// listed it before it was added), once that's done. What failed stays
+    /// with its source (`Source.last`), unsaid.
+    func crawl(_ source: String) async {
         while true {
-            switch await crawlSources({ cq_crawl($0) }) {
+            switch await crawlSources({ cq_crawl_source($0, source) }) {
             case .ran: return
             case .notRun:
                 guard handle != nil, hasLibrary, !leavingLibrary else { return }
@@ -533,7 +530,7 @@ extension Library {
         (168, "Every Week"),
     ]
 
-    /// Crawls by `crawl` (`cq_crawl`, `cq_crawl_due`, or `cq_crawl_full`),
+    /// Crawls by `crawl` (`cq_crawl`, `cq_crawl_due`, or `cq_crawl_source`),
     /// logging how long each source took, and describing after, to tell
     /// where a slow crawl goes.
     private func crawlSources(_ crawl: @escaping @Sendable (OpaquePointer) -> UnsafePointer<cq_crawls>?) async -> Outcome {

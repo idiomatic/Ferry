@@ -24,7 +24,6 @@ pub const Call = enum {
     @"setup-join-stop",
     pair,
     refresh,
-    @"refresh-fully",
     leave,
     @"name-person",
     @"name-device",
@@ -41,14 +40,13 @@ pub const Call = enum {
 /// why the last failed whole, if it did, for settings to say once as it
 /// ends; a source's failure is its own (its last crawl).
 pub const Refreshing = struct {
-    asked: std.atomic.Value(Asked) = .init(.none),
+    /// Whether settings asked for one not yet begun.
+    asked: std.atomic.Value(bool) = .init(false),
     steps: core.art.Steps = .{},
     /// Why the last failed, in words, else empty; held by `said_lock`.
     said: [256]u8 = undefined,
     said_len: usize = 0,
     said_lock: Io.Mutex = .init,
-
-    const Asked = enum(u8) { none, refresh, fully };
 
     fn say(r: *Refreshing, io: Io, comptime format: []const u8, args: anytype) void {
         r.said_lock.lockUncancelable(io);
@@ -65,15 +63,16 @@ pub const Refreshing = struct {
 
 /// While serving: runs Refresh Library whenever settings ask: syncing with
 /// every device first (as the apps do), then crawling every source (but
-/// devices' downloads), afresh if asked, and describing what's new.
+/// devices' downloads), every folder listed afresh, as it's asked for (a
+/// file retagged in place leaves its folder's time), and describing what's
+/// new.
 pub fn keepRefreshed(w: *Web, io: Io, gpa: std.mem.Allocator) Io.Cancelable!void {
     while (true) {
         try io.sleep(.fromMilliseconds(300), .awake);
-        const asked = w.refreshing.asked.swap(.none, .acq_rel);
-        if (asked == .none) continue;
+        if (!w.refreshing.asked.swap(false, .acq_rel)) continue;
         defer w.refreshing.steps.finish();
         w.refreshing.say(io, "", .{});
-        refresh(w, io, gpa, if (asked == .fully) .afresh else .reuse) catch |err| switch (err) {
+        refresh(w, io, gpa) catch |err| switch (err) {
             error.Canceled => return error.Canceled,
             error.Removed => leaveRemoved(w, io, gpa),
             else => w.refreshing.say(io, "Couldn't refresh the library: {s}.", .{@import("../main.zig").explain(err)}),
@@ -81,7 +80,7 @@ pub fn keepRefreshed(w: *Web, io: Io, gpa: std.mem.Allocator) Io.Cancelable!void
     }
 }
 
-fn refresh(w: *Web, io: Io, gpa: std.mem.Allocator, listing: core.art.Listing) !void {
+fn refresh(w: *Web, io: Io, gpa: std.mem.Allocator) !void {
     const state = &w.refreshing;
     state.steps.start(.syncing, 0);
     try w.syncAll(io, gpa);
@@ -93,7 +92,7 @@ fn refresh(w: *Web, io: Io, gpa: std.mem.Allocator, listing: core.art.Listing) !
     const sources = try lib.sources(freightOf(r.c), arena);
     // The writer held for each source's crawl, as the apps hold it, so a
     // page's writes wait out one source, not all of them.
-    const refreshed = try core.art.crawlAndDescribe(io, gpa, r.c, arena, sources, .{ .listing = listing, .writer = &w.writer, .steps = &state.steps });
+    const refreshed = try core.art.crawlAndDescribe(io, gpa, r.c, arena, sources, .{ .listing = .afresh, .writer = &w.writer, .steps = &state.steps });
     // Each source's failure is noted as its last crawl, for Sources to show.
     for (refreshed.sources) |result| switch (result.outcome) {
         .failed => |err| std.log.warn("crawling {s}: {t}", .{ result.source.url, err }),
@@ -262,9 +261,9 @@ pub fn api(w: *Web, io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, re
         return web.sendJson(arena, request, true);
     }
     if (call == .pair) return pairDevice(w, io, gpa, arena, request, body);
-    if (call == .refresh or call == .@"refresh-fully") {
+    if (call == .refresh) {
         try w.hasLibrary(io);
-        w.refreshing.asked.store(if (call == .refresh) .refresh else .fully, .release);
+        w.refreshing.asked.store(true, .release);
         return web.sendJson(arena, request, true);
     }
     if (call == .leave) return leave(w, io, gpa, arena, request);

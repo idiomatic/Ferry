@@ -57,27 +57,23 @@ fn uncount(lib: *Library) void {
     _ = lib.connections.fetchSub(1, .seq_cst);
 }
 
-/// Long: crawls every source, committing each as it's crawled, then
-/// describes what's new (covers and metadata) with concurrent workers,
-/// committing as it goes and taking prioritized titles (`cq_prioritize`)
-/// first. Returns each source's crawl: what it found, or why it failed or
-/// was skipped, with its times and counts.
+/// Long: crawls every source, as asked for (Refresh Library), listing
+/// every directory afresh, reusing none of the last crawl's listings, so
+/// files rewritten in place (retagged), whose directories' times don't
+/// change, are seen; committing each as it's crawled, then describes what's
+/// new (covers and metadata) with concurrent workers, committing as it goes
+/// and taking prioritized titles (`cq_prioritize`) first. Returns each
+/// source's crawl: what it found, or why it failed or was skipped, with its
+/// times and counts.
 export fn cq_crawl(lib: *Library) ?*const c.cq_crawls {
     return capi.made(c.cq_crawls, lib, crawlAll, .{});
 }
 
-/// Long: as `cq_crawl`, but listing every directory afresh, reusing none
-/// of the last crawl's listings, so files rewritten in place (retagged),
-/// whose directories' times don't change, are seen (Refresh Library
-/// Fully).
-export fn cq_crawl_full(lib: *Library) ?*const c.cq_crawls {
-    return capi.made(c.cq_crawls, lib, crawlAllAfresh, .{});
-}
-
 /// Long: as `cq_crawl`, for one source (by ID or URL), as a Mac crawls its
-/// own folder as it comes or goes (a drive plugged in or unplugged), so
-/// its copies are known unavailable at once (one field), or available
-/// again, rather than at the next refresh.
+/// own folder as it comes or goes (a drive plugged in or unplugged), or a
+/// source just added, so its copies are known unavailable at once (one
+/// field), or available again, rather than at the next refresh; reusing
+/// unchanged directories' listings, as `cq_crawl_due` does.
 export fn cq_crawl_source(lib: *Library, source: [*:0]const u8) ?*const c.cq_crawls {
     return capi.made(c.cq_crawls, lib, crawlOne, .{std.mem.span(source)});
 }
@@ -89,7 +85,9 @@ fn crawlOne(lib: *Library, arena: std.mem.Allocator, out: *c.cq_crawls, which: [
 }
 
 /// Long: as `cq_crawl`, but for a refresh not asked for (at launch, or on
-/// a timer), once synced: skips sources a device crawled within the
+/// a timer), once synced, reusing the last crawl's listings of directories
+/// whose files' times are unchanged, so a NAS isn't listed whole
+/// unprompted: skips sources a device crawled within the
 /// library's interval (Ferry's `freight_set_crawl_interval`), give or take a 24th of it
 /// (`skipped` `lately` in their results), whose copies syncing brought; or
 /// all of them, if it's Manually (`manual`).
@@ -98,12 +96,6 @@ export fn cq_crawl_due(lib: *Library) ?*const c.cq_crawls {
 }
 
 fn crawlAll(lib: *Library, arena: std.mem.Allocator, out: *c.cq_crawls) !void {
-    const r = try connection(lib, arena);
-    defer release(lib, r);
-    out.* = try crawlAndDescribe(lib, arena, r, try sources_.sources(freightOf(r), arena), .{});
-}
-
-fn crawlAllAfresh(lib: *Library, arena: std.mem.Allocator, out: *c.cq_crawls) !void {
     const r = try connection(lib, arena);
     defer release(lib, r);
     out.* = try crawlAndDescribe(lib, arena, r, try sources_.sources(freightOf(r), arena), .{ .listing = .afresh });

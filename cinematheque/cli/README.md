@@ -59,10 +59,10 @@ cinematheque import ~/cinematheque.json  # into another library
 cinematheque source add http://nas.local/Video/ --skip ,
 cinematheque source add http://nas.local/HQ/ --quality "HQ 1080p30 Surround"
 cinematheque source show SOURCE
-cinematheque crawl --full
+cinematheque crawl
 ```
 
-Without `--quality`, each file's quality is read from its name and folders: `Video/TV Shows/1080p/30 Rock/30 Rock 101 Pilot.mkv` is `1080p`. `--full` lists every directory afresh, as a file retagged in place doesn't change its directory's time. `crawl` prints a line per source (requests, files, titles added, copies changed, and duplicates), then one of describing's totals; a source that failed is said on stderr (`error: http://nas.local/Movies/: nothing answered there (is it running?)`), the rest crawled still, and it exits 1. `source show` says how this device's last crawl of it went (`last       crawled`, `away`, `failed (Unreachable: ConnectionRefused)`, or `declined (UnknownQualitySetting)`, a quality setting this build can't read keeping it uncrawled).
+Without `--quality`, each file's quality is read from its name and folders: `Video/TV Shows/1080p/30 Rock/30 Rock 101 Pilot.mkv` is `1080p`. `crawl`, run by hand, lists every directory afresh, as a file retagged in place doesn't change its directory's time; `refresh`, run unattended, reuses unchanged directories' listings, so a NAS isn't listed whole each hour. `crawl` prints a line per source (requests, files, titles added, copies changed, and duplicates), then one of describing's totals; a source that failed is said on stderr (`error: http://nas.local/Movies/: nothing answered there (is it running?)`), the rest crawled still, and it exits 1. `source show` says how this device's last crawl of it went (`last       crawled`, `away`, `failed (Unreachable: ConnectionRefused)`, or `declined (UnknownQualitySetting)`, a quality setting this build can't read keeping it uncrawled).
 
 `source show` lists unavailable folders (`unavailable     /archive0001, since 3 days ago`); `source remove SOURCE --unavailable DIR` drops their copies at once.
 

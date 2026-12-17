@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Refresh Library (⌘R on the Mac, and in the iPhone's, Apple TV's, and web client's Settings) and `crawl` list every folder afresh, so a file retagged in place is always seen, describing then reading only files whose size or time changed; refreshes not asked for (at launch, on the timer, `refresh`) and a source's crawl as it's added or its volume comes or goes still reuse unchanged folders' listings. Refresh Library Fully (⌥⌘R), the web client's Refresh Fully, `crawl --full`, and `cq_crawl_full` are gone; adding a server or folder crawls that source alone (`cq_crawl_source`).
 * Fixed: a refresh crawling more than one source described again only the last source's changed files; the others' titles kept what they were described from before, so a retagged movie's new sort name or details never came in, even after Refresh Library Fully.
 * Apple TV: a list's row shows its first 20 titles, then See All, so See All is never far.
 * The Mac's inspector shows a title's content rating ("PG-13", "TV-MA") beside its facts, as the TV app does, and a movie's credits under its description: its director, cast, screenwriters, producers, and artist, as its MP4 names them (iTunes' `iTunMOVI` and `iTunEXTC`, and `©ART`), read by describing (its version `r3`, so every title is read again once) into fields every device shares, `rating` on the title, credits on a movie or an episode.

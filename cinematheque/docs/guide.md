@@ -143,7 +143,7 @@ Where a source's files are all one quality though nothing says so (everything on
 ### Refreshing
 
 * **Refresh Library** (⌘R on the Mac) catches up with your other devices first, as they do on their own anyway, then looks through your sources: it reads each one's listings, recognizes titles from file and folder names, and records each file as a copy of its title, in its quality.
-* **Later looks** reread only the folders that changed; Refresh Library Fully (⌥⌘R) rereads them all, as retagging a file doesn't change its folder.
+* **Every folder** is reread each time you refresh, as retagging a file doesn't change its folder; only files whose size or date changed are read again. Looks devices make on their own reread only the folders that changed.
 * **On their own,** devices look about once a day, sparing a NAS's disks; Look for videos in the Mac's Settings › Sources (Look for New Videos in the Apple TV's and iPhone's Settings) changes how often, for everyone.
 * **Renamed or moved files** keep their place in the library, as long as the name still says the same title.
 * **Unplugged drives:** when a folder's drive is unplugged or its share unmounted, its videos stay in the library, dimmed, until it's back, a year passes, or you remove them in Settings › Sources.

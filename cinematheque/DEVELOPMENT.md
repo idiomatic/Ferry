@@ -61,7 +61,7 @@ From the code review (since `e287964`) and the security audit (since `32ae7c0`) 
 * **Channels' playlists apart from their channels:**
   * **As a list** (preferred): each playlist a list of the channel's episodes in its order, nothing fetched twice. Needs lists of episodes, a list's own order (under Playlists), and the tool saying what each playlist holds: a sidecar file a crawl reads, or a list written through the C interface, as a companion would.
   * **As a series of its own:** a folder per playlist, numbered by place, but a video in two playlists needs a link or fetching twice.
-* **Full crawls by themselves** (postponed until Refresh Library Fully shows a need): an unasked refresh fully crawls a source not fully crawled in a week, catching files retagged in place.
+* **Full crawls by themselves** (postponed, as Refresh Library lists every folder): an unasked refresh fully crawls a source not fully crawled in a week, catching files retagged in place without one asked for.
 * **Linux:** running the command-line app there for real; release builds for Alpine (musl) and Fedora, as each links its own SQLite and Avahi.
 * **Releases:** the Mac app notarized under a Developer ID; the others through TestFlight.
 * **Next major release:** remove `CINEMATHEQUE_DNSSD` and `_cinemock._tcp` from `NSBonjourServices`, a stopgap for testing beside a live library.

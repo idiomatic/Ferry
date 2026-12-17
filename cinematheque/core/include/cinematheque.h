@@ -419,18 +419,20 @@ void cq_downloads_resume(cq_library *library);
 
 // Long: crawling every source and describing what's new (committing
 // as it goes, so reload when ferry_data_version changes), and reading an item's
-// metadata from its file (syncing is Ferry's, ferry_sync).
+// metadata from its file (syncing is Ferry's, ferry_sync). cq_crawl, asked
+// for, lists every directory afresh, so files rewritten in place (retagged),
+// whose directories' times don't change, are seen.
 const cq_crawls *cq_crawl(cq_library *library);
-// As cq_crawl, listing every directory afresh, so files rewritten in place
-// (retagged), whose directories' times don't change, are seen.
-const cq_crawls *cq_crawl_full(cq_library *library);
 // As cq_crawl, for a refresh not asked for (at launch, on a timer), once
-// synced: skips sources a device crawled within the library's interval
-// (±1/24 of it), or all of them if it's 0 (only when asked).
+// synced, reusing unchanged directories' listings: skips sources a device
+// crawled within the library's interval (±1/24 of it), or all of them if
+// it's 0 (only when asked).
 const cq_crawls *cq_crawl_due(cq_library *library);
 const cq_described *cq_describe_all(cq_library *library);
 cq_steps_state cq_describe_steps(cq_library *library);
 void cq_describe_stop(cq_library *library);
+// As cq_crawl, one source (ID or URL), as it comes or goes or is added,
+// reusing as cq_crawl_due does.
 const cq_crawls *cq_crawl_source(cq_library *library, const char *source);
 int cq_describe(cq_library *library, const char *item_key);
 

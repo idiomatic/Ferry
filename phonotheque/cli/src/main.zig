@@ -346,6 +346,6 @@ test "Phonotheque's usage: every command, Ferry's and Freight's among its own" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     const text = try fcli.usageText(&app, arena_state.allocator());
-    for ([_][]const u8{ "  library create [NAME]", "  source add URL [--skip PREFIX]...", "  book show BOOK", "  progress set BOOK POSITION", "  download want BOOK [--encoding ENCODING]", "  crawl [SOURCE] [--workers WORKERS] [--full] [--reread]", "  serve [--media DIR]", "  probe FILE..." }) |line|
+    for ([_][]const u8{ "  library create [NAME]", "  source add URL [--skip PREFIX]...", "  book show BOOK", "  progress set BOOK POSITION", "  download want BOOK [--encoding ENCODING]", "  crawl [SOURCE] [--workers WORKERS] [--reread]", "  serve [--media DIR]", "  probe FILE..." }) |line|
         try std.testing.expect(std.mem.indexOf(u8, text, line) != null);
 }

@@ -205,13 +205,13 @@ async function settingsPage() {
   const every = el("select", { "aria-label": "Look for new videos", onchange: () => act("crawl-every", { hours: Number(every.value) }) },
     ...[[1, "Every Hour"], [3, "Every 3 Hours"], [24, "Every Day"], [168, "Every Week"], [0, "Manually"]].map(([h, label]) => el("option", { value: h, selected: h === s.crawl_every }, label)));
   const refreshing = el("p", { class: "dim", role: "status" });
-  page.append(section("Looking for New Videos", "How often devices look through the sources by themselves (a NAS’s disks wake each time). Refresh Library looks at once; Refresh Fully also reads folders whose files changed in place, as retagging does.",
+  page.append(section("Looking for New Videos", "How often devices look through the sources by themselves (a NAS’s disks wake each time). Refresh Library looks at once, through every folder, so files changed in place, as retagging does, are seen.",
     el("div", { class: "line" }, every),
-    el("div", { class: "line" }, button("Refresh Library", () => startRefresh("refresh")), button("Refresh Fully", () => startRefresh("refresh-fully"))),
+    el("div", { class: "line" }, button("Refresh Library", startRefresh)),
     refreshing));
   showRefreshing(refreshing, s);
-  async function startRefresh(name) {
-    await api(name, {}).catch((e) => problem(said(e)));
+  async function startRefresh() {
+    await api("refresh", {}).catch((e) => problem(said(e)));
     followRefresh(refreshing);
   }
   if (s.refreshing.phase !== "idle") followRefresh(refreshing);

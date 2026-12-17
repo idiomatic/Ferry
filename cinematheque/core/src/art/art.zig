@@ -932,7 +932,8 @@ pub const Steps = struct {
 };
 
 /// Whether a crawl reuses the listings of directories whose files' times
-/// are unchanged.
+/// are unchanged (a refresh not asked for), or lists every one afresh (one
+/// asked for, as a file retagged in place leaves its directory's time).
 pub const Listing = enum { reuse, afresh };
 
 pub const Result = struct {
@@ -1018,6 +1019,37 @@ fn urlOf(arena: std.mem.Allocator, source: sources_.Source, path: []const u8) ![
 
 pub fn now(io: Io) u64 {
     return @intCast(Io.Timestamp.now(io, .real).toMilliseconds());
+}
+
+test "a refresh asked for sees a file retagged in place, its folder's time unchanged; one not asked for, reusing listings, doesn't" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    // Without an INDEX, so listings are the folders' own, as a NAS's.
+    const served = try testkit.Served.startWithoutIndex(arena, "");
+    defer served.stop();
+    const dir = served.tmp.dir;
+    try dir.createDirPath(io, "Movies");
+    try dir.writeFile(io, .{ .sub_path = "Movies/Alien (1979).mkv", .data = "x" });
+    const fx = try Fixture.open(io);
+    defer fx.close();
+    _ = try video.addSource(fx.c, served.url, .{});
+    const all = try sources_.sources(freightOf(fx.c), arena);
+    // As cq_crawl (Refresh Library), as cq_crawl_due and cq_crawl_source.
+    const asked: Options = .{ .listing = .afresh, .workers = 1 };
+    const unasked: Options = .{ .listing = .reuse, .workers = 1 };
+    _ = try crawlAndDescribe(io, std.testing.allocator, fx.c, arena, all, asked);
+    // Retagged: rewritten in place, another size, its folder's time as it was.
+    try dir.writeFile(io, .{ .sub_path = "Movies/Alien (1979).mkv", .data = "xyz" });
+    const reused = (try crawlAndDescribe(io, std.testing.allocator, fx.c, arena, all, unasked)).sources[0].outcome.crawled;
+    try std.testing.expectEqual(@as(usize, 1), reused.crawl.skipped);
+    try std.testing.expectEqual(@as(usize, 0), reused.ingest.copies_changed);
+    const full = (try crawlAndDescribe(io, std.testing.allocator, fx.c, arena, all, asked)).sources[0].outcome.crawled;
+    try std.testing.expectEqual(@as(usize, 0), full.crawl.skipped);
+    try std.testing.expectEqual(@as(usize, 1), full.ingest.copies_changed);
 }
 
 test "a refresh notes each source's last crawl here: a server not answering failed, a device's folder away" {

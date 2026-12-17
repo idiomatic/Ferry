@@ -211,7 +211,8 @@ int pq_remove_local(pq_library *lib, const char *key);
 const pq_keys *pq_local_keys(pq_library *lib, const char *prefix);
 
 // Long, on a connection of its own: crawls every source but devices'
-// downloads, reading what's new or changed; returns how many failed, with
+// downloads, as asked for (Look for New Books), every folder listed afresh,
+// reading what's new or changed (its size or time); returns how many failed, with
 // the first's reason (Freight records each source's last crawl too), and
 // whether it was stopped. pq_crawl_stop (any thread) stops it: each reader
 // finishes the track in hand and takes no more, and the source under way
@@ -241,8 +242,8 @@ const pq_crawl_steps *pq_crawl_progress(pq_library *lib);
 // source holding them (but devices' downloads), however unchanged their
 // files look, replacing what they describe (its name, authors, narrators,
 // series, cover, and tracks' titles, lengths, and markers; a tag no longer
-// given emptied), each such source crawled as pq_crawl would; its chapters
-// found or set by hand stay. Its cover's `art` gets a new stamp, so a cover
+// given emptied), each such source crawled as pq_crawl would, but reusing
+// unchanged folders' listings; its chapters found or set by hand stay. Its cover's `art` gets a new stamp, so a cover
 // cache keyed by it fetches it afresh. NULL, as NoSuchKey, if no source
 // holds it. pq_crawl_stop stops it too.
 typedef struct {
