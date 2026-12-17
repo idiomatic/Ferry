@@ -130,7 +130,7 @@ struct InspectorView: View {
         if tile.season == nil, let description = detail.summary {
             Text(description).textSelection(.enabled)
         }
-        if tile.season == nil { CreditRows(credits: detail.credits) }
+        if tile.season == nil { CreditRows(credits: detail.credits, tracks: detail.tracks) }
     }
 
     /// A season's episodes, each playing on through the series, or a
@@ -292,30 +292,37 @@ struct SeriesInspectorView: View {
     }
 }
 
-/// A movie's credits under its description, as the TV app's Information
-/// lists them: each role's label in secondary text, then its names, every
-/// one, a line each, labels and names on one leading edge, so a name has
-/// the inspector's whole width, cut short with "…" only if wider; each
-/// name a link searching for it (`SearchLink`). Nothing for a role it
-/// doesn't name.
+/// A movie's credits under its description, then its audio and subtitle
+/// tracks, as the TV app's Information lists them: each role's label in
+/// secondary text, then its names (or tracks), every one, a line each,
+/// labels and names on one leading edge, so a name has the inspector's
+/// whole width, cut short with "…" only if wider; each name a link
+/// searching for it (`SearchLink`). Nothing for a role it doesn't name.
 private struct CreditRows: View {
     let credits: [Credit]
+    /// Its tracks, as rows alike, not links.
+    let tracks: [Credit]
 
     var body: some View {
-        if !credits.isEmpty {
+        if !credits.isEmpty || !tracks.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(credits) { credit in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(credit.label)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(Array(credit.names.enumerated()), id: \.offset) { _, name in
-                            SearchLink(name)
-                        }
-                    }
+                    row(credit) { SearchLink($0) }
+                }
+                ForEach(tracks) { track in
+                    row(track) { OneLine($0).textSelection(.enabled) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func row(_ credit: Credit, @ViewBuilder name: @escaping (String) -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(credit.label)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ForEach(Array(credit.names.enumerated()), id: \.offset) { _, n in name(n) }
         }
     }
 }

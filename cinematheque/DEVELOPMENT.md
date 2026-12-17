@@ -91,6 +91,7 @@ Plans for syncing and devices' protocol are [Ferry's](../ferry/DEVELOPMENT.md), 
   * **Scale:** at 6,000 movies, or on iOS and tvOS, collection views if SwiftUI's lazy grids drop frames.
   * **Caches** (open): size per platform (all on a Mac, about 120 MB; a budget on iPhone; purgeable on tvOS), and decoding on Linux and Windows.
   * **Other sources:** a metadata provider's art; Matroska's covers.
+* **Matroska's metadata,** as the developer asked: an MKV's `Tags` (title, description, credits), `Tracks` (each's `Name` and `Language`/`LanguageBCP47`, for audio and subtitles as an MP4's), and attached cover art (`Attachments`), read by range as Freight's MP4 reader reads (EBML's element headers, the `SeekHead` to find them, `Cues` and `Cluster`s never read), with its own fuzz target; describing's version bumped so MKVs are read again once.
 * **Who's watching:** a shared set-top player holds each of its people's private data, hidden while several watch.
 * **Watching together:** together, titles all accept; apart, what others would avoid.
 * **Bulk actions:** selecting several tiles in the Mac's grid (⌘-click, ⇧-click, ⌘A) and episodes in the inspector, for Delete Download, Mark as Watched or Unwatched, and Lists; and clearing watched marks of a selection, series, or season. Deleting only copies is confirmed.

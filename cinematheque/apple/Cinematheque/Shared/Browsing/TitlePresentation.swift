@@ -28,6 +28,10 @@ extension TitleDetail {
     /// its directors), directors, cast, screenwriters, and producers, those
     /// it names (`Credit.of`).
     var credits: [Credit] { Credit.of(fields) }
+
+    /// A movie's audio and subtitle tracks, as rows like its credits'
+    /// (`Track.rows`).
+    var tracks: [Credit] { Track.rows(fields) }
 }
 
 /// A content rating, as the TV app shows one among a title's facts: its

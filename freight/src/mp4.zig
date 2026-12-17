@@ -1,8 +1,9 @@
 //! An MP4's (or QuickTime's, M4V's, M4A's, M4B's) atoms, walked by their
 //! headers through a `Window`, never its media's or a cover's bytes: the
 //! media's size (`mdat`); in `moov`, the length (`mvhd`), each track's
-//! handler, timescale, and first sample entry (`mdhd`, `hdlr`, `stsd`, and a
-//! sound entry's `esds` rate), and in `udta` (or a `meta` in `moov` itself)
+//! handler, timescale, language, and first sample entry (`mdhd`, `elng`,
+//! `hdlr`, `stsd`, and a sound entry's `esds` rate), its name (`hdlr`'s,
+//! and `udta` > `name`), and in `udta` (or a `meta` in `moov` itself)
 //! the iTunes-style items (`meta` > `ilst`, freeform ones too) and Nero's
 //! chapters (`chpl`). Each app reads the items it wants. A file written
 //! with its index first (as HandBrake writes them) takes a request for its
@@ -30,6 +31,10 @@ pub const max_freeform = max_value + 1024;
 
 /// The most of an `esds` read.
 const max_esds = 1024;
+
+/// The most of a track's name (`udta` > `name`, `hdlr`'s) or extended
+/// language (`elng`) read: one longer is none.
+pub const max_track_text = 256;
 
 /// An item's data type, as its `data` atom says (iTunes' well-known types).
 pub const Type = enum(u24) {
@@ -90,6 +95,16 @@ pub const Track = struct {
     /// A sound entry's average rate, in bits a second, as its decoder
     /// configuration (`esds`) declares it.
     average_bps: ?u32 = null,
+    /// Its language (`mdhd`): ISO 639-2 letters, none for `und` or a
+    /// QuickTime Macintosh code.
+    language: ?[3]u8 = null,
+    /// Its extended language (`elng`): a BCP 47 tag, as written.
+    extended_language: ?[]const u8 = null,
+    /// Its handler's name (`hdlr`, a C or QuickTime's Pascal string), often
+    /// its tool's generic one ("SoundHandler", "Core Media Audio").
+    handler_name: ?[]const u8 = null,
+    /// Its name (`udta` > `name`), as tools write a track's title.
+    name: ?[]const u8 = null,
 };
 
 /// What's read, in the window's arena, its values slices of what the window
@@ -241,24 +256,40 @@ const Reader = struct {
         }
     }
 
-    /// Into a track's `mdia` (`mdhd`, `hdlr`), `minf`, and `stbl`, to its
-    /// `stsd`, and no further, as the sample tables after it are large.
+    /// Into a track's `mdia` (`mdhd`, `elng`, `hdlr`), `minf`, and `stbl`,
+    /// to its `stsd`, and no further, as the sample tables after it are
+    /// large; and its `udta`'s `name`, after them.
     fn trak(r: *Reader, container: Atom, t: *Track) !void {
         var each = r.children(container.body(), container.end());
         while (try each.next()) |a| {
             if (a.is("mdia") or a.is("minf") or a.is("stbl")) {
                 try r.trak(a, t);
             } else if (a.is("mdhd")) {
-                const b = try r.w.bytes(a.body(), @min(24, a.len()));
-                if (b.len >= 24 and b[0] == 1) {
-                    t.timescale = std.mem.readInt(u32, b[20..24], .big);
-                } else if (b.len >= 16 and b[0] == 0) {
-                    t.timescale = std.mem.readInt(u32, b[12..16], .big);
-                }
+                const b = try r.w.bytes(a.body(), @min(34, a.len()));
+                // Its timescale, then (after the duration) its language.
+                // Its times and duration 64 bits in version 1, else 32.
+                const long = b.len > 0 and b[0] == 1;
+                const at: usize = if (long) 20 else 12;
+                const lang = at + @as(usize, if (long) 12 else 8);
+                if (b.len >= at + 4 and b[0] <= 1) t.timescale = std.mem.readInt(u32, b[at..][0..4], .big);
+                if (b.len >= lang + 2 and b[0] <= 1) t.language = language(std.mem.readInt(u16, b[lang..][0..2], .big));
+            } else if (a.is("elng")) {
+                // A full box, then a C string.
+                if (a.len() > 4 and a.len() <= 4 + max_track_text) t.extended_language = cString(try r.w.bytes(a.body() + 4, a.len() - 4));
             } else if (a.is("hdlr")) {
-                // A full box: version and flags, a predefined field, then
-                // the handler's type.
-                if (a.len() >= 12) t.handler = (try r.w.bytes(a.body() + 8, 4))[0..4].*;
+                // A full box: version and flags, a predefined field, the
+                // handler's type, 12 reserved bytes, then its name. Only
+                // `mdia`'s, the first: QuickTime's `minf` holds a data
+                // handler's (`alis`) besides.
+                if (a.len() >= 12 and std.mem.allEqual(u8, &t.handler, 0)) {
+                    t.handler = (try r.w.bytes(a.body() + 8, 4))[0..4].*;
+                    t.handler_name = if (a.len() > 24 and a.len() <= 24 + max_track_text) handlerName(try r.w.bytes(a.body() + 24, a.len() - 24)) else null;
+                }
+            } else if (a.is("udta")) {
+                var names = r.children(a.body(), a.end());
+                while (try names.next()) |n| {
+                    if (n.is("name") and n.len() > 0 and n.len() <= max_track_text) t.name = cString(try r.w.bytes(n.body(), n.len()));
+                }
             } else if (a.is("stsd")) {
                 return r.stsd(a, t);
             }
@@ -397,6 +428,32 @@ const Reader = struct {
     }
 };
 
+/// `mdhd`'s packed language: three letters of five bits each, less 0x60;
+/// none for `und`, or a QuickTime Macintosh code (below 0x400).
+fn language(code: u16) ?[3]u8 {
+    if (code < 0x400) return null;
+    var letters: [3]u8 = undefined;
+    for (&letters, 0..) |*l, i| {
+        const c: u8 = @intCast((code >> @intCast(10 - 5 * i)) & 0x1f);
+        if (c == 0 or c > 26) return null;
+        l.* = 0x60 + c;
+    }
+    return if (std.mem.eql(u8, &letters, "und")) null else letters;
+}
+
+/// Text up to its first NUL; none if empty.
+fn cString(b: []const u8) ?[]const u8 {
+    const s = b[0 .. std.mem.indexOfScalar(u8, b, 0) orelse b.len];
+    return if (s.len == 0) null else s;
+}
+
+/// A handler's name: a C string, or QuickTime's Pascal string (its
+/// length first, the rest exactly that long).
+fn handlerName(b: []const u8) ?[]const u8 {
+    if (b.len > 1 and b[0] == b.len - 1) return cString(b[1..]);
+    return cString(b);
+}
+
 /// `mvhd`'s duration in milliseconds.
 fn duration(b: []const u8) ?u64 {
     if (b.len < 20) return null;
@@ -446,6 +503,10 @@ fn descriptorBody(b: []const u8, from: usize) ?usize {
 
 const one_second = @embedFile("testdata/one-second.mp4");
 const tagged = @embedFile("testdata/tagged.m4a");
+/// ffmpeg's: half a second of video, two sound tracks (named "Surround
+/// 5.1", English; "Commentary", French), and two `mov_text` subtitles
+/// (English; French, named "Forced").
+const tracks = @embedFile("testdata/tracks.mp4");
 
 /// An atom of `kind` holding `body`.
 fn testAtom(arena: std.mem.Allocator, kind: *const [4]u8, body: []const u8) ![]u8 {
@@ -606,6 +667,55 @@ test "a track's handler, timescale, sample entry, and declared rate" {
     try std.testing.expectEqual(@as(?u32, 256_000), t.average_bps);
 }
 
+test "tracks' languages and names: a real file's, elng's over mdhd's, a Pascal handler name, QuickTime's data handler passed over" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const ar = arena_state.allocator();
+    const real = try testRead(ar, tracks);
+    try std.testing.expectEqual(@as(usize, 5), real.tracks.len);
+    const want = [_]struct { []const u8, []const u8, ?[]const u8 }{
+        .{ "vide", "und", null },
+        .{ "soun", "eng", "Surround 5.1" },
+        .{ "soun", "fra", "Commentary" },
+        .{ "sbtl", "eng", null },
+        .{ "sbtl", "fra", "Forced" },
+    };
+    for (real.tracks, want) |t, w| {
+        try std.testing.expectEqualStrings(w[0], &t.handler);
+        if (t.language) |l| try std.testing.expectEqualStrings(w[1], &l) else try std.testing.expectEqualStrings("und", w[1]);
+        if (w[2]) |name| try std.testing.expectEqualStrings(name, t.name.?) else try std.testing.expectEqual(null, t.name);
+    }
+    try std.testing.expectEqualStrings("SoundHandler", real.tracks[1].handler_name.?);
+
+    // Version 1's mdhd (64-bit times), elng, QuickTime's hdlr (a Pascal
+    // name), and minf's data handler after it.
+    var mdhd: [36]u8 = @splat(0);
+    mdhd[0] = 1;
+    std.mem.writeInt(u32, mdhd[20..24], 48_000, .big);
+    std.mem.writeInt(u16, mdhd[32..34], ('d' - 0x60) << 10 | ('e' - 0x60) << 5 | ('u' - 0x60), .big);
+    var hdlr: [24]u8 = @splat(0);
+    @memcpy(hdlr[4..12], "mhlrsoun");
+    var alis: [24]u8 = @splat(0);
+    @memcpy(alis[4..12], "dhlralis");
+    const name = "Stereo";
+    const mdia = try testAtom(ar, "mdia", try std.mem.concat(ar, u8, &.{
+        try testAtom(ar, "mdhd", &mdhd),
+        try testAtom(ar, "elng", try full(ar, "de-CH\x00")),
+        try testAtom(ar, "hdlr", try std.mem.concat(ar, u8, &.{ &hdlr, &.{name.len}, name })),
+        try testAtom(ar, "minf", try testAtom(ar, "hdlr", try std.mem.concat(ar, u8, &.{ &alis, "\x18Apple Alias Data Handler" }))),
+    }));
+    const t = (try testRead(ar, try testFile(ar, try testAtom(ar, "trak", mdia)))).tracks[0];
+    try std.testing.expectEqualStrings("soun", &t.handler);
+    try std.testing.expectEqual(@as(?u32, 48_000), t.timescale);
+    try std.testing.expectEqualStrings("deu", &t.language.?);
+    try std.testing.expectEqualStrings("de-CH", t.extended_language.?);
+    try std.testing.expectEqualStrings("Stereo", t.handler_name.?);
+
+    // A Macintosh code (0, English), and `und`: no language.
+    try std.testing.expectEqual(null, language(0));
+    try std.testing.expectEqual(null, language(0x55c4));
+}
+
 test "mvhd's duration, in either version" {
     var v0: [20]u8 = @splat(0);
     std.mem.writeInt(u32, v0[12..16], 600, .big);
@@ -751,8 +861,8 @@ test "fuzz: any MP4 (a source's) is walked within it, in bounds" {
         try testAtom(ar, "covr", try testData(ar, 13, "\xff\xd8\xff\xe0JPEG")),
     });
     const built = try testFile(ar, try testUdta(ar, items, try testAtom(ar, "chpl", &.{ 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 'A' })));
-    var corpus: [3][]const u8 = undefined;
-    for (&corpus, [_][]const u8{ one_second, tagged, built }) |*c, in| {
+    var corpus: [4][]const u8 = undefined;
+    for (&corpus, [_][]const u8{ one_second, tagged, built, tracks }) |*c, in| {
         const seed = try ar.alloc(u8, 4 + in.len);
         std.mem.writeInt(u32, seed[0..4], @intCast(in.len), .little);
         @memcpy(seed[4..], in);
@@ -776,4 +886,6 @@ fn fuzzFile(_: void, smith: *std.testing.Smith) !void {
         if (i.value) |v| try std.testing.expect(v.len <= max_value and v.len == i.length);
     }
     for (info.chapters) |c| try std.testing.expect(std.unicode.utf8ValidateSlice(c.title));
+    for (info.tracks) |t| for ([_]?[]const u8{ t.name, t.handler_name, t.extended_language }) |text| if (text) |v|
+        try std.testing.expect(v.len > 0 and v.len <= max_track_text and std.mem.indexOfScalar(u8, v, 0) == null);
 }

@@ -9,7 +9,9 @@ const reach = freight.reach;
 const window = freight.window;
 const jpeg = @import("jpeg.zig");
 const itunes = @import("itunes.zig");
+const tracks = @import("tracks.zig");
 pub const Role = itunes.Role;
+pub const TrackKind = tracks.Kind;
 
 /// Where a cover's bytes are in the file, so any device can fetch them with
 /// one range request.
@@ -50,6 +52,8 @@ pub const Info = struct {
     rating: ?[]const u8 = null,
     /// `iTunMOVI`'s.
     credits: itunes.Credits = .{},
+    /// Its audio and subtitle tracks, a line each (tracks.zig).
+    tracks: std.EnumArray(tracks.Kind, []const u8) = .initFill(""),
 };
 
 /// The most of one text kept (a title, description, or the like): Freight
@@ -95,6 +99,7 @@ fn keep(arena: std.mem.Allocator, w: *window.Window, found: freight.mp4.Info) !I
     if (found.freeform("iTunMOVI")) |i| if (i.text()) |v| {
         info.credits = try itunes.credits(arena, v);
     };
+    info.tracks = try tracks.lines(arena, found.tracks);
     info.season = number(found, "tvsn");
     info.episode = number(found, "tves");
     if (found.cover) |c| {

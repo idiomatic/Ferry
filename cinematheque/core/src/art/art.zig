@@ -8,9 +8,11 @@
 //!   loads (`-` if its image isn't a JPEG they can be read from);
 //!   `description`, `genre`, `released`, `network`, and `rating`; a
 //!   movie's `artist` and credits (`directors`, `cast`, `producers`,
-//!   `screenwriters`, each its names a line).
+//!   `screenwriters`, each its names a line), and its `audio` and
+//!   `subtitles` tracks (tracks.zig, a line each).
 //! * on an item's key: `title` (an episode's), `description`, and
-//!   `duration` (milliseconds); an episode's `artist` and credits.
+//!   `duration` (milliseconds); an episode's `artist`, credits, and
+//!   tracks.
 //!
 //! A cover is a byte range of a file in a source, `<source> TAB
 //! <path> TAB <offset> TAB <length> TAB <stamp>`, where the stamp is what
@@ -132,8 +134,9 @@ pub const Job = struct {
 };
 
 /// What describing reads, by version: `r2`, an MP4's sort names too;
-/// `r3`, its credits, artist, and rating.
-const reads = "r3";
+/// `r3`, its credits, artist, and rating; `r4`, its audio and subtitle
+/// tracks.
+const reads = "r4";
 
 /// Marks a cover recorded as none from an MP4 once its title's other MP4s
 /// were tried (`Job.others`), so it isn't tried again until its file
@@ -545,7 +548,7 @@ pub const RunOptions = struct {
 pub const max_source_text = 16 << 20;
 
 /// The fields describing writes texts read from files to (`appendInfo`).
-const text_fields = [_][]const u8{ "genre", "network", "sort", "title", "description", "released", "rating", "artist", "directors", "cast", "producers", "screenwriters" };
+const text_fields = [_][]const u8{ "genre", "network", "sort", "title", "description", "released", "rating", "artist", "directors", "cast", "producers", "screenwriters", "audio", "subtitles" };
 
 /// The fields holding names, one a line (`artist` and the credits), as a
 /// command line shows them on one.
@@ -712,6 +715,11 @@ fn appendInfo(arena: std.mem.Allocator, writes: *std.ArrayList(Write), t: Target
     inline for (comptime std.enums.values(mp4.Role)) |role| {
         const names = info.credits.names.get(role);
         if (names.len > 0) try writes.append(arena, W{ .key = credited, .field = @tagName(role), .value = names });
+    }
+    // Its tracks, on what's credited: a movie's, or an episode's own.
+    inline for (comptime std.enums.values(mp4.TrackKind)) |kind| {
+        const lines = info.tracks.get(kind);
+        if (lines.len > 0) try writes.append(arena, W{ .key = credited, .field = @tagName(kind), .value = lines });
     }
     // What the title sorts as: a show's, from an episode; a movie's own.
     if (if (t.is_episode) info.sort_show else info.sort_name) |v| try writes.append(arena, W{ .key = t.title_key, .field = "sort", .value = v });
@@ -1341,6 +1349,33 @@ test "credits, an artist, and a rating: a movie's on its title, an episode's on 
     try std.testing.expectEqualStrings("Ridley Scott", (try field(fx, arena, "t/s/devs/-/e/s01e01", "directors")).?);
     // A file saying none of it: nothing written.
     for ([_][]const u8{ "rating", "cast", "directors", "artist" }) |name| try std.testing.expectEqual(null, try field(fx, arena, "t/m/brazil/1985", name));
+}
+
+test "audio and subtitle tracks: a movie's on its title, an episode's on it, a line each" {
+    const io = std.testing.io;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const served = try testkit.Served.start(arena, "");
+    defer served.stop();
+    // ffmpeg's: two sound tracks, named, and two subtitles, one named.
+    const file = @embedFile("testdata/tracks.mp4");
+    try served.tmp.dir.writeFile(io, .{ .sub_path = "Alien (1979).m4v", .data = file });
+    try served.tmp.dir.createDirPath(io, "Devs");
+    try served.tmp.dir.writeFile(io, .{ .sub_path = "Devs/Devs S01E01.m4v", .data = file });
+    const fx = try Fixture.open(io);
+    defer fx.close();
+    _ = try video.addSource(fx.c, served.url, .{});
+    const source = (try sources_.sources(freightOf(fx.c), arena))[0];
+    const crawled = try video.crawlSourceAfresh(fx.c, io, arena, &served.client, source, 1);
+    const c = [_]Crawled{.{ .source = source, .entries = crawled.entries }};
+    _ = try run(io, fx.c, arena, &served.client, (try plan(fx.c, arena, &c)).jobs, .{ .workers = 1 });
+    const reads_ = @import("ferry").testkit.internals.reads;
+    for ([_][]const u8{ "t/m/alien/1979", "t/s/devs/-/e/s01e01" }) |key| {
+        try std.testing.expectEqualStrings("en\tSurround 5.1\nfr\tCommentary", (try reads_.fieldValue(fx.replica(), arena, key, "audio")).?);
+        try std.testing.expectEqualStrings("en\t\nfr\tForced", (try reads_.fieldValue(fx.replica(), arena, key, "subtitles")).?);
+    }
+    try std.testing.expectEqual(null, try reads_.fieldValue(fx.replica(), arena, "t/s/devs/-", "audio"));
 }
 
 test "a season whose first MP4 has no cover takes another's, and one with none anywhere isn't read again" {

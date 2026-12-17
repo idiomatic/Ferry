@@ -7,13 +7,9 @@ import Foundation
 nonisolated struct Credit: Identifiable, Equatable {
     let field: String
     let names: [String]
-    var id: String { field }
-
     /// "Director" for one, "Directors" for more; "Cast" either way.
-    var label: String {
-        let (one, more) = Self.roles.first { $0.field == field }.map { ($0.one, $0.more) } ?? (field, field)
-        return names.count == 1 ? one : more
-    }
+    let label: String
+    var id: String { field }
 
     private static let roles: [(field: String, one: String, more: String)] = [
         ("artist", "Artist", "Artists"),
@@ -29,7 +25,7 @@ nonisolated struct Credit: Identifiable, Equatable {
     static func of(_ fields: [String: String]) -> [Credit] {
         let all = roles.compactMap { role in
             let names = (fields[role.field] ?? "").split(separator: "\n").map(String.init)
-            return names.isEmpty ? nil : Credit(field: role.field, names: names)
+            return names.isEmpty ? nil : Credit(field: role.field, names: names, label: names.count == 1 ? role.one : role.more)
         }
         guard let artist = all.first(where: { $0.field == "artist" }),
               let directors = all.first(where: { $0.field == "directors" }),
