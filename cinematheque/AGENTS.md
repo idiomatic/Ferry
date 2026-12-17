@@ -25,11 +25,7 @@ Ferry's [Lexicon](../ferry/AGENTS.md#lexicon) and Freight's ([its](../freight/AG
 
 ## Components
 
-* **One package** ([build.zig](build.zig)): the core and the command-line app, each its sources in a directory of its own; `zig build core` the core's library alone (the Apple apps' build phase), `zig build cli` the app alone.
-* [cli](cli/README.md): the command-line app, `cinematheque`, for macOS and Linux, and its web client.
-* [apple](apple/README.md): one SwiftUI app, `com.rbrian.cinematheque`, for macOS 15+, tvOS 18+, and iOS 18+ on iPhone and iPad (in all four orientations, for its multitasking), the iPad running the iPhone's interface, as what's said of the iPhone is said of it; on [FerryKit](../ferry/apple/FerryKit/README.md) and [FreightKit](../freight/apple/FreightKit/README.md), path dependencies.
-* [tools](tools/README.md): scripts beside the apps: code debt, the mock library, and screenshots.
-* [storefront](storefront/README.md): what's published at `idiomatic/Cinematheque`.
+* **One package** ([build.zig](build.zig)): the core and the command-line app, each its sources in a directory of its own; `zig build core` the core's library alone (the Apple apps' build phase), `zig build cli` the app alone; the Apple app, tools, and storefront beside it, as the map below says.
 
 ## Where it's specified
 
@@ -37,11 +33,11 @@ Each part's spec is beside its code; a change updates the doc here that specifie
 
 * **[core/README.md](core/README.md):** the core's layers; as Ferry's app; devices, refreshing, and failures; identity and membership; the library (keys, naming, qualities, progress, describing, covers, tiles, lists, views); sources, what a device keeps, serving, and discovery.
 * **[core/include/README.md](core/include/README.md):** the core's C interface: its promises, conventions, and every call.
-* **[cli/README.md](cli/README.md):** the command-line app's commands, usage, and version, and its web client.
-* **[apple/README.md](apple/README.md):** what every Apple player does (structure, titles, tiles, shelves, setup, playing, copies, VLC, sharing, Settings), building, sources, and Debugging; each platform's in its own: [macOS](apple/macOS/README.md), [iPhone](apple/iOS/README.md), [Apple TV](apple/tvOS/README.md).
+* **[cli/README.md](cli/README.md):** the command-line app, `cinematheque`, for macOS and Linux: its commands, usage, and version, and its web client.
+* **[apple/README.md](apple/README.md):** one SwiftUI app, `com.rbrian.cinematheque`, for macOS 15+, tvOS 18+, and iOS 18+ on iPhone and iPad (in all four orientations, for its multitasking; the iPad running the iPhone's interface, as what's said of the iPhone is said of it), on [FerryKit](../ferry/apple/FerryKit/README.md) and [FreightKit](../freight/apple/FreightKit/README.md), path dependencies: what every Apple player does (structure, titles, tiles, shelves, setup, playing, copies, VLC, sharing, Settings), building, sources, and Debugging; each platform's in its own: [macOS](apple/macOS/README.md), [iPhone](apple/iOS/README.md), [Apple TV](apple/tvOS/README.md).
 * **[SECURITY.md](SECURITY.md):** who's trusted, each parser's bounds and fuzz target, and what others can grow.
 * **[ARCHITECTURE.md](ARCHITECTURE.md):** keys and fields, the network, building, versions, platforms, releases, CI, and measurements.
-* **[storefront/README.md](storefront/README.md)**, **[tools/README.md](tools/README.md):** what's published; the mock library and screenshots.
+* **[storefront/README.md](storefront/README.md)**, **[tools/README.md](tools/README.md):** what's published at `idiomatic/Cinematheque`; scripts beside the apps: code debt, the mock library, and screenshots.
 
 ## Trust
 
@@ -54,8 +50,8 @@ Ferry's and Freight's hold; Cinematheque's additions are [SECURITY.md](SECURITY.
 ## Implementation
 
 Ferry's rules ([its AGENTS.md](../ferry/AGENTS.md#implementation)) hold for the core and command-line app. Cinematheque's:
-* Only SQLite's disk I/O and the system's name lookup block outside `Io` (copy racing looks names up through DNS-SD on Apple platforms).
-* The apps' debug builds build the core in Debug, Ferry connecting around Zig 0.17.1's panic there.
+* **Blocking:** only SQLite's disk I/O and the system's name lookup block outside `Io` (copy racing looks names up through DNS-SD on Apple platforms).
+* **Debug builds:** the apps' debug builds build the core in Debug, Ferry connecting around Zig 0.17.1's panic there.
 * **Tests:** the package's (`zig build test` here), the app's logic's ([Shared/Logic](apple/Cinematheque/Shared/Logic/PlayOn.swift), by [CinemathequeTests](apple/CinemathequeTests/Package.swift)), [cli/test.sh](cli/test.sh) (devices end to end), and screenshots on the mock library ([screenshots.sh](tools/screenshots.sh); [fast loop](tools/README.md#options-for-a-fast-loop)). Scripts use only `Mockup …` simulators, which run the mock library; `Production …` ones and real devices are the developer's ([Agent hazards](../AGENTS.md#agent-hazards)).
 
 ## Practice

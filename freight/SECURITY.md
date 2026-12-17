@@ -9,8 +9,8 @@ Ferry's ([its SECURITY.md](../ferry/SECURITY.md#whos-trusted)) holds; Freight ad
 * **Trusted:** this device's own sources and folders, and its own writes, so only it reaches its own network; members' devices, for sources' settings by their owners.
 * **Not trusted, and bounded:**
   * **URLs written by other devices:** any member's source at this device's own network refused (`OwnNetwork`, at the address connected to); a device's own source filed by it alone, its `url` matching its ID, `managed` from its writer.
-  * **Sources' listings and files:** names, entries, a listing's 2 minutes and 64 MiB, a crawl's 1 GiB, its listings in flight 64 MiB at once, and 3 redirects within the origin, as Crawls says; downloads never past their size, within their folder, of the size planned; files read as Files read bounds them.
-  * **Requests to folders served:** anyone's, by a host no other site can take, then the app's policy (Who may read, and its Limit); nothing hidden, nothing a crawl wouldn't take; a refusal closing its connection.
+  * **Sources' listings and files:** names, entries, a listing's 2 minutes and 64 MiB, a crawl's 1 GiB, its listings in flight 64 MiB at once, and 3 redirects within the origin, as [Crawls](src/README.md#crawls) says; downloads never past their size, within their folder, of the size planned; files read as [Files read](src/README.md#files-read) bounds them.
+  * **Requests to folders served:** anyone's, by a host no other site can take, then the app's policy ([Folders served](src/README.md#folders-served)' Who may read, and its Limit); nothing hidden, nothing a crawl wouldn't take; a refusal closing its connection.
 * **Unresolved:** none.
 
 ## Reporting a vulnerability

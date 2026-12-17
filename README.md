@@ -41,7 +41,7 @@ The Apple apps build in Xcode: open [Ferry.xcworkspace](Ferry.xcworkspace) to wo
 
 ## How the repository is laid out
 
-Every part is shaped alike: its `AGENTS.md` specifies what's built, its `README.md` explains it, its `DEVELOPMENT.md` holds plans and open findings, its `CHANGELOG.md` records changes, and its `SECURITY.md` lists what it parses from others and how each parser is bounded and fuzzed. Code is in `src/` and `include/` for Zig, `apple/` for Swift, and `tools/` for scripts.
+Every part is shaped alike: its `AGENTS.md` maps where each part is specified (in READMEs beside the code, `ARCHITECTURE.md`, and `SECURITY.md`), its `README.md` explains it, its `DEVELOPMENT.md` holds plans and open findings, its `CHANGELOG.md` records changes, and its `SECURITY.md` lists what it parses from others and how each parser is bounded and fuzzed. Code is in `src/` and `include/` for Zig, `apple/` for Swift, and `tools/` for scripts.
 
 * [AGENTS.md](AGENTS.md) holds the rules common to every part: how parts depend on each other, CI, versions and tags, storefronts, and what an agent may touch.
 * [DEVELOPMENT.md](DEVELOPMENT.md) holds the monorepo's own plans, findings, and the routine tasks (reviews, audits, fuzzing, screenshots) with when each was last done.

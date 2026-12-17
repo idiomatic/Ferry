@@ -4,7 +4,7 @@ The players for Apple devices, in SwiftUI, on the [core](../core/README.md) thro
 
 ## What they do
 
-How they're built is in [apple/README.md](#in-detail).
+How they're built is [below](#in-detail).
 
 * **Structure:** one multiplatform app (a shared model, playback, title presentation, shelves, and setup, each platform's browser apart); one target, whose build phase links the core as one object exporting only the C interface; on tvOS, the Top Shelf extension.
 * **Version answered:** `app` as `macOS app`, `tvOS app`, or `iOS app`, as two on one computer can't otherwise be told apart.
@@ -89,35 +89,7 @@ Shared, by area ([Shared](Cinematheque/Shared)):
   * [SourceSettings.swift](Cinematheque/Shared/Settings/SourceSettings.swift): a source's quality setting (`SourceQualityPicker`) and its unavailable folders (`UnavailableFolders`); how its last crawl here went, as every platform's row says it (`Source.status`, `statusText`, `WarningSymbol`); and when this device last refreshed (`Library.updatedText`, `RefreshStatus`, current each minute by a `TimelineView`). Servers are added by `Library.addServer`, everywhere.
   * [SettingsPages.swift](Cinematheque/Shared/Settings/SettingsPages.swift), the iPhone's and Apple TV's Settings: `SettingsView`, the root, and its pages (People, `PersonPage`, Your Devices, `DevicePage`, Sources, `SourcePage`, `AddServerPage`), People and Your Devices ending with `NewDevices`, you and this device first, each renamed on its own page. Each page is drawn as its platform's, by [SettingsRows.swift](Cinematheque/Shared/Settings/SettingsRows.swift): `SettingsForm`, `SettingsSection` (its footer the Apple TV's explanation of its rows), `explained`, `RowLabel`, `ValueRow`, `SettingsLink`, `ChoiceRow`, `TextRow` (`TextInput`), and `NameField`.
 
-macOS:
-
-* [Browser+macOS.swift](Cinematheque/macOS/Browser+macOS.swift): `Browser`, the sidebar beside `CoverGrid`, the toolbar, and list naming (`ListRow`), its body in parts each type-checked alone (`grid`, `publishing`, `gridToolbar`), as one chain of two dozen modifiers was the slowest expression to compile; see [In detail](macOS/README.md#in-detail).
-* [CoverGrid+macOS.swift](Cinematheque/macOS/CoverGrid+macOS.swift): `CoverGrid`, its bands and keys, and `TileView`.
-* [Commands+macOS.swift](Cinematheque/macOS/Commands+macOS.swift): the menu commands (`ListCommands`, `NewListCommand`, `GroupCommand`, `SortCommand`, `FindCommand`), the `WindowAction`s and `WindowRequests` they reach the focused window by, and search's `SearchField`.
-* [InspectorView.swift](Cinematheque/macOS/InspectorView.swift): the inspector (`SeriesInspectorView` for a series); `qualityPicker`; `MovieDownload` (a movie's FreightKit `PageDownload`, Delete Download its menu's); `SeasonDownload` (a season's FreightKit `PageDownloadChooser`, its sizes `SeasonSizes`, Delete or Cancel Season's Downloads among its choices); `FactsMenu` (either's ⋯); FreightKit's `DownloadGauge`, `DownloadMark`, and the menus (`DownloadMenuItems`, `PlaceItems`, `DownloadSection`, a movie tile's too). Items described on demand are counted in `Library.described`, apart from `revision`, so download sizes, worked out on the main thread, aren't redone per episode.
-* [PlayerView.swift](Cinematheque/macOS/PlayerView.swift): `WindowPlayer` (in the library's window) and `PlayerView` (a window of its own, opened only for something to play: its window group's File › New Player Window removed, `commandsRemoved()`), chosen by `PlayAction` (the `play` environment value) by ⌘; `KeyedPlayerView`; `PlayingBar`, `PlayingBack`, and `ItemPlace`, the library's toolbar while it plays.
-* [StatusBar.swift](Cinematheque/macOS/StatusBar.swift): what FerryKit's status bar says below the grid (`StatusLine.library`: the shelf's counts, a long operation's progress, or what went wrong; the bar, fixed as Finder's, FerryKit's), and `ProblemBar`, what went wrong along a window's foot (Settings'), shown in one window at a time: `said`, else `problem`, neither dismissed.
-* [Settings](Cinematheque/macOS/Settings), a file to a pane:
-  * [ManageView.swift](Cinematheque/macOS/Settings/ManageView.swift): the tabs, FerryKit's `PeoplePane` and `DevicesPane`, FreightKit's `SourcesPane` (above its list, `FolderSharingSection`, video's own) and `DownloadsPane`.
-  * [SourcesPane.swift](Cinematheque/macOS/Settings/SourcesPane.swift): `Library` as FreightKit's `SourcesModel`, a source's sheet's settings video's own (`VideoSourceSettings`: quality and names to skip; its unavailable folders), and `LookingSection` (Look for videos, Refresh Library); `Library.overlap` refuses overlapping folders.
-  * [DownloadsPane.swift](Cinematheque/macOS/Settings/DownloadsPane.swift): `DownloadsSettings`, FreightKit's pane given `DownloadRow.all`, which groups `Library.downloads`' items (held, this Mac's files, wanted, and a series' choice's `ahead`) by tile, sizing what's coming by `downloadSizes`. Return or a double click sets `Library.revealing`, which the library's window answers, showing the tile on Downloaded, in front. Only copies are confirmed by `confirmsDeletingDownloads` (in [InspectorView.swift](Cinematheque/macOS/InspectorView.swift)), which the inspector and this pane both attach, each answering its own window's `WindowRequests`.
-
-iPhone:
-
-* [Browser+iOS.swift](Cinematheque/iOS/Browser+iOS.swift): `Browser`: tabs, a shelf's each (`ShelfPage`), each a navigation stack, Home's top linking to Watched; `Carousel` (covers 150 points high, `CoverImage`'s `shaped`); `CoverGrid`; the Series tab's `JustifiedGrid`, rows of one height scaled to fill, from shapes known before covers load (`CoverImage.shape(thumb:)`); `TileCover` over `UnderCover`'s `PosterName`. A list's page is renamed by `navigationTitle` bound to its name, `RenameButton` in its `toolbarTitleMenu` beside Share and Delete; New List… from a title's Lists menu is a sheet (`ListNameSheet`), as a menu holds no field. A series' page puts its whole name in the bar once scrolled past. Setup is `SetupForm`, filling the screen.
-* [Settings+iOS.swift](Cinematheque/iOS/Settings+iOS.swift): `SettingsSheet`, the shared pages in a sheet's stack.
-* [PhonePlayer.swift](Cinematheque/iOS/PhonePlayer.swift): `PlaysFullScreen`, playing in AVKit's player inline in a full-screen cover of its own (`FadingIn` and `Curtain`), its close button lowering the curtain first.
-
-Apple TV:
-
-* [Keys.swift](Cinematheque/tvOS/Keys.swift): the seeds (`identity`, `user`, `library`) in the Keychain.
-* [SetupFlow+tvOS.swift](Cinematheque/tvOS/SetupFlow+tvOS.swift): `SetupFlow`, a screen a step; `PairingStep`.
-* [Browser+tvOS.swift](Cinematheque/tvOS/Browser+tvOS.swift): `Browser`: `HomeView`, `Sections`, `Row`, `ShelfPage`, `ShelfGrid` (its Sort menu at its heading's end), `PosterGrid`, `SeasonsView`, `ListPage`, search, and refresh status. A tile's Play/Pause plays over the whole stack by the environment's `playNow`, the root's `PlaysFullScreen` its player.
-* [Settings+tvOS.swift](Cinematheque/tvOS/Settings+tvOS.swift): Settings' shell (`SettingsPage`, its focused row's `Explanation`; `ValueLabel`, `ChoicePage`, `KeyboardField`, `SpareHeight`).
-* [TitleViews.swift](Cinematheque/tvOS/TitleViews.swift): what a title's page has only here (`Neighbors`, `Backdrop`), and a placeholder's page (`WantedPage`).
-* [TVPlayer.swift](Cinematheque/tvOS/TVPlayer.swift): the session full screen in `AVPlayerViewController`; see [Playing](tvOS/README.md#in-detail).
-* [TopShelfPublisher.swift](Cinematheque/tvOS/TopShelfPublisher.swift): writes `Library/Caches/CinemathequeTopShelf/content.json` and a JPEG per cover to the app group's container (named by its location's hash, unlisted ones deleted; a missing cover shown as the title showed before, else rendered as `CoverImage`'s placeholder, so the Top Shelf shows no dots), two seconds after the library last changed, unless what it shows (titles, names, covers) is as last published whole, telling tvOS only when it differs, cleared on leaving; drawing is laid out on the main thread, encoded and written off it. It also handles `cinematheque://title?tile=…`, once the library has the title.
-* [CinemathequeTopShelf/ContentProvider.swift](CinemathequeTopShelf/ContentProvider.swift): the Top Shelf extension, its own target (`CinemathequeTopShelf`, `com.rbrian.cinematheque.CinemathequeTopShelf`), embedded on tvOS only (dependency and embedding filtered to `tvos` in [project.xcproj](Cinematheque.xcodeproj/project.xcproj)): it reads that file into sectioned content, posters for movies, squares for seasons. The app group is in [Cinematheque.entitlements](Cinematheque.entitlements) (tvOS only) and [CinemathequeTopShelf.entitlements](CinemathequeTopShelf.entitlements).
+Each platform's own are in its README: [macOS](macOS/README.md#sources), [iPhone](iOS/README.md#sources), [Apple TV](tvOS/README.md#sources).
 
 ## In detail
 
@@ -146,4 +118,4 @@ Screenshots come from a macOS VM, run by terrarium, ephemeral, from the `ferry-m
 ## Debugging
 
 * The apps log under `com.rbrian.cinematheque`: playback steps' times (`playback`); each Top Shelf written (`topshelf`); each sync's exchanges that changed something (`sync`); and each crawl's sources and describing (`crawl`).
-* Debug builds take launch options (`open --env` in a VM; `SIMCTL_CHILD_`-prefixed in simulators): `CINEMATHEQUE_DATA` (on tvOS, the Keychain untouched), `CINEMATHEQUE_SELECT` (a tile or series to open), `CINEMATHEQUE_TAB` (a tab, section, or setup's `join`), and `CINEMATHEQUE_APPEARANCE` (`dark` or `light`). Any build: `CINEMATHEQUE_DNSSD` (see Discovery) and `CINEMATHEQUE_DOWNLOAD_FLOOR` (Freight's free-space floor). `zig build run-mac` and `run-sim` ([apple-run.zig](../../tools/apple-run.zig)) run them; agents run neither.
+* Debug builds take launch options (`open --env` in a VM; `SIMCTL_CHILD_`-prefixed in simulators): `CINEMATHEQUE_DATA` (on tvOS, the Keychain untouched), `CINEMATHEQUE_SELECT` (a tile or series to open), `CINEMATHEQUE_TAB` (a tab, section, or setup's `join`), and `CINEMATHEQUE_APPEARANCE` (`dark` or `light`). Any build: `CINEMATHEQUE_DNSSD` (see [Discovery](../core/README.md#sources)) and `CINEMATHEQUE_DOWNLOAD_FLOOR` (Freight's free-space floor). `zig build run-mac` and `run-sim` ([apple-run.zig](../../tools/apple-run.zig)) run them; agents run neither.

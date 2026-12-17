@@ -1,12 +1,12 @@
 # Development
 
-Unbuilt work and open questions for Freight (accepted limits are [AGENTS.md](AGENTS.md)'s `Limit:` lines); each moves into [AGENTS.md](AGENTS.md) when it ships. Its routine tasks are in [the monorepo's Routine table](../DEVELOPMENT.md#routine).
+Unbuilt work and open questions for Freight (accepted limits are the `Limit:` lines in the docs [AGENTS.md](AGENTS.md) maps); each moves into those docs when it ships. Its routine tasks are in [the monorepo's Routine table](../DEVELOPMENT.md#routine).
 
 ## Findings
 
 From the code review and security audit of 2026-12-03 (since `e287964`), by severity; each to fix, or to accept as a `Limit:` where it applies.
 
-* **Medium: the crawl budget counts a listing about twice:** [crawl.zig:505](src/crawl.zig:505)'s `Lease.alloc` counts a growing buffer's new allocation while its old one is still counted, and its spare capacity, so a listing alone is refused past about 25 MiB of the 64 MiB budget, fetched again alone, and may hold about 96 MiB, not the 64 MiB AGENTS.md says. Count bytes read, not capacity, with a test that fails on the double count.
+* **Medium: the crawl budget counts a listing about twice:** [crawl.zig:505](src/crawl.zig:505)'s `Lease.alloc` counts a growing buffer's new allocation while its old one is still counted, and its spare capacity, so a listing alone is refused past about 25 MiB of the 64 MiB budget, fetched again alone, and may hold about 96 MiB, not the 64 MiB [Crawls](src/README.md#crawls) says. Count bytes read, not capacity, with a test that fails on the double count.
 * **Medium: a folder whose volume can't be checked is recorded as local:** [volumes.zig:64](src/volumes.zig:64)'s `onNetwork` is false when `statfs` fails (a share not mounted as the server opens), and [sources.zig:567](src/sources.zig:567)'s `onDisk` takes this device's sources as on disk while `folders/network` is missing or stale, so a NAS's items stop downloading. Record local folders positively, treat unknown as not on disk, and record again as volumes change.
 * **Medium: a hung share can freeze `freight_serve` and `freight_set_folders`:** [volumes.zig:67](src/volumes.zig:67)'s `statfs` blocks on an unresponsive mount, on the collection's thread (inferred); read flags from `getfsstat(MNT_NOWAIT)` as the same file does elsewhere.
 * **Low: `freight_set_folders` writes the collection, its thread unsaid:** [freight.h:335](include/freight.h:335); say "on the collection's thread", as `freight_serve` does.

@@ -13,15 +13,7 @@ How Ferry is put together: its components and layers, what an app gives it, and 
   * `cresult`, for an app's own C interface beside Ferry's, as Ferry's and Freight's use it: results made and freed by `ferry_free`, errors numbered as the header's (`Code`, `codeOf`) and told by `ferry_set_error`, and C's arguments and strings taken and given;
   * `cli`, an app's command line: its frame and Ferry's commands ([Command line](src/cli/README.md)).
 
-  Its files by layer:
-  * [app](src/app/app.zig): an app, its strings, content types, owned keys, service type, suite name, and IDs, and the sample tests use.
-  * [replica](src/replica/replica.zig): operations, clocks, Merkle batches, sync frames, SQLite, a replica's reads ([reads.zig](src/replica/reads.zig)), and a suite's apps keeping a membership in common ([common_dir.zig](src/replica/common_dir.zig)).
-  * [library](src/library/store.zig): a device's store, the split's migration, keys (lists' among them, as admission takes them), names, lists, models, paired browsers, and pairing's code and secrets.
-  * [net](src/net/sync.zig): sync and its sessions, discovery, hosting and serving, requests to other hosts and their deadlines, Ferry's routes, libraries in common, links, pairing, URLs (percent-encoding, origins, and what lies within one), and the web's checks.
-  * [api](src/api/api.zig): the API in Zig (a suite and a collection, each in a file of its own) and in C ([capi.zig](src/api/capi.zig)), results, and progress.
-  * [cli](src/cli/cli.zig): an app's command line, on the API: its frame, and Ferry's commands ([commands.zig](src/cli/commands.zig)).
-
-  **Layers:** a file imports its own layer's and lower ones', app, replica, library, net, api, then cli, lowest first, with four leaves lowest ([cancel.zig](src/net/cancel.zig), [keys.zig](src/library/keys.zig), [progress.zig](src/api/progress.zig), and [shown.zig](src/shown.zig), text from others shown safely, which the server's log and the command line share); [root.zig](src/root.zig) and [testkit.zig](src/testkit.zig) outside them, as [tools/layers.zig](../tools/layers.zig) declares and `zig build check` enforces, with no known exception.
+  **Layers:** its files' are [README.md](README.md#modules)'s Modules (each a directory of [src](src), its first row bold); a file imports its own layer's and lower ones', app, replica, library, net, api, then cli, lowest first, with four leaves lowest ([cancel.zig](src/net/cancel.zig), [keys.zig](src/library/keys.zig), [progress.zig](src/api/progress.zig), and [shown.zig](src/shown.zig), text from others shown safely, which the server's log and the command line share); [root.zig](src/root.zig) and [testkit.zig](src/testkit.zig) outside them, as [tools/layers.zig](../tools/layers.zig) declares and `zig build check` enforces, with no known exception.
 * **Freight** ([its AGENTS.md](../freight/AGENTS.md)): module `freight`, beside Ferry, on its API alone.
 * **FerryKit** ([apple/FerryKit](apple/FerryKit/README.md)): the Swift package every Apple app on Ferry shares, as [FerryKit](apple/FerryKit/README.md) says; it declares no type named `Ferry`.
 

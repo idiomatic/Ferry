@@ -1,6 +1,6 @@
 # Command-line app
 
-`phonotheque`, for macOS and Linux, on the [core](../core/README.md): a library's sources crawled, its books listed, and tracks read on their own, beside Ferry's and Freight's commands (people, devices, pairing, syncing, sources, downloads, and serving folders), shared with Cinematheque's command-line app; `phonotheque -h` lists them all, and [main.zig](src/main.zig) registers them. Its data directory is `--data DIR`, else `$PHONOTHEQUE_DATA`, else the platform's (`~/Library/Application Support/Phonotheque` on macOS), the Mac app's too.
+`phonotheque`, for macOS and Linux, on the [core](../core/README.md): a library's sources crawled, its books listed, and tracks read on their own, beside Ferry's and Freight's commands (people, devices, pairing, syncing, sources, downloads, and serving folders), shared with Cinematheque's command-line app. Its data directory is `--data DIR`, else `$PHONOTHEQUE_DATA`, else the platform's (`~/Library/Application Support/Phonotheque` on macOS), the Mac app's too.
 
 ```
 zig build

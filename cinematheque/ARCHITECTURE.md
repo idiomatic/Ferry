@@ -1,6 +1,6 @@
 # Architecture
 
-What Cinematheque keeps in a library, what its devices answer on the network, and how it's built. How a library is made of operations, how devices sign, merge, and sync them, and how they pair and serve are [Ferry](../ferry/AGENTS.md)'s (and its [CONTRACT.md](../ferry/CONTRACT.md)); sources, copies, crawls, and folders served are [Freight](../freight/AGENTS.md)'s. [AGENTS.md](AGENTS.md) states Cinematheque's requirements; the code has the final word.
+What Cinematheque keeps in a library, what its devices answer on the network, and how it's built. How a library is made of operations, how devices sign, merge, and sync them, and how they pair and serve are [Ferry](../ferry/AGENTS.md)'s (and its [CONTRACT.md](../ferry/CONTRACT.md)); sources, copies, crawls, and folders served are [Freight](../freight/AGENTS.md)'s. The docs [AGENTS.md](AGENTS.md) maps state Cinematheque's requirements; the code has the final word.
 
 ## Keys and fields
 

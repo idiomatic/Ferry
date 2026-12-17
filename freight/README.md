@@ -13,6 +13,8 @@ zig build test
 
 ## Modules
 
+Freight, module `freight` ([root.zig](src/root.zig)), its files, in the layers [ARCHITECTURE.md](ARCHITECTURE.md#package) gives.
+
 | Module | What it does |
 |---|---|
 | [app](src/app.zig) | What an app gives Freight (its device scheme, which sources' IDs hash), and `Freight`, a collection with it, which what resolves or adds sources takes (in C, `freight_attach`) |

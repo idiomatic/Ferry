@@ -1,8 +1,8 @@
 # FerryKit
 
-The Swift package every Apple app on Ferry shares, specified [below](#what-it-offers): Ferry's records in Swift, this device as Ferry describes it, and the views every app shows of its library (the Mac's People and Devices panes and their lists, its status bar, its sidebar's section header, pairing by code, confirmations), for whichever app. An app gives it its model of the library (`LibraryModel`) and its words for what it holds (`LibraryWords`); FerryKit reads no C, so the app reads Ferry's interface itself and hands it the types here. What's planned is in [DEVELOPMENT.md](../../DEVELOPMENT.md#ferrykit).
+The Swift package every Apple app on Ferry shares, specified [below](#what-it-offers): Ferry's records in Swift, this device as Ferry describes it, and the views every app shows of its library (the Mac's People and Devices panes and their lists, its status bar, its sidebar's section header, pairing by code, confirmations), for whichever app. What's planned is in [DEVELOPMENT.md](../../DEVELOPMENT.md#ferrykit).
 
-It's a directory of its own under `apple/`, as SwiftPM names a local package by its directory: FreightKit, beside it in Freight's `apple/`, depends on it by path, and an app's Xcode project takes both.
+FreightKit, beside it in Freight's `apple/`, depends on it by path, and an app's Xcode project takes both.
 
 * [Models.swift](Sources/FerryKit/Models.swift): `Member`, `Device`, `NearbyDevice`, and `Whose`.
 * [ThisDevice.swift](Sources/FerryKit/ThisDevice.swift): this device's name, class, model, and kind.
@@ -23,7 +23,7 @@ Its views build for macOS, iOS, and tvOS, the Mac's alone in `#if os(macOS)`; th
 
 ## What it offers
 
-The Swift package ([apple/FerryKit](README.md), its own directory, as SwiftPM names a local package by its directory's name), for macOS 15, iOS 18, and tvOS 18, which apps take as a path dependency; Swift alone, importing no C, so an app reads Ferry's C interface itself and hands FerryKit its types. It names no app or content type: what differs comes through `LibraryModel` and `LibraryWords`.
+For macOS 15, iOS 18, and tvOS 18, which apps take as a path dependency, a directory of its own under `apple/`, as SwiftPM names a local package by its directory's name; Swift alone, importing no C, so an app reads Ferry's C interface itself and hands FerryKit its types. It names no app or content type: what differs comes through its model of the library (`LibraryModel`) and its words for what it holds (`LibraryWords`).
 
 * **Types:** Ferry's records in Swift (`Member`, `Device` with its `Form` and symbol, `NearbyDevice` with its `Relation`; their raw values the C enums'), `Whose` (yours, someone new's), `ThisDevice` (this device's name until set, class, model, and what a person calls it, "Mac"), an app's `Identity` (its app group, `group.` and more), and `ByteCount`.
 * **`LibraryModel`:** an app's observable model of its library, as the views act on it: members, devices, other devices' count, words, naming (yourself, a device), removing (a device or a member, once confirmed, as each comes back only by joining again), devices nearby, pairing by code as `Whose`, and leaving.

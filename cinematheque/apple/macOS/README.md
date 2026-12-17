@@ -1,6 +1,6 @@
 # macOS player
 
-The Mac's player ([its code](../Cinematheque/macOS)): what it does, then how. What every Apple player does is [apple/README.md](../README.md#what-they-do)'s; the iPhone's and Apple TV's are beside this one ([iOS](../iOS/README.md), [tvOS](../tvOS/README.md)).
+The Mac's player ([its code](../Cinematheque/macOS)): what it does, its sources, then how. What every Apple player does is [apple/README.md](../README.md#what-they-do)'s; the iPhone's and Apple TV's are beside this one ([iOS](../iOS/README.md), [tvOS](../tvOS/README.md)).
 
 ## What it does
 
@@ -26,7 +26,20 @@ The Mac's player ([its code](../Cinematheque/macOS)): what it does, then how. Wh
 * **Refreshing:** File › Refresh Library (⌘R), its ⌥ alternate Refresh Library Fully (⌘⌥R); then Get Episode Details (Stop Getting… while it runs). At launch, the app shares, syncs (Ferry then naming the device if need be), then crawls, syncing before writing anything, so a device whose replica was lost learns its writes back first.
 * **Status bar,** FerryKit's ([FerryKit's README](../../../ferry/apple/FerryKit/README.md)), fixed below the grid, as Finder's, hidden until View › Show Status Bar (⌘/) slides it up (disabled in a player's window): counts or what went wrong (see Modelessness); what's running, with progress, else the sweep of episodes.
 * **Tooltips:** short fragments without a period, saying only what the control and text don't.
-* **Modelessness:** no alert nobody asked for. Confirmed first only: removing someone or one of your devices, leaving, forgetting what's watched, and deleting the only copy. What goes wrong (see Failures) shows once, along Settings' foot while it's the key window, else in the status bar, in words, nothing to dismiss: what an action came to for a few seconds, what stays wrong until its kind next succeeds or the library changes.
+* **Modelessness:** no alert nobody asked for. Confirmed first only: removing someone or one of your devices, leaving, forgetting what's watched, and deleting the only copy. What goes wrong (see [Failures](../../core/README.md#devices)) shows once, along Settings' foot while it's the key window, else in the status bar, in words, nothing to dismiss: what an action came to for a few seconds, what stays wrong until its kind next succeeds or the library changes.
+
+## Sources
+
+* [Browser+macOS.swift](../Cinematheque/macOS/Browser+macOS.swift): `Browser`, the sidebar beside `CoverGrid`, the toolbar, and list naming (`ListRow`), its body in parts each type-checked alone (`grid`, `publishing`, `gridToolbar`), as one chain of two dozen modifiers was the slowest expression to compile; see [In detail](#in-detail).
+* [CoverGrid+macOS.swift](../Cinematheque/macOS/CoverGrid+macOS.swift): `CoverGrid`, its bands and keys, and `TileView`.
+* [Commands+macOS.swift](../Cinematheque/macOS/Commands+macOS.swift): the menu commands (`ListCommands`, `NewListCommand`, `GroupCommand`, `SortCommand`, `FindCommand`), the `WindowAction`s and `WindowRequests` they reach the focused window by, and search's `SearchField`.
+* [InspectorView.swift](../Cinematheque/macOS/InspectorView.swift): the inspector (`SeriesInspectorView` for a series); `qualityPicker`; `MovieDownload` (a movie's FreightKit `PageDownload`, Delete Download its menu's); `SeasonDownload` (a season's FreightKit `PageDownloadChooser`, its sizes `SeasonSizes`, Delete or Cancel Season's Downloads among its choices); `FactsMenu` (either's ⋯); FreightKit's `DownloadGauge`, `DownloadMark`, and the menus (`DownloadMenuItems`, `PlaceItems`, `DownloadSection`, a movie tile's too). Items described on demand are counted in `Library.described`, apart from `revision`, so download sizes, worked out on the main thread, aren't redone per episode.
+* [PlayerView.swift](../Cinematheque/macOS/PlayerView.swift): `WindowPlayer` (in the library's window) and `PlayerView` (a window of its own, opened only for something to play: its window group's File › New Player Window removed, `commandsRemoved()`), chosen by `PlayAction` (the `play` environment value) by ⌘; `KeyedPlayerView`; `PlayingBar`, `PlayingBack`, and `ItemPlace`, the library's toolbar while it plays.
+* [StatusBar.swift](../Cinematheque/macOS/StatusBar.swift): what FerryKit's status bar says below the grid (`StatusLine.library`: the shelf's counts, a long operation's progress, or what went wrong; the bar, fixed as Finder's, FerryKit's), and `ProblemBar`, what went wrong along a window's foot (Settings'), shown in one window at a time: `said`, else `problem`, neither dismissed.
+* [Settings](../Cinematheque/macOS/Settings), a file to a pane:
+  * [ManageView.swift](../Cinematheque/macOS/Settings/ManageView.swift): the tabs, FerryKit's `PeoplePane` and `DevicesPane`, FreightKit's `SourcesPane` (above its list, `FolderSharingSection`, video's own) and `DownloadsPane`.
+  * [SourcesPane.swift](../Cinematheque/macOS/Settings/SourcesPane.swift): `Library` as FreightKit's `SourcesModel`, a source's sheet's settings video's own (`VideoSourceSettings`: quality and names to skip; its unavailable folders), and `LookingSection` (Look for videos, Refresh Library); `Library.overlap` refuses overlapping folders.
+  * [DownloadsPane.swift](../Cinematheque/macOS/Settings/DownloadsPane.swift): `DownloadsSettings`, FreightKit's pane given `DownloadRow.all`, which groups `Library.downloads`' items (held, this Mac's files, wanted, and a series' choice's `ahead`) by tile, sizing what's coming by `downloadSizes`. Return or a double click sets `Library.revealing`, which the library's window answers, showing the tile on Downloaded, in front. Only copies are confirmed by `confirmsDeletingDownloads` (in [InspectorView.swift](../Cinematheque/macOS/InspectorView.swift)), which the inspector and this pane both attach, each answering its own window's `WindowRequests`.
 
 ## In detail
 

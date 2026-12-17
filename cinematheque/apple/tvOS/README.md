@@ -1,6 +1,6 @@
 # Apple TV player
 
-The Apple TV's player and its Top Shelf ([its code](../Cinematheque/tvOS), [the extension's](../CinemathequeTopShelf)): what it does, then how. What every Apple player does is [apple/README.md](../README.md#what-they-do)'s; the Mac's and iPhone's are beside this one ([macOS](../macOS/README.md), [iOS](../iOS/README.md)).
+The Apple TV's player and its Top Shelf ([its code](../Cinematheque/tvOS), [the extension's](../CinemathequeTopShelf)): what it does, its sources, then how. What every Apple player does is [apple/README.md](../README.md#what-they-do)'s; the Mac's and iPhone's are beside this one ([macOS](../macOS/README.md), [iOS](../iOS/README.md)).
 
 ## What it does
 
@@ -16,6 +16,17 @@ The Apple TV's player and its Top Shelf ([its code](../Cinematheque/tvOS), [the 
 * **Top Shelf:** Continue Watching, then each list (a dozen each), with covers or the app's drawn stand-ins, written to the app group's `Library/Caches/CinemathequeTopShelf` (`group.com.rbrian.cinematheque`), which its extension (`CinemathequeTopShelf`) reads, at once with covers at hand (else what each title showed before, else stand-ins), then again as the rest arrive; nothing when what it shows is unchanged. An item opens its title's page (`cinematheque://title?tile=…`), presented over the app without a transition, Back closing it; with Play/Pause (`&play=1`), it plays at once, the page black beneath until left.
 * **Pages:** over a blurred backdrop of its cover: the cover in its own shape, the series' name and season's, the seasons before and after as buttons in its top corner ("‹ Season 6", "Season 8 ›"), moving in place; Play or Resume focused first (details read off the main thread, focused as they come), Start Over, Quality, Lists and watched mark; then versions or episodes. The quality is the best it plays (MP4, MOV, M4V; up to 2160p on a 4K display, else 1080p) unless one's chosen.
 * **Playing:** full screen in the system's player, UIKit's large white spinner centered on black until it shows; its picture fades in once the display has switched to the video's frame rate and range and it's playing. Back fades it out, restores the display's mode behind black, then fades the page in. In the background it pauses, and returns paused.
+
+## Sources
+
+* [Keys.swift](../Cinematheque/tvOS/Keys.swift): the seeds (`identity`, `user`, `library`) in the Keychain.
+* [SetupFlow+tvOS.swift](../Cinematheque/tvOS/SetupFlow+tvOS.swift): `SetupFlow`, a screen a step; `PairingStep`.
+* [Browser+tvOS.swift](../Cinematheque/tvOS/Browser+tvOS.swift): `Browser`: `HomeView`, `Sections`, `Row`, `ShelfPage`, `ShelfGrid` (its Sort menu at its heading's end), `PosterGrid`, `SeasonsView`, `ListPage`, search, and refresh status. A tile's Play/Pause plays over the whole stack by the environment's `playNow`, the root's `PlaysFullScreen` its player.
+* [Settings+tvOS.swift](../Cinematheque/tvOS/Settings+tvOS.swift): Settings' shell (`SettingsPage`, its focused row's `Explanation`; `ValueLabel`, `ChoicePage`, `KeyboardField`, `SpareHeight`).
+* [TitleViews.swift](../Cinematheque/tvOS/TitleViews.swift): what a title's page has only here (`Neighbors`, `Backdrop`), and a placeholder's page (`WantedPage`).
+* [TVPlayer.swift](../Cinematheque/tvOS/TVPlayer.swift): the session full screen in `AVPlayerViewController`; see [Playing](#in-detail).
+* [TopShelfPublisher.swift](../Cinematheque/tvOS/TopShelfPublisher.swift): writes `Library/Caches/CinemathequeTopShelf/content.json` and a JPEG per cover to the app group's container (named by its location's hash, unlisted ones deleted; a missing cover shown as the title showed before, else rendered as `CoverImage`'s placeholder, so the Top Shelf shows no dots), two seconds after the library last changed, unless what it shows (titles, names, covers) is as last published whole, telling tvOS only when it differs, cleared on leaving; drawing is laid out on the main thread, encoded and written off it. It also handles `cinematheque://title?tile=…`, once the library has the title.
+* [CinemathequeTopShelf/ContentProvider.swift](../CinemathequeTopShelf/ContentProvider.swift): the Top Shelf extension, its own target (`CinemathequeTopShelf`, `com.rbrian.cinematheque.CinemathequeTopShelf`), embedded on tvOS only (dependency and embedding filtered to `tvos` in [project.xcproj](../Cinematheque.xcodeproj/project.xcproj)): it reads that file into sectioned content, posters for movies, squares for seasons. The app group is in [Cinematheque.entitlements](../Cinematheque.entitlements) (tvOS only) and [CinemathequeTopShelf.entitlements](../CinemathequeTopShelf.entitlements).
 
 ## In detail
 

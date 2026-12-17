@@ -1,6 +1,6 @@
 # Development
 
-Unbuilt work and open questions, bound by [CONTRACT.md](CONTRACT.md); each moves into [AGENTS.md](AGENTS.md) when it ships.
+Unbuilt work and open questions, bound by [CONTRACT.md](CONTRACT.md); each moves into the docs [AGENTS.md](AGENTS.md) maps when it ships.
 
 ## Routine
 
@@ -15,9 +15,9 @@ From the code review and security audit of 2026-12-03 (since `e287964`), by seve
 * **Medium: holding back 32 MiB can fail a whole pull:** [frames.zig:302](src/replica/frames.zig:302): past 32 MiB of batches awaiting certificates, `readSync` refuses the pull (`Malformed`), including a member device's whose certificate hasn't arrived yet (inferred). Skip batches past the bound, or add a Limit.
 * **Medium: collaborative lists keep removed members' entries:** [lists.zig:311](src/library/lists.zig:311)'s `merged` takes every member's contribution without checking they're still a member. Skip non-members, or record a Limit.
 * **Medium: new key parsers have no fuzz target or SECURITY.md row:** [keys.zig:72](src/library/keys.zig:72)'s `parseContribution`, `validContributionField`, and `parsePublic` parse other devices' keys during admission.
-* **Low: a push over 1 GiB is refused as `Malformed`:** [sync.zig:386](src/net/sync.zig:386); AGENTS.md says `TooLarge`.
+* **Low: a push over 1 GiB is refused as `Malformed`:** [sync.zig:386](src/net/sync.zig:386); [Sessions](src/net/README.md#sessions) says `TooLarge`.
 * **Low: `setEntry` rebuilds every list per entry:** [lists.zig:282](src/library/lists.zig:282) calls `lists()`, merging every collaborative list; merge only the one.
-* **Low: the common directory takes 16 MiB from anyone:** [common_dir.zig:38](src/replica/common_dir.zig:38), though AGENTS.md treats its files "as from the network", where an unknown sender gets 8 MiB.
+* **Low: the common directory takes 16 MiB from anyone:** [common_dir.zig:38](src/replica/common_dir.zig:38), though [the replica's README](src/replica/README.md#certificates-and-the-common-directory) admits its files "as from the network", where an unknown sender gets 8 MiB.
 * **Low: workaround comments without their bugs' links:** [links.zig:57](src/net/links.zig:57) and [connecting.zig:460](src/net/connecting.zig:460) cite Zig 0.17.1 `Threaded` bugs without links.
 * **Low: dead code:** [connecting.zig:466](src/net/connecting.zig:466)'s Windows branch; [keys.zig:92](src/library/keys.zig:92)'s unused `value`; [keys.zig:103](src/library/keys.zig:103) repeating `isHex`.
 * **Low (inferred): one `zig build test` failure after `227cd97`, its cause unseen:** an agent's first run after that commit seemed to fail, its output cut off; every later run passed, as did 150 runs of Ferry's and the C interface's tests at once beside the other parts' looping (2026-12-07, at `561b7dc`). Each uncached run then printed "failed command:" for passing tests, as [store.zig](src/library/store.zig)'s suite-identity test logged an expected warning, which is likely what was seen (now quiet). If it recurs, keep the whole output: a real failure names its test and error, and the root's `zig build` adds `zig build test in ferry: exited with status N`.

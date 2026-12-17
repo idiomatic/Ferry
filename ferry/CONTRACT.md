@@ -1,6 +1,6 @@
 # Contract
 
-Terms between Ferry and the apps that embed it, binding them and [Freight](../freight/AGENTS.md); how Ferry meets them is in its [AGENTS.md](AGENTS.md). Ferry names no app; an app's docs say how it meets these terms, linking here. A change stands once Ferry and the apps on it accept it.
+Terms between Ferry and the apps that embed it, binding them and [Freight](../freight/AGENTS.md); how Ferry meets them is in the docs its [AGENTS.md](AGENTS.md) maps. Ferry names no app; an app's docs say how it meets these terms, linking here. A change stands once Ferry and the apps on it accept it.
 
 ## What each owns
 
@@ -39,5 +39,5 @@ Terms between Ferry and the apps that embed it, binding them and [Freight](../fr
 
 ## Obligations
 
-* **Ferry:** stays data-neutral, naming no app, suite, or content type; specifies what's shared once, in its [AGENTS.md](AGENTS.md), and tests it; takes an app's needs as plans before building them.
+* **Ferry:** stays data-neutral, naming no app, suite, or content type; specifies what's shared once, in the docs its [AGENTS.md](AGENTS.md) maps, and tests it; takes an app's needs as plans before building them.
 * **An app:** never forks Ferry, taking any change it needs to it (as a plan in [DEVELOPMENT.md](DEVELOPMENT.md#proposed-by-apps)); writes only its content types' prefixes and what Ferry writes for it; gives Ferry its suite, strings, and content types' prefixes, and Freight its device scheme, and files its copies; and tests against each Ferry release it adopts.

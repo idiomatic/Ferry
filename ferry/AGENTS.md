@@ -2,7 +2,7 @@
 
 Ferry, for apps to embed: a transporter of libraries (people and their devices, shared by a suite of apps) and each app's collection of them, naming no content type, app, or suite. [CONTRACT.md](CONTRACT.md) sets its terms with apps and binds this file.
 
-This file is a guide: what Ferry is, its words, where each part is specified, and how it's built and tested. Each part's spec is beside its code; [README.md](README.md) elaborates it, plans are in [DEVELOPMENT.md](DEVELOPMENT.md), and outside specifications in [docs/specifications](docs/specifications/README.md). The monorepo's [AGENTS.md](../AGENTS.md) holds what's common to its parts (shape, CI, changelogs).
+This file is a guide: what Ferry is, its words, where each part is specified, and how it's built and tested. [README.md](README.md) elaborates it, plans are in [DEVELOPMENT.md](DEVELOPMENT.md), and outside specifications in [docs/specifications](docs/specifications/README.md). The monorepo's [AGENTS.md](../AGENTS.md) holds what's common to its parts (shape, CI, changelogs).
 
 ## Lexicon
 

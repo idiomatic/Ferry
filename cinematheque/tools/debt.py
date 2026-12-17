@@ -21,10 +21,10 @@ BUDGETS = {
     "core/README.md": 3300,
     "core/include/README.md": 2700,
     "cli/README.md": 4000,
-    "apple/README.md": 5500,
-    "apple/macOS/README.md": 3400,
-    "apple/iOS/README.md": 400,
-    "apple/tvOS/README.md": 1900,
+    "apple/README.md": 4700,
+    "apple/macOS/README.md": 3800,
+    "apple/iOS/README.md": 500,
+    "apple/tvOS/README.md": 2200,
 }
 # Names a framework calls, not the code.
 CALLED = {
