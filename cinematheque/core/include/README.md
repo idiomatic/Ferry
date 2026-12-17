@@ -4,7 +4,7 @@ The core's interface for apps in other languages: [cinematheque.h](cinematheque.
 
 ## Conventions
 
-Ferry's ([its C interface](../../../ferry/AGENTS.md#c-interface)): C's own types, one function per action, results freed whole by `ferry_free` (which takes NULL), failures said by `ferry_error` and `ferry_error_name`. This interface's:
+Ferry's ([its C interface](../../../ferry/include/README.md#c-interface)): C's own types, one function per action, results freed whole by `ferry_free` (which takes NULL), failures said by `ferry_error` and `ferry_error_name`. This interface's:
 
 * **The handle:** `cq_open` returns a `cq_library *` (or NULL); `cq_close` stops serving and pairing and frees it. Until there is a library (created or joined through Ferry) and `cq_open_collection` opens it, `cq_ferry_collection` is NULL; status is Ferry's (`ferry_suite_status`, `ferry_collection_status`).
 * **In:** strings copied if kept; IDs lowercase hex; an array a pointer and a count (NULL and 0 for none); a record a struct in [cinematheque.h](cinematheque.h), by pointer; a kind a C enum, an unnamed value failing with `InvalidArgument`; an absent pointer NULL, an absent integer -1.

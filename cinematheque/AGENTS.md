@@ -28,7 +28,7 @@ Ferry's [Lexicon](../ferry/AGENTS.md#lexicon) and Freight's ([its](../freight/AG
 * **One package** ([build.zig](build.zig)): the core and the command-line app, each its sources in a directory of its own; `zig build core` the core's library alone (the Apple apps' build phase), `zig build cli` the app alone.
 * [core](core/README.md): the Zig library, video on Ferry and Freight (their packages, `../ferry` and `../freight`), reaching nothing of theirs but what their modules export. Its layers: [app](core/src/app/app.zig) (Cinematheque's names and build), [video](core/src/video/video.zig) (the content type: names parsed, titles, progress), [art](core/src/art/art.zig) (describing and covers), [views](core/src/views/views.zig) (the grid's tiles, orders, and what players show), [keep](core/src/keep/keep.zig) (what's kept downloaded), and [carry](core/src/carry/carry.zig) (export and import), keep and carry one level, then the C interface's ([capi.zig](core/src/capi.zig) and its directory); a file imports its own layer's and lower ones' only, [root.zig](core/src/root.zig), [fixture.zig](core/src/fixture.zig), and [fuzz.zig](core/src/fuzz.zig) outside them, as [tools/layers.zig](../tools/layers.zig) declares and `zig build check` enforces, with no exceptions. A static library with a C interface ([cinematheque.h](core/include/cinematheque.h), documented in [core/include/README.md](core/include/README.md)), exporting Ferry's ([ferry.h](../ferry/include/ferry.h)) and Freight's ([freight.h](../freight/include/freight.h)) beside it, on one copy of the core.
 * [cli](cli/README.md): the command-line app, `cinematheque`, for macOS and Linux, and its web client.
-* [apple](apple/README.md): one SwiftUI app, `com.rbrian.cinematheque`, for macOS 15+, tvOS 18+, and iOS 18+ on iPhone and iPad (in all four orientations, for its multitasking), the iPad running the iPhone's interface, as what's said of the iPhone is said of it; on [FerryKit](../ferry/AGENTS.md#ferrykit) and [FreightKit](../freight/AGENTS.md#freightkit), path dependencies.
+* [apple](apple/README.md): one SwiftUI app, `com.rbrian.cinematheque`, for macOS 15+, tvOS 18+, and iOS 18+ on iPhone and iPad (in all four orientations, for its multitasking), the iPad running the iPhone's interface, as what's said of the iPhone is said of it; on [FerryKit](../ferry/apple/FerryKit/README.md) and [FreightKit](../freight/AGENTS.md#freightkit), path dependencies.
 * [tools](tools/README.md): scripts beside the apps: code debt, the mock library, and screenshots.
 * [storefront](storefront/README.md): what's published at `idiomatic/Cinematheque`.
 
@@ -39,7 +39,7 @@ Ferry's [Lexicon](../ferry/AGENTS.md#lexicon) and Freight's ([its](../freight/AG
 
 ## Core interface
 
-Ferry's C conventions ([its AGENTS.md](../ferry/AGENTS.md#c-interface)) hold: C's own types, one function per action, results freed by `ferry_free`, failures by `ferry_error`. Cinematheque's:
+Ferry's C conventions ([its C interface](../ferry/include/README.md#c-interface)) hold: C's own types, one function per action, results freed by `ferry_free`, failures by `ferry_error`. Cinematheque's:
 
 * **One handle** (`cq_open`) opens Ferry's suite and its collection (`cq_ferry_suite`, `cq_ferry_collection`), reopened as pairing or leaving changes the identity, so an app calls Ferry's and Freight's interfaces on them (Freight's attached with `cq_freight_app`) for what the header doesn't list (serving, pairing, names, lists, sources).
 * **Arguments:** a kind's unnamed enum value refused; an absent integer -1. Strings passed in are copied if kept; strings out are as stored, a player reading bad UTF-8 as U+FFFD. A few small results are by value.
@@ -56,7 +56,7 @@ Ferry's C conventions ([its AGENTS.md](../ferry/AGENTS.md#c-interface)) hold: C'
 
 ## Identity and membership
 
-Ferry's ([its AGENTS.md](../ferry/AGENTS.md#libraries-and-collections)). Cinematheque's:
+Ferry's ([its library's README](../ferry/src/library/README.md#libraries-and-collections)). Cinematheque's:
 
 * **Data directory:** `~/Library/Application Support/Cinematheque` on macOS, `$XDG_DATA_HOME/cinematheque` elsewhere, or `--data` or `CINEMATHEQUE_DATA`, for the C interface and command line alike; on Linux the default's seeds are in the suite's common directory (`$XDG_DATA_HOME/com.rbrian.media/shared/identity`), and a directory named holds its own, a device apart. The Mac app and the command-line app share it, so they're one device.
 * **Pairing:** a member's device, given a new device's code, adds it as its person's (on the Mac, in Devices) or someone new's (in People), as their seed would let someone else's device act as them; no app shows or takes keys. Each app describes its device to Ferry as it opens (`ferry_describe_device`); a device is shown with its model unless its name says it ("iPhone 13 mini").
@@ -93,7 +93,7 @@ Freight's ([its AGENTS.md](../freight/AGENTS.md)). Cinematheque's:
 
 ## Trust
 
-Ferry's ([its](../ferry/AGENTS.md#trust)) and Freight's ([its](../freight/AGENTS.md#trust)) hold; Cinematheque adds:
+Ferry's ([its](../ferry/SECURITY.md#whos-trusted)) and Freight's ([its](../freight/AGENTS.md#trust)) hold; Cinematheque adds:
 
 * **MP4s and images read:** covers and metadata by range, each read within a minute; texts as Describing bounds them, atoms as Freight's reader does, freed once parsed; a JPEG's frame header, in its first MiB, for its shape; images never replicated.
 * **Browsers other than this computer's:** refused by the web client unless `--permissive`, and by Ferry's web checks; its API fetches only URLs within the library's sources.
@@ -104,7 +104,7 @@ Ferry's ([its](../ferry/AGENTS.md#trust)) and Freight's ([its](../freight/AGENTS
 
 ## Command-line app
 
-* **Commands:** Ferry's and Freight's ([Ferry's](../ferry/AGENTS.md#command-line), [Freight's](../freight/AGENTS.md#command-line)), and Cinematheque's beside them, as [main.zig](cli/src/main.zig) registers them (`cinematheque -h` lists them all; [usage.txt](cli/src/usage.txt) is help's head): `title`, `progress`, `want` (placeholders), `serve` (its own, for the web client), `export`, and `import`; `ls` and `show` stand for `title list` and `title show`; `download` takes a title's, season's, or item's key, `--quality` its variant. `source` takes each option once. `export FILE` and `import FILE` carry what a person keeps to another library ([carry.zig](core/src/carry/carry.zig), JSON): their private fields on every title but each device's own place, their lists (the first to the first, others by name, with modes and entries), and the library's sources on servers with their settings, values in base64.
+* **Commands:** Ferry's and Freight's ([Ferry's](../ferry/src/cli/README.md#command-line), [Freight's](../freight/AGENTS.md#command-line)), and Cinematheque's beside them, as [main.zig](cli/src/main.zig) registers them (`cinematheque -h` lists them all; [usage.txt](cli/src/usage.txt) is help's head): `title`, `progress`, `want` (placeholders), `serve` (its own, for the web client), `export`, and `import`; `ls` and `show` stand for `title list` and `title show`; `download` takes a title's, season's, or item's key, `--quality` its variant. `source` takes each option once. `export FILE` and `import FILE` carry what a person keeps to another library ([carry.zig](core/src/carry/carry.zig), JSON): their private fields on every title but each device's own place, their lists (the first to the first, others by name, with modes and entries), and the library's sources on servers with their settings, values in base64.
 * **Usage:** placeholders in capitals, named for meaning; help, exit statuses (2 for a bad command line, its synopsis on stderr; 1 for a failure, in words), and output as Ferry's frame has them.
 * **Version:** `--version` and a session's version answer `app` as `command-line app`.
 * **Web client:** `serve` serves one at the root (plain HTML, CSS, JavaScript, and the app's icon) unless `--no-web`. A browser acts as this device's person, so only one on this computer may (a loopback request, or an SSH tunnel's), unless `--permissive`. How it's built is in [cli/README.md](cli/README.md#the-web-client-in-detail).
@@ -161,7 +161,7 @@ How they're built is in [apple/README.md](apple/README.md#in-detail).
   * **Downloads:** the folder `~/Movies/Cinematheque` unless chosen; each movie and season downloaded or coming (quality, a season's episodes), Return opening it.
 * **Toolbar:** the sidebar's toggle far left (⌃⌘S), sliding its column; the inspector always shows, with no toggle; over the grid, the shelf's title, and its action (Downloaded's Show in Finder; Watched's Forget Watched…, marking all unwatched). Search, AppKit's field, floats atop the grid it filters. The window is at least 1033 points wide, the grid at least three whole columns, the sidebar at most 320. The inspector is SwiftUI's, outside the split view.
 * **Refreshing:** File › Refresh Library (⌘R), its ⌥ alternate Refresh Library Fully (⌘⌥R); then Get Episode Details (Stop Getting… while it runs). At launch, the app shares, syncs (Ferry then naming the device if need be), then crawls, syncing before writing anything, so a device whose replica was lost learns its writes back first.
-* **Status bar,** FerryKit's ([Ferry's AGENTS.md](../ferry/AGENTS.md#ferrykit)), fixed below the grid, as Finder's, hidden until View › Show Status Bar (⌘/) slides it up (disabled in a player's window): counts or what went wrong (see Modelessness); what's running, with progress, else the sweep of episodes.
+* **Status bar,** FerryKit's ([FerryKit's README](../ferry/apple/FerryKit/README.md)), fixed below the grid, as Finder's, hidden until View › Show Status Bar (⌘/) slides it up (disabled in a player's window): counts or what went wrong (see Modelessness); what's running, with progress, else the sweep of episodes.
 * **Tooltips:** short fragments without a period, saying only what the control and text don't.
 * **Modelessness:** no alert nobody asked for. Confirmed first only: removing someone or one of your devices, leaving, forgetting what's watched, and deleting the only copy. What goes wrong (see Failures) shows once, along Settings' foot while it's the key window, else in the status bar, in words, nothing to dismiss: what an action came to for a few seconds, what stays wrong until its kind next succeeds or the library changes.
 

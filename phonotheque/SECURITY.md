@@ -4,7 +4,7 @@ What Phonotheque parses that others give it, how each is bounded, and its fuzz t
 
 ## Who's trusted
 
-Ferry's ([its](../ferry/AGENTS.md#trust)) and Freight's ([its](../freight/AGENTS.md#trust)) hold; Phonotheque adds:
+Ferry's ([its](../ferry/SECURITY.md#whos-trusted)) and Freight's ([its](../freight/AGENTS.md#trust)) hold; Phonotheque adds:
 
 * **Audio files and listings read:** a source's (a NAS's, another member's device's folder) bytes are untrusted: each reader bounded and in checked arithmetic, a damaged file filed unparsed and the crawl going on, never stopping it.
 * **Transcripts:** a source's `.vtt.gz` untrusted, bounded as [Transcripts](apple/Phonotheque/Transcripts/README.md)' Shared says.

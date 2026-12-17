@@ -1,0 +1,8 @@
+# Replica
+
+A replica ([replica.zig](replica.zig)): operations in SQLite, signed in Merkle batches and synced as frames, and a membership kept in common by a suite's apps; the stores built on them are [library's](../library/README.md).
+
+## Certificates and the common directory
+
+* **Certificates' verdicts** ([replica.zig](replica.zig), `verifyCertificate`) are kept, a few hundred, by a hash of what was verified, as one can't change for the same bytes and names and statuses check every device's at each read.
+* **Kept in common by a suite's apps on a device** ([common_dir.zig](common_dir.zig)), through the suite's common directory (given as it opens; else none on Apple platforms, where only the app knows its app group's container, nor for a data directory named, a device apart, and `<suite>/shared` in the XDG data directory elsewhere, its stored name): each app drops its library's membership whole, as sync frames bound to a nonce, into `<common>/<library>/` as a file each time it changes, by its own writes, a sync's, a link's, or a push it takes (`<device>-<app>-<ms>.frames`, written aside and renamed in, its older ones deleted), and takes the others' newest in as it opens, as it comes to the front (`takeCommonMembership`), and before its own writes, admitted as from the network, believed of what they hold only from a member's device; files go after a month. Apps writing as one device number one stream: a membership's own writes (a device's leaving too, and a member's count read before) are made holding the directory's lock, the others' taken first, its own dropped after, and a stream is numbered past every batch of it held.

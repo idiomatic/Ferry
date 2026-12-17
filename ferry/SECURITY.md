@@ -1,6 +1,16 @@
 # Security
 
-Ferry parses what other devices, browsers, and hosts on the network send. Each parser of untrusted input has a fuzz target, a test beside it run by `std.testing.fuzz`: plain `zig build test` runs each on its seeds once; `zig build test -Dtest-filter=<name> --fuzz=<runs>` fuzzes one (`-Dtest-filter=fuzz:` all of them). Who's trusted with what is in [AGENTS.md](AGENTS.md); bounds past these are findings in [DEVELOPMENT.md](DEVELOPMENT.md#open).
+Ferry parses what other devices, browsers, and hosts on the network send. Each parser of untrusted input has a fuzz target, a test beside it run by `std.testing.fuzz`: plain `zig build test` runs each on its seeds once; `zig build test -Dtest-filter=<name> --fuzz=<runs>` fuzzes one (`-Dtest-filter=fuzz:` all of them). Who's trusted with what is [below](#whos-trusted); bounds past these are findings in [DEVELOPMENT.md](DEVELOPMENT.md#open).
+
+## Who's trusted
+
+* **Trusted:** this device's own storage (its seeds, replicas, and data directory) and its own writes; the person's devices, once certified by the person's signature in a library; members' devices, for what their certificates and owned keys allow, as long as they aren't removed.
+* **Not trusted, and bounded:**
+  * **Devices not yet proven** (anyone completing the hello): 30 seconds to prove who they are, messages of 1 MiB, 4 requests, answers of 64 KiB, and a membership's frames of 1 MiB (`unverified_frames`), 8 MiB unzipped, never a collection's; 256 connections a server, 32 from one address.
+  * **Strangers on the network:** discovery takes 64 services, 8 a host, apart from browsing's 256, and believes nothing a device says of itself but what its sessions prove; pairing's code is worth one guess an attempt, an offer closed after 3 wrong codes from an address and 30 in all.
+  * **Members' writes:** admitted only from a member's device not removed, owned keys from their owner alone, each within [CONTRACT.md](CONTRACT.md#data)'s limits (a value 4 MiB, a batch 1,024 writes and 16 MiB of keys', fields', and values' bytes, a batch past it refusing the whole sync, and 32 MiB of batches held back until their devices' certificates come, so a device pulling from a stranger holds little; this device's own transactions signed as several batches within them); what another app of the suite leaves in the common directory, as from the network. **Limit:** a batch over 16 MiB that an older build signed (only a private list or a migration of very large values could have, the API capping apps' at 16 MiB) is refused, failing every sync carrying it, rather than skipped, as one is unlikely to exist.
+  * **Browsers:** none reaches Ferry's port; a front-end's requests pass the web's checks (a host no other site can take, no change from another site's page nor without Ferry's request header, a browser on this device or paired as its person's).
+* **Unresolved:** what members are trusted with, and devices beyond the LAN ([DEVELOPMENT.md](DEVELOPMENT.md#open)).
 
 ## Reporting a vulnerability
 

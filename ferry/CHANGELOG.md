@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* The specification moved beside the code it specifies (READMEs in [src/library](src/library/README.md), [src/replica](src/replica/README.md), [src/net](src/net/README.md), [src/cli](src/cli/README.md), [include](include/README.md), and [apple/FerryKit](apple/FerryKit/README.md), [SECURITY.md](SECURITY.md), and a new [ARCHITECTURE.md](ARCHITECTURE.md)), unchanged; [AGENTS.md](AGENTS.md) is now a short guide, mapping where each part is specified.
 * Fixed: a Mac Settings list's row with a line under its name (Downloads', Sources') showed its symbol by the name, not centered on both lines as Login Items' are; FerryKit's `ListRowLabelStyle` (`.labelStyle(.listRow)`) centers it, the words and the row's height where they were, and Devices' rows have it too.
 * FerryKit's Mac Settings' captions (People, Devices, New Devices, New People) shortened and rewritten in plain words.
 * FerryKit's `SidebarHeader`: a Mac sidebar section's header with an add control (`plus.circle`, 13 points, 6.5 before the section's chevron, centered on the title), shown only while the pointer's over its row, where the system shows the chevron, as Photos' Albums' control.
