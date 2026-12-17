@@ -18,7 +18,7 @@ struct SetupFlow: View {
                         .foregroundStyle(.tint)
                     Text("Cinematheque")
                         .font(.largeTitle.weight(.bold))
-                    Text("The movies and series your household keeps, shared among your devices.")
+                    Text("Your movies and series, shared among your devices and the people you invite.")
                         .font(.headline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

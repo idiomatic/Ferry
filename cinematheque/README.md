@@ -1,6 +1,6 @@
 # Cinematheque
 
-Cinematheque is a video library for your household. It catalogs the movies and TV shows on your own disks and NAS, and plays them on your Mac, Apple TV, iPhone, and iPad, straight from where they're kept. There's no server to run, no account, and nothing to subscribe to: your devices share the catalog directly with each other, and with the family and friends you invite.
+Cinematheque is a video library for you and the people you share it with. It catalogs the movies and TV shows on your own disks and NAS, and plays them on your Mac, Apple TV, iPhone, and iPad, straight from where they're kept. There's no server to run, no account, and nothing to subscribe to: your devices share the catalog directly with each other, and with the family and friends you invite.
 
 > **Status:** early, at version 0.1 (see [Status](#status)).
 
@@ -23,7 +23,7 @@ Cinematheque is a video library for your household. It catalogs the movies and T
 * **Keeps several qualities side by side,** 1080p beside 4K HDR, say, playing the best each device can. Where one file is on several sources, it plays from whichever answers first, and moves to another if one stops.
 * **Lists:** a Watchlist for everyone, more of your own, and lists shared with the people in your library.
 * **Downloads,** on a Mac, for away from home: a movie, a season, or a series' next few episodes, deleted as you watch them when another source still has them.
-* **Shares with your household.** Each person has their own place in every video, their own marks, and their own lists; the catalog and sources are everyone's.
+* **Shares with the people in your library.** Each person has their own place in every video, their own marks, and their own lists; the catalog and sources are everyone's.
 * **Works offline.** Every device keeps the whole catalog, so browsing never waits on the network, and catches up with the others when it can reach them.
 
 Not built (yet): metadata from outside your files, converting videos Apple's players can't play (though the apps hand MKV and ISO files to VLC, if it's installed), and players for Linux and Windows; see [DEVELOPMENT.md](DEVELOPMENT.md).
@@ -103,13 +103,15 @@ cinematheque serve --media /srv/videos
 
 ## Using it
 
-The [guide](docs/guide.md) covers it all:
+The [guide](docs/guide.md) covers it all, and the Mac app's Help menu opens each of its sections:
 
-* **[Sources](docs/guide.md#sources):** sharing a folder or adding a server, [naming files](docs/guide.md#naming) so titles are recognized, [qualities](docs/guide.md#quality) side by side, and [refreshing](docs/guide.md#refreshing).
-* **[Watching](docs/guide.md#watching):** resuming anywhere, playing on, covers from your own files, and lists.
+* **[Setting up a home library](docs/guide.md#setting-up-a-home-library)** and [adding videos](docs/guide.md#adding-videos): sharing a folder or adding a server, [naming files and folders](docs/guide.md#naming-your-files-and-folders) so titles are recognized, [qualities](docs/guide.md#quality) side by side, and [refreshing](docs/guide.md#refreshing-the-library).
+* **[Searching](docs/guide.md#searching)** and **[lists](docs/guide.md#using-lists).**
+* **[Watching](docs/guide.md#watching):** resuming anywhere, playing on, and covers from your own files.
 * **[Downloading](docs/guide.md#downloading),** on a Mac.
-* **[Sharing a library](docs/guide.md#sharing-a-library)** with your other devices, and with family and friends.
-* **[In a browser](docs/guide.md#in-a-browser),** from a computer that stays on.
+* **[Sharing with others](docs/guide.md#sharing-with-others):** your other devices, and the people in your library.
+* **[Watching in a browser](docs/guide.md#watching-in-a-browser),** from a computer that stays on.
+* **[Keyboard shortcuts](docs/guide.md#keyboard-shortcuts)** and **[troubleshooting](docs/guide.md#troubleshooting).**
 
 ## Privacy
 

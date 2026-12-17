@@ -78,6 +78,8 @@ struct CinemathequeApp: App {
                         .disabled(!library.hasLibrary)
                 }
             }
+            // Each topic a section of the guide, in the browser.
+            HelpCommands(guide: .cinematheque, topics: HelpTopic.cinematheque)
         }
         #endif
         #if os(macOS)

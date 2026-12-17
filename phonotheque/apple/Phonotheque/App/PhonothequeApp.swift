@@ -81,6 +81,8 @@ struct PhonothequeApp: App {
                     LibraryWindowItem()
                 }
                 ControlsMenu(model: model)
+                // Each topic a section of the guide, in the browser.
+                HelpCommands(guide: .phonotheque, topics: HelpTopic.phonotheque)
             }
             #endif
         #if os(macOS)

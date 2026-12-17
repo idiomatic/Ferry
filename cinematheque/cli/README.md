@@ -28,7 +28,7 @@ cinematheque ls "All Systems Red"
 cinematheque show t/m/all-systems-red/2017
 ```
 
-`ls` prints each title's key; `show` prints everything about one: its versions or episodes, and where each copy is. What a source needs, and how to name files so titles are recognized, are in the [guide](../docs/guide.md#sources).
+`ls` prints each title's key; `show` prints everything about one: its versions or episodes, and where each copy is. What a source needs, and how to name files so titles are recognized, are in the [guide](../docs/guide.md#adding-videos).
 
 ## Data directory
 
@@ -79,7 +79,7 @@ cinematheque progress list t/s/firefly/-
 
 ### Placeholders
 
-A placeholder puts a title not in the library yet on one of your lists; its file's tile takes its place when it comes, if named as the placeholder is (see [the guide](../docs/guide.md#naming)). A list is named, ignoring case, or given by ID.
+A placeholder puts a title not in the library yet on one of your lists; its file's tile takes its place when it comes, if named as the placeholder is (see [the guide](../docs/guide.md#naming-your-files-and-folders)). A list is named, ignoring case, or given by ID.
 
 ```sh
 cinematheque want add "Coming Soon" "Pendulum" --year 2027

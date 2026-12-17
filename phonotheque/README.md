@@ -100,6 +100,10 @@ Check any download against its `.sha256` file (`shasum -a 256 -c FILE.sha256` on
 
 <p align="center"><a href="docs/screenshots/mac-settings-dark.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/mac-settings-light.png"><img src="docs/screenshots/mac-settings-dark.png" alt="The Mac app's Settings, each pane in its window: People, the library's people and New People; Devices, your devices and New Devices; Sources, sharing this Mac's folders and the sources, each with its count of files; Downloads, the folder and the books downloaded, with their sizes; and Transcripts, its folder" width="820"></picture></a></p>
 
+## Using it
+
+The [guide](docs/guide.md) covers it all, and the Mac app's Help menu opens each of its sections: [setting up a home library](docs/guide.md#setting-up-a-home-library), [adding audiobooks](docs/guide.md#adding-audiobooks) and [naming their files](docs/guide.md#naming-your-files-and-folders), [listening](docs/guide.md#listening), [transcripts](docs/guide.md#transcripts), [chapters](docs/guide.md#finding-chapters), [lists](docs/guide.md#using-lists), [downloading](docs/guide.md#downloading), [sharing with others](docs/guide.md#sharing-with-others), [keyboard shortcuts](docs/guide.md#keyboard-shortcuts), and [troubleshooting](docs/guide.md#troubleshooting).
+
 ## Privacy
 
 Phonotheque has no accounts and no central server. Nothing leaves your devices except to the devices in your library and the sources you add. Your places, and your lists unless you share them, sync only directly among your own devices. Transcripts are made on your devices by Apple's speech model, and chapters are never looked up from an outside service, which would tell it what you listen to. It's all kept from other people, but not hardened against someone with access to a device that holds it.

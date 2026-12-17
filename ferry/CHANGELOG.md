@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* FerryKit's Help menu for a Mac app (`HelpCommands`, given its `HelpGuide` and `HelpTopic`s): each topic a section of the app's guide on GitHub, at the release tag the app was built from, else `main`; then Release Notes and Report an Issue…, the storefront's.
 * Fixed: the command line wrote a value from others (a name, a field, a path, a URL) with its newlines and tabs as they were, so one could forge a line or a column of a command's output; each is now one value on its line (`cli.value`, its newlines as `\n` and tabs as `\t`), a list held a name a line on one, joined by `, ` (`cli.names`), in Ferry's commands, its errors' (`Context.warn`), and Freight's and the apps'.
 * FerryKit's status bar takes the whole of a problem it says short as its help (`StatusLine`'s `problemHelp`).
 * A Mac virtual machine offering to be added shows as a Mac, not its identifier (`VirtualMac2,1`) taken for a PC's.

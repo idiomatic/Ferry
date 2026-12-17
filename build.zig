@@ -9,7 +9,8 @@
 //!   zig build test-<part>        one part's (`test-cinematheque`)
 //!   zig build check              formatting (this file's and tools/'s too), Ferry and Freight
 //!                                naming no app, each part's imports going down its layers
-//!                                (tools/layers.zig), tools/vm-prompts.zig compiled for
+//!                                (tools/layers.zig), each app's Help menu against its guide
+//!                                (tools/help-topics.zig), tools/vm-prompts.zig compiled for
 //!                                macOS on aarch64 and x86_64, and every part's own check
 //!                                (its code compiled for every target, emitting nothing)
 //!   zig build release            every part's build, ReleaseSafe, as releases are
@@ -38,13 +39,15 @@ pub fn build(b: *std.Build) void {
     const apple = b.option(bool, "apple", "Also test Swift packages and build Xcode projects (on a Mac)") orelse false;
     const parts = partsOf(b) catch |err| std.debug.panic("finding the parts: {t}", .{err});
 
-    const test_step = b.step("test", "Run every part's tests, and this file's and tools/'s (the layers check's, the storefronts' README maker's, release-check.sh's)");
+    const test_step = b.step("test", "Run every part's tests, and this file's and tools/'s (the layers check's, the Help topics check's, the storefronts' README maker's, release-check.sh's)");
     const own = b.addTest(.{ .root_module = b.createModule(.{ .root_source_file = b.path("build.zig"), .target = b.graph.host }) });
     test_step.dependOn(&b.addRunArtifact(own).step);
     const layers_module = b.createModule(.{ .root_source_file = b.path("tools/layers.zig"), .target = b.graph.host });
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = layers_module })).step);
     const readme_module = b.createModule(.{ .root_source_file = b.path("tools/storefront-readme.zig"), .target = b.graph.host });
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = readme_module })).step);
+    const help_module = b.createModule(.{ .root_source_file = b.path("tools/help-topics.zig"), .target = b.graph.host });
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = help_module })).step);
     // release-check.sh run on trees of its own; the script an input, so a
     // change to it runs the test again.
     const release_check = b.addRunArtifact(b.addExecutable(.{ .name = "release-check-test", .root_module = b.createModule(.{
@@ -66,7 +69,7 @@ pub fn build(b: *std.Build) void {
         b.step(b.fmt("test-{s}", .{name}), b.fmt("Run {s}'s tests", .{part})).dependOn(&tests.step);
     }
 
-    const check = b.step("check", "Check formatting, that Ferry and Freight name no app, each part's layers, and every part's own check");
+    const check = b.step("check", "Check formatting, that Ferry and Freight name no app, each part's layers, each app's Help topics against its guide, and every part's own check");
     for (parts) |part| check.dependOn(&build_in(b, part, &.{"check"}, optimize).step);
     var excluded: std.ArrayList(std.Build.LazyPath) = .empty;
     for (parts) |part| excluded.append(b.allocator, b.path(b.fmt("{s}/zig-out", .{part}))) catch @panic("OOM");
@@ -86,6 +89,11 @@ pub fn build(b: *std.Build) void {
     layers.has_side_effects = true;
     layers.expectExitCode(0);
     check.dependOn(&layers.step);
+    const help = b.addRunArtifact(b.addExecutable(.{ .name = "help-topics", .root_module = help_module }));
+    help.addDirectoryArg(b.path("."));
+    help.has_side_effects = true;
+    help.expectExitCode(0);
+    check.dependOn(&help.step);
 
     // The VM prompts' tool, for a macOS guest: a Mac's VMs are aarch64, so
     // it's built for that alone, and checked for x86_64 too.

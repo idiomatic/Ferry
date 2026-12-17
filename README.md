@@ -1,6 +1,6 @@
 # Ferry
 
-Ferry carries libraries between a household's devices: who's in a library, what's in it, and where each person stopped. There's no central server and no account. Every device keeps its own copy, syncs directly with the others it can reach, and plays or reads each file from wherever a copy is: a NAS, a web server, or another device's folder.
+Ferry carries libraries between the devices of the people who share them: who's in a library, what's in it, and where each person stopped. There's no central server and no account. Every device keeps its own copy, syncs directly with the others it can reach, and plays or reads each file from wherever a copy is: a NAS, a web server, or another device's folder.
 
 This repository holds Ferry, Freight beside it, and two apps built on them, which double as their fullest examples.
 
@@ -13,7 +13,7 @@ This repository holds Ferry, Freight beside it, and two apps built on them, whic
 
 ## Getting the apps
 
-Each app has a storefront of its own, where its releases, issues, and README live: [idiomatic/Cinematheque](https://github.com/idiomatic/Cinematheque) and [idiomatic/Phonotheque](https://github.com/idiomatic/Phonotheque). Their releases are built here, from this repository's tags (`cinematheque-v0.1`), as each app's [storefront README](cinematheque/storefront/README.md) says.
+Each app has a storefront of its own, where its releases, issues, and README live: [idiomatic/Cinematheque](https://github.com/idiomatic/Cinematheque) and [idiomatic/Phonotheque](https://github.com/idiomatic/Phonotheque). Their releases are built here, from this repository's tags (`cinematheque-v0.1`), as each app's [storefront README](cinematheque/storefront/README.md) says. Each app's guide, for the people using it, is here too ([Cinematheque's](cinematheque/docs/guide.md), [Phonotheque's](phonotheque/docs/guide.md)), and its Mac app's Help menu opens it.
 
 ## Building on Ferry
 
@@ -45,7 +45,7 @@ Every part is shaped alike: its `AGENTS.md` maps where each part is specified (i
 
 * [AGENTS.md](AGENTS.md) holds the rules common to every part: how parts depend on each other, CI, versions and tags, storefronts, and what an agent may touch.
 * [DEVELOPMENT.md](DEVELOPMENT.md) holds the monorepo's own plans, findings, and the routine tasks (reviews, audits, fuzzing, screenshots) with when each was last done.
-* [tools](tools/README.md) holds what every part shares: the layers check, the storefronts' README maker, the release check, and a helper for a macOS VM's privacy prompts.
+* [tools](tools/README.md) holds what every part shares: the layers check, the Help menus' check against the guides, the storefronts' README maker, the release check, and a helper for a macOS VM's privacy prompts.
 
 ## Security
 

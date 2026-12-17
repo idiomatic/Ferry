@@ -110,7 +110,7 @@ private struct SetupForm: View {
             Text("Welcome to Cinematheque")
                 .font(.largeTitle.weight(.semibold))
                 .padding(.top, 8)
-            Text("The movies and series your household keeps, shared among your devices.")
+            Text("Your movies and series, shared among your devices and the people you invite.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.top, 4)
@@ -126,7 +126,7 @@ private struct SetupForm: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 Button { joining = true } label: {
-                    Choice(symbol: "person.2", title: "Join a Library", detail: "Use one that you or your household already has.")
+                    Choice(symbol: "person.2", title: "Join a Library", detail: "Use one that you or someone you share with already has.")
                 }
             }
             .buttonStyle(ChoiceStyle())

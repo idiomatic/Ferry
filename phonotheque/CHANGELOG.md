@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* A [guide](docs/guide.md), new: setting up, adding audiobooks and naming their files, listening, transcripts, finding chapters, lists, downloading, sharing with others, keyboard shortcuts, and troubleshooting; and the Mac app has a Help menu, each item a section of it in the browser (as released, for a release), then Release Notes and Report an Issue….
 * The README's screenshots show the apps as they are now (the Mac's library and player windows, the iPhone's, and the hero), retaken by [tools/screenshots.sh](tools/screenshots.sh).
 * Fixed: `book show`, `book list`, `probe`, and `crawl` wrote a book's, track's, or chapter's name, a path, or a URL with its newlines and tabs as they were, so a tag could forge a line; each stays on its line now, its newlines shown as `\n` and tabs as `\t`, control characters as `?` as before.
 * Look for New Books (⌘R on the Mac, and the iPhone's) and `crawl` list every folder afresh, so a book retagged in place is seen, reading only tracks whose size or time changed; `crawl --full` is gone. `refresh` and Refresh Cover and Details still reuse unchanged folders' listings.

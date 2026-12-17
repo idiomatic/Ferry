@@ -40,6 +40,7 @@ Each part's spec is beside its code; a change updates the doc here that specifie
 * **[apple/README.md](apple/README.md):** targets and running; shelves, lists, a book's page, and searching; the Mac's windows and Settings; the iPhone; Playing; what a device keeps, as the app shows it; Debugging.
 * **[Transcripts' README](apple/Phonotheque/Transcripts/README.md):** transcripts made, shared, opened, shown, and saved.
 * **[cli/README.md](cli/README.md):** the command-line app's commands.
+* **[docs/guide.md](docs/guide.md):** the user's guide, each section a Help menu topic ([HelpTopics.swift](apple/Phonotheque/App/HelpTopics.swift), checked against it by the root's `zig build check`); agrees with the specs above, which win.
 * **[SECURITY.md](SECURITY.md):** who's trusted, each parser's bounds, and what others can grow.
 * **[ARCHITECTURE.md](ARCHITECTURE.md):** keys and fields, the network, building, versions, releases, CI, and fixtures.
 * **[storefront/README.md](storefront/README.md)**, **[tools/README.md](tools/README.md):** what's published; the mock library and screenshots.
