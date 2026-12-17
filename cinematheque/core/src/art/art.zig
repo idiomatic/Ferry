@@ -234,7 +234,9 @@ pub fn plan(db: *Db, arena: std.mem.Allocator, crawled: []const Crawled) !Plan {
     var jobs: std.ArrayList(Job) = .empty;
     var unchanged: usize = 0;
     var crawled_ids: std.StringHashMapUnmanaged(void) = .empty;
-    for (crawled) |c| try crawled_ids.put(arena, &c.source.id, {});
+    // By pointer: a by-value capture's address is one slot every iteration
+    // overwrites, so every key would read as the last source's ID.
+    for (crawled) |*c| try crawled_ids.put(arena, &c.source.id, {});
     var known: ?std.StringHashMapUnmanaged(sources_.Source) = null;
     next: for (candidates.values()) |list| {
         const first = list.items[0];
@@ -1192,6 +1194,34 @@ test "a movie with a poster is described again when its video changes, as a tool
     try std.testing.expectEqual(@as(usize, 0), (try plan(fx.c, arena, &.{.{ .source = a, .entries = &before }})).jobs.len);
     const retagged = entries("t2");
     try std.testing.expectEqual(@as(usize, 1), (try plan(fx.c, arena, &.{.{ .source = a, .entries = &retagged }})).jobs.len);
+}
+
+test "a retagged MP4 is described again when its source is crawled with others, whichever comes first" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const fx = try Fixture.open(std.testing.io);
+    defer fx.close();
+    const r = fx.replica();
+    const movies_id = try video.addSource(fx.c, "http://nas/movies/", .{});
+    _ = try video.addSource(fx.c, "http://nas/tv/", .{});
+    const all = try sources_.sources(freightOf(fx.c), arena);
+    const movies = if (std.mem.eql(u8, &all[0].id, &movies_id)) all[0] else all[1];
+    const tv = if (std.mem.eql(u8, &all[0].id, &movies_id)) all[1] else all[0];
+    const entry = struct {
+        fn of(mtime: []const u8) [1]crawl.Entry {
+            return .{.{ .url = "http://nas/movies/Alien%20(1979).m4v", .parent = "http://nas/movies/", .is_dir = false, .size = 7, .mtime = mtime }};
+        }
+    }.of;
+    const tv_entries = [_]crawl.Entry{.{ .url = "http://nas/tv/Firefly/Firefly%20101%20Serenity.m4v", .parent = "http://nas/tv/Firefly/", .is_dir = false, .size = 5, .mtime = "t" }};
+    try r.write(1, "t/m/alien/1979", "art", try (Cover{ .source = &movies_id, .path = "Alien (1979).m4v", .offset = 9, .length = 9, .stamp = "7\tt1\t" ++ reads }).format(arena));
+    try r.write(1, "t/m/alien/1979", "shape", "-");
+    const retagged = entry("t2");
+    const crawled = [_]Crawled{ .{ .source = movies, .entries = &retagged }, .{ .source = tv, .entries = &tv_entries } };
+    const planned = try plan(fx.c, arena, &crawled);
+    var found = false;
+    for (planned.jobs) |j| found = found or std.mem.eql(u8, j.target.title_key, "t/m/alien/1979");
+    try std.testing.expect(found);
 }
 
 /// A minimal MP4: `ftyp`, then `moov` holding `udta` with a cover, if

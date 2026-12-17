@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Fixed: a refresh crawling more than one source described again only the last source's changed files; the others' titles kept what they were described from before, so a retagged movie's new sort name or details never came in, even after Refresh Library Fully.
 * Apple TV: a list's row shows its first 20 titles, then See All, so See All is never far.
 * The Mac's inspector shows a title's content rating ("PG-13", "TV-MA") beside its facts, as the TV app does, and a movie's credits under its description: its director, cast, screenwriters, producers, and artist, as its MP4 names them (iTunes' `iTunMOVI` and `iTunEXTC`, and `©ART`), read by describing (its version `r3`, so every title is read again once) into fields every device shares, `rating` on the title, credits on a movie or an episode.
 * The Apple TV's Home goes cover to cover as Down moves through it, as the TV app's does: a list's heading is its name and count, no longer a link that took focus between rows (so every other step was a different item, and sounded so); its row ends in See All, opening the whole list, in Lists too.
