@@ -94,6 +94,7 @@ None open.
 
 ### Low
 
+* **Next release:** remove `_pqmock._tcp` and `_pqmock-pair._tcp` from `NSBonjourServices` ([Info.plist](apple/Phonotheque/Info.plist)), a stopgap for testing beside a live library (`PHONOTHEQUE_DNSSD`, [tools/README.md](tools/README.md)).
 * **The speed menu's two steps:** the player's speed menu holds a Speed submenu rather than the speeds themselves (its `Picker` not `.inline`, as the chapters menu's is), seen in a VM while checking the player window (2026-12-04).
 * **A library window not key, once:** in a VM, after View › Keep Player on Top was turned on and TextEdit came forward and back, the library window drew as not key though Phonotheque was in front, until it was clicked; not seen again (2026-12-04, unexplained).
 * **The live transcriber looks while hidden:** [LiveTranscriber.swift](apple/Phonotheque/Transcripts/LiveTranscriber.swift) looks every 5 to 10 seconds (no longer every second) while the transcript's closed or paused; stop it while hidden, or wait on the player.

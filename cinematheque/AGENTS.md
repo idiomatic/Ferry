@@ -51,7 +51,7 @@ Ferry's and Freight's hold; Cinematheque's additions are [SECURITY.md](SECURITY.
 
 Ferry's rules ([its AGENTS.md](../ferry/AGENTS.md#implementation)) hold for the core and command-line app. Cinematheque's:
 * **Blocking:** only SQLite's disk I/O and the system's name lookup block outside `Io` (copy racing looks names up through DNS-SD on Apple platforms).
-* **Debug builds:** the apps' debug builds build the core in Debug, Ferry connecting around Zig 0.17.1's panic there.
+* **Debug builds:** Xcode's Debug configuration compiles the core in Zig's Debug mode, which works only as Ferry's connecting avoids Zig 0.17.1's Debug-only panic on an interrupted connect ([connecting.zig](../ferry/src/net/connecting.zig)).
 * **Tests:** the package's (`zig build test` here), the app's logic's ([Shared/Logic](apple/Cinematheque/Shared/Logic/PlayOn.swift), by [CinemathequeTests](apple/CinemathequeTests/Package.swift)), [cli/test.sh](cli/test.sh) (devices end to end), and screenshots on the mock library ([screenshots.sh](tools/screenshots.sh); [fast loop](tools/README.md#options-for-a-fast-loop)). Scripts use only `Mockup …` simulators, which run the mock library; `Production …` ones and real devices are the developer's ([Agent hazards](../AGENTS.md#agent-hazards)).
 
 ## Practice

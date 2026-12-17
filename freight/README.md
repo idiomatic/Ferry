@@ -13,7 +13,7 @@ zig build test
 
 ## Modules
 
-Freight, module `freight` ([root.zig](src/root.zig)), its files, in the layers [ARCHITECTURE.md](ARCHITECTURE.md#package) gives.
+Freight, module `freight` ([root.zig](src/root.zig)), its files and what each does; their order, by layer, is [ARCHITECTURE.md](ARCHITECTURE.md#package)'s.
 
 | Module | What it does |
 |---|---|
