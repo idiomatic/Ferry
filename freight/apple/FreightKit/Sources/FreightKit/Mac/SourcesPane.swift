@@ -114,6 +114,7 @@ public struct SourcesPane<Model: SourcesModel, Above: View, More: View>: View {
                     Image(systemName: folder.unavailable ? "folder.badge.questionmark" : "folder")
                         .listSymbol()
                 }
+                .labelStyle(.listRow)
                 .help(source.statusText ?? (folder.unavailable ? "\(folder.path) isn't there; its \(model.sourceWords.items) are dimmed until it's back" : folder.path))
             } else {
                 Label {
@@ -127,6 +128,7 @@ public struct SourcesPane<Model: SourcesModel, Above: View, More: View>: View {
                     Image(systemName: "server.rack")
                         .listSymbol()
                 }
+                .labelStyle(.listRow)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(source.statusText ?? source.reached.removingPercentEncoding ?? source.reached)

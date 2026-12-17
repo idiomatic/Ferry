@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: on the Mac, Settings › Downloads' and Sources' rows showed their symbol by the name, high, when a line was under it; it's centered on both lines now.
 * The specification moved beside the code it specifies (the core's, the command-line app's, the Apple app's, and the transcripts' READMEs, [SECURITY.md](SECURITY.md), and [ARCHITECTURE.md](ARCHITECTURE.md)), unchanged; [AGENTS.md](AGENTS.md) is now a short guide, mapping where each part is specified.
 * Settings' captions shortened and rewritten in plain words, on the Mac and the iPhone; Downloads' says what downloads are for, what's downloaded and deleted, the space kept free, and what changing the folder does.
 * Fixed: the book's gauge didn't match the chapter slider beneath it, on the Mac and the iPhone's full player; it's as thick as the slider's track now, with its round ends and its color.

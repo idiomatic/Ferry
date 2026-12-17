@@ -25,6 +25,7 @@ public struct FolderRow: View {
                 } icon: {
                     Image(systemName: "folder").listSymbol()
                 }
+                .labelStyle(.listRow)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .contentShape(Rectangle())

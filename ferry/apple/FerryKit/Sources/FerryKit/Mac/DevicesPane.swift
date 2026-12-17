@@ -153,6 +153,7 @@ private struct DeviceRow<Library: LibraryModel>: View {
                 Image(systemName: device.symbol).foregroundStyle(.listSecondary)
                     .listSymbol()
             }
+            .labelStyle(.listRow)
         }
         .onAppear { name = device.name ?? "" }
         .onChange(of: device.name) { name = device.name ?? "" }

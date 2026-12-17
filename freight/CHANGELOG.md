@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* Fixed: FreightKit's Mac Downloads and Sources rows showed their symbol by the name, high, when a line was under it (a download's quality, a source's status); it's centered on both lines now (FerryKit's `.listRow`), as is the folder row's.
 * FreightKit's Mac Sources' captions shortened and rewritten in plain words.
 * FreightKit's `Cover` carries other places of the same file (`others`), which `ArtCache` tries in turn, 4 places at most, where the first is refused or fails.
 * A device's folders can be served to it alone (`freight_serve`'s `FreightAudience`: `FREIGHT_NETWORK`, as before, or `FREIGHT_THIS_DEVICE`), bound to loopback, so other devices find its sources away, as when its app's closed, while it reaches them itself at loopback. FreightKit's `SourcesPane` takes the app's sections above its list too (`above:`).

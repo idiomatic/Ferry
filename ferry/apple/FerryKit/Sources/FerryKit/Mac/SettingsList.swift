@@ -93,6 +93,33 @@ extension View {
     }
 }
 
+/// A `ListBox` row's `Label` (`.labelStyle(.listRow)`): its symbol centered
+/// on its words, whatever their lines (a name, and its detail under it),
+/// as Login Items centers its rows' icons, where `Label` aligns it with
+/// their first line. Laid out as `Label` lays it out, its symbol's place
+/// kept but drawn over it, so the words and the row's height stay where
+/// they were (a form's `Label` pads its row, and spaces its words from
+/// its symbol, unlike an `HStack`).
+public struct ListRowLabelStyle: LabelStyle {
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View {
+        Label {
+            configuration.title
+        } icon: {
+            configuration.icon.hidden()
+        }
+        .labelStyle(.automatic)
+        .overlay(alignment: .leading) {
+            configuration.icon.accessibilityHidden(true)
+        }
+    }
+}
+
+extension LabelStyle where Self == ListRowLabelStyle {
+    public static var listRow: ListRowLabelStyle { ListRowLabelStyle() }
+}
+
 public struct SelectableRow: ViewModifier {
     /// Where a row's content starts and ends, in from the box's edges: its
     /// highlight's inset, then its padding, as Login Items' rows.

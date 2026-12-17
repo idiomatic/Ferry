@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Fixed: on the Mac, Settings › Downloads' and Sources' rows showed their symbol by the name, high, when a line was under it; it's centered on both lines now.
 * Fixed: on the Mac, with two library windows open, a confirmation (sharing or deleting a list, deleting a list's downloads or an only copy) or a new list's name showed in both, the windows moving as it went between them; each shows once, in the window that asked.
 * The Mac's File menu no longer has New Player Window, which opened an empty window.
 * Settings' captions shortened and rewritten in plain words, on the Mac, the iPhone, and the Apple TV; Downloads' says what downloads are for, what's deleted, the space kept free, and what changing the folder does.

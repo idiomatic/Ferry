@@ -202,6 +202,7 @@ private struct DownloadRowView<Row: DownloadListing>: View {
             } icon: {
                 Image(systemName: row.symbol).listSymbol()
             }
+            .labelStyle(.listRow)
             Spacer()
             if let progress = row.progress {
                 DownloadGauge(value: progress)
