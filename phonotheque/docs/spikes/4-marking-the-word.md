@@ -1,6 +1,6 @@
 # Spike 4: marking the word
 
-A book's whole transcript as text in the Mac app, the word being spoken marked at the display's rate, the text following it; its conclusions are in [AGENTS.md](../../AGENTS.md#transcripts).
+A book's whole transcript as text in the Mac app, the word being spoken marked at the display's rate, the text following it; its conclusions are in [Transcripts' README](../../apple/Phonotheque/Transcripts/README.md).
 
 ## Steps
 
@@ -18,7 +18,7 @@ The prototype's Mac app, *Project Hail Mary*'s transcript (150,461 words, 807,56
 
 ## Follow-up, 2026-12-09: the Mac's moved to TextKit 2
 
-TextKit 1 reflowed slowly as the player window was resized, laying out from the top to the line in view (as much as 198 ms a step 7.5 hours into a book), and lost the line being spoken as it did: once the margins reached their least, it reflowed with nothing held. TextKit 2 lays out only what's in view; the Mac's transcript moved to it ([AGENTS.md](../../AGENTS.md#transcripts)'s The Mac's transcript as it reflows).
+TextKit 1 reflowed slowly as the player window was resized, laying out from the top to the line in view (as much as 198 ms a step 7.5 hours into a book), and lost the line being spoken as it did: once the margins reached their least, it reflowed with nothing held. TextKit 2 lays out only what's in view; the Mac's transcript moved to it ([Transcripts' README](../../apple/Phonotheque/Transcripts/README.md)'s The Mac's transcript as it reflows).
 
 ### Steps
 

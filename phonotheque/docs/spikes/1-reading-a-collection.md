@@ -1,6 +1,6 @@
 # Spike 1: reading a collection
 
-The first crawl's reads of every track's tags and stream, over a NAS on Wi-Fi, and whether keys from tags hold. Its conclusions are in [AGENTS.md](../../AGENTS.md#library).
+The first crawl's reads of every track's tags and stream, over a NAS on Wi-Fi, and whether keys from tags hold. Its conclusions are in [core/README.md](../../core/README.md#library).
 
 ## Steps
 

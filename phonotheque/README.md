@@ -106,7 +106,7 @@ Phonotheque has no accounts and no central server. Nothing leaves your devices e
 
 Phonotheque is developed in the [Ferry monorepo](../README.md), on [Ferry](../ferry/README.md) (libraries, people, devices, and sync) and [Freight](../freight/README.md) (sources, copies, and downloads), as Cinematheque is.
 
-* **What's built:** [AGENTS.md](AGENTS.md) specifies it, [ARCHITECTURE.md](ARCHITECTURE.md) lists its keys and how it's built, and [DEVELOPMENT.md](DEVELOPMENT.md) holds the plan, spikes, and open questions.
+* **What's built:** the docs beside its code specify it, as [AGENTS.md](AGENTS.md) maps them; [ARCHITECTURE.md](ARCHITECTURE.md) lists its keys and how it's built, and [DEVELOPMENT.md](DEVELOPMENT.md) holds the plan, spikes, and open questions.
 * **Components:** the [core](core/README.md), the [command-line app](cli/README.md), and the [Apple app](apple/README.md).
 * **Specifications** it relies on are indexed in [docs/specifications](docs/specifications/README.md).
 * **Releases** are tagged in the monorepo (`phonotheque-v0.1`) and published at [idiomatic/Phonotheque](https://github.com/idiomatic/Phonotheque/releases) (`v0.1`), as [storefront/README.md](storefront/README.md) says, with what changed in [CHANGELOG.md](CHANGELOG.md).

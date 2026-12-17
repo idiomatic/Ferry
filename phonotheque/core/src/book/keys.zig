@@ -114,7 +114,7 @@ pub fn order(which_: []const u8) [2]u32 {
 
 /// Whether track key `a` plays before `b` in their variant: by `order`
 /// (disc, then track), then, among those alike (tracks without numbers,
-/// named), by key with numbers as numbers (`natural`), as AGENTS.md's
+/// named), by key with numbers as numbers (`natural`), as core/README.md's
 /// Order says; then by bytes, so no two keys tie.
 pub fn playsBefore(a: []const u8, b: []const u8) bool {
     const oa = order(lastPart(a));

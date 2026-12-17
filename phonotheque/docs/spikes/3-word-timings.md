@@ -1,6 +1,6 @@
 # Spike 3: word timings
 
-`SpeechTranscriber` (macOS 26's `SpeechAnalyzer`) over whole books, each word with its time; its conclusions are in [AGENTS.md](../../AGENTS.md#transcripts).
+`SpeechTranscriber` (macOS 26's `SpeechAnalyzer`) over whole books, each word with its time; its conclusions are in [Transcripts' README](../../apple/Phonotheque/Transcripts/README.md).
 
 ## Steps
 
@@ -21,4 +21,4 @@ The spike's tool ([apple/Transcribe](../../apple/Transcribe/Transcribe.swift)): 
 ## Next
 
 * MP3s' encoder delay (LAME's header) as AAC's, should their timelines drift likewise.
-* Transcribing in the Mac app: a book's tracks from its sources (fetched, as `AVAudioFile` reads files), each written as it's done, into the transcripts folder (since built: Transcribe Book, [AGENTS.md](../../AGENTS.md#transcripts)).
+* Transcribing in the Mac app: a book's tracks from its sources (fetched, as `AVAudioFile` reads files), each written as it's done, into the transcripts folder (since built: Transcribe Book, [Transcripts' README](../../apple/Phonotheque/Transcripts/README.md)).
