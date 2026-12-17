@@ -39,7 +39,7 @@ extension Library: SourcesModel {
             SourceQualityPicker(from: settings.from, name: settings.quality)
             TextField("Skip Names Starting With", text: settings.skip, prompt: Text("None"))
         } footer: {
-            Text("Quality, for choosing which copy plays, comes from each video's name, else the nearest folder naming one (TV Shows/1080p/…). If neither does, name one here. Skip leaves out folders and titles whose names start with it.")
+            Text("Quality decides which copy plays. It's read from each video's name or folders, else name one here. Skip leaves out folders and files whose names start with this.")
                 .foregroundStyle(.secondary)
         }
         if let source { UnavailableFolders(source: source) }
@@ -87,7 +87,7 @@ struct LookingSection: View {
                     .help(library.activity != nil ? "Already under way" : "Catch up with your devices, then look for new videos")
             }
         } footer: {
-            Text("More often finds new videos sooner; less often lets a NAS's disks sleep, as each look wakes them. For everyone in the library.")
+            Text("Looking less often lets a NAS's disks sleep longer. It's set for everyone in the library.")
         }
     }
 }

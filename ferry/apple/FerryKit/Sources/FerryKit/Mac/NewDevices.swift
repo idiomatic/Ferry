@@ -28,8 +28,8 @@ public struct NewDevicesSection<Library: LibraryModel>: View {
             }
         } footer: {
             switch whose {
-            case .yours: Text("To add one of your devices, choose Join a Library on it, and enter the code it shows here. Add only your own: it can act as you, sharing your \(library.words.own). To add someone else's, use People.")
-            case .someoneNew: Text("To add someone, have them choose Join a Library on their device, and enter the code it shows here. They join with their own \(library.words.own).")
+            case .yours: Text("On your other device, choose Join a Library. When it shows here, enter the code it shows. Add only your own devices, as they can act as you. For someone else's, use People.")
+            case .someoneNew: Text("Have them choose Join a Library on their device. When it shows here, enter the code it shows. They keep their own \(library.words.own).")
             }
         }
         .modifier(LookingNearby(library, devices: $nearby))

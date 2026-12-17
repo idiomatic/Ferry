@@ -37,18 +37,17 @@ public protocol LibraryModel: AnyObject, Observable {
 }
 
 /// An app's words for what its library holds, as FerryKit's views say it
-/// ("Share the library with the people you watch with: each keeps their own
-/// progress and watchlist.").
+/// ("Share the library with the people you watch with. Each keeps their own
+/// progress and lists.").
 public struct LibraryWords: Sendable {
     /// What its items are, plural ("videos").
     public var items: String
     /// What its people do with them together ("watch").
     public var together: String
-    /// What each person keeps of their own ("progress and watchlist").
+    /// What each person keeps of their own ("progress and lists").
     public var own: String
     /// What leaving does to this device, after "This Mac leaves the library
-    /// and" ("returns to its welcome window, to join a library again or
-    /// create another").
+    /// and" ("returns to its welcome window").
     public var leaving: String
 
     public init(items: String, together: String, own: String, leaving: String) {

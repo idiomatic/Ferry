@@ -69,7 +69,7 @@ extension Sharing: SourcesModel {
         Section {
             TextField("Skip Folders", text: settings, prompt: Text("None"))
         } footer: {
-            Text("Folders to leave out, by name, comma-separated, such as one of duplicates or rips in progress, whose books would otherwise meet the good ones'.")
+            Text("Folders to leave out, by name, separated by commas, such as ones holding duplicates or rips in progress.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -112,7 +112,7 @@ struct FolderSharingSection: View {
                 Toggle("Share this Mac’s folders, downloads, and transcripts on your network", isOn: Bindable(sharing).sharingFolders)
             } footer: {
                 // One note, on or off, so nothing shifts as it's switched.
-                Text("Lets your other devices and the library’s people listen to them while Phonotheque is open; off, only this Mac can. Anyone on this network can listen to them, as from a NAS. Either way, your other devices and the library’s people catch up with this Mac whenever Phonotheque is open.")
+                Text("While Phonotheque is open, your other devices, the library’s people, and anyone else on this network can listen to them, as from a NAS. Catching up with this Mac works either way.")
             }
         }
     }
@@ -139,7 +139,7 @@ struct LookingSection: View {
                         .help(sharing.crawling ? "Already under way" : "Catch up with your devices, then look through every source")
                 }
             } footer: {
-                Text("Looking reads only the tracks that are new or changed since the last look. Phonotheque looks only when asked.")
+                Text("Phonotheque looks only when you ask, and reads only what's new or changed.")
             }
         }
     }

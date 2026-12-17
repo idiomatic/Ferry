@@ -37,15 +37,15 @@ struct SettingsView: View {
             #endif
             // You're named on your page in People, this device on its page
             // in Your Devices, as on the Mac and the web.
-            SettingsSection(header: "Sharing", footer: "Share the library with the people you watch with, each with their own progress and lists, and add your other devices, which share yours.", problem: sharingNote) {
+            SettingsSection(header: "Sharing", footer: "Share the library with the people you watch with, and add your other devices.", problem: sharingNote) {
                 SettingsLink(title: "People", value: library.members.count.formatted()) { PeoplePage() }
                     .explained()
                 SettingsLink(title: "Your Devices", value: library.devices.count.formatted()) { DevicesPage() }
                     .explained()
             }
-            SettingsSection(header: "Library", footer: "Less often lets a NAS's disks sleep, as each look wakes them. For everyone in the library.") {
+            SettingsSection(header: "Library", footer: "Looking less often lets a NAS's disks sleep longer. It's set for everyone in the library.") {
                 SettingsLink(title: "Sources", value: library.sources.filter { !$0.managed }.count.formatted()) { SourcesPage() }
-                    .explained("The servers that hold your videos, such as a NAS. Add one by its address, or change or remove one. One that couldn't be reached says so.")
+                    .explained("The servers that hold your videos, such as a NAS.")
                 ChoiceRow(title: "Look for New Videos", choices: Library.crawlChoices.map { ($0.name, $0.hours) }, selection: Binding(get: { library.crawlEvery }, set: { library.setCrawlEvery($0) }))
                     .explained()
             }
@@ -54,7 +54,7 @@ struct SettingsView: View {
             // Software Update says when it last checked; on the Apple TV,
             // text under the row, there from the start, so nothing shifts.
             #if os(tvOS)
-            SettingsSection(footer: "Refresh to see videos just added, now.") {
+            SettingsSection(footer: "Refresh to see newly added videos now.") {
                 // Focusable while one runs (pressing it then does nothing),
                 // its progress in the corner's status.
                 Button("Refresh Library") { Task { await library.refresh() } }
@@ -73,7 +73,7 @@ struct SettingsView: View {
                 RefreshStatus()
             }
             #endif
-            SettingsSection(footer: "Takes this \(ThisDevice.kind) out of the library, to join another or give it to someone. Its videos stay where they are.", problem: leavingNote) {
+            SettingsSection(footer: "Leave to join another library or to give this \(ThisDevice.kind) away. Your videos and your other devices stay.", problem: leavingNote) {
                 Button(leaving.underWay ? "Leaving…" : "Leave This Library…", role: .destructive, action: leaving.ask)
                     .disabled(leaving.underWay)
                     .explained()
@@ -101,7 +101,7 @@ private struct PeoplePage: View {
 
     var body: some View {
         SettingsForm(title: "People") {
-            SettingsSection(footer: "Each keeps their own progress and lists, by the name everyone in the library sees. Choose yourself to change yours, or someone else to remove them.") {
+            SettingsSection(footer: "Share the library with the people you watch with. Each keeps their own progress and lists.") {
                 ForEach(library.members.filter(\.you) + library.members.filter { !$0.you }) { member in
                     NavigationLink { PersonPage(id: member.id) } label: {
                         RowLabel(title: member.you ? "You" : member.name ?? "Someone Unnamed", value: member.you ? member.name ?? "Unnamed" : "", opens: true)
@@ -134,15 +134,15 @@ private struct PersonPage: View {
         SettingsForm(title: member.map { $0.you ? "You" : $0.name ?? "Someone Unnamed" } ?? "Person") {
             if let member {
                 if member.you {
-                    SettingsSection(footer: "The name everyone in the library sees, so they know whose devices are whose.") {
+                    SettingsSection(footer: "Everyone in the library sees this name, so they know whose devices are whose.") {
                         NameField(title: "Name", name: member.name) { library.setPersonName($0) }
                             .explained()
                     }
                 } else {
-                    SettingsSection(footer: "The name they gave themselves, which everyone in the library sees.") {
+                    SettingsSection(footer: "The name they gave themselves. Everyone in the library sees it.") {
                         ValueRow(title: "Name", value: member.name ?? "Unnamed").explained()
                     }
-                    SettingsSection(footer: "They leave the library with their devices, and come back only by joining again, as someone new.") {
+                    SettingsSection(footer: "They and their devices leave the library. They can come back only by joining again, as someone new.") {
                         Button("Remove Person…", role: .destructive) { removing = member }
                             .explained()
                     }
@@ -164,7 +164,7 @@ private struct DevicesPage: View {
 
     var body: some View {
         SettingsForm(title: "Your Devices") {
-            SettingsSection(footer: "Your devices share your progress and lists, each by the name everyone in the library sees. Choose one to rename it, or to remove it if you've given it away or no longer use it.") {
+            SettingsSection(footer: "Your devices share your progress and lists. Choose one to rename or remove it.") {
                 ForEach(library.devices.filter(\.you) + library.devices.filter { !$0.you }) { device in
                     NavigationLink { DevicePage(id: device.id) } label: { DeviceLabel(device: device) }
                         #if os(iOS)
@@ -226,7 +226,7 @@ private struct DevicePage: View {
     var body: some View {
         SettingsForm(title: device.map { $0.you ? "This \(ThisDevice.kind)" : $0.name ?? "Device" } ?? "Device") {
             if let device {
-                SettingsSection(footer: device.you ? "This \(ThisDevice.kind), by the name everyone in the library sees, so they know whose devices are whose." : "The name everyone in the library sees it by.") {
+                SettingsSection(footer: "Everyone in the library sees this name.") {
                     NameField(title: "Name", name: device.name ?? "") { name in
                         if device.you { library.setDeviceName(name) } else { library.renameDevice(device.id, name) }
                     }
@@ -239,7 +239,7 @@ private struct DevicePage: View {
                     }
                 }
                 if !device.you {
-                    SettingsSection(footer: "Remove it if you've given it away or no longer use it. It leaves the library the next time it catches up, and comes back by joining again.") {
+                    SettingsSection(footer: "Remove it if you've given it away or no longer use it. It leaves the library the next time it catches up, and can come back only by joining again.") {
                         Button("Remove Device…", role: .destructive) { removing = device }
                             .explained()
                     }
@@ -271,7 +271,7 @@ private struct NewDevices: View {
     static var device: NewDevices {
         NewDevices(
             title: "Add a Device",
-            about: "On your device, choose Join a Library; it shows here, then enter the code it shows. Add only your own: it can act as you, sharing your progress and lists.",
+            about: "On your other device, choose Join a Library. When it shows here, choose it and enter the code it shows. Add only your own devices, as they can act as you.",
             whose: .yours)
     }
 
@@ -279,7 +279,7 @@ private struct NewDevices: View {
     static var someone: NewDevices {
         NewDevices(
             title: "Add Someone",
-            about: "On their device, have them choose Join a Library; it shows here, then enter the code it shows. They keep their own progress and lists.",
+            about: "Have them choose Join a Library on their device. When it shows here, choose it and enter the code it shows. They keep their own progress and lists.",
             whose: .someoneNew)
     }
 
@@ -363,7 +363,7 @@ private struct SourcesPage: View {
 
     var body: some View {
         SettingsForm(title: "Sources") {
-            SettingsSection(footer: "The servers that hold your videos, such as a NAS. Every device in the library browses and plays them.") {
+            SettingsSection(footer: "The servers that hold your videos, such as a NAS. Every device in the library plays from them.") {
                 ForEach(sources) { source in
                     NavigationLink { SourcePage(id: source.id) } label: { SourceLabel(source: source) }
                         #if os(iOS)
@@ -375,7 +375,7 @@ private struct SourcesPage: View {
             SettingsSection {
                 #if os(tvOS)
                 NavigationLink { AddServerPage() } label: { RowLabel(title: "Add Server", opens: true) }
-                    .explained("Adds a folder of videos on a server, such as a NAS, by its address as a browser would open it.")
+                    .explained("Adds a folder of videos on a server, such as a NAS, by its web address.")
                 #else
                 Button("Add Server…") { adding = true }
                 #endif
@@ -388,8 +388,8 @@ private struct SourcesPage: View {
 
     private func hint(_ source: Source) -> String {
         let gone = source.unavailable.count
-        let unavailable = gone == 0 ? "" : " \(gone == 1 ? "A folder" : "\(gone) folders") of it, as on a drive unplugged, \(gone == 1 ? "is" : "are") unavailable."
-        return (source.statusText.map { $0 + " " } ?? "") + "Choose it to change where its videos' quality comes from, or to remove it." + unavailable
+        let unavailable = gone == 0 ? "" : " \(gone == 1 ? "A folder" : "\(gone) folders") of it \(gone == 1 ? "is" : "are") unavailable."
+        return (source.statusText.map { $0 + " " } ?? "") + "Choose it to change its settings or remove it." + unavailable
     }
 }
 
@@ -468,11 +468,11 @@ private struct SourcePage: View {
                     #endif
                     ValueRow(title: "Videos", value: source.copies.formatted()).explained()
                 }
-                SettingsSection(footer: "Quality, for choosing which copy plays, comes from each video's name, else the nearest folder naming one (TV Shows/1080p/…). If neither does, name one here.") {
+                SettingsSection(footer: "Quality decides which copy plays. It's read from each video's name or folders, else name one here.") {
                     SourceQualityPicker(from: $from, name: $quality, submit: saveQuality)
                         .onChange(of: from) { saveQuality() }
                 }
-                SettingsSection(header: "Skip Names Starting With", footer: "Folders, files, and titles whose names start with this are left out.") {
+                SettingsSection(header: "Skip Names Starting With", footer: "Folders and files whose names start with this are left out.") {
                     TextRow(title: "Prefix", text: $skip, input: .verbatim) {
                         if skip != source.skip { library.setSkip(source.id, skip) }
                     }
@@ -481,7 +481,7 @@ private struct SourcePage: View {
                 UnavailableFolders(source: source)
                 SettingsSection {
                     Button("Remove Source", role: .destructive) { library.remove(source) }
-                        .explained("Its videos go from the library, on every device, though its files stay where they are.")
+                        .explained("Removes its videos from the library on every device. The files themselves aren't touched.")
                 }
             }
         }
@@ -521,10 +521,10 @@ private struct AddServerPage: View {
 
     var body: some View {
         SettingsForm(title: "Add Server") {
-            SettingsSection(footer: "The address of a folder of videos on a server, as a browser would open it.") {
+            SettingsSection(footer: "The web address of a folder of videos on a server.") {
                 #if os(tvOS)
                 TextRow(title: "Address", text: $url, input: .address)
-                    .explained("The address of a folder of videos on a server, as a browser would open it: http://nas.local/Video/Movies/.")
+                    .explained("The web address of a folder of videos, such as http://nas.local/Video/Movies/.")
                 #else
                 // Focused at once, Return adding it, as the sheet is for it.
                 TextField("Server Address", text: $url, prompt: Text(verbatim: "http://nas.local/Video/Movies/"))
@@ -535,7 +535,7 @@ private struct AddServerPage: View {
                     .onAppear { typing = true }
                 #endif
             }
-            SettingsSection(footer: "Where each video's quality comes from: its name or folders, else one you name for all of them.") {
+            SettingsSection(footer: "Quality decides which copy plays. It's read from each video's name or folders, else name one here.") {
                 SourceQualityPicker(from: $from, name: $quality)
             }
             SettingsSection(header: "Skip Names Starting With", footer: "Folders and files whose names start with this are left out.") {

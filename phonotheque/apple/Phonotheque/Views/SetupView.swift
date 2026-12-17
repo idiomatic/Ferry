@@ -57,7 +57,7 @@ private struct OfferedCode: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text("On a device already in the library, open Settings › Devices (on an iPhone, Add a Device), or for someone else's, Settings › People (Add Someone), and add this \(ThisDevice.kind) with this code:")
+            Text("On a device already in the library, open Phonotheque's Settings, then Devices, or People for someone else's. Find this \(ThisDevice.kind) there and enter this code:")
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
             if let code = pairing?.code {

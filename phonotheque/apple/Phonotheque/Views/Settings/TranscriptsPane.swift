@@ -11,7 +11,7 @@ struct TranscriptsPane: View {
                 FolderRow(path: Transcript.folder.path)
                     .onAppear { try? FileManager.default.createDirectory(at: Transcript.folder, withIntermediateDirectories: true) }
             } footer: {
-                Text("A book's transcript (<author>/<title>.vtt.gz) shows as it plays. Without one, this Mac transcribes as it plays, keeping what it transcribes on this Mac alone.")
+                Text("A book's transcript, named <author>/<title>.vtt.gz here, shows as it plays. Without one, this Mac transcribes the book as it plays, and keeps that transcript to itself.")
                     .foregroundStyle(.secondary)
             }
         }

@@ -61,7 +61,7 @@ public struct SourcesPane<Model: SourcesModel, Above: View, More: View>: View {
                     }
                 }
             } footer: {
-                Text("The folders and servers holding your \(words.items), such as a NAS. Every device in the library plays from them.")
+                Text("The folders and servers that hold your \(words.items), such as a NAS. Every device in the library plays from them.")
             }
             more
         }
@@ -279,7 +279,7 @@ private struct SourceSheet<Model: SourcesModel>: View {
                 Section {
                     FolderRow(path: path) { choosing = true }
                 } footer: {
-                    Text("Moved its \(words.items) (to a new drive, say)? Change it to where they are now; they stay in the library.")
+                    Text("If you moved its \(words.items), such as to a new drive, choose where they are now. They stay in the library.")
                         .foregroundStyle(.secondary)
                 }
             } else {
@@ -305,7 +305,7 @@ private struct SourceSheet<Model: SourcesModel>: View {
                             .foregroundStyle(.secondary)
                     } else if source == nil {
                         // Verbatim, so its example isn't made a link.
-                        Text(verbatim: "A folder of \(words.items) on a server, as a browser opens it, such as http://\(words.example).")
+                        Text(verbatim: "The web address of a folder of \(words.items), such as http://\(words.example).")
                             .foregroundStyle(.secondary)
                     }
                 }

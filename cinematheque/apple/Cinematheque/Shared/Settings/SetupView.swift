@@ -139,7 +139,7 @@ private struct SetupForm: View {
     private var joinStep: some View {
         VStack(spacing: 20) {
             Text("Join a Library").font(.title.weight(.semibold))
-            Text("On a device in the library, open Cinematheque's Settings: on a Mac, Devices, and enter this code beside this \(ThisDevice.kind); on an Apple TV, Your Devices or People, then Add, and choose this \(ThisDevice.kind).")
+            Text("On a device already in the library, open Cinematheque's Settings, then Devices, or People for someone else's. Find this \(ThisDevice.kind) there and enter this code.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Spacer(minLength: 0)

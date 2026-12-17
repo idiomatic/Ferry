@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Settings' captions shortened and rewritten in plain words, on the Mac and the iPhone; Downloads' says what downloads are for, what's downloaded and deleted, the space kept free, and what changing the folder does.
 * Fixed: the book's gauge didn't match the chapter slider beneath it, on the Mac and the iPhone's full player; it's as thick as the slider's track now, with its round ends and its color.
 * [tools/screenshots.sh](tools/screenshots.sh)'s Mac shots take 43 seconds in a kept VM, where every run took 214: it reuses a Debug build (`PREBUILT`), a mock library made once (`PHONOTHEQUE_MOCK`), and its VM (`KEEP_VM`), copying in only what changed; it shoots a window once a recording of it holds still, not after three alike shots, and waits on the app's windows, not sleeps, placing the player's only once it's in front of the library's; it shares its VM helpers with Cinematheque's ([mac-vm.zsh](../tools/mac-vm.zsh)), every `terrarium` call's standard input closed.
 * The Mac sidebar's Lists collapse by the chevron at their heading, as Music's Playlists, and stay collapsed across launches; the heading's ⊕ (was a plus, on the iPhone too) shows, with the chevron, only while the pointer's over it, as Photos' Albums' control; File › New List (⇧⌘N) names a new list as the ⊕ does, opening the library window if it's closed; making a list expands Lists. Fixed: on the Mac, naming a second list, or one after Escape, ended at once or left the field without the keys.

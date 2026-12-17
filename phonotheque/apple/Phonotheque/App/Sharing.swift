@@ -654,7 +654,7 @@ extension Sharing: LibraryModel {
     var otherDevices: Int { status?.others ?? 0 }
 
     var words: LibraryWords {
-        LibraryWords(items: "audiobooks", together: "listen", own: "places and lists", leaving: "forgets who you are, to create or join one afresh")
+        LibraryWords(items: "audiobooks", together: "listen", own: "places and lists", leaving: "forgets who you are")
     }
 
     func nameYourself(_ name: String) {

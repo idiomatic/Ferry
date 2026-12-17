@@ -45,7 +45,7 @@ struct UnavailableFolders: View {
     @Environment(Library.self) private var library
 
     private static let header = "Unavailable"
-    private static let footer = "Folders that are empty now, as when a drive is unplugged. Their videos stay, dimmed, so nothing's lost while it's away; remove them if it's gone for good. After a year, they go on their own."
+    private static let footer = "Folders that are empty now, such as on an unplugged drive. Their videos stay, dimmed, until it's back. Remove them if it's gone for good; otherwise they go after a year."
 
     var body: some View {
         if !source.unavailable.isEmpty {
@@ -73,7 +73,7 @@ struct UnavailableFolders: View {
             }
             #elseif os(tvOS)
             Button { library.removeUnavailable(source.id, gone.dir) } label: { RowLabel(title: gone.name, value: since) }
-                .explained("Press to remove its videos; they return if the folder does.")
+                .explained("Press to remove its videos. They come back if the folder does.")
             #else
             HStack {
                 VStack(alignment: .leading, spacing: 2) {

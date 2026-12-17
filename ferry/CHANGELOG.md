@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* FerryKit's Mac Settings' captions (People, Devices, New Devices, New People) shortened and rewritten in plain words.
 * FerryKit's `SidebarHeader`: a Mac sidebar section's header with an add control (`plus.circle`, 13 points, 6.5 before the section's chevron, centered on the title), shown only while the pointer's over its row, where the system shows the chevron, as Photos' Albums' control.
 * FerryKit's Mac status bar is fixed below its view, as Finder's, never over it nor fading, the view shrinking by it, its scroller ending above it: 28 points high under a hairline, its text in the small system font, the counts centered, what runs at its right, an empty strip when it says nothing; hidden until View › Show Status Bar (⌘/, `StatusBarCommand`) shows it, as Finder's, and acting on the key window's bar (`statusBarToggle`, or an AppKit window's as the app says, `appKitWindow`), disabled with none; shown or hidden, it slides up from the window's foot or down past it over 0.2 seconds (`statusBar(_:shown:)`). A library window's (`libraryStatusBar(_:)`) is kept across launches. `StatusFade` and an activity's `hold` are gone.
 * FerryKit's `OneLine`: a page's line of text on one line on the Mac, shortened with "…" where its column's narrow, its whole as help only then; `PageHeading`'s lines are each one; its title, beside its marks while it fits whole on one line, else over them, the whole width, wrapped by words to three lines, so a narrow page never cuts a name to its first letters.

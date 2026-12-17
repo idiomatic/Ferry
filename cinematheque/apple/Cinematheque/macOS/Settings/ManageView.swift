@@ -39,7 +39,7 @@ private struct FolderSharingSection: View {
             Toggle("Share this Mac’s folders and downloads on your network", isOn: Bindable(library).sharingFolders)
         } footer: {
             // One note, on or off, so nothing shifts as it's switched.
-            Text("Lets your other devices and the library’s people play them while Cinematheque is open; off, only this Mac can. Anyone on this network can play them, as from a NAS. Either way, your other devices and the library’s people catch up with this Mac whenever Cinematheque is open.")
+            Text("While Cinematheque is open, your other devices, the library’s people, and anyone else on this network can play them, as from a NAS. Catching up with this Mac works either way.")
         }
     }
 }

@@ -54,7 +54,7 @@ public struct DevicesPane<Library: LibraryModel, More: View>: View {
                     }
                 }
             } footer: {
-                Text("Names tell your devices apart wherever they're listed. Remove one you've given away or no longer use: it leaves the library the next time it catches up, and comes back only by joining again.")
+                Text("Your devices share your \(library.words.own). Remove one you've given away or no longer use. It leaves the library the next time it catches up, and can come back only by joining again.")
             }
             NewDevicesSection(library, whose: .yours)
             more

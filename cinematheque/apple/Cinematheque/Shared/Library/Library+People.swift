@@ -165,7 +165,7 @@ extension Library: LibraryModel {
     var otherDevices: Int { status?.others ?? 0 }
 
     var words: LibraryWords {
-        LibraryWords(items: "videos", together: "watch", own: "progress and watchlist", leaving: "returns to its welcome window, to join a library again or create another")
+        LibraryWords(items: "videos", together: "watch", own: "progress and lists", leaving: "returns to its welcome window")
     }
 
     func nameYourself(_ name: String) { setPersonName(name) }

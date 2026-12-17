@@ -20,7 +20,7 @@ public struct PeoplePane<Library: LibraryModel>: View {
                     MemberRow(library: library, member: member) { removing = $0 }
                 }
             } footer: {
-                Text("Share the library with the people you \(library.words.together) with: each keeps their own \(library.words.own).")
+                Text("Share the library with the people you \(library.words.together) with. Each keeps their own \(library.words.own).")
             }
             NewDevicesSection(library, whose: .someoneNew)
         }

@@ -135,7 +135,7 @@ private struct PeopleSection: View {
             } header: {
                 Text("People")
             } footer: {
-                Text("Share the library with the people you listen with: each keeps their own places and lists.")
+                Text("Share the library with the people you listen with. Each keeps their own places and lists.")
             }
             .confirmsRemoving(member: $removing, sharing)
             NewDevicesSection(whose: .someoneNew)
@@ -186,7 +186,7 @@ private struct DevicesSection: View {
             } header: {
                 Text("Your Devices")
             } footer: {
-                Text("Names tell your devices apart wherever they're listed. Remove one you've given away or no longer use: it leaves the library the next time it catches up, and comes back only by joining again.")
+                Text("Your devices share your places and lists. Remove one you've given away or no longer use. It leaves the library the next time it catches up, and can come back only by joining again.")
             }
             .confirming($removing, title: { "Remove “\($0.name ?? $0.model ?? "This Device")”?" },
                         message: { "\($0.name ?? "It") leaves the library the next time it catches up, and its downloads are forgotten. To come back, it joins again." },
@@ -269,7 +269,7 @@ private struct SourcesSection: View {
             } header: {
                 Text("Add a Server")
             } footer: {
-                Text("A web server listing a folder of audiobooks, such as a NAS's (Caddy, nginx, Apache). Folders to skip hold duplicates or files in progress.")
+                Text("The web address of a folder of audiobooks on a server, such as a NAS. Skip folders holding duplicates or rips in progress.")
             }
         }
     }
@@ -300,7 +300,7 @@ private struct TranscriptsSection: View {
         } header: {
             Text("Transcripts")
         } footer: {
-            Text("Words the speech model was less sure of, highlighted more the less sure it was.")
+            Text("The less sure the speech model was of a word, the more it's highlighted.")
         }
     }
 }
@@ -343,7 +343,7 @@ private struct DownloadsSection: View {
                         }
                     }
                 } else {
-                    Text("Nothing downloaded. A book's page downloads it.").foregroundStyle(.secondary)
+                    Text("Nothing downloaded. Download a book from its page.").foregroundStyle(.secondary)
                 }
             } header: {
                 Text("Downloads")
@@ -351,7 +351,7 @@ private struct DownloadsSection: View {
                 if sharing.noRoom {
                     Text("Some downloads are waiting for space: downloads leave \(ByteCount.string(Platform.floorBytes)) free.").foregroundStyle(.orange)
                 } else {
-                    Text("Downloaded books play here without their sources, kept until deleted. Downloads leave \(ByteCount.string(Platform.floorBytes)) free.")
+                    Text("Downloaded books play even when their source is off or out of reach. A finished book's download is deleted once a source has it. Downloads always leave \(ByteCount.string(Platform.floorBytes)) free.")
                 }
             }
             .confirming($deleting, title: { w in "Delete the Download of “\(name(w))”?" },

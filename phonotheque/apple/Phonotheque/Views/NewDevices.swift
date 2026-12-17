@@ -50,8 +50,8 @@ struct NewDevicesSection: View {
     /// What to do, before anything's chosen.
     private var about: String {
         switch whose {
-        case .yours: "On your device, choose Join a Library; it shows here, then enter the code it shows. Add only your own: it can act as you, sharing your places and lists."
-        case .someoneNew: "On their device, have them choose Join a Library; it shows here, then enter the code it shows. They keep their own places and lists."
+        case .yours: "On your other device, choose Join a Library. When it shows here, choose it and enter the code it shows. Add only your own devices, as they can act as you."
+        case .someoneNew: "Have them choose Join a Library on their device. When it shows here, choose it and enter the code it shows. They keep their own places and lists."
         }
     }
 

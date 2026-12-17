@@ -12,7 +12,7 @@ struct DownloadsSettings: View {
     var body: some View {
         DownloadsPane(
             folder: library.downloadsDir,
-            about: "Downloads play when a server's asleep or out of reach, and on your other devices while Cinematheque is open. They stay until you delete them, but a series' watched episodes go (not with All, nor an only copy), leaving \(ByteCount.string(library.downloads?.floor ?? 0)) free. In another folder, they download again; the old one's files stay.",
+            about: "Downloaded videos play even when their server is off or out of reach, here and on your other devices while Cinematheque is open. Downloads stay until you delete them, but a series' watched episodes are deleted once a source has them, unless you chose All. Downloads always leave \(ByteCount.string(library.downloads?.floor ?? 0)) free. Changing the folder downloads them again; the old folder isn't emptied.",
             changeFolder: { library.setDownloads(dir: $0) },
             rows: DownloadRow.all(library),
             words: DownloadWords(heading: "Title", one: "video", many: "videos", deleteOne: "Delete Download", deleteMany: "Delete Downloads",
