@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* The specification moved beside the code it specifies (READMEs in [src](src/README.md), [src/cli](src/cli/README.md), and [apple/FreightKit](apple/FreightKit/README.md), [SECURITY.md](SECURITY.md), and a new [ARCHITECTURE.md](ARCHITECTURE.md)), unchanged; [AGENTS.md](AGENTS.md) is now a short guide, mapping where each part is specified.
 * Fixed: FreightKit's Mac Downloads and Sources rows showed their symbol by the name, high, when a line was under it (a download's quality, a source's status); it's centered on both lines now (FerryKit's `.listRow`), as is the folder row's.
 * FreightKit's Mac Sources' captions shortened and rewritten in plain words.
 * FreightKit's `Cover` carries other places of the same file (`others`), which `ArtCache` tries in turn, 4 places at most, where the first is refused or fails.

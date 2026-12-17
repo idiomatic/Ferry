@@ -1,6 +1,17 @@
 # Security
 
-Freight parses what sources' servers answer, what other members' devices write, and what reaches a device's folders. Each parser of untrusted input has a fuzz target, a test beside it run by `std.testing.fuzz`: plain `zig build test` runs each on its seeds once; `zig build test -Dtest-filter=<name> --fuzz=<runs>` fuzzes one (`-Dtest-filter=fuzz:` all of them). Who's trusted with what is in [AGENTS.md](AGENTS.md); bounds past these are findings in [DEVELOPMENT.md](DEVELOPMENT.md#open). Ferry's own parsers, which Freight's requests go through, are in [Ferry's SECURITY.md](../ferry/SECURITY.md).
+Freight parses what sources' servers answer, what other members' devices write, and what reaches a device's folders. Each parser of untrusted input has a fuzz target, a test beside it run by `std.testing.fuzz`: plain `zig build test` runs each on its seeds once; `zig build test -Dtest-filter=<name> --fuzz=<runs>` fuzzes one (`-Dtest-filter=fuzz:` all of them). Who's trusted with what is [below](#whos-trusted); bounds past these are findings in [DEVELOPMENT.md](DEVELOPMENT.md#open). Ferry's own parsers, which Freight's requests go through, are in [Ferry's SECURITY.md](../ferry/SECURITY.md).
+
+## Who's trusted
+
+Ferry's ([its SECURITY.md](../ferry/SECURITY.md#whos-trusted)) holds; Freight adds:
+
+* **Trusted:** this device's own sources and folders, and its own writes, so only it reaches its own network; members' devices, for sources' settings by their owners.
+* **Not trusted, and bounded:**
+  * **URLs written by other devices:** any member's source at this device's own network refused (`OwnNetwork`, at the address connected to); a device's own source filed by it alone, its `url` matching its ID, `managed` from its writer.
+  * **Sources' listings and files:** names, entries, a listing's 2 minutes and 64 MiB, a crawl's 1 GiB, its listings in flight 64 MiB at once, and 3 redirects within the origin, as Crawls says; downloads never past their size, within their folder, of the size planned; files read as Files read bounds them.
+  * **Requests to folders served:** anyone's, by a host no other site can take, then the app's policy (Who may read, and its Limit); nothing hidden, nothing a crawl wouldn't take; a refusal closing its connection.
+* **Unresolved:** none.
 
 ## Reporting a vulnerability
 

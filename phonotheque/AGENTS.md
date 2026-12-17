@@ -46,7 +46,7 @@ Each part's spec is beside its code; a change updates the doc here that specifie
 
 ## Trust
 
-Ferry's ([its](../ferry/SECURITY.md#whos-trusted)) and Freight's ([its](../freight/AGENTS.md#trust)) hold; Phonotheque's additions are [SECURITY.md](SECURITY.md#whos-trusted)'s:
+Ferry's ([its](../ferry/SECURITY.md#whos-trusted)) and Freight's ([its](../freight/SECURITY.md#whos-trusted)) hold; Phonotheque's additions are [SECURITY.md](SECURITY.md#whos-trusted)'s:
 
 * **Untrusted:** sources' audio files, listings, and transcripts, and fields other devices write; each reader bounded, a damaged file filed unparsed.
 * **Served:** the Mac's folders, downloads, and transcripts, to anyone reaching their port, or to itself alone while Sources' switch is off.

@@ -4,11 +4,11 @@ What Phonotheque parses that others give it, how each is bounded, and its fuzz t
 
 ## Who's trusted
 
-Ferry's ([its](../ferry/SECURITY.md#whos-trusted)) and Freight's ([its](../freight/AGENTS.md#trust)) hold; Phonotheque adds:
+Ferry's ([its](../ferry/SECURITY.md#whos-trusted)) and Freight's ([its](../freight/SECURITY.md#whos-trusted)) hold; Phonotheque adds:
 
 * **Audio files and listings read:** a source's (a NAS's, another member's device's folder) bytes are untrusted: each reader bounded and in checked arithmetic, a damaged file filed unparsed and the crawl going on, never stopping it.
 * **Transcripts:** a source's `.vtt.gz` untrusted, bounded as [Transcripts](apple/Phonotheque/Transcripts/README.md)' Shared says.
-* **Folders, downloads, and transcripts served:** anyone's who reaches their port, by a host no other site can take ([Freight's Who may read](../freight/AGENTS.md#folders-served), and its Limit: anyone on the network, a removed member too); the Mac's to itself alone while Sources' switch is off, at loopback.
+* **Folders, downloads, and transcripts served:** anyone's who reaches their port, by a host no other site can take ([Freight's Who may read](../freight/src/README.md#folders-served), and its Limit: anyone on the network, a removed member too); the Mac's to itself alone while Sources' switch is off, at loopback.
 * **Fields written by other devices** (durations, markers, chapters, sizes, `art`): untrusted, added saturating and given the app no larger than the C interface's `int64_t`.
 * **Parsers:** each of what others send has a fuzz target (or, for TranscriptKit's Swift, tests of damaged input) and a row in [SECURITY.md](SECURITY.md), with its bounds and how to report a vulnerability.
 

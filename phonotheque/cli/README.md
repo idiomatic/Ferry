@@ -18,7 +18,7 @@ On macOS, reaching a server on the local network takes Local Network access for 
 
 ## Commands
 
-Optional, as Cinematheque's: Ferry's and Freight's commands ([Ferry's](../../ferry/src/cli/README.md#command-line), [Freight's](../../freight/AGENTS.md#command-line)) and Phonotheque's beside them, as [main.zig](src/main.zig) registers them; `phonotheque -h` lists them all, usage errors exiting 2 with their synopsis on stderr, failures 1 with why in words.
+Optional, as Cinematheque's: Ferry's and Freight's commands ([Ferry's](../../ferry/src/cli/README.md#command-line), [Freight's](../../freight/src/cli/README.md#command-line)) and Phonotheque's beside them, as [main.zig](src/main.zig) registers them; `phonotheque -h` lists them all, usage errors exiting 2 with their synopsis on stderr, failures 1 with why in words.
 
 * **Ferry's:** `person`, `library` (show, create [NAME], join, leave), `member`, `device`, `sync`.
 * **Freight's,** with audiobooks' words: `source` list (each one's prefixes to skip, copies, and how this device's last crawl of it went: `crawled`, `away`, or `failed (Unreachable: UnknownHostName)`), show, add (`--skip PREFIX`, each given), set, move, and remove; `library set --crawl`; `crawl [SOURCE] [--workers N] [--full] [--reread]` (`--reread`: every track read afresh; one failing said on stderr, the rest crawled still, exiting 1 at the end; a device's downloads not crawled, saying so); `refresh [--jitter SECONDS]`; `download` list, folder, want (`BOOK [--encoding ENCODING]`, else as it plays), and remove (`keep.wantIn`, `keep.remove`), fetching none yet; `serve [--media DIR]` (no web client).

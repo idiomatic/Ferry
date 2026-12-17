@@ -27,7 +27,7 @@ From the documentation audit of 2026-12-08 (since `9358062`):
 * **Downloads from the command line:** `download run` (or `serve`) fetching what's wanted, by the app's plan and Freight's `Fetcher`, so a server without a player keeps its downloads; `download list` shows what's wanted and held until then.
 * **Reading by range** for playing, through `Io`, held to deadlines and cancelable, as describing's is ([window.zig](src/window.zig)).
 * **An MP4's chapter track** (QuickTime's: a `chap` reference to a text track, its samples' times and titles), beside `chpl`, as Apple's tools write chapters only there: a few requests more (the text track's `stts`, `stsz`, and `stco`, then its samples).
-* **An app's fetches through Freight:** a range read and a whole file in the C interface (`freight_get_range`, `freight_fetch`, on `reach`), so FreightKit's covers and files are checked at the address connected to, closing `Reach`'s limit ([AGENTS.md](AGENTS.md#freightkit)).
+* **An app's fetches through Freight:** a range read and a whole file in the C interface (`freight_get_range`, `freight_fetch`, on `reach`), so FreightKit's covers and files are checked at the address connected to, closing `Reach`'s limit ([its README](apple/FreightKit/README.md)).
 * **Listings:** WebDAV `PROPFIND`, and Apache's and nginx's HTML dates, so re-crawls skip unchanged directories.
 * **Moved files:** matched by size and modification time, else by hashes of the first and last 64 KiB, so progress and lists follow them.
 * **Crawl intervals:** per source, and at a time of day (overnight).
