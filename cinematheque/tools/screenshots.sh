@@ -3,7 +3,8 @@
 # (mock-library.sh), in dark and light appearance, into docs/screenshots:
 # the Mac in a terrarium VM, the Apple TV and the iPhone in their
 # simulators, and the web client by WebKit; with the Mac's and the Apple
-# TV's, the hero. With names (mac, tv, iphone, web), only those; `video`,
+# TV's, the hero; and the Mac's Settings, its panes in a grid. With names
+# (mac, tv, iphone, web, settings), only those; `video`,
 # not among them unless named, also records the loop. Options (PREBUILT,
 # CINEMATHEQUE_MOCK, KEEP_VM, APPEARANCES) are README.md's.
 set -eu
@@ -22,9 +23,9 @@ port=8649
 web_port=8650
 video_port=8651
 which=($@)
-(( $# )) || which=(mac tv iphone web)
+(( $# )) || which=(mac tv iphone web settings)
 for w in $which; do
-    [[ $w == (mac|tv|iphone|web|video) ]] || { echo "usage: $0 [mac] [tv] [iphone] [web] [video]" >&2; exit 2 }
+    [[ $w == (mac|tv|iphone|web|settings|video) ]] || { echo "usage: $0 [mac] [tv] [iphone] [web] [settings] [video]" >&2; exit 2 }
 done
 appearances=(${=APPEARANCES:-dark light})
 bundle=com.rbrian.cinematheque
@@ -232,15 +233,17 @@ mac_vm() {
     guest "rm -rf ~/Library/Caches/$bundle"
 }
 # Launches the app on a fresh copy of the guest's data directory DATA (in
-# /tmp/m), its windows' places forgotten, with `open`'s options (`--env
-# NAME=VALUE`); with no free-space floor, as the VM's small disk would
-# have the inspector say there's no room for downloads.
+# /tmp/m), its windows' places and downloads forgotten, with `open`'s
+# options (`--env NAME=VALUE`); with a free-space floor of 1 GB, as the
+# VM's small disk (some 5 GB free) would have the inspector say there's
+# no room for downloads under the 20 GB one, and Settings › Downloads
+# says the floor.
 launch() {
     local data=$1
     shift
-    guest "$quitting; D=~/Library/Application\ Support/Cinematheque; rm -rf \$D; mkdir -p \${D:h}; cp -R /tmp/m/$data \$D
+    guest "$quitting; D=~/Library/Application\ Support/Cinematheque; rm -rf \$D ~/Movies/Cinematheque; mkdir -p \${D:h}; cp -R /tmp/m/$data \$D
         defaults delete $bundle 2> /dev/null; rm -rf ~/Library/Saved\ Application\ State/$bundle.savedState
-        open --env CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD --env CINEMATHEQUE_DOWNLOAD_FLOOR=0 ${(j: :)${(q)@}} -a /Applications/Cinematheque.app"
+        open --env CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD --env CINEMATHEQUE_DOWNLOAD_FLOOR=1000000000 ${(j: :)${(q)@}} -a /Applications/Cinematheque.app"
 }
 # Its window placed: dragged by its toolbar over the grid, 400 points in
 # (past the sidebar and the shelf's title, and short of the inspector's
@@ -257,6 +260,47 @@ if (( ${which[(Ie)mac]} )); then
         place_window 80 124 1280 700
         take $out/mac-$a.png 24
         squeeze $out/mac-$a.png
+    done
+fi
+
+# Settings, each pane shot in its window, then all in their tabs' order
+# in a grid by grid.swift, 2 by 2, at most 2400 pixels wide; on a copy of
+# the mock library, its person and device named, wanting a season and two
+# movies, which the app downloads from the VM's server as it opens. Each
+# tab clicked in the window's toolbar, at its center, measured in points
+# from the window's corner; People's last, as the window opens on it with
+# its name field focused, and comes back to it with none.
+if (( ${which[(Ie)settings]} )); then
+    mac_vm
+    tool grid
+    mkdir -p $tmp/panes
+    guest "rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings; c='/tmp/cinematheque --data /tmp/m/settings'
+        \$=c person set --name Avery > /dev/null; \$=c device set --name hal > /dev/null
+        for t in t/s/worldhoppers/-/e/s01 t/m/the-last-gate-station/2019 t/m/quiet-orbit/2022; do \$=c download want \$t > /dev/null; done"
+    typeset -A tabs=(
+        people 228
+        devices 284
+        sources 340
+        downloads 404
+    )
+    for a in $appearances; do
+        launch settings --env CINEMATHEQUE_APPEARANCE=$a
+        opened
+        allow
+        tm key $vm 'cmd+,' > /dev/null
+        opened 2
+        for p in devices sources downloads people; do
+            poke $tabs[$p] 57
+            if [[ $p == (people|devices) ]]; then
+                # Looking nearby's spinner never holds still.
+                sleep 1.5
+                glance $tmp/panes/$p.png 24
+            else
+                take $tmp/panes/$p.png 24
+            fi
+        done
+        $tmp/grid $out/mac-settings-$a.png 2 40 2400 $tmp/panes/{people,devices,sources,downloads}.png
+        squeeze $out/mac-settings-$a.png
     done
 fi
 

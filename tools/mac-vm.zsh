@@ -182,6 +182,26 @@ still() {
     exit 1
 }
 
+# Clicks the point X,Y of the app's frontmost window, in points from its
+# corner: `poke X Y`.
+poke() {
+    window
+    local b=(${=win})
+    tm click $vm $(( (b[1] + $1) * scale )),$(( (b[2] + $2) * scale )) > /dev/null
+}
+
+# The window, now, cropped to OUT as `take` crops it: `glance OUT
+# RADIUS`, for a window that never holds still (a spinner's), once the
+# caller's waited for the rest of it.
+glance() {
+    park
+    allow
+    window
+    shoot $tmp/mac.png
+    $tmp/frame $tmp/mac.png $1 ${=win} $2 $scale
+    cp $1 $tmp/$1:t
+}
+
 # The window, once still and with no prompt up, cropped to OUT by
 # `frame`, its corners' radius RADIUS: `take OUT RADIUS`, the
 # pointer parked; kept unsqueezed in $tmp too.

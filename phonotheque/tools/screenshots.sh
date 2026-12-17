@@ -2,9 +2,10 @@
 # Takes the README's screenshots of the apps, on the mock library
 # (mock-library.sh), in dark and light appearance, into docs/screenshots:
 # the Mac's library and player windows in a terrarium VM, the iPhone's
-# player and a book's page in its simulator; with both, the hero. With
-# names (mac, iphone), only those. Options (PREBUILT, PHONOTHEQUE_MOCK,
-# KEEP_VM, APPEARANCES) are README.md's.
+# player and a book's page in its simulator; with both, the hero; and the
+# Mac's Settings, its panes in a grid. With names (mac, iphone,
+# settings), only those. Options (PREBUILT, PHONOTHEQUE_MOCK, KEEP_VM,
+# APPEARANCES) are README.md's.
 set -eu
 
 # The mock library's devices announce and look for their own service type,
@@ -20,9 +21,9 @@ if [[ -z $terrarium ]]; then
     terrarium=${commands[terrarium]:-$HOME/src/terrarium/zig-out/bin/terrarium}
 fi
 which=($@)
-(( $# )) || which=(mac iphone)
+(( $# )) || which=(mac iphone settings)
 for w in $which; do
-    [[ $w == (mac|iphone) ]] || { echo "usage: $0 [mac] [iphone]" >&2; exit 2 }
+    [[ $w == (mac|iphone|settings) ]] || { echo "usage: $0 [mac] [iphone] [settings]" >&2; exit 2 }
 done
 appearances=(${=APPEARANCES:-dark light})
 bundle=com.rbrian.phonotheque
@@ -57,7 +58,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'vm_forget; cleanup; exit 1' ZERR
 mkdir -p $out
-if (( ${which[(Ie)mac]} )) && [[ ! -x ${terrarium:c} ]]; then
+if (( ${which[(Ie)mac]} || ${which[(Ie)settings]} )) && [[ ! -x ${terrarium:c} ]]; then
     echo "error: no terrarium: set TERRARIUM to its command, or put it on the PATH" >&2
     exit 1
 fi
@@ -169,6 +170,7 @@ fi
 # in unless they're there already (a kept VM's), its media served as on
 # the host. The app built here, or PREBUILT's (a Debug build).
 mac_vm() {
+    [[ -z ${scale:-} ]] || return 0
     tool frame
     tool windows -target arm64-apple-macos14
     local built=${PREBUILT:-$tmp/dd/Build/Products/Debug/Phonotheque.app}
@@ -192,17 +194,18 @@ mac_vm() {
     # A kept VM's caches gone, as a new VM's are, for the same shots.
     guest "rm -rf ~/Library/Caches/$bundle"
 }
-# Launches the app on a fresh copy of the mock library's data, its
-# settings and windows' places forgotten but for `defaults write`'s KEY
-# VALUE pairs, in APPEARANCE (`PHONOTHEQUE_APPEARANCE`, whatever the
+# Launches the app on a fresh copy of the mock library's data (the
+# guest's /tmp/m/$mock), its settings, windows' places, and downloads
+# forgotten but for `defaults write`'s KEY VALUE pairs, in APPEARANCE (`PHONOTHEQUE_APPEARANCE`, whatever the
 # system's), with `open`'s options (`--env NAME=VALUE`): `launch
 # APPEARANCE KEY VALUE... -- OPTION...`.
+mock=data
 launch() {
     local a=$1 writes=()
     shift
     while [[ $1 != -- ]]; do writes+=("defaults write $bundle ${(q)1} ${(q)2}"); shift 2; done
     shift
-    guest "$quitting; rm -rf /tmp/m/run; cp -R /tmp/m/data /tmp/m/run
+    guest "$quitting; rm -rf /tmp/m/run ~/Music/Phonotheque/Downloads; cp -R /tmp/m/$mock /tmp/m/run
         defaults delete $bundle 2> /dev/null; rm -rf ~/Library/Saved\ Application\ State/$bundle.savedState
         ${(j:; :)writes}
         open --env PHONOTHEQUE_DATA=/tmp/m/run --env PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD --env PHONOTHEQUE_APPEARANCE=$a ${(j: :)${(q)@}} -a /Applications/Phonotheque.app"
@@ -228,6 +231,51 @@ if (( ${which[(Ie)mac]} )); then
         take $out/mac-player-$a.png 16
         squeeze $out/mac-player-$a.png
     done
+fi
+
+# Settings, each pane shot in its window, then all in their tabs' order
+# in a grid by grid.swift, 3 and 2, at most 2400 pixels wide; on a copy of
+# the mock library wanting three books, which the app downloads from the
+# VM's server as it opens, with a floor of 1 GB, as the VM's disk has
+# less free than the 20 GB one. Each tab clicked in the window's toolbar,
+# at its center, measured in points from the window's corner; People's
+# last, as the window opens on it with its name field focused, and comes
+# back to it with none.
+if (( ${which[(Ie)settings]} )); then
+    mac_vm
+    tool grid
+    mkdir -p $tmp/panes
+    guest "rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings
+        for b in a/marisol-teague/night-ferry-to-corvane a/ottoline-fairbairn/weather-for-beginners a/tobias-quillfeather/the-copper-orchard; do
+            /tmp/phonotheque --data /tmp/m/settings download want \$b > /dev/null; done"
+    mock=settings
+    typeset -A tabs=(
+        people 192
+        devices 248
+        sources 304
+        downloads 368
+        transcripts 439
+    )
+    for a in $appearances; do
+        launch $a shelf $shelf -- --env PHONOTHEQUE_DOWNLOAD_FLOOR=1000000000
+        opened
+        allow
+        tm key $vm 'cmd+,' > /dev/null
+        opened 2
+        for p in devices sources transcripts downloads people; do
+            poke $tabs[$p] 57
+            if [[ $p == (people|devices) ]]; then
+                # Looking nearby's spinner never holds still.
+                sleep 1.5
+                glance $tmp/panes/$p.png 24
+            else
+                take $tmp/panes/$p.png 24
+            fi
+        done
+        $tmp/grid $out/mac-settings-$a.png 3 40 2400 $tmp/panes/{people,devices,sources,downloads,transcripts}.png
+        squeeze $out/mac-settings-$a.png
+    done
+    mock=data
 fi
 
 # The hero, at the README's top: the Mac's library window, and in front of

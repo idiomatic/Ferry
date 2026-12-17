@@ -93,6 +93,8 @@ Check any download against its `.sha256` file (`shasum -a 256 -c FILE.sha256` on
 1. **Open the app** and create a library, or join one by the code it shows, entered on a device already in it.
 2. **Add a source:** on the Mac, Settings › Sources, then Add Folder… or Add Server under the list. The library fills in as Cinematheque looks through it.
 
+<p align="center"><a href="docs/screenshots/mac-settings-dark.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/mac-settings-light.png"><img src="docs/screenshots/mac-settings-dark.png" alt="The Mac app's Settings, each pane in its window: People, the library's people and New People; Devices, your devices and New Devices; Sources, sharing this Mac's folders and the sources, each with its count of videos; and Downloads, the folder and the season and movies downloaded, with their sizes" width="820"></picture></a></p>
+
 Or, on a computer that stays on (a Linux server, a NAS that runs Linux, or a Mac), share a folder and set it all up in a browser there, at `http://localhost:8008/`:
 
 ```sh

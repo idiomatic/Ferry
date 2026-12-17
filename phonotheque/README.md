@@ -98,6 +98,8 @@ Check any download against its `.sha256` file (`shasum -a 256 -c FILE.sha256` on
 2. **Add a source:** on the Mac, Settings › Sources, then Add Folder or Add Server under the table. Phonotheque looks through it and the books appear; File › Look for New Books looks again.
 3. **Transcribe a book,** if you like: on the Mac, Transcribe Book in its row's menu. Its transcript is shared with your other devices as it's done.
 
+<p align="center"><a href="docs/screenshots/mac-settings-dark.png"><picture><source media="(prefers-color-scheme: light)" srcset="docs/screenshots/mac-settings-light.png"><img src="docs/screenshots/mac-settings-dark.png" alt="The Mac app's Settings, each pane in its window: People, the library's people and New People; Devices, your devices and New Devices; Sources, sharing this Mac's folders and the sources, each with its count of files; Downloads, the folder and the books downloaded, with their sizes; and Transcripts, its folder" width="820"></picture></a></p>
+
 ## Privacy
 
 Phonotheque has no accounts and no central server. Nothing leaves your devices except to the devices in your library and the sources you add. Your places, and your lists unless you share them, sync only directly among your own devices. Transcripts are made on your devices by Apple's speech model, and chapters are never looked up from an outside service, which would tell it what you listen to. It's all kept from other people, but not hardened against someone with access to a device that holds it.
