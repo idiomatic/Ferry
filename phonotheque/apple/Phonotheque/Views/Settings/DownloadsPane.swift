@@ -18,7 +18,7 @@ struct DownloadsSettings: View {
             let rows = DownloadItem.all(sharing.downloads, books: model.books)
             DownloadsPane(
                 folder: sharing.downloads?.dir,
-                about: "Downloaded books play even when their source is off or out of reach, here and on your other devices while Phonotheque is open. Phonotheque downloads the book you're listening to and the next in its series. A finished book's download is deleted once a source has it. Downloads always leave \(ByteCount.string(Platform.floorBytes)) free. Changing the folder downloads them again; the old folder isn't emptied.",
+                about: "Downloaded books play even when their source is off or out of reach, here and on your other devices while Phonotheque is open. Downloads always leave \(ByteCount.string(Platform.floorBytes)) free. Changing the folder downloads them again; the old folder isn't emptied.",
                 changeFolder: { sharing.setDownloadsFolder($0) },
                 rows: rows,
                 words: DownloadWords(heading: "Book", one: "book", many: "books", delete: "Delete Download",

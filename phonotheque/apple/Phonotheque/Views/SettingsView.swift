@@ -351,7 +351,7 @@ private struct DownloadsSection: View {
                 if sharing.noRoom {
                     Text("Some downloads are waiting for space: downloads leave \(ByteCount.string(Platform.floorBytes)) free.").foregroundStyle(.orange)
                 } else {
-                    Text("Downloaded books play even when their source is off or out of reach. A finished book's download is deleted once a source has it. Downloads always leave \(ByteCount.string(Platform.floorBytes)) free.")
+                    Text("Downloaded books play even when their source is off or out of reach. Downloads always leave \(ByteCount.string(Platform.floorBytes)) free.")
                 }
             }
             .confirming($deleting, title: { w in "Delete the Download of “\(name(w))”?" },

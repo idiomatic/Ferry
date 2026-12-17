@@ -21,7 +21,7 @@ Ferry's [Lexicon](../ferry/AGENTS.md#lexicon) and Freight's ([its](../freight/AG
 
 * **Sources keep the collection:** a NAS (static, running no Phonotheque code) or devices' folders served; no server of its own.
 * **One timeline a book:** a place is a time into the whole book, not into a track, so it holds across a book's variants (an AAC made from an AIFF times alike) and across devices.
-* **Devices keep what's next:** the book listening and the next in its series, downloaded while home, in the smallest variant that plays; deleted once finished and held alike elsewhere.
+* **Devices keep what's playing:** the book listening (never the next in its series, unasked), downloaded while home, in the smallest variant that plays; deleted once finished and held alike elsewhere.
 * **A device is its person's:** what it plays moves its person's progress; each device's last place is kept too, so another can offer to jump to it.
 * **Files say what they are; paths only hint:** a collection's layout is its keeper's convention (a folder per format, `Author/Title/04 Chapter 1.m4b`), with its slips (`Elle Wiesel` beside `Elie Wiesel`) and its names' `_` for `:` and `?`; so keys and names come from each file's tags and encoding, alike on every device that reads it, and its path stands in only for what its tags lack.
 * **Its own player, not Apple Books:** iOS Books takes an M4B only by Finder's sync from a Mac, and keeps its place where nothing else reads it.
@@ -79,7 +79,7 @@ Ferry's [Lexicon](../ferry/AGENTS.md#lexicon) and Freight's ([its](../freight/AG
 Its own (`local`), planned by Freight's planner ([its AGENTS.md](../freight/AGENTS.md#downloads)) from a book's files in a variant (its tracks to play, then its transcript), as Cinematheque's are:
 
 * **With its transcript:** a book downloaded brings its transcript (`<book>/t`) too, if a source holds one, so it reads where the book plays.
-* **By default** the book listening and the next in its series, each in the ranked variant; or, per book, kept until deleted.
+* **By default** the book listening, in the ranked variant; or, per book, kept until deleted.
 * **Leaving Now** (iPhone) fetches what's wanted at once; otherwise downloads run while home and the app runs, and in the background as [DEVELOPMENT.md](DEVELOPMENT.md#open) settles: reconciled at launch, as a book's wanted or unwanted or the folder changes, after each sync (each minute) and Look for New Books, as Cinematheque's are, so one whose copies were away comes once they're back, and on iOS at the front again; never while stopped for a suspension. One at a time, one asked for meanwhile run after; what's read of the library read again only if it fetched or deleted something (its progress read each second after its first), so an idle minute's reads nothing.
 * **Where:** the Mac's folder is the person's to choose (`~/Music/Phonotheque/Downloads` unless chosen); the iPhone's is the app's own, in its Application Support, never chosen or shown (Settings saying only its space, used and available), and pointed at afresh as iOS moves the app's container.
 * **Here already:** a track in one of this device's own folders on its own disks (Freight's `onDisk`, by the network volumes its folder server records; a NAS's share mounted here isn't, as a download keeps it for when the share isn't), not under an unavailable folder, is never downloaded, as copying it beside itself gains nothing (Cinematheque's planner's way); a book whose variant is all here has nothing to download (the core's `on_disk`), its Download dimmed, saying "Already on this Mac" (its tooltip "Already on this Mac, in its folders"), as Cinematheque's inspector does, and a list's Download All passes it by; one wanted before it was here is nothing wanted, its downloads done with.
@@ -116,6 +116,7 @@ Its own (`local`), planned by Freight's planner ([its AGENTS.md](../freight/AGEN
 
 ## Not
 
+* **Downloading the next in a series** unasked: a device downloads only the book listening and what's asked for.
 * **Editing a transcript** (its words, sounds, paragraphs, or dividers): removed; a transcript shows what its file or the speech model says. Fields a build before wrote (a book's `/e`) stay in the library, unread.
 
 ## Apple apps
