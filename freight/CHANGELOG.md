@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* An MP4's freeform item (`----`) is read up to 17 KiB (was 4 KiB), a value's most and its names, so a long one (a movie's credits, iTunes' `iTunMOVI`) isn't passed over.
 * The specification moved beside the code it specifies (READMEs in [src](src/README.md), [src/cli](src/cli/README.md), and [apple/FreightKit](apple/FreightKit/README.md), [SECURITY.md](SECURITY.md), and a new [ARCHITECTURE.md](ARCHITECTURE.md)), unchanged; [AGENTS.md](AGENTS.md) is now a short guide, mapping where each part is specified.
 * Fixed: FreightKit's Mac Downloads and Sources rows showed their symbol by the name, high, when a line was under it (a download's quality, a source's status); it's centered on both lines now (FerryKit's `.listRow`), as is the folder row's.
 * FreightKit's Mac Sources' captions shortened and rewritten in plain words.

@@ -23,8 +23,10 @@ pub const max_walked = 1024;
 /// is no one's, and would be written into a library, for every device.
 pub const max_value = 16 << 10;
 
-/// The most of a freeform item (`----`: its mean, name, and value) read.
-pub const max_freeform = 4096;
+/// The most of a freeform item (`----`: its mean, name, and value) read:
+/// a value's most and room for its names, as an app's freeform text (a
+/// movie's credits, iTunes' `iTunMOVI`) may be long as any.
+pub const max_freeform = max_value + 1024;
 
 /// The most of an `esds` read.
 const max_esds = 1024;
