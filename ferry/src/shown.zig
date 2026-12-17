@@ -134,6 +134,39 @@ fn shownAsUnknown(char: []const u8) bool {
     };
 }
 
+/// `text` as one value on a line of output (a name, a field's, a path),
+/// for `{f}`: its newlines as `\n` and tabs as `\t`, so it can't forge a
+/// line or a column of what's written; the rest is `Filtered`'s, where
+/// it's written.
+pub fn value(text: []const u8) std.fmt.Alt([]const u8, writeValue) {
+    return .{ .data = text };
+}
+
+/// A list held an item a line (names), for `{f}`: on one line, its items
+/// joined by `, `, each a `value`, empty lines skipped.
+pub fn names(text: []const u8) std.fmt.Alt([]const u8, writeNames) {
+    return .{ .data = text };
+}
+
+fn writeValue(text: []const u8, w: *Io.Writer) Io.Writer.Error!void {
+    var rest = text;
+    while (std.mem.findAny(u8, rest, "\n\t")) |i| {
+        try w.writeAll(rest[0..i]);
+        try w.writeAll(if (rest[i] == '\n') "\\n" else "\\t");
+        rest = rest[i + 1 ..];
+    }
+    try w.writeAll(rest);
+}
+
+fn writeNames(text: []const u8, w: *Io.Writer) Io.Writer.Error!void {
+    var items = std.mem.tokenizeScalar(u8, text, '\n');
+    var first = true;
+    while (items.next()) |item| : (first = false) {
+        if (!first) try w.writeAll(", ");
+        try writeValue(item, w);
+    }
+}
+
 /// At most `max` bytes of `text`, shown as `Filtered` shows a line (one
 /// line, its newlines and tabs as `?` too), then `…` if it went on, in
 /// `buffer` (`max` and 3 bytes at least, as `?` takes no more than what it
@@ -215,6 +248,19 @@ test "a line is shown on one line, cut at its limit" {
     try std.testing.expectEqualStrings("/aaaaaaaaaaaaaa?…", line(&buffer, "/aaaaaaaaaaaaaa\xc3\xa9zzzz", 16));
 }
 
+test "a value stays on its line and in its column; a list's items are joined" {
+    var out: Io.Writer.Allocating = .init(std.testing.allocator);
+    defer out.deinit();
+    var buffer: [8]u8 = undefined;
+    var f: Filtered = .init(&out.writer, &buffer);
+    try f.interface.print("description: {f}\ncast: {f}\n", .{
+        value("One.\nTwo:\tthree\x1b[2J\u{202e}\xff"),
+        names("Sigourney Weaver\n\nTom\tSkerritt\n"),
+    });
+    try f.interface.flush();
+    try std.testing.expectEqualStrings("description: One.\\nTwo:\\tthree?[2J??\ncast: Sigourney Weaver, Tom\\tSkerritt\n", out.written());
+}
+
 // Fuzz target: text from others, as `std.testing.fuzz` varies it, written
 // through `Filtered` in pieces (and by `line`), against an oracle of what
 // may be shown, by code point.
@@ -285,6 +331,19 @@ fn fuzzShown(_: void, smith: *std.testing.Smith) !void {
     try std.testing.expect(shown_line.len <= max + "…".len);
     try std.testing.expect(allShowable(shown_line, true));
     if (text.len <= max and allShowable(text, true)) try std.testing.expectEqualStrings(text, shown_line);
+
+    // A value, or a list of names, through `Filtered`: on one line,
+    // showable; a value without newlines or tabs as it's shown alone.
+    for ([_]bool{ false, true }) |as_names| {
+        var out: Io.Writer.Allocating = .init(std.testing.allocator);
+        defer out.deinit();
+        var buffer: [64]u8 = undefined;
+        var f: Filtered = .init(&out.writer, buffer[0..buffer_len]);
+        if (as_names) try f.interface.print("{f}", .{names(text)}) else try f.interface.print("{f}", .{value(text)});
+        try f.interface.flush();
+        try std.testing.expect(allShowable(out.written(), true));
+        if (!as_names and std.mem.findAny(u8, text, "\n\t") == null) try std.testing.expectEqualStrings(whole, out.written());
+    }
 }
 
 test "fuzz: text from others, shown" {

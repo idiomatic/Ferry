@@ -162,11 +162,11 @@ fn crawl(c: *Context, list: []const Source, options: core.freight_cli.Crawl) any
     var failed = false;
     for (list) |s| {
         if (s.managed) {
-            try c.out.print("{s}: a device's downloads, not crawled\n", .{s.url});
+            try c.out.print("{f}: a device's downloads, not crawled\n", .{fcli.value(s.url)});
             continue;
         }
         if (options.due) |d| if (d.skip(s)) |why| {
-            try c.out.print("{s}: {s}\n", .{ s.url, switch (why) {
+            try c.out.print("{f}: {s}\n", .{ fcli.value(s.url), switch (why) {
                 .downloads => "a device's downloads, not crawled",
                 .away => "its device hasn't said where it serves it, or doesn't answer: away, not crawled",
                 .manual => "crawled only when asked (crawl), not now",
@@ -174,7 +174,7 @@ fn crawl(c: *Context, list: []const Source, options: core.freight_cli.Crawl) any
             } });
             continue;
         };
-        try c.out.print("crawling {s}\n", .{s.url});
+        try c.out.print("crawling {f}\n", .{fcli.value(s.url)});
         try c.out.flush();
         const st = switch (try core.crawl.crawlOutcome(db, c.io, c.arena, &client, s, .{
             .workers = options.workers,
@@ -199,19 +199,19 @@ fn crawl(c: *Context, list: []const Source, options: core.freight_cli.Crawl) any
             \\  listed {d} files in {d} ms ({d} skipped)
             \\  {d} tracks: {d} unchanged, {d} read in {d} ms ({d} requests, {d} bytes, {d} failed)
             \\  {d} books; {d} bonuses; {d} unparsed
-            \\  copies: {d} added, {d} changed, {d} removed, {d} duplicates{s}{s}
+            \\  copies: {d} added, {d} changed, {d} removed, {d} duplicates{s}{f}
             \\
         , .{
-            st.files,                                      st.list_ms,          st.skipped,
-            st.audio,                                      st.reused,           st.read,
-            st.read_ms,                                    st.requests,         st.fetched,
-            st.failed,                                     st.books,            st.bonuses,
-            st.unparsed,                                   st.filed.added,      st.filed.changed,
-            st.filed.removed,                              st.filed.duplicates, if (st.filed.duplicate_example != null) " (as " else "",
-            if (st.filed.duplicate_example) |e| e else "",
+            st.files,                                                  st.list_ms,          st.skipped,
+            st.audio,                                                  st.reused,           st.read,
+            st.read_ms,                                                st.requests,         st.fetched,
+            st.failed,                                                 st.books,            st.bonuses,
+            st.unparsed,                                               st.filed.added,      st.filed.changed,
+            st.filed.removed,                                          st.filed.duplicates, if (st.filed.duplicate_example != null) " (as " else "",
+            fcli.value(if (st.filed.duplicate_example) |e| e else ""),
         });
         if (st.filed.duplicate_example != null) try c.out.writeAll(")\n");
-        for (st.failures[0..@min(st.failures.len, 20)]) |f| try c.out.print("  failed: {s}: {t}\n", .{ f.path, f.err });
+        for (st.failures[0..@min(st.failures.len, 20)]) |f| try c.out.print("  failed: {f}: {t}\n", .{ fcli.value(f.path), f.err });
     }
     if (failed) return error.SourceFailed;
 }
@@ -260,7 +260,7 @@ fn probeRun(c: *Context, cmd: Command) anyerror!void {
     try cmd.args.only(&.{});
     for (cmd.rest) |path| {
         const kind = core.read.kindOf(path) orelse {
-            try c.out.print("{s}: not a track\n", .{path});
+            try c.out.print("{f}: not a track\n", .{fcli.value(path)});
             continue;
         };
         var file = try Io.Dir.cwd().openFile(c.io, path, .{});
@@ -269,30 +269,30 @@ fn probeRun(c: *Context, cmd: Command) anyerror!void {
         var local: core.window.Local = .{ .io = c.io, .file = file };
         var w: core.window.Window = .{ .arena = c.arena, .fetcher = local.fetcher(), .size = size };
         const t = core.read.read(&w, kind) catch |err| {
-            try c.out.print("{s}: {t}\n", .{ path, err });
+            try c.out.print("{f}: {t}\n", .{ fcli.value(path), err });
             continue;
         };
         const k = try core.keys.keysOf(c.arena, t, core.keys.hints(path));
-        try c.out.print("{s}\n  key: {s}\n", .{ path, if (k) |kk| kk.track else "(unparsed)" });
+        try c.out.print("{f}\n  key: {f}\n", .{ fcli.value(path), fcli.value(if (k) |kk| kk.track else "(unparsed)") });
         try c.out.print("  {t}, {d} ms, {d} bytes of audio, {d} bps; {d} requests, {d} bytes read\n", .{ t.codec, t.duration_ms orelse 0, t.audio_bytes orelse 0, core.track.rate(t) orelse 0, w.requests, w.fetched });
         inline for (.{ "album", "album_artist", "artist", "composer", "title", "date", "genre", "series", "place", "publisher" }) |name| {
-            if (@field(t, name)) |v| try c.out.print("  {s}: {s}\n", .{ name, v });
+            if (@field(t, name)) |v| try c.out.print("  {s}: {f}\n", .{ name, fcli.value(v) });
         }
         if (t.track) |n| try c.out.print("  track: {d}\n", .{n});
         if (t.disc) |n| try c.out.print("  disc: {d}\n", .{n});
         if (t.cover) |cv| try c.out.print("  cover: {d} bytes at {d}\n", .{ cv.length, cv.offset });
-        for (t.markers) |m| try c.out.print("  marker {f}: {s}\n", .{ Clock{ .ms = m.ms }, m.title });
+        for (t.markers) |m| try c.out.print("  marker {f}: {f}\n", .{ Clock{ .ms = m.ms }, fcli.value(m.title) });
     }
 }
 
 fn bookList(c: *Context) !void {
     const db = try c.db();
     for (try core.views.books(db, c.arena)) |b| {
-        try c.out.print("{s}  {s}", .{ b.key, b.name });
-        if (b.series.len > 0) try c.out.print("  ({s}{s}{s})", .{ b.series, if (b.place.len > 0) " " else "", b.place });
+        try c.out.print("{f}  {f}", .{ fcli.value(b.key), fcli.value(b.name) });
+        if (b.series.len > 0) try c.out.print("  ({f}{s}{f})", .{ fcli.value(b.series), if (b.place.len > 0) " " else "", fcli.value(b.place) });
         try c.out.writeAll("\n");
         for (b.variants) |v| {
-            try c.out.print("    {s} · {d} tracks · {f} · {f}", .{ v.encoding, v.tracks.len, Clock{ .ms = v.duration_ms }, Size{ .bytes = v.bytes } });
+            try c.out.print("    {f} · {d} tracks · {f} · {f}", .{ fcli.value(v.encoding), v.tracks.len, Clock{ .ms = v.duration_ms }, Size{ .bytes = v.bytes } });
             // Tracks two files claimed (Freight's `~2`): two recordings in one
             // encoding, or a track's number given twice.
             var twice: usize = 0;
@@ -306,19 +306,51 @@ fn bookList(c: *Context) !void {
 fn bookShow(c: *Context, key: []const u8) !void {
     const db = try c.db();
     const b = try core.views.book(db, c.arena, key) orelse return error.NoSuchBook;
-    try c.out.print("{s}\n  {s}\n  by {s}\n", .{ b.key, b.name, b.authors });
-    if (b.narrators.len > 0) try c.out.print("  read by {s}\n", .{b.narrators});
-    if (b.series.len > 0) try c.out.print("  series: {s} {s}\n", .{ b.series, b.place });
-    if (b.year.len > 0) try c.out.print("  year: {s}\n", .{b.year});
-    for (b.bonuses) |x| try c.out.print("  bonus: {s}\n", .{x});
+    try printBook(c.out, b);
+}
+
+/// `book show`'s lines: the book, its variants, and their tracks and
+/// chapters, each value on its line (`fcli.value`).
+fn printBook(out: *Io.Writer, b: core.views.Book) !void {
+    try out.print("{f}\n  {f}\n  by {f}\n", .{ fcli.value(b.key), fcli.value(b.name), fcli.value(b.authors) });
+    if (b.narrators.len > 0) try out.print("  read by {f}\n", .{fcli.value(b.narrators)});
+    if (b.series.len > 0) try out.print("  series: {f} {f}\n", .{ fcli.value(b.series), fcli.value(b.place) });
+    if (b.year.len > 0) try out.print("  year: {f}\n", .{fcli.value(b.year)});
+    for (b.bonuses) |x| try out.print("  bonus: {f}\n", .{fcli.value(x)});
     for (b.variants) |v| {
-        try c.out.print("\n  {s} · {f} · {f}\n", .{ v.encoding, Clock{ .ms = v.duration_ms }, Size{ .bytes = v.bytes } });
-        for (v.tracks) |t| try c.out.print("    {f}  {s}  ({f}, {d} {s})\n", .{ Clock{ .ms = t.start_ms }, t.title, Clock{ .ms = t.duration_ms }, t.copies, if (t.copies == 1) "copy" else "copies" });
+        try out.print("\n  {f} · {f} · {f}\n", .{ fcli.value(v.encoding), Clock{ .ms = v.duration_ms }, Size{ .bytes = v.bytes } });
+        for (v.tracks) |t| try out.print("    {f}  {f}  ({f}, {d} {s})\n", .{ Clock{ .ms = t.start_ms }, fcli.value(t.title), Clock{ .ms = t.duration_ms }, t.copies, if (t.copies == 1) "copy" else "copies" });
         if (v.chapters.len != v.tracks.len) {
-            try c.out.writeAll("    chapters:\n");
-            for (v.chapters) |ch| try c.out.print("      {f}  {s}\n", .{ Clock{ .ms = ch.start_ms }, ch.title });
+            try out.writeAll("    chapters:\n");
+            for (v.chapters) |ch| try out.print("      {f}  {f}\n", .{ Clock{ .ms = ch.start_ms }, fcli.value(ch.title) });
         }
     }
+}
+
+test "book show: each value on its line, what others wrote filtered" {
+    var out: Io.Writer.Allocating = .init(std.testing.allocator);
+    defer out.deinit();
+    var buffer: [64]u8 = undefined;
+    var f: fcli.Filtered = .init(&out.writer, &buffer);
+    const tracks = [_]core.views.TrackView{.{ .key = "1", .order = .{ 1, 1 }, .title = "One\nTwo\x1b[2J", .start_ms = 0, .duration_ms = 61_000, .copies = 1 }};
+    const variants = [_]core.views.Variant{.{ .key = "v", .encoding = "MP3\t128", .bytes = 2_000_000, .duration_ms = 61_000, .tracks = &tracks, .chapters = &.{} }};
+    try printBook(&f.interface, .{
+        .key = "b/dune",
+        .name = "Dune\u{202e}\xff",
+        .authors = "Frank Herbert\nby forged",
+        .variants = &variants,
+    });
+    try f.interface.flush();
+    try std.testing.expectEqualStrings(
+        \\b/dune
+        \\  Dune??
+        \\  by Frank Herbert\nby forged
+        \\
+        \\  MP3\t128 · 0:01:01 · 2 MB
+        \\    0:00:00  One\nTwo?[2J  (0:01:01, 1 copy)
+        \\    chapters:
+        \\
+    , out.written());
 }
 
 const Clock = struct {

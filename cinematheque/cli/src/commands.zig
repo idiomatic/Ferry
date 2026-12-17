@@ -78,14 +78,14 @@ fn titleRun(app: *App, c: Command) anyerror!void {
                 continue;
             }
             shown += 1;
-            try out.print("{s}", .{t.name});
+            try out.print("{f}", .{fcli.value(t.name)});
             if (t.year) |y| try out.print(" ({d})", .{y});
             try out.print(" {s}: {d} {s}, {d} {s} [", .{ @tagName(t.kind), t.items, switch (t.kind) {
                 .movie => "versions",
                 .series => "episodes",
             }, t.qualities, if (t.qualities == 1) "quality" else "qualities" });
-            for (t.labels.items, 0..) |l, i| try out.print("{s}{s}", .{ if (i > 0) ", " else "", l });
-            try out.print("]  {s}\n", .{t.key});
+            for (t.labels.items, 0..) |l, i| try out.print("{s}{f}", .{ if (i > 0) ", " else "", fcli.value(l) });
+            try out.print("]  {f}\n", .{fcli.value(t.key)});
         }
         try out.print("{d} titles", .{shown});
         if (unheld > 0) try out.print(" ({d} more held by no source)", .{unheld});
@@ -95,24 +95,75 @@ fn titleRun(app: *App, c: Command) anyerror!void {
         const d = try core.titles.detail(db, app.arena, c.rest[0]) orelse return error.NoSuchTitle;
         var urls: std.StringHashMapUnmanaged([]const u8) = .empty;
         for (try lib.sources(freightOf(db), app.arena)) |rp| try urls.put(app.arena, try app.arena.dupe(u8, &rp.id), rp.at() orelse continue);
-        try out.print("{s}", .{d.name});
-        if (d.year) |y| try out.print(" ({d})", .{y});
-        try out.print("  {s}\n", .{d.key});
-        for (d.fields.keys(), d.fields.values()) |k, v| try out.print("  {s}: {s}\n", .{ k, v });
-        for (d.items.items) |item| {
-            try out.print("  {s}", .{item.key});
-            try printProgress(out, item.progress);
-            try out.print("\n", .{});
-            for (item.fields.keys(), item.fields.values()) |k, v| try out.print("    {s}: {s}\n", .{ k, v });
-            for (item.qualities.items) |quality| {
-                try out.print("    {s}\n", .{quality.label});
-                for (quality.copies.items) |h| {
-                    const base = core.url.decode(try app.arena.dupe(u8, urls.get(h.source) orelse h.source)) catch h.source;
-                    try out.print("      {d:.2} GB  {s}  {s}{s}\n", .{ @as(f64, @floatFromInt(h.size)) / 1e9, h.mtime, base, h.path });
-                }
+        try printDetail(out, app.arena, d, urls);
+    } else return error.Usage;
+}
+
+/// `title show`'s lines: the title, its fields, and each item's, its
+/// qualities, and their copies, where (`urls`, a source's ID to its URL);
+/// each value on its line (`fcli.value`), a list of names on one
+/// (`fcli.names`).
+fn printDetail(out: *Io.Writer, arena: std.mem.Allocator, d: core.titles.Detail, urls: std.StringHashMapUnmanaged([]const u8)) !void {
+    try out.print("{f}", .{fcli.value(d.name)});
+    if (d.year) |y| try out.print(" ({d})", .{y});
+    try out.print("  {f}\n", .{fcli.value(d.key)});
+    for (d.fields.keys(), d.fields.values()) |k, v| try printField(out, "  ", k, v);
+    for (d.items.items) |item| {
+        try out.print("  {f}", .{fcli.value(item.key)});
+        try printProgress(out, item.progress);
+        try out.print("\n", .{});
+        for (item.fields.keys(), item.fields.values()) |k, v| try printField(out, "    ", k, v);
+        for (item.qualities.items) |quality| {
+            try out.print("    {f}\n", .{fcli.value(quality.label)});
+            for (quality.copies.items) |h| {
+                const base = core.url.decode(try arena.dupe(u8, urls.get(h.source) orelse h.source)) catch h.source;
+                try out.print("      {d:.2} GB  {f}  {f}{f}\n", .{ @as(f64, @floatFromInt(h.size)) / 1e9, fcli.value(h.mtime), fcli.value(base), fcli.value(h.path) });
             }
         }
-    } else return error.Usage;
+    }
+}
+
+/// A field's line: its name, then its value, a list of names joined.
+fn printField(out: *Io.Writer, indent: []const u8, name: []const u8, value: []const u8) !void {
+    for (core.art.name_lists) |l| {
+        if (std.mem.eql(u8, l, name)) return out.print("{s}{s}: {f}\n", .{ indent, name, fcli.names(value) });
+    }
+    try out.print("{s}{f}: {f}\n", .{ indent, fcli.value(name), fcli.value(value) });
+}
+
+test "title show: each field on its line, a list of names on one, what others wrote filtered" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var d: core.titles.Detail = .{ .key = "t/m/alien/1979", .name = "Alien\x1b[2J", .year = 1979 };
+    try d.fields.put(arena, "description", "In space.\nNo one\thears\u{202e} you\xff scream.");
+    try d.fields.put(arena, "cast", "Sigourney Weaver\nTom Skerritt\x07");
+    try d.fields.put(arena, "genre\nforged", "Horror");
+    var item: core.titles.Item = .{ .key = "v/-" };
+    try item.fields.put(arena, "directors", "Ridley Scott");
+    var quality: core.titles.Quality = .{ .label = "1080p" };
+    try quality.copies.append(arena, .{ .source = "s1", .path = "Alien\n(1979).mp4", .size = 2_000_000_000, .mtime = "2026-01-01" });
+    try item.qualities.append(arena, quality);
+    try d.items.append(arena, item);
+    var urls: std.StringHashMapUnmanaged([]const u8) = .empty;
+    try urls.put(arena, "s1", "http://nas.local/Movies%20HD/");
+
+    var out: Io.Writer.Allocating = .init(arena);
+    var buffer: [64]u8 = undefined;
+    var f: fcli.Filtered = .init(&out.writer, &buffer);
+    try printDetail(&f.interface, arena, d, urls);
+    try f.interface.flush();
+    try std.testing.expectEqualStrings(
+        \\Alien?[2J (1979)  t/m/alien/1979
+        \\  description: In space.\nNo one\thears? you? scream.
+        \\  cast: Sigourney Weaver, Tom Skerritt?
+        \\  genre\nforged: Horror
+        \\  v/-
+        \\    directors: Ridley Scott
+        \\    1080p
+        \\      2.00 GB  2026-01-01  http://nas.local/Movies HD/Alien\n(1979).mp4
+        \\
+    , out.written());
 }
 
 fn progressRun(app: *App, c: Command) anyerror!void {
@@ -120,7 +171,7 @@ fn progressRun(app: *App, c: Command) anyerror!void {
     if (c.is("list", 0, &.{}) or c.is("list", 1, &.{})) {
         const db = try app.db();
         for (try core.titles.progressOf(db, app.arena, if (c.rest.len > 0) c.rest[0] else null)) |e| {
-            try app.out.print("{s}", .{e.item});
+            try app.out.print("{f}", .{fcli.value(e.item)});
             try printProgress(app.out, e.progress);
             try app.out.print("\n", .{});
         }
@@ -161,7 +212,7 @@ fn wantRun(app: *App, c: Command) anyerror!void {
         const db = try app.db();
         for (try core.titles.listsOf(db, app.arena)) |l| {
             if (!l.mine) continue;
-            for (l.wanted) |w| try app.out.print("{s}\t{s}\t{s}\t{s}\n", .{ l.name, w.key, w.name, w.note });
+            for (l.wanted) |w| try app.out.print("{f}\t{f}\t{f}\t{f}\n", .{ fcli.value(l.name), fcli.value(w.key), fcli.value(w.name), fcli.value(w.note) });
         }
     } else if (c.is("add", 2, &.{ "--year", "--season", "--note" })) {
         const db = try app.db();
@@ -175,14 +226,14 @@ fn wantRun(app: *App, c: Command) anyerror!void {
             .season = season,
             .note = c.args.get("--note") orelse "",
         }) catch |err| return if (err == error.InvalidArgument) error.BadPlaceholder else err;
-        try app.out.print("{s}: {s}\n", .{ list.name, key });
+        try app.out.print("{f}: {f}\n", .{ fcli.value(list.name), fcli.value(key) });
     } else if (c.is("remove", 2, &.{})) {
         const db = try app.db();
         const list = try ownList(db, app.arena, c.rest[0]);
         for (list.wanted) |w| {
             if (!std.mem.eql(u8, w.key, c.rest[1])) continue;
             try core.titles.setListed(db, list.id, w.key, false);
-            return app.out.print("{s}: removed {s}\n", .{ list.name, w.key });
+            return app.out.print("{f}: removed {f}\n", .{ fcli.value(list.name), fcli.value(w.key) });
         }
         return error.NoSuchPlaceholder;
     } else return error.Usage;
@@ -301,7 +352,7 @@ fn crawlAndDescribe(app: *App, db: *core.ferry_api.Collection, sources: []const 
     for (done.sources) |result| {
         const url = result.source.url;
         switch (result.outcome) {
-            .skipped => |why| try app.out.print("{s}: {s}\n", .{ url, switch (why) {
+            .skipped => |why| try app.out.print("{f}: {s}\n", .{ fcli.value(url), switch (why) {
                 .downloads => "a device's downloads, not crawled",
                 .away => "its device hasn't said where it serves it, or doesn't answer: away, not crawled",
                 .manual => "crawled only when asked (crawl), not now",
@@ -312,14 +363,14 @@ fn crawlAndDescribe(app: *App, db: *core.ferry_api.Collection, sources: []const 
                 app.warn(url, err);
             },
             // Not crawled, by choice, no failure: why, in words.
-            .declined => |why| try app.out.print("{s}: not crawled: {s}\n", .{ url, app.explain(why) }),
+            .declined => |why| try app.out.print("{f}: not crawled: {s}\n", .{ fcli.value(url), app.explain(why) }),
             .crawled => |s| {
                 const i = s.ingest;
-                try app.out.print("{s}: {d} requests ({d} directories reused) in {d} ms; {d} files ({d} skipped, {d} extras, {d} unparsed); {d} titles added; copies {d} added, {d} changed, {d} removed; {d} duplicates; {d} directories unavailable; {d} ms in all\n", .{
-                    url,            s.crawl.requests, s.crawl.skipped,  s.crawl_ms,       i.files,      i.skipped,     i.extras,   i.unparsed,
-                    i.titles_added, i.copies_added,   i.copies_changed, i.copies_removed, i.duplicates, i.unavailable, s.total_ms,
+                try app.out.print("{f}: {d} requests ({d} directories reused) in {d} ms; {d} files ({d} skipped, {d} extras, {d} unparsed); {d} titles added; copies {d} added, {d} changed, {d} removed; {d} duplicates; {d} directories unavailable; {d} ms in all\n", .{
+                    fcli.value(url), s.crawl.requests, s.crawl.skipped,  s.crawl_ms,       i.files,      i.skipped,     i.extras,   i.unparsed,
+                    i.titles_added,  i.copies_added,   i.copies_changed, i.copies_removed, i.duplicates, i.unavailable, s.total_ms,
                 });
-                if (i.duplicate_example) |e| try app.out.print("  e.g., {s}\n", .{e});
+                if (i.duplicate_example) |e| try app.out.print("  e.g., {f}\n", .{fcli.value(e)});
             },
         }
     }

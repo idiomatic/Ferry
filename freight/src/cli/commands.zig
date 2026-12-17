@@ -234,10 +234,10 @@ pub fn Commands(comptime hooks: Hooks) type {
                 const f = try freightOf(c);
                 const counts = try sources.copyCounts(f.collection, c.arena);
                 for (try sources.sources(f, c.arena)) |s| {
-                    try c.out.print("{s}  {s}  ", .{ &s.id, s.url });
-                    for (try hooks.settings.shown(c.arena, s)) |x| try c.out.print("{s}: {s}, ", .{ x.label, x.value });
+                    try c.out.print("{s}  {f}  ", .{ &s.id, fcli.value(s.url) });
+                    for (try hooks.settings.shown(c.arena, s)) |x| try c.out.print("{s}: {f}, ", .{ x.label, fcli.value(x.value) });
                     try c.out.print("copies: {d}", .{counts.get(&s.id) orelse 0});
-                    if (try lastOf(c, s)) |last| try c.out.print(", last: {s}", .{last});
+                    if (try lastOf(c, s)) |last| try c.out.print(", last: {f}", .{fcli.value(last)});
                     try c.out.print("\n", .{});
                 }
             } else if (cmd.is("show", 1, &.{})) {
@@ -250,7 +250,7 @@ pub fn Commands(comptime hooks: Hooks) type {
                 try row(c, "copies", try std.fmt.allocPrint(c.arena, "{d}", .{try sources.countCopies(f.collection, c.arena, s)}));
                 if (try lastOf(c, s)) |last| try row(c, "last", last);
                 for (try sources.unavailableDirs(f.collection, c.arena, &s.id)) |a|
-                    try c.out.print("unavailable     /{s}, since {d} days ago\n", .{ a.dir, (c.now() -| a.since_ms) / (24 * 60 * 60 * 1000) });
+                    try c.out.print("unavailable     /{f}, since {d} days ago\n", .{ fcli.value(a.dir), (c.now() -| a.since_ms) / (24 * 60 * 60 * 1000) });
             } else if (cmd.is("add", 1, settings)) {
                 const f = try freightOf(c);
                 const id = try sources.addSource(f, c.arena, try source_url.typed(c.arena, cmd.rest[0]), try hooks.settings.adding(c, cmd));
@@ -259,7 +259,7 @@ pub fn Commands(comptime hooks: Hooks) type {
                 const f = try freightOf(c);
                 const s = try sources.setSourceSettings(f, c.arena, cmd.rest[0], try hooks.settings.setting(c, cmd));
                 try c.out.print("{s}  ", .{&s.id});
-                for (try hooks.settings.shown(c.arena, s), 0..) |x, i| try c.out.print("{s}{s}: {s}", .{ if (i > 0) ", " else "", x.label, x.value });
+                for (try hooks.settings.shown(c.arena, s), 0..) |x, i| try c.out.print("{s}{s}: {f}", .{ if (i > 0) ", " else "", x.label, fcli.value(x.value) });
                 try c.out.print("; crawl to apply\n", .{});
             } else if (cmd.is("move", 2, &.{})) {
                 try move(c, cmd);
@@ -268,7 +268,7 @@ pub fn Commands(comptime hooks: Hooks) type {
                 const s = try sources.findSource(f, c.arena, cmd.rest[0]);
                 const dir = cmd.args.get("--unavailable").?;
                 const n = try sources.removeUnavailable(f.collection, c.arena, s, dir);
-                try c.out.print("removed /{s}'s {d} copies\n", .{ std.mem.trim(u8, dir, "/"), n });
+                try c.out.print("removed /{f}'s {d} copies\n", .{ fcli.value(std.mem.trim(u8, dir, "/")), n });
             } else if (cmd.is("remove", 1, &.{})) {
                 const n = try sources.removeSource(try freightOf(c), c.arena, cmd.rest[0]);
                 try c.out.print("removed {s} and its {d} copies\n", .{ cmd.rest[0], n });
@@ -301,7 +301,7 @@ pub fn Commands(comptime hooks: Hooks) type {
                 return error.NotMoved;
             }
             _ = try sources.removeSource(f, c.arena, &old.id);
-            try c.out.print("moved {s} to {s}, as source {s}\n", .{ old.url, target, &id });
+            try c.out.print("moved {f} to {f}, as source {s}\n", .{ fcli.value(old.url), fcli.value(target), &id });
         }
 
         fn downloadRun(c: *Context, cmd: Command) anyerror!void {
@@ -312,13 +312,13 @@ pub fn Commands(comptime hooks: Hooks) type {
                 if (r.free) |free|
                     try c.out.print("free       {d:.2} GB, {d:.2} GB kept free\n", .{ gigabytes(free), gigabytes(r.floor) });
                 for (try hooks.downloads.wants.all(f.collection, c.arena)) |w|
-                    try c.out.print("wanted     {s}  {s}\n", .{ w.item, if (w.variant.len > 0) w.variant else "-" });
+                    try c.out.print("wanted     {f}  {f}\n", .{ fcli.value(w.item), fcli.value(if (w.variant.len > 0) w.variant else "-") });
                 for (r.held) |h|
-                    try c.out.print("held       {s}  {d:.2} GB{s}\n", .{ h.key, gigabytes(h.size), if (h.only) "  only copy" else "" });
+                    try c.out.print("held       {f}  {d:.2} GB{s}\n", .{ fcli.value(h.key), gigabytes(h.size), if (h.only) "  only copy" else "" });
             } else if (cmd.is("folder", 1, &.{})) {
                 const f = try freightOf(c);
                 const s = try api.setDownloadsFolder(f, c.arena, cmd.rest[0]);
-                try c.out.print("downloads kept in {s}, served as {s}\n", .{ cmd.rest[0], s.url });
+                try c.out.print("downloads kept in {f}, served as {f}\n", .{ fcli.value(cmd.rest[0]), fcli.value(s.url) });
             } else if (cmd.is("want", 1, &.{variant_option})) {
                 try hooks.downloads.want(c, cmd.rest[0], cmd.args.get(variant_option) orelse "");
                 try c.out.print("wanted {s}\n", .{cmd.rest[0]});
@@ -385,7 +385,7 @@ pub fn Commands(comptime hooks: Hooks) type {
                 const host = try std.fmt.allocPrint(c.arena, "{s}.local", .{try fcli.commands.hostName(c)});
                 served = try server.Server.open(db, host, &.{.{ .prefix = media_prefix, .path = dir }}, .{});
                 const url = try source_url.deviceSource(c.arena, hooks.app.device_scheme, try fcli.commands.keyOf(status.device), "/" ++ media_prefix ++ "/");
-                try c.out.print("serving {s} on port {d}, at /{s}/: add it as a source by source add {s}\n", .{ dir, served.?.port(), media_prefix, url });
+                try c.out.print("serving {f} on port {d}, at /{s}/: add it as a source by source add {f}\n", .{ fcli.value(dir), served.?.port(), media_prefix, fcli.value(url) });
             }
             try c.out.flush();
             while (true) try c.io.sleep(.fromSeconds(3600), .awake);
@@ -407,7 +407,7 @@ fn lastOf(c: *Context, s: Source) !?[]const u8 {
 fn row(c: *Context, label: []const u8, value: []const u8) !void {
     try c.out.print("{s}", .{label});
     for (label.len..11) |_| try c.out.writeByte(' ');
-    try c.out.print("{s}\n", .{value});
+    try c.out.print("{f}\n", .{fcli.value(value)});
 }
 
 fn gigabytes(bytes: u64) f64 {

@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* Fixed: the command-line app's source, download, and serve lines wrote a URL, a setting, or a path with its newlines and tabs as they were, so a setting or a server's folder could forge a line; each is one value on its line now (Ferry's `cli.value`).
 * A crawl asked for lists every folder afresh, so a file retagged in place (its folder's time unchanged) is seen: `freight_crawl` (`api.crawl`) and the command-line app's `crawl`; refreshes not asked for (`freight_crawl_due`, `refresh`) and one source's crawl (`freight_crawl_source`) still reuse unchanged folders' listings. `freight_crawl_fully` (`api.crawlFully`) and `crawl --full` are gone; the command-line hook's `Crawl.listing` has no default.
 * An MP4's freeform item (`----`) is read up to 17 KiB (was 4 KiB), a value's most and its names, so a long one (a movie's credits, iTunes' `iTunMOVI`) isn't passed over.
 * A download run's result says which file failed last: its copy's key and its path in the downloads folder (`Downloaded`'s `failed_key` and `failed_path`; `FreightDownloaded`'s, freed with it), for `PathTaken` the file in the way, so an app can say which item, where, and what to do.

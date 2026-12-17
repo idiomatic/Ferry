@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: the command line wrote a value from others (a name, a field, a path, a URL) with its newlines and tabs as they were, so one could forge a line or a column of a command's output; each is now one value on its line (`cli.value`, its newlines as `\n` and tabs as `\t`), a list held a name a line on one, joined by `, ` (`cli.names`), in Ferry's commands, its errors' (`Context.warn`), and Freight's and the apps'.
 * FerryKit's status bar takes the whole of a problem it says short as its help (`StatusLine`'s `problemHelp`).
 * A Mac virtual machine offering to be added shows as a Mac, not its identifier (`VirtualMac2,1`) taken for a PC's.
 * The specification moved beside the code it specifies (READMEs in [src/library](src/library/README.md), [src/replica](src/replica/README.md), [src/net](src/net/README.md), [src/cli](src/cli/README.md), [include](include/README.md), and [apple/FerryKit](apple/FerryKit/README.md), [SECURITY.md](SECURITY.md), and a new [ARCHITECTURE.md](ARCHITECTURE.md)), unchanged; [AGENTS.md](AGENTS.md) is now a short guide, mapping where each part is specified.

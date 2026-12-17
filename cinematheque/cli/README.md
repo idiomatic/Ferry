@@ -14,7 +14,7 @@ cp zig-out/bin/cinematheque ~/bin/   # or anywhere on your PATH
 cli/test.sh     # devices, a generated source, sync, and every command
 ```
 
-`zig build gen` builds the test source's generator, and `zig build test` runs the app's tests with the core's. `cinematheque --version` prints the version [build.zig.zon](../build.zig.zon) sets (`0.1.0` as `0.1`), then what it was built from (`git describe`), its optimizing, and its Zig.
+`zig build gen` builds the test source's generator, and `zig build test` runs the app's tests with the core's, `title show`'s lines among them (a value's control characters, bidirectional override, bytes not UTF-8, newline, and tab filtered, on its line; a list of names on one). `cinematheque --version` prints the version [build.zig.zon](../build.zig.zon) sets (`0.1.0` as `0.1`), then what it was built from (`git describe`), its optimizing, and its Zig.
 
 ## Getting started
 
@@ -173,7 +173,7 @@ cinematheque device add http://hal.example.net:51234
 ## What it does
 
 * **Commands:** Ferry's and Freight's ([Ferry's](../../ferry/src/cli/README.md#command-line), [Freight's](../../freight/src/cli/README.md#command-line)), and Cinematheque's beside them, as [main.zig](src/main.zig) registers them (`cinematheque -h` lists them all; [usage.txt](src/usage.txt) is help's head): `title`, `progress`, `want` (placeholders), `serve` (its own, for the web client), `export`, and `import`; `ls` and `show` stand for `title list` and `title show`; `download` takes a title's, season's, or item's key, `--quality` its variant. `source` takes each option once. `export FILE` and `import FILE` carry what a person keeps to another library ([carry.zig](../core/src/carry/carry.zig), JSON): their private fields on every title but each device's own place, their lists (the first to the first, others by name, with modes and entries), and the library's sources on servers with their settings, values in base64.
-* **Usage:** placeholders in capitals, named for meaning; help, exit statuses (2 for a bad command line, its synopsis on stderr; 1 for a failure, in words), and output as Ferry's frame has them.
+* **Usage:** placeholders in capitals, named for meaning; help, exit statuses (2 for a bad command line, its synopsis on stderr; 1 for a failure, in words), and output as Ferry's frame has them, each value on its line; `title show`'s credits (`artist`, `directors`, `cast`, `producers`, `screenwriters`, a name a line) on one, joined by `, `.
 * **Version:** `--version` and a session's version answer `app` as `command-line app`.
 
 ## Web client

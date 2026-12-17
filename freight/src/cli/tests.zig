@@ -125,7 +125,12 @@ const Run = struct {
 fn runIn(arena: std.mem.Allocator, argv: []const []const u8) !Run {
     var out: Io.Writer.Allocating = .init(arena);
     var err: Io.Writer.Allocating = .init(arena);
-    const status = fcli.run(&fake, std.testing.io, std.testing.allocator, arena, argv, &out.writer, &err.writer);
+    // Filtered, as `main` writes standard output and error.
+    var out_buffer: [64]u8 = undefined;
+    var err_buffer: [64]u8 = undefined;
+    var fo: fcli.Filtered = .init(&out.writer, &out_buffer);
+    var fe: fcli.Filtered = .init(&err.writer, &err_buffer);
+    const status = fcli.run(&fake, std.testing.io, std.testing.allocator, arena, argv, &fo.interface, &fe.interface);
     return .{ .status = status, .out = out.written(), .err = err.written() };
 }
 
@@ -199,6 +204,15 @@ test "sources added, listed, crawled, shown, set, moved, and removed; the crawl 
     try std.testing.expect(contains(r.out, "grade      hq\ncopies     0\nlast       crawled\n"));
     r = try runIn(arena, &(d ++ [_][]const u8{ "source", "set", nas.url, "--grade", "lq" }));
     try std.testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{s}  grade: lq; crawl to apply\n", .{id}), r.out);
+    // A setting's control characters, bidirectional override, and bytes
+    // that aren't UTF-8 as `?`, its newline and tab escaped, forging no row.
+    r = try runIn(arena, &(d ++ [_][]const u8{ "source", "set", id, "--grade", "l\x1b[2J\u{202e}\xffq\nlast\tforged" }));
+    try std.testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{s}  grade: l?[2J??q\\nlast\\tforged; crawl to apply\n", .{id}), r.out);
+    r = try runIn(arena, &(d ++ [_][]const u8{ "source", "show", id }));
+    try std.testing.expect(contains(r.out, "grade      l?[2J??q\\nlast\\tforged\ncopies     0\n"));
+    r = try runIn(arena, &(d ++ [_][]const u8{ "source", "list" }));
+    try std.testing.expect(contains(r.out, "grade: l?[2J??q\\nlast\\tforged, copies: 0") and std.mem.count(u8, r.out, "\n") == 1);
+    _ = try runIn(arena, &(d ++ [_][]const u8{ "source", "set", id, "--grade", "lq" }));
 
     // Moved to where nothing answers: kept where it was.
     r = try runIn(arena, &(d ++ [_][]const u8{ "source", "move", id, "http://127.0.0.1:1/" }));

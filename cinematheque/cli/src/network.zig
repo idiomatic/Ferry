@@ -122,12 +122,12 @@ fn serveRun(p: *App, c: Command) anyerror!void {
     const with_media = if (media != null) " with media from " else "";
     const what = if (browsing) "the web client" else "media";
     if (in_library) {
-        try p.out.print("serving {s} on port {d}{s}{s}\n", .{ what, host.port, with_media, media orelse "" });
+        try p.out.print("serving {s} on port {d}{s}{f}\n", .{ what, host.port, with_media, fcli.value(media orelse "") });
         try p.out.print("syncing library {s} on port {d}, as {s}\n", .{ library, browsers.sync_port, own.instance });
-    } else try p.out.print("serving {s} on port {d}{s}{s}, with no library yet\n", .{ what, host.port, with_media, media orelse "" });
+    } else try p.out.print("serving {s} on port {d}{s}{f}, with no library yet\n", .{ what, host.port, with_media, fcli.value(media orelse "") });
     if (browsing) {
         // As other computers on the network reach it: `firefly.local`.
-        try p.out.print("web client at http://{s}.local:{d}/\n", .{ name, host.port });
+        try p.out.print("web client at http://{f}.local:{d}/\n", .{ fcli.value(name), host.port });
         if (!in_library) try p.out.print("to create a library, or join one, open http://localhost:{d}/ on this computer\n", .{host.port});
         if (!browsers.permissive) try p.out.print("only a browser on this computer acts as this device (--permissive lets every browser)\n", .{});
     }

@@ -272,7 +272,7 @@ pub const Context = struct {
     /// the two read in order.
     pub fn warn(c: *Context, what: []const u8, err: anyerror) void {
         c.out.flush() catch {};
-        c.err.print("error: {s}: {s}\n", .{ what, c.explain(err) }) catch {};
+        c.err.print("error: {f}: {s}\n", .{ value(what), c.explain(err) }) catch {};
         c.err.flush() catch {};
     }
 
@@ -467,6 +467,13 @@ fn usage(app: *const App, arena: std.mem.Allocator, err: *Io.Writer, topic: ?[]c
 /// Output shown safely, as `main` writes standard output and error, and
 /// `logFn` logs ([shown.zig](../shown.zig)).
 pub const Filtered = shown_.Filtered;
+
+/// A value from others on a line of output, its newlines and tabs escaped
+/// (`{f}`; [shown.zig](../shown.zig)); every command writes each so.
+pub const value = shown_.value;
+
+/// A list held an item a line, on one line, joined by `, ` (`{f}`).
+pub const names = shown_.names;
 
 /// Logs as `std.log.defaultLog` does, its message through `Filtered`, so
 /// what's logged from other devices and files (a path, a name, an

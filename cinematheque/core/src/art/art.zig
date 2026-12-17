@@ -547,6 +547,10 @@ pub const max_source_text = 16 << 20;
 /// The fields describing writes texts read from files to (`appendInfo`).
 const text_fields = [_][]const u8{ "genre", "network", "sort", "title", "description", "released", "rating", "artist", "directors", "cast", "producers", "screenwriters" };
 
+/// The fields holding names, one a line (`artist` and the credits), as a
+/// command line shows them on one.
+pub const name_lists = [_][]const u8{ "artist", "directors", "cast", "producers", "screenwriters" };
+
 fn isText(field: []const u8) bool {
     for (text_fields) |f| if (std.mem.eql(u8, f, field)) return true;
     return false;

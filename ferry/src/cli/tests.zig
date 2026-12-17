@@ -145,6 +145,13 @@ test "Ferry's commands through a fake app: a library made, shown, and named; fai
     try std.testing.expectEqualStrings("named this person Avery\n", r.out);
     r = try runIn(arena, &(data ++ [_][]const u8{ "member", "list" }));
     try std.testing.expect(std.mem.endsWith(u8, r.out, "  Avery  you\n"));
+    // A name's control characters, bidirectional override, and bytes that
+    // aren't UTF-8 as `?`, its newline and tab escaped, on its own line.
+    r = try runIn(arena, &(data ++ [_][]const u8{ "person", "set", "--name", "Av\x1b[2J\u{202e}\xffery\nyou\tx" }));
+    try std.testing.expectEqualStrings("named this person Av?[2J??ery\\nyou\\tx\n", r.out);
+    r = try runIn(arena, &(data ++ [_][]const u8{ "member", "list" }));
+    try std.testing.expect(std.mem.endsWith(u8, r.out, "  Av?[2J??ery\\nyou\\tx  you\n"));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, r.out, "\n"));
     r = try runIn(arena, &(data ++ [_][]const u8{ "device", "set", "--name", "hal" }));
     try std.testing.expect(std.mem.startsWith(u8, r.out, "named ") and std.mem.endsWith(u8, r.out, " hal\n"));
     r = try runIn(arena, &(data ++ [_][]const u8{ "device", "remove", "nope" }));

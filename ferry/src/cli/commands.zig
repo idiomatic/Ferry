@@ -125,7 +125,7 @@ fn personRun(c: *Context, cmd: Command) !void {
         // The name everyone in the library sees this person by.
         const name = cmd.args.get("--name").?;
         try (try c.suite()).namePerson(try c.person(), name);
-        try c.out.print("named this person {s}\n", .{name});
+        try c.out.print("named this person {f}\n", .{cli.value(name)});
     } else return error.Usage;
 }
 
@@ -161,7 +161,7 @@ fn memberRun(c: *Context, cmd: Command) !void {
     if (cmd.is("list", 0, &.{})) {
         for (try (try c.suite()).members(c.arena, try c.library())) |m| {
             try c.out.print("{s}", .{m.id});
-            if (m.name) |n| try c.out.print("  {s}", .{n});
+            if (m.name) |n| try c.out.print("  {f}", .{cli.value(n)});
             if (m.you) try c.out.print("  you", .{});
             try c.out.print("\n", .{});
         }
@@ -179,12 +179,12 @@ fn memberRun(c: *Context, cmd: Command) !void {
 fn deviceRun(c: *Context, cmd: Command) !void {
     if (cmd.is("list", 0, &.{})) {
         for (try (try c.suite()).devices(c.arena, try c.library())) |d|
-            try c.out.print("{s}  {s}{s}\n", .{ d.id, d.name orelse "(unnamed)", if (d.you) "  this device" else "" });
+            try c.out.print("{s}  {f}{s}\n", .{ d.id, cli.value(d.name orelse "(unnamed)"), if (d.you) "  this device" else "" });
         try listNearby(c);
     } else if (cmd.is("add", 1, &.{})) {
-        try c.out.print("added {s}\n", .{try (try c.db()).addDeviceAddress(c.arena, cmd.rest[0])});
+        try c.out.print("added {f}\n", .{cli.value(try (try c.db()).addDeviceAddress(c.arena, cmd.rest[0]))});
     } else if (cmd.is("forget", 1, &.{})) {
-        try c.out.print("forgot {s}\n", .{try (try c.db()).forgetDeviceAddress(c.arena, cmd.rest[0])});
+        try c.out.print("forgot {f}\n", .{cli.value(try (try c.db()).forgetDeviceAddress(c.arena, cmd.rest[0]))});
     } else if (cmd.is("remove", 1, &.{})) {
         const key = try checkKey(cmd.rest[0]);
         try (try c.suite()).removeDevice(try c.library(), key);
@@ -201,7 +201,7 @@ fn deviceRun(c: *Context, cmd: Command) !void {
         if (!mine) return error.NotYourDevice;
         const name = cmd.args.get("--name").?;
         try (try c.suite()).nameDevice(which, name);
-        try c.out.print("named {s} {s}\n", .{ which, name });
+        try c.out.print("named {s} {f}\n", .{ which, cli.value(name) });
     } else return error.Usage;
 }
 
@@ -240,8 +240,8 @@ fn printSynced(c: *Context, results: []const api.Synced) !usize {
             continue;
         }
         const n = s.counts;
-        try c.out.print("{s}: {d} operations ({d} new, {d} lost, {d} known, {d} rejected, {d} refused) in {d} batches, {d:.1} KB; {d} pushed; {d} ms\n", .{
-            s.url,                                  n.received, n.won, n.lost, n.known, n.rejected, n.refused, n.batches,
+        try c.out.print("{f}: {d} operations ({d} new, {d} lost, {d} known, {d} rejected, {d} refused) in {d} batches, {d:.1} KB; {d} pushed; {d} ms\n", .{
+            cli.value(s.url),                       n.received, n.won, n.lost, n.known, n.rejected, n.refused, n.batches,
             @as(f64, @floatFromInt(n.bytes)) / 1e3, s.sent,     s.ms,
         });
     }
@@ -252,10 +252,10 @@ fn printSynced(c: *Context, results: []const api.Synced) !usize {
 fn listNearby(c: *Context) !void {
     for (try (try c.suite()).nearby(c.arena)) |n| {
         if (n.added) {
-            try c.out.print("{s}  added\n", .{n.url});
+            try c.out.print("{f}  added\n", .{cli.value(n.url)});
         } else if (n.relation == .offering) {
-            try c.out.print("{s}  offering to pair  {s}\n", .{ n.url, n.device orelse "?" });
-        } else try c.out.print("{s}  nearby  {s}\n", .{ n.url, n.device orelse "?" });
+            try c.out.print("{f}  offering to pair  {f}\n", .{ cli.value(n.url), cli.value(n.device orelse "?") });
+        } else try c.out.print("{f}  nearby  {f}\n", .{ cli.value(n.url), cli.value(n.device orelse "?") });
     }
 }
 
@@ -287,7 +287,7 @@ fn pairWith(c: *Context, cmd: Command, kind: Pairing) ![]const u8 {
         .new_person => try suite.pairNewPerson(c.arena, try c.library(), new.url, cmd.rest[0]),
     };
     if (new.name) |name| if (name.len > 0) try suite.nameDevice(paired.device, name);
-    try c.out.print("paired {s}\n", .{new.url});
+    try c.out.print("paired {f}\n", .{cli.value(new.url)});
     return paired.person;
 }
 
@@ -322,7 +322,7 @@ fn onlyOffer(found: []const api.Nearby) !Offering {
 /// Each offer among `found`, a line each: its URL and its name.
 fn listOffers(w: *std.Io.Writer, found: []const api.Nearby) !void {
     for (found) |n| if (n.relation == .offering)
-        try w.print("offering to pair: {s}  {s}\n", .{ n.url, n.device orelse "?" });
+        try w.print("offering to pair: {f}  {f}\n", .{ cli.value(n.url), cli.value(n.device orelse "?") });
 }
 
 /// Offers this device to be added to a library, through Ferry's suite: as
