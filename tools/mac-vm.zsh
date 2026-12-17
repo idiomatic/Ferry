@@ -44,8 +44,12 @@ vm_up() {
     fi
     tm wait $vm > /dev/null
     # Named `hal`, as the mock library's device is, so no shot shows the
-    # VM's own name (a Mac's served folders are its Local Hostname's).
-    guest 'for k in LocalHostName ComputerName HostName; do sudo -n scutil --set $k hal; done'
+    # VM's own name (a Mac's served folders are its Local Hostname's);
+    # once a VM.
+    if vm_lacks hostname hal; then
+        guest 'for k in LocalHostName ComputerName HostName; do sudo -n scutil --set $k hal; done'
+        vm_mark hostname hal
+    fi
     tm resize $vm 2880x1800 > /dev/null 2>&1 || true
     # A recording a failed run left going, which would refuse `still`'s.
     tm record $vm --stop > /dev/null 2>&1 || true
@@ -56,14 +60,22 @@ vm_up() {
     scale=$(( pixels[1] / points[1] ))
 }
 
+# What's in the VM, by what identifies it (a file copied in, or a step
+# done, by a SUM of what it was made from): `vm_lacks NAME SUM`, whether
+# NAME isn't there as SUM; `vm_mark NAME SUM`, it is now; `vm_unmark
+# NAME`, it isn't.
+vm_lacks() { local key=$vm_state/sums/${1//\//%}; [[ ! -f $key || $(<$key) != $2 ]] }
+vm_mark() { print -r -- $2 > $vm_state/sums/${1//\//%} }
+vm_unmark() { rm -f $vm_state/sums/${1//\//%} }
+
 # Copies a file into the VM unless the same is there already: `vm_put
 # HOST GUEST [SUM]`, SUM what identifies it (its SHA-256 if not given);
 # fails, copying nothing, if it's there.
 vm_put() {
-    local sum=${3:-$(shasum -a 256 < $1)} key=$vm_state/sums/${2//\//%}
-    if [[ -f $key && $(<$key) == $sum ]]; then return 1; fi
+    local sum=${3:-$(shasum -a 256 < $1)}
+    vm_lacks $2 $sum || return 1
     tm put $vm $1 $2 > /dev/null
-    print -r -- $sum > $key
+    vm_mark $2 $sum
 }
 
 # What the directories DIR... hold, for vm_put's SUM: each file's path,
@@ -122,13 +134,18 @@ quitting="pkill -x $app; for i in {1..100}; do pgrep -x $app > /dev/null || brea
 
 # The app's frontmost window's bounds in `win`, the guest's windows in
 # $tmp/windows.txt: `opened [COUNT]`, once COUNT (1 if not given) of its
-# windows are there and holding still for half a second; `window`, now.
+# windows are there and holding still for half a second (or fewer, but
+# one, for 3 seconds); `window`, now; `frontmost`, as $tmp/windows.txt
+# last listed them.
 opened() {
     guest "/tmp/windows --wait $app ${1:-1}" > $tmp/windows.txt || { echo "error: the Mac app's window didn't appear" >&2; exit 1 }
-    win=$(awk -F'\t' -v app=$app '$2 == app && $3 == 0 {print $4; exit}' $tmp/windows.txt)
+    frontmost
 }
 window() {
     guest /tmp/windows > $tmp/windows.txt
+    frontmost
+}
+frontmost() {
     win=$(awk -F'\t' -v app=$app '$2 == app && $3 == 0 {print $4; exit}' $tmp/windows.txt)
     [[ -n $win ]] || { echo "error: the Mac app has no window" >&2; exit 1 }
 }
@@ -137,7 +154,8 @@ window() {
 # window, layer 8, over the app's window's top), as it comes when it will
 # in a launch, until a build has been allowed: Allow, at its foot's right,
 # inside its shadow, once it's stopped sliding in (a click before is
-# lost), until it's gone. Whether it was up, in `asked`.
+# lost), until it's gone. Whether it was up, in `asked`; the guest's
+# windows, as they are with it gone, in $tmp/windows.txt, for `frontmost`.
 allow() {
     asked=
     local prompt last= i
@@ -197,18 +215,21 @@ place() {
 # whose names it shows.
 park() { tm move $vm $(( 20 * scale )),$(( 450 * scale )) > /dev/null }
 
-# Waits for the app's window to hold still, then shoots the screen into
-# FILE: recorded, cropped to the window, for 1.5 seconds, and still if
-# that took no frame past its first (a still screen adds none), as a shot
-# takes 1.5 seconds and a recording's start and stop half one; giving up
-# after a minute.
+# Waits for the app's window (as `frontmost` last found it) to hold
+# still, then shoots the screen into FILE: recorded, cropped to the
+# window but for its trailing 20 points (where a scroll bar fades, for
+# seconds, after a scroll), for 1.5 seconds, and still if that took no
+# frame past its first (a still screen adds none), as a shot takes 1.5
+# seconds and a recording's start and stop half one; after some 20
+# seconds, shot as it is, with a warning. The shot's a `terrarium shot`,
+# not the recording's last frame, which is H.264's, lossy (some 37 dB).
 still() {
     local i frames
-    window
+    frontmost
     local b=(${=win})
-    for i in {1..30}; do
+    for i in {1..12}; do
         rm -f $tmp/still.mp4
-        tm record $vm $tmp/still.mp4 --fps 30 --crop $(( b[1] * scale )),$(( b[2] * scale )),$(( b[3] * scale )),$(( b[4] * scale )) > /dev/null
+        tm record $vm $tmp/still.mp4 --fps 30 --crop $(( b[1] * scale )),$(( b[2] * scale )),$(( (b[3] - 20) * scale )),$(( b[4] * scale )) > /dev/null
         sleep 1.5
         frames=$(tm record $vm --stop | sed -nE 's/.*, ([0-9]+) frames?$/\1/p')
         if (( ${frames:-2} <= 1 )); then
@@ -216,8 +237,8 @@ still() {
             return
         fi
     done
-    echo "error: the Mac app's window didn't hold still" >&2
-    exit 1
+    echo "warning: the Mac app's window didn't hold still in 20 seconds: shot as it is" >&2
+    shoot $1
 }
 
 # Clicks the point X,Y of the app's frontmost window, in points from its
@@ -228,13 +249,50 @@ poke() {
     tm click $vm $(( (b[1] + $1) * scale )),$(( (b[2] + $2) * scale )) > /dev/null
 }
 
+# Clicks a toolbar's tab (a Settings window's) at X,Y of the app's
+# frontmost window, as `poke` does, and checks it's chosen, clicking once
+# more if not (a click as the app's activated, by the Local Network
+# prompt's going, is lost): `tab X Y`. Chosen is tinted: the last frame
+# of a moment's recording (`record --crop`, a fifth of a second all told)
+# of the 40×36 points around it, its average saturation (ffmpeg's
+# `signalstats`, SATAVG) over 4, as a chosen tab's accent color has it
+# some 15 and an unchosen tab's gray 0; checked up to 5 times, a tenth of
+# a second apart. The window's title would say, but the guest can't read
+# it (`kCGWindowName` needs Screen Recording).
+tab() {
+    local i
+    for i in 1 2; do
+        poke $1 $2
+        tinted $1 $2 && return
+        allow
+    done
+    echo "error: the Mac app's tab at $1,$2 wasn't chosen" >&2
+    exit 1
+}
+tinted() {
+    local b=(${=win}) i
+    for i in {1..5}; do
+        rm -f $tmp/tab.mp4
+        tm record $vm $tmp/tab.mp4 --fps 30 --crop $(( (b[1] + $1 - 20) * scale )),$(( (b[2] + $2 - 18) * scale )),$(( 40 * scale )),$(( 36 * scale )) > /dev/null
+        tm record $vm --stop > /dev/null
+        ffmpeg -v error -nostdin -i $tmp/tab.mp4 -vf 'signalstats,metadata=print:key=lavfi.signalstats.SATAVG:file=-' -f null - |
+            awk -F= '/SATAVG/ {last = $2} END {exit !(last > 4)}' && return 0
+        sleep 0.1
+    done
+    return 1
+}
+
 # The window, now, cropped to OUT as `take` crops it: `glance OUT
-# RADIUS`, for a window that never holds still (a spinner's), once the
-# caller's waited for the rest of it.
+# RADIUS`, for a window that never holds still (a spinner's); its bounds
+# from `allow`'s listing. A shot of a screen that's moving takes some 5
+# seconds, as `terrarium shot` samples it up to 9 times, 0.3 seconds
+# apart, for two alike, then gives the last, so the rest of the window
+# has had that long to settle; a recording's frame would take a fifth of
+# a second, but it's lossy (H.264, 4:2:0, some 37 dB).
 glance() {
     park
     allow
-    window
+    frontmost
     shoot $tmp/mac.png
     $tmp/frame $tmp/mac.png $1 ${=win} $2 $scale
     cp $1 $tmp/$1:t

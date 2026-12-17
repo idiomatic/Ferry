@@ -6,8 +6,9 @@
 // `windows --wait OWNER [COUNT]` first waits, checking every tenth of a
 // second, for COUNT (1 if not given) or more of OWNER's windows in the
 // normal layer (0) to be there and hold still (their IDs and bounds alike
-// for half a second), exiting 1 if they don't within a minute; one run in
-// the guest, rather than one a poll.
+// for half a second), or fewer, but one, for 3 seconds (as a launch that
+// may open two windows opens one), exiting 1 if none does within a
+// minute; one run in the guest, rather than one a poll.
 import CoreGraphics
 import Foundation
 
@@ -30,7 +31,8 @@ if (3...4).contains(args.count), args[1] == "--wait", let count = args.count == 
         let mine = windows().filter { $0.owner == args[2] && $0.layer == 0 }
         let now = mine.map { "\($0.id) \($0.bounds)" }.joined(separator: ";")
         if now != last { last = now; since = Date() }
-        found = mine.count >= max(count, 1) && Date().timeIntervalSince(since) >= 0.5
+        let held = Date().timeIntervalSince(since)
+        found = mine.count >= max(count, 1) && held >= 0.5 || !mine.isEmpty && held >= 3
         if !found { Thread.sleep(forTimeInterval: 0.1) }
     }
 } else if args.count != 1 {

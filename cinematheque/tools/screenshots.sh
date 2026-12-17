@@ -204,31 +204,41 @@ if (( ${which[(Ie)web]} )); then
 fi
 
 # The VM (mac-vm.zsh), readied once for its shots and the video: the app
-# and the mock library copied in unless they're there already (a kept
-# VM's), the library's media served as on the host. The app built here,
-# or PREBUILT's (a Debug build).
+# and the mock library packed and copied in unless they're there already
+# (a kept VM's), the library's media served as on the host, its server
+# started again only if the mock library or the command-line app changed
+# (as a run's new screenshots change the latter's stamp) or it's not
+# running, then Settings' NAS made again too. The app built here, or
+# PREBUILT's (a Debug build).
 mac_vm() {
     [[ -z ${scale:-} ]] || return 0
     tool frame
     tool windows -target arm64-apple-macos14
     local built=${PREBUILT:-$tmp/dd/Build/Products/Debug/Cinematheque.app}
     [[ -n ${PREBUILT:-} ]] || build 'platform=macOS,arch=arm64'
-    (cd ${built:h} && ditto -c -k --keepParent ${built:t} $tmp/app.zip)
-    tar -czf $tmp/mock.tgz -C $tmp media data
     vm_up screenshots
-    if vm_put $tmp/app.zip /tmp/app.zip; then
+    local sum=$(cd ${built:h} && listing ${built:t})
+    if vm_lacks /tmp/app.zip $sum; then
+        (cd ${built:h} && ditto -c -k --keepParent ${built:t} $tmp/app.zip)
+        vm_put $tmp/app.zip /tmp/app.zip $sum
         guest "$quitting; rm -rf /Applications/Cinematheque.app; ditto -x -k /tmp/app.zip /Applications"
     fi
     serving="(CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD nohup /tmp/cinematheque --data /tmp/serve serve --port $port --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
-    local fresh=
-    if vm_put $cq /tmp/cinematheque; then fresh=1; fi
-    if vm_put $tmp/mock.tgz /tmp/mock.tgz $(cd $tmp && listing media data); then fresh=1; fi
-    if [[ -n $fresh ]]; then
-        guest "pkill -f '^/tmp/cinematheque '; cd /tmp && rm -rf m serve && mkdir m && tar -xzf mock.tgz -C m && chmod +x cinematheque
+    local stopping="pkill -f '^/tmp/cinematheque .* serve '; for i in {1..50}; do pgrep -f '^/tmp/cinematheque .* serve ' > /dev/null || break; sleep 0.1; done"
+    local cli= up=
+    if vm_put $cq /tmp/cinematheque; then cli=1; fi
+    sum=$(cd $tmp && listing media data)
+    if vm_lacks /tmp/mock.tgz $sum; then
+        tar -czf $tmp/mock.tgz -C $tmp media data
+        vm_put $tmp/mock.tgz /tmp/mock.tgz $sum
+        guest "$stopping; cd /tmp && rm -rf m serve && mkdir m && tar -xzf mock.tgz -C m && chmod +x cinematheque
             ./cinematheque --data /tmp/serve library create > /dev/null; $serving"
+    elif [[ -n $cli ]]; then
+        guest "$stopping; chmod +x /tmp/cinematheque; $serving"
     else
-        guest "pgrep -f '^/tmp/cinematheque ' > /dev/null || $serving"
+        up=$(guest "pgrep -f '^/tmp/cinematheque .* serve ' > /dev/null && print up || $serving")
     fi
+    [[ -n $up ]] || vm_unmark settings
     # A kept VM's caches gone, as a new VM's are, for the same shots.
     guest "rm -rf ~/Library/Caches/$bundle"
 }
@@ -272,15 +282,21 @@ fi
 # from the window's corner; Sources' first, as the window opens on People
 # with its name field focused, and comes back to it with none; People's
 # before the offer starts, so it's still looking, and Devices' after, its
-# row waiting to pair.
+# row waiting to pair. The copy and its NAS made once in a kept VM, while
+# its library and server are as they were (mac_vm).
 if (( ${which[(Ie)settings]} )); then
     mac_vm
     tool grid
     mkdir -p $tmp/panes
-    guest "rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings; c='/tmp/cinematheque --data /tmp/m/settings'
+    making="rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings; c='/tmp/cinematheque --data /tmp/m/settings'
         \$=c person set --name Avery > /dev/null; \$=c device set --name hal > /dev/null
         for t in t/s/worldhoppers/-/e/s01 t/m/the-last-gate-station/2019 t/m/quiet-orbit/2022; do \$=c download want \$t > /dev/null; done"
-    nas bijou /tmp/cinematheque /tmp/m/settings
+    made="$app bijou $(print -r -- $making | shasum -a 256)"
+    if vm_lacks settings $made; then
+        guest $making
+        nas bijou /tmp/cinematheque /tmp/m/settings
+        vm_mark settings $made
+    fi
     typeset -A tabs=(
         people 228
         devices 284
@@ -293,18 +309,18 @@ if (( ${which[(Ie)settings]} )); then
         allow
         tm key $vm 'cmd+,' > /dev/null
         opened 2
-        poke $tabs[sources] 57
+        tab $tabs[sources] 57
         take $tmp/panes/sources.png 24
-        # Still looking: its spinner never holds still.
-        poke $tabs[people] 57
-        sleep 1.5
+        # Still looking: its spinner never holds still, so `glance`, whose
+        # shot of a moving screen is as it is some 5 seconds on.
+        tab $tabs[people] 57
         glance $tmp/panes/people.png 24
         # Devices once perihelion's listed: still only once its row
         # replaces the spinner.
         offer /tmp/cinematheque CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD
-        poke $tabs[devices] 57
+        tab $tabs[devices] 57
         take $tmp/panes/devices.png 24
-        poke $tabs[downloads] 57
+        tab $tabs[downloads] 57
         take $tmp/panes/downloads.png 24
         offer_stop /tmp/cinematheque
         $tmp/grid $out/mac-settings-$a.png 2 40 2400 $tmp/panes/{people,devices,sources,downloads}.png

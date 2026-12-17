@@ -166,31 +166,41 @@ if (( ${which[(Ie)iphone]} )); then
     kill $pids[-1]
 fi
 
-# The Mac's, in the VM (mac-vm.zsh), the app and the mock library copied
-# in unless they're there already (a kept VM's), its media served as on
-# the host. The app built here, or PREBUILT's (a Debug build).
+# The Mac's, in the VM (mac-vm.zsh), the app and the mock library packed
+# and copied in unless they're there already (a kept VM's), its media
+# served as on the host, its server started again only if the mock
+# library or the command-line app changed or it's not running, then
+# Settings' NAS made again too. The app built here, or PREBUILT's (a
+# Debug build).
 mac_vm() {
     [[ -z ${scale:-} ]] || return 0
     tool frame
     tool windows -target arm64-apple-macos14
     local built=${PREBUILT:-$tmp/dd/Build/Products/Debug/Phonotheque.app}
     [[ -n ${PREBUILT:-} ]] || build 'platform=macOS,arch=arm64'
-    (cd ${built:h} && ditto -c -k --keepParent ${built:t} $tmp/app.zip)
-    # Its tracks sparse, mostly holes, as mock-library.sh pads them.
-    tar -czf $tmp/mock.tgz -C $tmp media data serve
     vm_up phonotheque-screenshots
-    if vm_put $tmp/app.zip /tmp/app.zip; then
+    local sum=$(cd ${built:h} && listing ${built:t})
+    if vm_lacks /tmp/app.zip $sum; then
+        (cd ${built:h} && ditto -c -k --keepParent ${built:t} $tmp/app.zip)
+        vm_put $tmp/app.zip /tmp/app.zip $sum
         guest "$quitting; rm -rf /Applications/Phonotheque.app; ditto -x -k /tmp/app.zip /Applications"
     fi
     serving="(PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD nohup /tmp/phonotheque --data /tmp/m/serve serve --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
-    local fresh=
-    if vm_put $pq /tmp/phonotheque; then fresh=1; fi
-    if vm_put $tmp/mock.tgz /tmp/mock.tgz $(cd $tmp && listing media data serve); then fresh=1; fi
-    if [[ -n $fresh ]]; then
-        guest "pkill -f '^/tmp/phonotheque '; cd /tmp && rm -rf m && mkdir m && tar -xSzf mock.tgz -C m && chmod +x phonotheque; $serving"
+    local stopping="pkill -f '^/tmp/phonotheque .* serve '; for i in {1..50}; do pgrep -f '^/tmp/phonotheque .* serve ' > /dev/null || break; sleep 0.1; done"
+    local cli= up=
+    if vm_put $pq /tmp/phonotheque; then cli=1; fi
+    sum=$(cd $tmp && listing media data serve)
+    if vm_lacks /tmp/mock.tgz $sum; then
+        # Its tracks sparse, mostly holes, as mock-library.sh pads them.
+        tar -czf $tmp/mock.tgz -C $tmp media data serve
+        vm_put $tmp/mock.tgz /tmp/mock.tgz $sum
+        guest "$stopping; cd /tmp && rm -rf m && mkdir m && tar -xSzf mock.tgz -C m && chmod +x phonotheque; $serving"
+    elif [[ -n $cli ]]; then
+        guest "$stopping; chmod +x /tmp/phonotheque; $serving"
     else
-        guest "pgrep -f '^/tmp/phonotheque ' > /dev/null || $serving"
+        up=$(guest "pgrep -f '^/tmp/phonotheque .* serve ' > /dev/null && print up || $serving")
     fi
+    [[ -n $up ]] || vm_unmark settings
     # A kept VM's caches gone, as a new VM's are, for the same shots.
     guest "rm -rf ~/Library/Caches/$bundle"
 }
@@ -242,15 +252,22 @@ fi
 # at its center, measured in points from the window's corner; Sources'
 # first, as the window opens on People with its name field focused, and
 # comes back to it with none; People's before the offer starts, so it's
-# still looking, and Devices' after, its row waiting to pair.
+# still looking, and Devices' after, its row waiting to pair. The copy and
+# its NAS made once in a kept VM, while its library and server are as
+# they were (mac_vm).
 if (( ${which[(Ie)settings]} )); then
     mac_vm
     tool grid
     mkdir -p $tmp/panes
-    guest "rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings"
-    nas alexandria /tmp/phonotheque /tmp/m/settings
-    guest "for b in a/marisol-teague/night-ferry-to-corvane a/ottoline-fairbairn/weather-for-beginners a/tobias-quillfeather/the-copper-orchard; do
+    wanting="for b in a/marisol-teague/night-ferry-to-corvane a/ottoline-fairbairn/weather-for-beginners a/tobias-quillfeather/the-copper-orchard; do
             /tmp/phonotheque --data /tmp/m/settings download want \$b > /dev/null; done"
+    made="$app alexandria $(print -r -- $wanting | shasum -a 256)"
+    if vm_lacks settings $made; then
+        guest "rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings"
+        nas alexandria /tmp/phonotheque /tmp/m/settings
+        guest $wanting
+        vm_mark settings $made
+    fi
     mock=settings
     typeset -A tabs=(
         people 192
@@ -265,19 +282,19 @@ if (( ${which[(Ie)settings]} )); then
         allow
         tm key $vm 'cmd+,' > /dev/null
         opened 2
-        poke $tabs[sources] 57
+        tab $tabs[sources] 57
         take $tmp/panes/sources.png 24
-        # Still looking: its spinner never holds still.
-        poke $tabs[people] 57
-        sleep 1.5
+        # Still looking: its spinner never holds still, so `glance`, whose
+        # shot of a moving screen is as it is some 5 seconds on.
+        tab $tabs[people] 57
         glance $tmp/panes/people.png 24
         # Devices once perihelion's listed: still only once its row
         # replaces the spinner.
         offer /tmp/phonotheque PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD
-        poke $tabs[devices] 57
+        tab $tabs[devices] 57
         take $tmp/panes/devices.png 24
         for p in downloads transcripts; do
-            poke $tabs[$p] 57
+            tab $tabs[$p] 57
             take $tmp/panes/$p.png 24
         done
         offer_stop /tmp/phonotheque
