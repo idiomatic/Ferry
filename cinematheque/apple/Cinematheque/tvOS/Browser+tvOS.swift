@@ -313,6 +313,9 @@ private struct Row: View {
     var shared = false
     /// Continue Watching's, its first cover where Home's focus starts.
     var focus: FocusState<HomeFocus?>.Binding? = nil
+    /// A list's row shows its first this many, then See All, which stays
+    /// near at hand however long the list.
+    static let listMost = 20
 
     /// The row's name, a shared list's marked with people.
     @ViewBuilder
@@ -338,7 +341,7 @@ private struct Row: View {
             // width, as its shape has it.
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 40) {
-                    ForEach(tiles) { tile in
+                    ForEach(list == nil ? tiles : Array(tiles.prefix(Self.listMost))) { tile in
                         if let focus, tile.id == tiles.first?.id {
                             Poster(tile: tile, inRow: true).focused(focus, equals: .continueWatching)
                         } else {
