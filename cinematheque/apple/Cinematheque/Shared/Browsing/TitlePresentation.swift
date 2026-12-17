@@ -19,38 +19,10 @@ extension TitleDetail {
     /// Its content rating, as its files say it ("PG-13", "TV-MA").
     var rating: String? { fields["rating"] }
 
-    /// A movie's credits, as its file gives them: its artist, directors,
-    /// cast, screenwriters, and producers, those it names.
+    /// A movie's credits, as its file gives them: its artist (unless it's
+    /// its directors), directors, cast, screenwriters, and producers, those
+    /// it names (`Credit.of`).
     var credits: [Credit] { Credit.of(fields) }
-}
-
-/// A role and its names, in its file's order (the core stores each role's
-/// a line), labeled as the TV app's and Music's info label theirs.
-struct Credit: Identifiable {
-    let field: String
-    let names: [String]
-    var id: String { field }
-
-    /// "Director" for one, "Directors" for more; "Cast" either way.
-    var label: String {
-        let (one, more) = Self.roles.first { $0.field == field }.map { ($0.one, $0.more) } ?? (field, field)
-        return names.count == 1 ? one : more
-    }
-
-    private static let roles: [(field: String, one: String, more: String)] = [
-        ("artist", "Artist", "Artists"),
-        ("directors", "Director", "Directors"),
-        ("cast", "Cast", "Cast"),
-        ("screenwriters", "Screenwriter", "Screenwriters"),
-        ("producers", "Producer", "Producers"),
-    ]
-
-    static func of(_ fields: [String: String]) -> [Credit] {
-        roles.compactMap { role in
-            let names = (fields[role.field] ?? "").split(separator: "\n").map(String.init)
-            return names.isEmpty ? nil : Credit(field: role.field, names: names)
-        }
-    }
 }
 
 /// A content rating, as the TV app shows one among a title's facts: its

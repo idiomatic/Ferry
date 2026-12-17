@@ -294,31 +294,29 @@ struct SeriesInspectorView: View {
     }
 }
 
-/// A movie's credits, as labeled rows under its description (the TV app's
-/// and Music's info, Finder's Get Info): each role's label, then its
-/// names on one line, the first few (`few`) and "…" past them, cut short
-/// where narrow, all of them its help. Nothing for a role it doesn't name.
+/// A movie's credits under its description, as the TV app's Information
+/// lists them: each role's label in secondary text, then its names, every
+/// one, a line each, labels and names on one leading edge, so a name has
+/// the inspector's whole width, cut short with "…" only if wider (its
+/// whole as help: `OneLine`). Nothing for a role it doesn't name.
 private struct CreditRows: View {
     let credits: [Credit]
-    private static let few = 4
 
     var body: some View {
         if !credits.isEmpty {
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 4) {
+            VStack(alignment: .leading, spacing: 10) {
                 ForEach(credits) { credit in
-                    let all = credit.names.joined(separator: ", ")
-                    let shown = credit.names.prefix(Self.few).joined(separator: ", ") + (credit.names.count > Self.few ? ", …" : "")
-                    GridRow {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(credit.label)
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
-                            .gridColumnAlignment(.trailing)
-                            .fixedSize()
-                        OneLine(Text(shown), whole: all)
-                            .help(all)
-                            .textSelection(.enabled)
+                        ForEach(Array(credit.names.enumerated()), id: \.offset) { _, name in
+                            OneLine(name).textSelection(.enabled)
+                        }
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
