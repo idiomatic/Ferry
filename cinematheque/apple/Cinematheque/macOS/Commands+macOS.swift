@@ -110,7 +110,12 @@ struct SearchField: NSViewRepresentable {
         let field = NSSearchField()
         field.placeholderString = "Search"
         field.sendsSearchStringImmediately = true
+        // Recent searches, as Return records them, kept across launches.
+        field.recentsAutosaveName = "LibrarySearch"
+        field.maximumRecents = 10
+        field.searchMenuTemplate = context.coordinator.menu()
         field.delegate = context.coordinator
+        context.coordinator.field = field
         focus.field = field
         return field
     }
@@ -122,14 +127,64 @@ struct SearchField: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
+    /// The magnifier's menu: terms to add, as Mail's and Finder's offer
+    /// theirs, then recent searches.
+    static let terms: [[(title: String, term: String)]] = [
+        [("Missing Cover", "missing:cover"), ("Missing Description", "missing:description"), ("Missing Release Date", "missing:released"), ("Missing Director", "missing:director"), ("Missing Details", "missing:details")],
+        [("Has Subtitles", "has:subtitles"), ("Has Cover", "has:cover"), ("Unread Files", "is:unread")],
+        [("Year…", "year:")],
+    ]
+
     final class Coordinator: NSObject, NSSearchFieldDelegate {
         var text: Binding<String>
+        weak var field: NSSearchField?
 
         init(text: Binding<String>) { self.text = text }
 
         func controlTextDidChange(_ note: Notification) {
             guard let field = note.object as? NSSearchField else { return }
             text.wrappedValue = field.stringValue
+        }
+
+        func menu() -> NSMenu {
+            let menu = NSMenu(title: "Search")
+            menu.addItem(.sectionHeader(title: "Find Titles"))
+            for (i, group) in SearchField.terms.enumerated() {
+                if i > 0 { menu.addItem(.separator()) }
+                for (title, term) in group {
+                    let item = NSMenuItem(title: title, action: #selector(add(_:)), keyEquivalent: "")
+                    item.target = self
+                    item.representedObject = term
+                    menu.addItem(item)
+                }
+            }
+            menu.addItem(.separator())
+            let recents = [
+                (NSSearchField.recentsTitleMenuItemTag, "Recent Searches"),
+                (NSSearchField.noRecentsMenuItemTag, "No Recent Searches"),
+                (NSSearchField.recentsMenuItemTag, ""),
+                (NSSearchField.clearRecentsMenuItemTag, "Clear Recent Searches"),
+            ]
+            for (tag, title) in recents {
+                if tag == NSSearchField.clearRecentsMenuItemTag { menu.addItem(.separator()) }
+                let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                item.tag = tag
+                menu.addItem(item)
+            }
+            return menu
+        }
+
+        /// Adds a menu item's term to the search, once, after what's typed,
+        /// the field keeping the keys with its insertion point at the end.
+        @objc func add(_ item: NSMenuItem) {
+            guard let term = item.representedObject as? String else { return }
+            var words = text.wrappedValue.split(separator: " ").map(String.init)
+            if !words.contains(where: { $0.caseInsensitiveCompare(term) == .orderedSame }) { words.append(term) }
+            text.wrappedValue = words.joined(separator: " ")
+            guard let field else { return }
+            field.stringValue = text.wrappedValue
+            field.window?.makeFirstResponder(field)
+            field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
         }
     }
 }

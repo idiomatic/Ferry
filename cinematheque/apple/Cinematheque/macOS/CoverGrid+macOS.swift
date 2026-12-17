@@ -441,7 +441,7 @@ struct CoverGrid: View {
             anchor.top = top
             if restored { positions.note(top, shelf, search: search) }
         }
-        .nothingHere(tiles, shelf == .movies || shelf == .series ? "Add sources of videos in Settings." : shelf.empty)
+        .nothingHere(tiles, shelf == .movies || shelf == .series ? "Add sources of videos in Settings." : shelf.empty, search: search)
     }
 
     /// How many tiles a row holds, as laid out.

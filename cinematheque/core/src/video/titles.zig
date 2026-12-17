@@ -204,6 +204,9 @@ pub const Title = struct {
     qualities: usize = 0,
     /// Distinct quality labels held.
     labels: std.ArrayList([]const u8) = .empty,
+    /// Whether it has a description of its own (a series', not its
+    /// episodes'), for search.
+    described: bool = false,
 };
 
 /// Every title, with counts of its items and held qualities.
@@ -236,6 +239,7 @@ pub fn titles(db: *Db, arena: std.mem.Allocator) ![]Title {
                 if (key.len == title_len) {
                     if (std.mem.eql(u8, field, "name")) t.name = try arena.dupe(u8, value);
                     if (std.mem.eql(u8, field, "year")) t.year = std.fmt.parseInt(u16, value, 10) catch null;
+                    if (std.mem.eql(u8, field, "description") and value.len > 0) t.described = true;
                     continue;
                 }
                 const item_len = prefixSegments(key, 6) orelse key.len;

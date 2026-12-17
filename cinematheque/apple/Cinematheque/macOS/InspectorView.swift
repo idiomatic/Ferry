@@ -130,7 +130,7 @@ struct InspectorView: View {
         if tile.season == nil, let description = detail.summary {
             Text(description).textSelection(.enabled)
         }
-        if tile.season == nil { CreditRows(credits: detail.credits, tracks: detail.tracks) }
+        if tile.season == nil { CreditRows(credits: detail.credits + detail.tracks) }
     }
 
     /// A season's episodes, each playing on through the series, or a
@@ -300,29 +300,26 @@ struct SeriesInspectorView: View {
 /// searching for it (`SearchLink`). Nothing for a role it doesn't name.
 private struct CreditRows: View {
     let credits: [Credit]
-    /// Its tracks, as rows alike, not links.
-    let tracks: [Credit]
 
     var body: some View {
-        if !credits.isEmpty || !tracks.isEmpty {
+        if !credits.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(credits) { credit in
-                    row(credit) { SearchLink($0) }
-                }
-                ForEach(tracks) { track in
-                    row(track) { OneLine($0).textSelection(.enabled) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(credit.label)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(Array(credit.names.enumerated()), id: \.offset) { i, name in
+                            if let term = credit.terms.indices.contains(i) ? credit.terms[i] : nil {
+                                SearchLink(name, term: term)
+                            } else {
+                                OneLine(name).textSelection(.enabled)
+                            }
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func row(_ credit: Credit, @ViewBuilder name: @escaping (String) -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(credit.label)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-            ForEach(Array(credit.names.enumerated()), id: \.offset) { _, n in name(n) }
         }
     }
 }
@@ -332,18 +329,18 @@ private struct CreditRows: View {
 /// network links (`SearchLink`); narrow, the links are cut short with "…"
 /// first, then the rest.
 private struct FactsLine: View {
-    let facts: [(text: String, searched: Bool)]
+    let facts: [(text: String, search: String?)]
     var more: [String?] = []
 
     var body: some View {
-        let parts = facts + more.compactMap { $0 }.filter { !$0.isEmpty }.map { ($0, false) }
+        let parts = facts + more.compactMap { $0 }.filter { !$0.isEmpty }.map { ($0, String?.none) }
         HStack(spacing: 0) {
             ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
                 if i > 0 { Text(" · ").foregroundStyle(.secondary).fixedSize() }
-                if part.searched {
-                    SearchLink(part.text)
+                if let term = part.1 {
+                    SearchLink(part.0, term: term)
                 } else {
-                    Text(part.text).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+                    Text(part.0).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
                 }
             }
         }
@@ -357,15 +354,20 @@ private struct FactsLine: View {
 /// Tab with keyboard navigation on; its context menu Search for “…” and
 /// Copy. On one line, cut short with "…" where narrow.
 struct SearchLink: View {
+    let label: String
+    /// What it searches for: its label, or a term (`year:1979`).
     let term: String
     @Environment(\.searchLibrary) private var search
     @State private var hovering = false
 
-    init(_ term: String) { self.term = term }
+    init(_ label: String, term: String? = nil) {
+        self.label = label
+        self.term = term ?? label
+    }
 
     var body: some View {
         Button { search?(term) } label: {
-            Text(term).underline(hovering).lineLimit(1)
+            Text(label).underline(hovering).lineLimit(1)
         }
         .buttonStyle(.link)
         .pointerStyle(.link)
@@ -376,7 +378,7 @@ struct SearchLink: View {
             Button("Search for “\(term)”") { search?(term) }
             Button("Copy") {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(term, forType: .string)
+                NSPasteboard.general.setString(label, forType: .string)
             }
         }
     }

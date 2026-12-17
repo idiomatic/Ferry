@@ -97,7 +97,7 @@ A **tile** (`cq_tile`), a movie or season with this person's progress ([views.zi
 | `watched`, `progress`, `elapsed`, `runtime`, `started` | All watched; share played (0 to 1); ms played, of how many; any item begun |
 | `items`, `unavailable` | Item count; every copy unavailable |
 | `order` | A `cq_order`: places from each order's start (`title`, `released`, `added`, `modified`, `watched`), -1 for none ([orders](../README.md#library)) |
-| `details` | What a search finds it by beside its name, a line each ([tiles](../README.md#library)) |
+| `details` | What a search finds it by beside its name, a line each, `<field> TAB <value>` ([tiles](../README.md#library)) |
 
 A **title** (`cq_title_detail`): `key`, `name`, `year`, `fields` (`cq_field`s: `description`, `genre`, `released`, `rating`, a movie's credits, `cast` and the like, names a line each, its `audio` and `subtitles`, a track a line (`<language> TAB <name>`), ...), `covers` (`cq_field_cover`s, by field, `art`, `art:s01`...), `seasons` (in order, specials, 0, last), and `items` in order, each a `cq_item`:
 

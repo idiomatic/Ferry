@@ -20,6 +20,13 @@ nonisolated struct Track: Equatable {
         }
     }
 
+    /// What a search finds a track's titles with, of `kind` (`audio`,
+    /// `subtitles`): its name, quoted, else its language.
+    func term(_ kind: String) -> String? {
+        if !name.isEmpty { return "\(kind):\"\(name)\"" }
+        return language.isEmpty ? nil : "\(kind):\(language)"
+    }
+
     /// The tracks a field's lines give.
     static func of(_ field: String?) -> [Track] {
         (field ?? "").split(separator: "\n", omittingEmptySubsequences: true).map { line in
@@ -32,8 +39,8 @@ nonisolated struct Track: Equatable {
     /// (`Credit`): Audio, then Subtitles, those it has.
     static func rows(_ fields: [String: String], in locale: Locale = .current) -> [Credit] {
         [("audio", "Audio"), ("subtitles", "Subtitles")].compactMap { field, label in
-            let said = of(fields[field]).map { $0.said(in: locale) }
-            return said.isEmpty ? nil : Credit(field: field, names: said, label: label)
+            let tracks = of(fields[field])
+            return tracks.isEmpty ? nil : Credit(field: field, names: tracks.map { $0.said(in: locale) }, label: label, terms: tracks.map { $0.term(field) })
         }
     }
 }

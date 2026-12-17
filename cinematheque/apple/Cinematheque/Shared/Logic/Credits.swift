@@ -9,6 +9,9 @@ nonisolated struct Credit: Identifiable, Equatable {
     let names: [String]
     /// "Director" for one, "Directors" for more; "Cast" either way.
     let label: String
+    /// What a search finds each name's titles with: the name itself, or
+    /// a track's term (`Track.term`); none for a track that says nothing.
+    var terms: [String?] = []
     var id: String { field }
 
     private static let roles: [(field: String, one: String, more: String)] = [
@@ -25,7 +28,7 @@ nonisolated struct Credit: Identifiable, Equatable {
     static func of(_ fields: [String: String]) -> [Credit] {
         let all = roles.compactMap { role in
             let names = (fields[role.field] ?? "").split(separator: "\n").map(String.init)
-            return names.isEmpty ? nil : Credit(field: role.field, names: names, label: names.count == 1 ? role.one : role.more)
+            return names.isEmpty ? nil : Credit(field: role.field, names: names, label: names.count == 1 ? role.one : role.more, terms: names)
         }
         guard let artist = all.first(where: { $0.field == "artist" }),
               let directors = all.first(where: { $0.field == "directors" }),

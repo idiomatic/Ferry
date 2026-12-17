@@ -55,6 +55,7 @@ test {
     _ = titles;
     _ = naming;
     _ = @import("video/naming_tests.zig");
+    _ = @import("art/describe_tests.zig");
     _ = @import("video/crawl_tests.zig");
     _ = art;
     _ = mp4;

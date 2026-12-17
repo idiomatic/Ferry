@@ -8,7 +8,7 @@ Video's, under its content type's prefixes (`t/` and `u/`), written by [video.zi
 
 | Key | Fields | Whose |
 |---|---|---|
-| `t/<m\|s>/<title>/<year or ->` | `name`, `year`, `description`, `genre`, `released`, `network`, `rating`, `sort`, `added`; a movie's `artist`, `directors`, `cast`, `screenwriters`, `producers` (names, a line each), `audio` and `subtitles` (tracks, a line each, language TAB name); `art`, `art:s01`... (source, path, offset, length, stamp, tab-separated); `shape`, `shape:s01`... (`667x1000` or `-`) | Video |
+| `t/<m\|s>/<title>/<year or ->` | `name`, `year`, `description`, `genre`, `released` (a season's `released:s01`), `network`, `rating`, `sort`, `added`; a movie's `artist`, `directors`, `cast`, `screenwriters`, `producers` (names, a line each), `audio` and `subtitles` (tracks, a line each, language TAB name); `art`, `art:s01`... (source, path, offset, length, stamp, tab-separated; the stamp ending `unread` if the file couldn't be read); `shape`, `shape:s01`... (`667x1000` or `-`) | Video |
 | `.../v/<edition>`, `.../e/s03e17`, `.../e/s00-<title>`, `.../p/<n>` | `edition`, `season`, `episode`, `title`, `description`, `duration` (ms), `read`; an episode's `artist`, credits, and tracks, as a movie's | Video |
 | `.../r/<quality>`, `u/<path>` (unparsed) | `held:<source>`: path, size, time, tab-separated; empty once gone | Freight, keyed by video |
 | `sources/<source>` | `url`, `name`, `managed`, `crawled` (ms), `absent:<dir>` (ms; empty once back); video's settings `skip`, `quality-by` (`path`, or empty with `rendition`), and `rendition` | Freight |

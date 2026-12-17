@@ -10,11 +10,14 @@ extension TitleDetail {
         factList(season: season).map(\.text).joined(separator: " · ")
     }
 
-    /// The facts apart, each with whether a search finds titles by it
-    /// (genre and network, the Mac's links).
-    func factList(season: Int?) -> [(text: String, searched: Bool)] {
+    /// The facts apart, each with what a search finds titles by it with
+    /// (genre, network, and year, `year:1979`: the Mac's links); a
+    /// season's year its own release's (`released:s01`), if known.
+    func factList(season: Int?) -> [(text: String, search: String?)] {
         let runtime = season == nil ? items.first?.runtime : nil
-        return [(fields["genre"], true), (fields["released"].map { String($0.prefix(4)) } ?? year.map(String.init), false), (fields["network"], true), (runtime, false)]
+        let released = fields[season.map { $0 > 0 ? String(format: "released:s%02d", $0) : "released" } ?? "released"] ?? fields["released"]
+        let year = released.map { String($0.prefix(4)) } ?? self.year.map(String.init)
+        return [(fields["genre"], fields["genre"]), (year, year.map { "year:\($0)" }), (fields["network"], fields["network"]), (runtime, nil)]
             .compactMap { fact in fact.0.map { ($0, fact.1) } }
     }
 
@@ -243,9 +246,18 @@ struct WatchedToggle: View {
 }
 
 extension View {
-    /// Says so over a shelf without `tiles`: `empty` says why, or what to do.
-    func nothingHere(_ tiles: [Tile], _ empty: String) -> some View {
-        overlay { if tiles.isEmpty { ContentUnavailableView("Nothing Here", systemImage: "film.stack", description: Text(empty)) } }
+    /// Says so over a shelf without `tiles`: `empty` says why, or what to
+    /// do; with a `search`, that nothing matches it (the system's).
+    func nothingHere(_ tiles: [Tile], _ empty: String, search: String = "") -> some View {
+        overlay {
+            if tiles.isEmpty {
+                if search.isEmpty {
+                    ContentUnavailableView("Nothing Here", systemImage: "film.stack", description: Text(empty))
+                } else {
+                    ContentUnavailableView.search(text: search)
+                }
+            }
+        }
     }
 }
 
