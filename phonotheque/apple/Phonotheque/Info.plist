@@ -11,6 +11,9 @@
 	<array>
 		<string>_ferry._tcp</string>
 		<string>_ferry-pair._tcp</string>
+		<!-- For the mock library (PHONOTHEQUE_DNSSD), in tests and screenshots: no apostrophes, as the preprocessor reads one as a character literal. -->
+		<string>_pqmock._tcp</string>
+		<string>_pqmock-pair._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Phonotheque plays audiobooks from servers and devices on your network.</string>

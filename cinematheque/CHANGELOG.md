@@ -4,7 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
-* The README shows the Mac's Settings, each pane in its window (People, Devices, Sources, and Downloads), taken by [tools/screenshots.sh](tools/screenshots.sh)'s new `settings` scene on the mock library, a season and two movies downloaded; its Mac shots run with a 1 GB free-space floor, not none.
+* The README shows the Mac's Settings, each pane in its window (People, Devices, Sources, and Downloads), taken by [tools/screenshots.sh](tools/screenshots.sh)'s new `settings` scene on the mock library, a season and two movies downloaded, its server shown as a NAS (bijou), and a new device offering to pair (perihelion); its Mac shots run with a 1 GB free-space floor, not none.
 * The specification moved beside the code it specifies (the core's, its C interface's, the command-line app's, and the Apple apps' READMEs, the Mac's, iPhone's, and Apple TV's each in a README of its own, [SECURITY.md](SECURITY.md), and [ARCHITECTURE.md](ARCHITECTURE.md)), unchanged; [AGENTS.md](AGENTS.md) is now a short guide, mapping where each part is specified, and [tools/debt.py](tools/debt.py) budgets each of those docs.
 * Fixed: on the Mac, Settings › Downloads' and Sources' rows showed their symbol by the name, high, when a line was under it; it's centered on both lines now.
 * Fixed: on the Mac, with two library windows open, a confirmation (sharing or deleting a list, deleting a list's downloads or an only copy) or a new list's name showed in both, the windows moving as it went between them; each shows once, in the window that asked.

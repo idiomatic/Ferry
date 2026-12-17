@@ -219,7 +219,7 @@ mac_vm() {
     if vm_put $tmp/app.zip /tmp/app.zip; then
         guest "$quitting; rm -rf /Applications/Cinematheque.app; ditto -x -k /tmp/app.zip /Applications"
     fi
-    local serving="(CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD nohup /tmp/cinematheque --data /tmp/serve serve --port $port --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
+    serving="(CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD nohup /tmp/cinematheque --data /tmp/serve serve --port $port --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
     local fresh=
     if vm_put $cq /tmp/cinematheque; then fresh=1; fi
     if vm_put $tmp/mock.tgz /tmp/mock.tgz $(cd $tmp && listing media data); then fresh=1; fi
@@ -265,8 +265,9 @@ fi
 
 # Settings, each pane shot in its window, then all in their tabs' order
 # in a grid by grid.swift, 2 by 2, at most 2400 pixels wide; on a copy of
-# the mock library, its person and device named, wanting a season and two
-# movies, which the app downloads from the VM's server as it opens. Each
+# the mock library, its person and device named, its server named as a
+# NAS (bijou), a new device offering to pair (perihelion), wanting a
+# season and two movies, which the app downloads from the VM's server as it opens. Each
 # tab clicked in the window's toolbar, at its center, measured in points
 # from the window's corner; People's last, as the window opens on it with
 # its name field focused, and comes back to it with none.
@@ -277,6 +278,8 @@ if (( ${which[(Ie)settings]} )); then
     guest "rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings; c='/tmp/cinematheque --data /tmp/m/settings'
         \$=c person set --name Avery > /dev/null; \$=c device set --name hal > /dev/null
         for t in t/s/worldhoppers/-/e/s01 t/m/the-last-gate-station/2019 t/m/quiet-orbit/2022; do \$=c download want \$t > /dev/null; done"
+    nas bijou /tmp/cinematheque /tmp/m/settings
+    offer /tmp/cinematheque CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD
     typeset -A tabs=(
         people 228
         devices 284
@@ -302,6 +305,7 @@ if (( ${which[(Ie)settings]} )); then
         $tmp/grid $out/mac-settings-$a.png 2 40 2400 $tmp/panes/{people,devices,sources,downloads}.png
         squeeze $out/mac-settings-$a.png
     done
+    offer_stop /tmp/cinematheque
 fi
 
 # The loop, in the README's How it works: a movie stopped partway on the

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-* The README shows the Mac's Settings, each pane in its window (People, Devices, Sources, Downloads, and Transcripts), taken by [tools/screenshots.sh](tools/screenshots.sh)'s new `settings` scene on the mock library, three books downloaded.
+* The README shows the Mac's Settings, each pane in its window (People, Devices, Sources, Downloads, and Transcripts), taken by [tools/screenshots.sh](tools/screenshots.sh)'s new `settings` scene on the mock library, three books downloaded, its server shown as a NAS (alexandria), and a new device offering to pair (perihelion); the app declares the mock library's Bonjour types, so it finds the mock library's devices and offers.
 * Fixed: on the Mac, Settings › Downloads' and Sources' rows showed their symbol by the name, high, when a line was under it; it's centered on both lines now.
 * The specification moved beside the code it specifies (the core's, the command-line app's, the Apple app's, and the transcripts' READMEs, [SECURITY.md](SECURITY.md), and [ARCHITECTURE.md](ARCHITECTURE.md)), unchanged; [AGENTS.md](AGENTS.md) is now a short guide, mapping where each part is specified.
 * Settings' captions shortened and rewritten in plain words, on the Mac and the iPhone; Downloads' says what downloads are for, what's downloaded and deleted, the space kept free, and what changing the folder does.

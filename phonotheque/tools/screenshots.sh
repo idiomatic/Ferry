@@ -182,7 +182,7 @@ mac_vm() {
     if vm_put $tmp/app.zip /tmp/app.zip; then
         guest "$quitting; rm -rf /Applications/Phonotheque.app; ditto -x -k /tmp/app.zip /Applications"
     fi
-    local serving="(PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD nohup /tmp/phonotheque --data /tmp/m/serve serve --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
+    serving="(PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD nohup /tmp/phonotheque --data /tmp/m/serve serve --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
     local fresh=
     if vm_put $pq /tmp/phonotheque; then fresh=1; fi
     if vm_put $tmp/mock.tgz /tmp/mock.tgz $(cd $tmp && listing media data serve); then fresh=1; fi
@@ -235,7 +235,8 @@ fi
 
 # Settings, each pane shot in its window, then all in their tabs' order
 # in a grid by grid.swift, 3 and 2, at most 2400 pixels wide; on a copy of
-# the mock library wanting three books, which the app downloads from the
+# the mock library, its server named as a NAS (alexandria), a new device
+# offering to pair (perihelion), wanting three books, which the app downloads from the
 # VM's server as it opens, with a floor of 1 GB, as the VM's disk has
 # less free than the 20 GB one. Each tab clicked in the window's toolbar,
 # at its center, measured in points from the window's corner; People's
@@ -245,8 +246,10 @@ if (( ${which[(Ie)settings]} )); then
     mac_vm
     tool grid
     mkdir -p $tmp/panes
-    guest "rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings
-        for b in a/marisol-teague/night-ferry-to-corvane a/ottoline-fairbairn/weather-for-beginners a/tobias-quillfeather/the-copper-orchard; do
+    guest "rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings"
+    nas alexandria /tmp/phonotheque /tmp/m/settings
+    offer /tmp/phonotheque PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD
+    guest "for b in a/marisol-teague/night-ferry-to-corvane a/ottoline-fairbairn/weather-for-beginners a/tobias-quillfeather/the-copper-orchard; do
             /tmp/phonotheque --data /tmp/m/settings download want \$b > /dev/null; done"
     mock=settings
     typeset -A tabs=(
@@ -275,6 +278,7 @@ if (( ${which[(Ie)settings]} )); then
         $tmp/grid $out/mac-settings-$a.png 3 40 2400 $tmp/panes/{people,devices,sources,downloads,transcripts}.png
         squeeze $out/mac-settings-$a.png
     done
+    offer_stop /tmp/phonotheque
     mock=data
 fi
 

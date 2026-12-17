@@ -43,6 +43,9 @@ vm_up() {
         print -r -- $vm > $vm_state/vm
     fi
     tm wait $vm > /dev/null
+    # Named `hal`, as the mock library's device is, so no shot shows the
+    # VM's own name (a Mac's served folders are its Local Hostname's).
+    guest 'for k in LocalHostName ComputerName HostName; do sudo -n scutil --set $k hal; done'
     tm resize $vm 2880x1800 > /dev/null 2>&1 || true
     # A recording a failed run left going, which would refuse `still`'s.
     tm record $vm --stop > /dev/null 2>&1 || true
@@ -66,6 +69,41 @@ vm_put() {
 # What the directories DIR... hold, for vm_put's SUM: each file's path,
 # size, and time, summed.
 listing() { find "$@" -type f -print0 | sort -z | xargs -0 stat -f '%N %z %m' | shasum -a 256 }
+
+# The guest's server of the mock library named as a NAS, NAME, so
+# Settings › Sources shows "NAME › media": NAME.local in /etc/hosts, at the
+# guest's own addresses on its network, as a NAS is on a LAN (an IPv6 one
+# too, else each lookup of a `.local` name there stalls 5 seconds); the
+# server (`serving`, the guest's command starting it) started again while
+# the guest's host name is NAME, as it answers only a `Host` of an
+# address or its own name, taken as it starts; and the sources at
+# loopback in the guest's data directory DATA moved there, each crawled
+# anew: `nas NAME CLI DATA`, CLI the app's command-line app in the guest.
+nas() {
+    guest "sudo -n sed -i '' '/ $1[.]local\$/d' /etc/hosts
+        for a in \$(ipconfig getifaddr en0) \$(ifconfig en0 | awk '/inet6/ && !/fe80/ {print \$2; exit}'); do print \$a $1.local; done | sudo -n tee -a /etc/hosts > /dev/null
+        moves=(\$($2 --data $3 source list | sed -nE 's|^([0-9a-f]+)  http://127[.]0[.]0[.]1(:[0-9]+/[^ ]*) .*|\1 http://$1.local\2|p'))
+        sudo -n scutil --set HostName $1; pkill -f '^$2 .* serve '
+        for i in {1..50}; do pgrep -f '^$2 .* serve ' > /dev/null || break; sleep 0.1; done
+        $serving
+        for i in {1..50}; do curl -sf -o /dev/null \$moves[2] && break; sleep 0.1; done
+        sudo -n scutil --set HostName hal
+        for id url in \$moves; do $2 --data $3 source move \$id \$url > /dev/null; done"
+}
+
+# A new device offering to pair, named perihelion (an offer is named by
+# its computer's host name, the guest's for the moment it starts), on
+# the mock library's service, never paired: `offer CLI DNSSD`, CLI the
+# app's command-line app in the guest, DNSSD its `NAME=VALUE`; `offer_stop
+# CLI` ends it.
+offer() {
+    offer_stop $1
+    guest "rm -rf /tmp/offer; sudo -n scutil --set HostName perihelion
+        ($2 nohup $1 --data /tmp/offer person pair > /tmp/offer.log 2>&1 &)
+        for i in {1..50}; do grep -q '^listening' /tmp/offer.log && break; sleep 0.1; done
+        sudo -n scutil --set HostName hal; grep -q '^listening' /tmp/offer.log"
+}
+offer_stop() { guest "pkill -f '^$1 --data /tmp/offer ' || true" }
 
 # The VM stopped unless it's kept; `vm_forget` first, on a failure, so a
 # kept one has everything copied again.

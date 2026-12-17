@@ -90,6 +90,7 @@ test "kind" {
     try std.testing.expectEqual(Kind.macbook, kind("MacBook Pro (14-inch, 2021)").?);
     try std.testing.expectEqual(Kind.mac_mini, kind("Mac mini (M2, 2023)").?);
     try std.testing.expectEqual(Kind.mac, kind("Mac14,15").?);
+    try std.testing.expectEqual(Kind.mac, kind("VirtualMac2,1").?);
     try std.testing.expectEqual(Kind.pc, kind("ThinkPad X1 Carbon").?);
     try std.testing.expectEqual(null, kind(""));
 }
@@ -108,6 +109,8 @@ const families: std.StaticStringMap([]const u8) = .initComptime(.{
     .{ "iMacPro", "iMac Pro" },
     .{ "iMac", "iMac" },
     .{ "Mac", "Mac" },
+    // A macOS virtual machine's (Virtualization's `VirtualMac2,1`).
+    .{ "VirtualMac", "Mac" },
     .{ "RealityDevice", "Apple Vision Pro" },
 });
 
