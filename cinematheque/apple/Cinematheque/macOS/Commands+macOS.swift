@@ -156,6 +156,104 @@ struct FindCommand: View {
     }
 }
 
-/// The library as a grid of covers: movies, and series by season, filtered
-/// by shelf and search, beside an inspector for the one selected.
+/// A library window's places, for Back and Forward, as a browser's: each
+/// a shelf and its search, with the title selected there. A step is a
+/// shelf chosen or a detail searched for (`SearchLink`); a search typed
+/// and a selection change the step shown rather than add one, so Back
+/// returns to them as they were left. At most `most` steps.
+struct History {
+    struct Step: Equatable {
+        var shelf: Shelf
+        var search: String
+        var selection: Tile.ID?
+
+        /// "“Tom Hanks” in Movies", or the shelf's name alone.
+        @MainActor func name(in library: Library) -> String {
+            search.isEmpty ? shelf.name(in: library) : "“\(search)” in \(shelf.name(in: library))"
+        }
+    }
+
+    static let most = 50
+    private(set) var steps: [Step] = []
+    private var at = -1
+
+    var current: Step? { steps.indices.contains(at) ? steps[at] : nil }
+    var previous: Step? { steps.indices.contains(at - 1) ? steps[at - 1] : nil }
+    var next: Step? { steps.indices.contains(at + 1) ? steps[at + 1] : nil }
+
+    /// Goes to `step`, dropping those ahead.
+    mutating func push(_ step: Step) {
+        guard step != current else { return }
+        steps = Array(steps.prefix(at + 1).suffix(Self.most - 1)) + [step]
+        at = steps.count - 1
+    }
+
+    /// Changes the step shown.
+    mutating func update(_ change: (inout Step) -> Void) {
+        if current != nil { change(&steps[at]) }
+    }
+
+    mutating func back() -> Step? {
+        guard let previous else { return nil }
+        at -= 1
+        return previous
+    }
+
+    mutating func forward() -> Step? {
+        guard let next else { return nil }
+        at += 1
+        return next
+    }
+}
+
+/// Back and Forward, for the View menu and the toolbar, each dimmed with
+/// nowhere to go: compared by window and what they go to, as closures
+/// can't be.
+struct HistoryActions: Equatable {
+    let window: UUID
+    let back: String?
+    let forward: String?
+    let goBack: () -> Void
+    let goForward: () -> Void
+
+    static func == (a: HistoryActions, b: HistoryActions) -> Bool { (a.window, a.back, a.forward) == (b.window, b.back, b.forward) }
+}
+
+extension FocusedValues {
+    /// The library window's Back and Forward.
+    @Entry var history: HistoryActions?
+}
+
+/// View › Back (⌘[) and Forward (⌘]), as Finder's Go menu and Safari's
+/// History have them.
+struct HistoryCommands: View {
+    @FocusedValue(\.history) private var history
+
+    var body: some View {
+        Button("Back") { history?.goBack() }
+            .keyboardShortcut("[")
+            .disabled(history?.back == nil)
+        Button("Forward") { history?.goForward() }
+            .keyboardShortcut("]")
+            .disabled(history?.forward == nil)
+    }
+}
+
+/// Back and Forward in the toolbar, Finder's ‹ › joined in one capsule,
+/// each's help where it goes, or that there's nowhere.
+struct HistoryButtons: View {
+    let history: HistoryActions
+
+    var body: some View {
+        ControlGroup {
+            Button("Back", systemImage: "chevron.backward", action: history.goBack)
+                .help(history.back.map { "Back to \($0)" } ?? "Nothing to go back to")
+                .disabled(history.back == nil)
+            Button("Forward", systemImage: "chevron.forward", action: history.goForward)
+                .help(history.forward.map { "Forward to \($0)" } ?? "Nothing to go forward to")
+                .disabled(history.forward == nil)
+        }
+        .controlGroupStyle(.navigation)
+    }
+}
 #endif

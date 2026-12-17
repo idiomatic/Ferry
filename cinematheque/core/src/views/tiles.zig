@@ -55,7 +55,18 @@ pub const Tile = struct {
     watched_ms: ?u64 = null,
     /// Its copies, for its cover's other places (views.zig's `coverJson`).
     holders: []const Holder = &.{},
+    /// What a search finds it by beside its name, one a line, each once:
+    /// its title's genre, network, and names (`art.name_lists`: artist and
+    /// credits), then a season's episodes' names; at most `max_details`.
+    details: []const u8 = "",
 };
+
+/// The fields a tile's details come from.
+const detail_fields = [_][]const u8{ "genre", "network" } ++ art.name_lists;
+
+/// The most lines of details a tile keeps: a long season's episodes each
+/// crediting others stop there.
+pub const max_details = 256;
 
 /// A copy, as a cover's other places are found by: its source, its path
 /// in it, and whether it's under an unavailable directory.
@@ -82,6 +93,9 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]Tile {
     var modified: std.StringHashMapUnmanaged(u64) = .empty;
     // Each tile's copies.
     var holders: std.StringHashMapUnmanaged(std.ArrayList(Holder)) = .empty;
+    // Details' values, by title key (a title's own) and by tile ID (its
+    // episodes').
+    var details: std.StringHashMapUnmanaged(std.ArrayList([]const u8)) = .empty;
     {
         // In one pass over the titles' keys, by range (as `LIKE` can't use
         // the key's index), as this runs on each reload, every second of a
@@ -92,12 +106,19 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]Tile {
         var fetched: std.StringHashMapUnmanaged(void) = .empty;
         for (try sources_.sources(freightOf(db), arena)) |source| if (source.managed) try fetched.put(arena, try arena.dupe(u8, &source.id), {});
         var seen: std.StringHashMapUnmanaged(void) = .empty;
-        for (try db.scanAll(arena, "t/", &.{ "duration", sources_.copy_field, "art", "shape", "sort", "released", "added" })) |e| for (e.fields) |f| {
+        for (try db.scanAll(arena, "t/", &([_][]const u8{ "duration", sources_.copy_field, "art", "shape", "sort", "released", "added" } ++ detail_fields))) |e| for (e.fields) |f| {
             const whole = e.key;
             const field = f.name;
             if (std.mem.eql(u8, field, "duration")) {
                 const ms = std.fmt.parseInt(u64, f.value, 10) catch continue;
                 if (ms > 0) try durations.put(arena, whole, ms);
+                continue;
+            }
+            if (isDetail(field)) {
+                const of = if (titles.prefixSegments(whole, 4) == whole.len) whole else try tileId(arena, whole) orelse continue;
+                const d = try details.getOrPut(arena, of);
+                if (!d.found_existing) d.value_ptr.* = .empty;
+                try d.value_ptr.append(arena, f.value);
                 continue;
             }
             const copy = sources_.copyIn(field, f.value) orelse {
@@ -159,7 +180,7 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]Tile {
         switch (t.kind) {
             .movie => {
                 const id = try std.fmt.allocPrint(arena, "{s}#0", .{t.key});
-                var tile: Tile = .{ .key = t.key, .name = t.name, .year = t.year, .kind = t.kind, .cover = own, .aspect = own_aspect, .unavailable = !present.contains(id), .sort = sort, .released = released, .added_ms = came orelse first.get(id), .modified_ms = modified.get(id), .watched_ms = watched.get(id), .holders = if (holders.get(id)) |l| l.items else &.{} };
+                var tile: Tile = .{ .key = t.key, .name = t.name, .year = t.year, .kind = t.kind, .cover = own, .aspect = own_aspect, .unavailable = !present.contains(id), .sort = sort, .released = released, .added_ms = came orelse first.get(id), .modified_ms = modified.get(id), .watched_ms = watched.get(id), .holders = if (holders.get(id)) |l| l.items else &.{}, .details = try detailsOf(arena, &details, t.key, null) };
                 progress(&tile, &items, &heads, &durations, id);
                 try out.append(arena, tile);
             },
@@ -170,11 +191,36 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]Tile {
                     const field = try std.fmt.allocPrint(arena, "art:s{d:0>2}", .{n});
                     const cover = coverOf(try coverField(arena, &covers, t.key, field));
                     const id = try std.fmt.allocPrint(arena, "{s}#{d}", .{ t.key, n });
-                    var tile: Tile = .{ .key = t.key, .name = t.name, .year = t.year, .kind = t.kind, .season = n, .cover = cover orelse own, .aspect = if (cover != null) aspectOf(try coverField(arena, &covers, t.key, try shapeField(arena, field))) else own_aspect, .unavailable = !present.contains(id), .sort = sort, .released = released, .added_ms = came orelse first.get(id), .modified_ms = modified.get(id), .watched_ms = watched.get(id), .holders = if (holders.get(id)) |l| l.items else &.{} };
+                    var tile: Tile = .{ .key = t.key, .name = t.name, .year = t.year, .kind = t.kind, .season = n, .cover = cover orelse own, .aspect = if (cover != null) aspectOf(try coverField(arena, &covers, t.key, try shapeField(arena, field))) else own_aspect, .unavailable = !present.contains(id), .sort = sort, .released = released, .added_ms = came orelse first.get(id), .modified_ms = modified.get(id), .watched_ms = watched.get(id), .holders = if (holders.get(id)) |l| l.items else &.{}, .details = try detailsOf(arena, &details, t.key, id) };
                     progress(&tile, &items, &heads, &durations, id);
                     try out.append(arena, tile);
                 }
             },
+        }
+    }
+    return out.items;
+}
+
+fn isDetail(field: []const u8) bool {
+    for (detail_fields) |d| if (std.mem.eql(u8, field, d)) return true;
+    return false;
+}
+
+/// A tile's details (see `Tile.details`): its title's, then its own
+/// episodes' (`season`, its ID), each line once, at most `max_details`.
+fn detailsOf(arena: std.mem.Allocator, details: *const std.StringHashMapUnmanaged(std.ArrayList([]const u8)), key: []const u8, season: ?[]const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    for ([_]?[]const u8{ key, season }) |of| {
+        const values = (details.get(of orelse continue) orelse continue).items;
+        for (values) |value| {
+            var lines = std.mem.tokenizeScalar(u8, value, '\n');
+            while (lines.next()) |line| {
+                if (seen.count() == max_details) return out.items;
+                if ((try seen.getOrPut(arena, line)).found_existing) continue;
+                if (out.items.len > 0) try out.append(arena, '\n');
+                try out.appendSlice(arena, line);
+            }
         }
     }
     return out.items;
@@ -355,6 +401,56 @@ test "covers round-trip, and a season without one takes its series'" {
     try std.testing.expectEqual(@as(u64, 4_800_000), timed[0].total);
     try std.testing.expectEqual(@as(usize, 2), timed[0].items);
     try std.testing.expect(!timed[0].watched);
+}
+
+test "a tile's details: its title's genre, network, and names, a season's episodes' too, each once" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const fx = try Fixture.open(std.testing.io);
+    defer fx.close();
+    const r = fx.replica();
+    try r.write(1, "t/m/alien/1979", "name", "Alien");
+    try r.write(1, "t/s/devs/-", "name", "Devs");
+    try r.write(1, "t/m/alien/1979/v/-/r/-", "held:0123456789abcdef", "Alien (1979).m4v\t1\t-");
+    try r.write(1, "t/m/alien/1979", "genre", "Horror");
+    try r.write(1, "t/m/alien/1979", "cast", "Sigourney Weaver\nTom Skerritt");
+    try r.write(1, "t/m/alien/1979", "directors", "Ridley Scott");
+    try r.write(1, "t/m/alien/1979", "description", "In space, no one can hear you scream.");
+    try r.write(1, "t/s/devs/-/e/s01e01/r/-", "held:0123456789abcdef", "Devs/Devs S01E01.m4v\t1\t-");
+    try r.write(1, "t/s/devs/-/e/s01e02/r/-", "held:0123456789abcdef", "Devs/Devs S01E02.m4v\t1\t-");
+    try r.write(1, "t/s/devs/-/e/s02e01/r/-", "held:0123456789abcdef", "Devs/Devs S02E01.m4v\t1\t-");
+    try r.write(1, "t/s/devs/-", "network", "FX");
+    try r.write(1, "t/s/devs/-/e/s01e01", "cast", "Sonoya Mizuno\nNick Offerman");
+    try r.write(1, "t/s/devs/-/e/s01e02", "cast", "Sonoya Mizuno");
+    try r.write(1, "t/s/devs/-/e/s02e01", "directors", "Alex Garland");
+    const all = try tiles(fx.c, arena);
+    try std.testing.expectEqual(@as(usize, 3), all.len);
+    for (all) |t| {
+        // In any order.
+        const want: []const []const u8 = if (t.kind == .movie) &.{ "Horror", "Ridley Scott", "Sigourney Weaver", "Tom Skerritt" } else if (t.season == 1) &.{ "FX", "Nick Offerman", "Sonoya Mizuno" } else &.{ "Alex Garland", "FX" };
+        var got: std.ArrayList([]const u8) = .empty;
+        var lines = std.mem.splitScalar(u8, t.details, '\n');
+        while (lines.next()) |line| try got.append(arena, line);
+        std.mem.sort([]const u8, got.items, {}, struct {
+            fn less(_: void, a: []const u8, b: []const u8) bool {
+                return std.mem.lessThan(u8, a, b);
+            }
+        }.less);
+        try std.testing.expectEqual(want.len, got.items.len);
+        for (want, got.items) |w, g| try std.testing.expectEqualStrings(w, g);
+    }
+
+    // A season's episodes past `max_details` names stop there.
+    var e: usize = 0;
+    while (e < 30) : (e += 1) {
+        var names: std.ArrayList(u8) = .empty;
+        for (0..10) |n| try names.print(arena, "{s}Actor {d}", .{ if (n == 0) "" else "\n", e * 10 + n });
+        const key = try std.fmt.allocPrint(arena, "t/s/devs/-/e/s01e{d:0>2}", .{e + 3});
+        try r.write(2, try std.fmt.allocPrint(arena, "{s}/r/-", .{key}), "held:0123456789abcdef", "Devs/x.m4v\t1\t-");
+        try r.write(2, key, "cast", names.items);
+    }
+    for (try tiles(fx.c, arena)) |t| if (t.season == 1) try std.testing.expectEqual(@as(usize, max_details), std.mem.count(u8, t.details, "\n") + 1);
 }
 
 test "an episode's versions and parts count as one item" {

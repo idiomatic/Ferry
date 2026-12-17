@@ -101,14 +101,13 @@ struct InspectorView: View {
     /// can't download beneath.
     @ViewBuilder
     private func metadata(_ detail: TitleDetail) -> some View {
-        let facts = detail.facts(season: tile.season)
+        let facts = detail.factList(season: tile.season)
         let items = Playback.items(detail, season: tile.season)
         if tile.season != nil {
             let chosen = library.downloadChoice(detail.key)
             let size = seasonSizes.choices[chosen]
             HStack {
-                OneLine([facts, SeasonDownload.said(chosen), chosen == .nothing ? nil : size.map { bytes($0.size) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                    .foregroundStyle(.secondary)
+                FactsLine(facts: facts, more: [SeasonDownload.said(chosen), chosen == .nothing ? nil : size.map { bytes($0.size) }])
                 if let rating = detail.rating { RatingBadge(rating) }
                 Spacer()
                 FactsMenu(items: items, title: detail.key)
@@ -118,8 +117,7 @@ struct InspectorView: View {
             }
         } else {
             HStack {
-                OneLine([facts, movieSize.map { bytes($0.size) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                    .foregroundStyle(.secondary)
+                FactsLine(facts: facts, more: [movieSize.map { bytes($0.size) }])
                 if let rating = detail.rating { RatingBadge(rating) }
                 Spacer()
                 FactsMenu(items: items, title: detail.key)
@@ -240,10 +238,10 @@ struct SeriesInspectorView: View {
                         .controlSize(.large)
                     // A series' (no runtime, which a movie's facts give as
                     // its first item's).
-                    let facts = detail.facts(season: 0)
+                    let facts = detail.factList(season: 0)
                     if !facts.isEmpty || detail.rating != nil {
                         HStack {
-                            OneLine(facts).foregroundStyle(.secondary)
+                            FactsLine(facts: facts)
                             if let rating = detail.rating { RatingBadge(rating) }
                         }
                     }
@@ -297,8 +295,9 @@ struct SeriesInspectorView: View {
 /// A movie's credits under its description, as the TV app's Information
 /// lists them: each role's label in secondary text, then its names, every
 /// one, a line each, labels and names on one leading edge, so a name has
-/// the inspector's whole width, cut short with "…" only if wider (its
-/// whole as help: `OneLine`). Nothing for a role it doesn't name.
+/// the inspector's whole width, cut short with "…" only if wider; each
+/// name a link searching for it (`SearchLink`). Nothing for a role it
+/// doesn't name.
 private struct CreditRows: View {
     let credits: [Credit]
 
@@ -311,7 +310,7 @@ private struct CreditRows: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                         ForEach(Array(credit.names.enumerated()), id: \.offset) { _, name in
-                            OneLine(name).textSelection(.enabled)
+                            SearchLink(name)
                         }
                     }
                 }
@@ -319,6 +318,78 @@ private struct CreditRows: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+}
+
+/// A title's facts on one line, in secondary text ("Drama · 2013 · HBO ·
+/// 1h 49m", then `more`, a download's choice and size), its genre and
+/// network links (`SearchLink`); narrow, the links are cut short with "…"
+/// first, then the rest.
+private struct FactsLine: View {
+    let facts: [(text: String, searched: Bool)]
+    var more: [String?] = []
+
+    var body: some View {
+        let parts = facts + more.compactMap { $0 }.filter { !$0.isEmpty }.map { ($0, false) }
+        HStack(spacing: 0) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
+                if i > 0 { Text(" · ").foregroundStyle(.secondary).fixedSize() }
+                if part.searched {
+                    SearchLink(part.text)
+                } else {
+                    Text(part.text).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+                }
+            }
+        }
+        .help(parts.map(\.0).joined(separator: " · "))
+    }
+}
+
+/// A detail (a credit's name, a genre, a network) as a link searching the
+/// library for it, as the window that shows it does (`searchLibrary`): in
+/// the link color, underlined under the pointer, which points; reached by
+/// Tab with keyboard navigation on; its context menu Search for “…” and
+/// Copy. On one line, cut short with "…" where narrow.
+struct SearchLink: View {
+    let term: String
+    @Environment(\.searchLibrary) private var search
+    @State private var hovering = false
+
+    init(_ term: String) { self.term = term }
+
+    var body: some View {
+        Button { search?(term) } label: {
+            Text(term).underline(hovering).lineLimit(1)
+        }
+        .buttonStyle(.link)
+        .pointerStyle(.link)
+        .onHover { hovering = $0 }
+        .disabled(search == nil)
+        .help("Search for \(term)")
+        .contextMenu {
+            Button("Search for “\(term)”") { search?(term) }
+            Button("Copy") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(term, forType: .string)
+            }
+        }
+    }
+}
+
+/// Searches the library window for a detail, from its inspector: compared
+/// by the window and shelf it's for, as a closure can't be, so the views
+/// reading it aren't redrawn on every update (as `WindowAction`).
+struct SearchAction: Equatable {
+    let window: UUID
+    let series: Bool
+    let perform: (String) -> Void
+
+    func callAsFunction(_ term: String) { perform(term) }
+
+    static func == (a: SearchAction, b: SearchAction) -> Bool { a.window == b.window && a.series == b.series }
+}
+
+extension EnvironmentValues {
+    @Entry var searchLibrary: SearchAction? = nil
 }
 
 /// A version, part, or episode: played by its button, with its download's

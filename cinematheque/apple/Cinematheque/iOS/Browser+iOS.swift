@@ -503,13 +503,14 @@ private struct ListPage: View {
     }
 }
 
-/// Search, on its tab: every title whose name has what's typed.
+/// Search, on its tab: every title whose name or details have what's
+/// typed (`Search`).
 private struct SearchView: View {
     @Environment(Library.self) private var library
     @State private var text = ""
 
     var body: some View {
-        CoverGrid(tiles: library.search(text), series: true, empty: text.isEmpty ? "Search by a title's name." : "Nothing has that name.")
+        CoverGrid(tiles: library.search(text), series: true, empty: text.isEmpty ? "Search by title, cast, crew, genre, or network." : "Nothing matches “\(text)”.")
             .navigationTitle("Search")
             // Atop the covers it finds, always shown.
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))

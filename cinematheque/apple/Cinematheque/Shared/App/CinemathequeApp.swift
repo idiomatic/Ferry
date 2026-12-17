@@ -50,6 +50,8 @@ struct CinemathequeApp: App {
             SidebarCommands()
             CommandGroup(after: .textEditing) { FindCommand() }
             CommandGroup(before: .toolbar) {
+                HistoryCommands()
+                Divider()
                 GroupCommand()
                 SortCommand()
                 Divider()

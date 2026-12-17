@@ -75,7 +75,7 @@ enum Shelf: Identifiable, Hashable, RawRepresentable {
         }
     }
 
-    /// Its tiles, a series' by season, whose names hold `search`, if any,
+    /// Its tiles, a series' by season, that `search` finds, if any,
     /// in `order` (else its own): Home's are those in progress (movies
     /// partway, seasons begun), as are the Mac's In Progress; Watched's,
     /// what's watched through; Downloaded's, what's here and what's coming,
@@ -102,8 +102,9 @@ enum Shelf: Identifiable, Hashable, RawRepresentable {
         let present = wanted.isEmpty ? [] : Set(library.tiles.map(\.id))
         // A list's titles, looked up once, not for each tile.
         let listed: Set<String> = if case .list(let id) = self { Set(library.lists.first { $0.id == id }?.titles ?? []) } else { [] }
+        let query = Search.query(search)
         let placeholders = wanted.filter { !present.contains($0.key) }.map(Tile.init(wanted:))
-            .filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+            .filter { Search.matches($0.searched, query) }
         return (library.tiles.filter { tile in
             let on = switch self {
             case .home, .inProgress: !tile.watched && tile.started
@@ -114,7 +115,7 @@ enum Shelf: Identifiable, Hashable, RawRepresentable {
             case .watched: tile.watched
             case .downloaded: downloaded.contains(tile.id)
             }
-            return on && (search.isEmpty || tile.name.localizedCaseInsensitiveContains(search))
+            return on && Search.matches(tile.searched, query)
         } + placeholders)
     }
 
@@ -193,7 +194,8 @@ extension Library {
                 started: seasons.contains(where: \.started),
                 items: seasons.reduce(0) { $0 + $1.items },
                 unavailable: seasons.allSatisfy(\.unavailable),
-                order: tile.order
+                order: tile.order,
+                searched: tile.searched
             )
         }
     }
@@ -231,7 +233,7 @@ extension Library {
         return index[key] ?? []
     }
 
-    /// The titles named by `text` on every shelf but Home's (whose are among
+    /// The titles `text` finds on every shelf but Home's (whose are among
     /// them), a tile per title; none for no text.
     func search(_ text: String) -> [Tile] {
         text.isEmpty ? [] : perTitle(Shelf.movies.tiles(in: self, search: text) + Shelf.series.tiles(in: self, search: text))

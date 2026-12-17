@@ -224,8 +224,9 @@ typedef struct {
 // (NULL if none) and its width over its height (0 if unknown); this
 // person's progress (every item watched; the share of its running time
 // played; milliseconds elapsed of its runtime; whether any is begun); how
-// many items it holds; whether every copy it has is unavailable; and its
-// places.
+// many items it holds; whether every copy it has is unavailable; its
+// places; and what a search finds it by beside its name, one a line
+// (its genre, network, and credits' names; a season's episodes' too).
 typedef struct {
     const char *key;
     const char *name;
@@ -242,6 +243,7 @@ typedef struct {
     size_t items;
     bool unavailable;
     cq_order order;
+    const char *details;
 } cq_tile;
 typedef struct {
     const cq_tile *items;

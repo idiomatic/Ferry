@@ -28,6 +28,8 @@ struct Browser: View {
     /// This window's, for its Find action.
     @State private var window = UUID()
     @State private var selection: Tile.ID?
+    /// Where Back and Forward go.
+    @State private var history = History()
     /// The inspector's width at first: two of the grid's columns, less its
     /// divider, so at the window's least the grid's columns are whole; its
     /// divider drags it from 200 (its lines shortened, `OneLine`) to 520.
@@ -88,11 +90,14 @@ struct Browser: View {
             .focusedSceneValue(\.shownList, shownList)
             .focusedSceneValue(\.shelfOrder, (shelf ?? .inProgress, $orders[shelf ?? .inProgress]))
             .focusedSceneValue(\.showsSeries, shelf == .series)
+            .focusedSceneValue(\.history, bar.shown ? nil : historyActions)
     }
 
     /// A shelf's own action over the grid.
     @ToolbarContentBuilder
     private func gridToolbar(_ shown: [Tile]) -> some ToolbarContent {
+        // After the sidebar's toggle, before the title, as Finder's.
+        ToolbarItem(placement: .navigation) { HistoryButtons(history: historyActions) }
         if shelf == .downloaded {
             ToolbarItem(placement: .primaryAction) {
                 Button("Show in Finder", systemImage: "folder") {
@@ -125,7 +130,14 @@ struct Browser: View {
             // deleted) gives way.
             if shelf == nil { shelf = shown(lastShelf) ? lastShelf : .inProgress }
         }
-        .onChange(of: shelf) { if let shelf { lastShelf = shelf } }
+        .onChange(of: shelf) {
+            guard let shelf else { return }
+            lastShelf = shelf
+            // Chosen in the sidebar (or elsewhere), not gone back to.
+            if history.current?.shelf != shelf { history.push(.init(shelf: shelf, search: search, selection: selection)) }
+        }
+        .onChange(of: search) { history.update { $0.search = search } }
+        .onChange(of: selection) { history.update { $0.selection = selection } }
         .onChange(of: library.lists) { if let shelf, !shown(shelf) { self.shelf = .inProgress } }
     }
 
@@ -240,7 +252,8 @@ struct Browser: View {
     /// What the inspector shows: the title selected, else a prompt to
     /// choose one.
     private var inspector: some View {
-        Group {
+        let series = selection?.hasPrefix("t/s/") == true
+        return Group {
             if let tile = library.tiles.first(where: { $0.id == selection }) {
                 InspectorView(tile: tile)
                     .id(tile.id)
@@ -256,6 +269,27 @@ struct Browser: View {
                 ContentUnavailableView("Choose a Title", systemImage: "film")
             }
         }
+        .environment(\.searchLibrary, SearchAction(window: window, series: series) { searchFor($0, series: series) })
+    }
+
+    /// Searches for a detail of the title selected, a step of its own, on
+    /// its own shelf (Movies, or Series), the title still selected.
+    private func searchFor(_ term: String, series: Bool) {
+        let step = History.Step(shelf: series ? .series : .movies, search: term, selection: selection)
+        history.push(step)
+        go(to: step)
+    }
+
+    private func go(to step: History.Step) {
+        shelf = step.shelf
+        search = step.search
+        selection = step.selection
+    }
+
+    private var historyActions: HistoryActions {
+        HistoryActions(window: window, back: history.previous?.name(in: library), forward: history.next?.name(in: library),
+                       goBack: { if let step = history.back() { go(to: step) } },
+                       goForward: { if let step = history.forward() { go(to: step) } })
     }
 
     /// The list shown, with what the File menu does to it (dimmed if it's

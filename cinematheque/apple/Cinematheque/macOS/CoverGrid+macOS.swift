@@ -426,8 +426,10 @@ struct CoverGrid: View {
             restored = true
         }
         // A new search starts at the top, which its results may not reach,
-        // as does a new order.
-        .onChange(of: search) { position.scrollTo(edge: .top) }
+        // as does a new order; one gone back to, where it was left.
+        .onChange(of: search) {
+            if let top = positions.top(shelf, search: search) { scroll(to: top) } else { position.scrollTo(edge: .top) }
+        }
         .onChange(of: order) { position.scrollTo(edge: .top) }
         // Once scrolling settles.
         .task(id: visible) {

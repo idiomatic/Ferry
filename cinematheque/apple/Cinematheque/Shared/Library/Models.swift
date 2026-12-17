@@ -61,6 +61,9 @@ nonisolated struct Tile: Identifiable, Hashable {
     /// yet, put on a list by name, which its file's tile takes the place of
     /// when it comes, as it's keyed alike.
     var wanted: String? = nil
+    /// What a search finds it by: its name and the core's details (genre,
+    /// network, credits' names), folded (`Search.text`).
+    let searched: String
 
     var isWanted: Bool { wanted != nil }
 
@@ -75,7 +78,7 @@ nonisolated struct Tile: Identifiable, Hashable {
     }
 
     init(key: String, name: String, year: Int?, kind: TitleKind, season: Int?, cover: Cover?, aspect: Double?, watched: Bool, progress: Double,
-         elapsed: Int, runtime: Int, started: Bool, items: Int, unavailable: Bool = false, order: Order, wanted: String? = nil) {
+         elapsed: Int, runtime: Int, started: Bool, items: Int, unavailable: Bool = false, order: Order, wanted: String? = nil, searched: String? = nil) {
         self.key = key
         self.name = name
         self.year = year
@@ -92,6 +95,7 @@ nonisolated struct Tile: Identifiable, Hashable {
         self.unavailable = unavailable
         self.order = order
         self.wanted = wanted
+        self.searched = searched ?? Search.text(name: name)
     }
 
     /// Places counting from what comes first in each order's usual
@@ -117,7 +121,8 @@ nonisolated struct Tile: Identifiable, Hashable {
                   progress: t.progress, elapsed: Int(t.elapsed), runtime: Int(t.runtime), started: t.started, items: Int(t.items),
                   unavailable: t.unavailable,
                   order: .init(title: Int(t.order.title), released: optional(t.order.released), added: optional(t.order.added),
-                               modified: optional(t.order.modified), watched: optional(t.order.watched)))
+                               modified: optional(t.order.modified), watched: optional(t.order.watched)),
+                  searched: Search.text(name: String(cString: t.name), details: String(cString: t.details)))
     }
 
     var id: String { season.map { "\(key)#\($0)" } ?? key }

@@ -18,7 +18,7 @@ const freightOf = @import("../app/app.zig").freight;
 /// A cover: its byte range at `url`, and the same range at `others`, in
 /// order, the same file at other sources (see `coverJson`).
 pub const CoverJson = struct { url: []const u8, others: []const []const u8, offset: u64, length: u64, stamp: []const u8 };
-pub const TileJson = struct { key: []const u8, name: []const u8, year: ?u16, kind: titles.TitleKind, season: ?u16, cover: ?CoverJson, aspect: ?f64, watched: bool, progress: f64, elapsed: u64, runtime: u64, started: bool, items: usize, unavailable: bool, order: order.Order };
+pub const TileJson = struct { key: []const u8, name: []const u8, year: ?u16, kind: titles.TitleKind, season: ?u16, cover: ?CoverJson, aspect: ?f64, watched: bool, progress: f64, elapsed: u64, runtime: u64, started: bool, items: usize, unavailable: bool, order: order.Order, details: []const u8 };
 
 pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]const TileJson {
     const bases = try sourceBases(db, arena);
@@ -41,6 +41,7 @@ pub fn tiles(db: *Db, arena: std.mem.Allocator) ![]const TileJson {
         .items = t.items,
         .unavailable = t.unavailable,
         .order = place,
+        .details = t.details,
     };
     return out;
 }

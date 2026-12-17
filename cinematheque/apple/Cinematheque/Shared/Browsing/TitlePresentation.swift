@@ -7,10 +7,15 @@ extension TitleDetail {
     /// "Action · 2013 · HBO · 1h 49m": genre, year, network, and, for a
     /// movie (`season` nil), its runtime.
     func facts(season: Int?) -> String {
+        factList(season: season).map(\.text).joined(separator: " · ")
+    }
+
+    /// The facts apart, each with whether a search finds titles by it
+    /// (genre and network, the Mac's links).
+    func factList(season: Int?) -> [(text: String, searched: Bool)] {
         let runtime = season == nil ? items.first?.runtime : nil
-        return [fields["genre"], fields["released"].map { String($0.prefix(4)) } ?? year.map(String.init), fields["network"], runtime]
-            .compactMap { $0 }
-            .joined(separator: " · ")
+        return [(fields["genre"], true), (fields["released"].map { String($0.prefix(4)) } ?? year.map(String.init), false), (fields["network"], true), (runtime, false)]
+            .compactMap { fact in fact.0.map { ($0, fact.1) } }
     }
 
     /// A movie's description, or a season's (its series').

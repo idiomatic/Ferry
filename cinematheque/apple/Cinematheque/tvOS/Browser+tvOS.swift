@@ -583,7 +583,7 @@ private struct SearchView: View {
     @State private var text = ""
 
     var body: some View {
-        PosterGrid(tiles: library.search(text), empty: text.isEmpty ? "Search for a movie or series." : "No titles match “\(text)”.", series: true) {} footer: {}
+        PosterGrid(tiles: library.search(text), empty: text.isEmpty ? "Search by title, cast, crew, genre, or network." : "No titles match “\(text)”.", series: true) {} footer: {}
             .searchable(text: $text)
     }
 }

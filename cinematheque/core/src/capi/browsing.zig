@@ -43,6 +43,7 @@ fn tiles(lib: *Library, arena: std.mem.Allocator, out: *c.cq_tile_list) !void {
         .items = t.items,
         .unavailable = t.unavailable,
         .order = .{ .title = @intCast(t.order.title), .released = int(t.order.released), .added = int(t.order.added), .modified = int(t.order.modified), .watched = int(t.order.watched) },
+        .details = try z(arena, t.details),
     };
     out.* = .{ .items = items.ptr, .count = items.len };
 }
