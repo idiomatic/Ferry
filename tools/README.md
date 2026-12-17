@@ -13,6 +13,47 @@ What [mac-vm.zsh](mac-vm.zsh)'s helpers do, and what an agent's own scenes need 
 * **Windows opening (`opened COUNT`):** COUNT of the app's windows, or fewer, but one, once they've held still for 3 seconds, as a launch that may open two opens one.
 * **A kept VM (`KEEP_VM`):** what's there, by a sum of what made it (`vm_lacks`, `vm_mark`): a file copied in (the app, packed only when its build changed; the mock library, packed only when it changed), the VM's host name set, and a step done (Settings' copy of the mock library and its NAS, made again only when the scene's commands change or the app's server starts again, as `nas` names its server as it starts).
 
+## Using VMs fast
+
+How to keep a terrarium VM round short; from agents' timelines, where these took a round from minutes to under a minute and a half. Project-agnostic; this monorepo's specifics follow ([In this monorepo](#in-this-monorepo)).
+
+* **One VM a session:** keep it running across rounds (started once, ephemeral, its ID kept in your scratch directory), copying in only what changed (a rebuilt app, not unchanged data); never two at once on a host short of memory. A guest caches some of an app's declarations (its Bonjour services, from its `Info.plist`): restart the VM when they change.
+* **Build once:** reuse a build across rounds (incremental, its derived data kept), and a probe's variants chosen by an environment variable in one build, not a rebuild each. Booting while building slows both: boot first or after.
+* **Fixtures once:** make test data once a session and copy it in; check a server's port is free before starting one, as another session's may linger.
+* **Narrow while iterating:** one scene, one appearance; every scene, light and dark, once at the end.
+* **Wait on conditions, not sleeps:** the window appearing, the screen settling, a guest process or file or log line; each wait bounded (under a minute); a fixed sleep only where nothing observable signals readiness, with a one-line comment why.
+* **Shots:** `terrarium shot` waits for the screen to settle (about 1.9 seconds still, 5.4 with a spinner moving); avoid scrolling before a shot (a fading scroll bar keeps it from settling), crop to the window after, and remember shots don't include the pointer. `record`'s frames are lossy (H.264): fine for checking motion, not for published images.
+* **Standard input:** `terrarium` (and `ffmpeg`) read it, swallowing the rest of a scripted sequence: run each with `< /dev/null` (`ffmpeg -nostdin`).
+* **Few guest calls:** each `exec` is a round trip (about 0.3 seconds, more after the guest idles); put several commands in one; a compiled guest tool for more than a few.
+* **Key names:** `key` takes punctuation as itself (`cmd+,`), not by name.
+* **Finding things on screen:** a guest without Screen Recording can't read window titles, so scripts locate controls by measured coordinates; check a click took (the control's color, the screen changing) and retry once, rather than assume.
+* **Prompts:** answer a guest's privacy prompts (Local Network, Automation, Screen Recording) as they come, or better, in the base layer once.
+* **Measure by script, each round:** positions, colors, and shifts from the shots' pixels (2x), so a regression shows the round it appears, not rounds later.
+* **Probing an app:** launch it with its standard error captured (`open --stderr FILE` on macOS) to see its warnings.
+* **Locks:** if the host serializes VM use by a lock, wait for it in a short call of its own, then run the round in a fresh one, so a long wait never meets a command's timeout; check it was taken before going on.
+* **Time it:** stamp each step (`zmodload zsh/datetime` for `$EPOCHREALTIME`) and report the round's steps and seconds, so the next costs can be cut.
+* **Clean up:** stop the VM, release any lock, unregister apps you built (macOS: `lsregister -u`), shut down simulators you booted, and stop servers you started.
+
+### Requests for terrarium
+
+What would make VM use faster still, in terrarium itself; each with what it would save:
+
+* **`shot --now`:** one capture, no settling; `shot` waits for two matching samples, about 5.4 seconds on a moving screen (a spinner) against 1.9 on a still one: about 4 seconds a shot.
+* **`shot --crop X,Y,W,H`:** a region alone, sparing each script a crop step and a full-screen PNG.
+* **A lossless frame from `record`** (a PNG of its last frame, or `record --png`): a stillness check and the shot in one capture; `record`'s frames are H.264 (4:2:0, about 37 dB against a shot), too lossy for published images, so scripts shoot again (1 to 2 seconds a shot).
+* **A stillness wait with a mask** (`shot --still --ignore X,Y,W,H`): settling while a spinner or scroll bar moves elsewhere; one agent's shots after a scroll waited about 140 seconds each.
+* **Standard input left alone** by verbs that take none, so a script's next commands aren't swallowed.
+* **Named punctuation in `key`** (`comma`, `period`, `slash`), or a list of key names in its help: agents tried `cmd+comma`, costing a round each.
+* **Windows by title, and clicks by an element's title** (Accessibility, through the guest helper): today scripts find tabs and menu items by measured coordinates and check them by color.
+* **The first `exec` after the guest idles** once took 7.7 seconds against 1.3: worth a look.
+* **A macOS tweak or helper command for its privacy prompts** (say `macos/helper-privacy`, beside `macos/quiet-setup`): raising, one at a time, each prompt `terrarium-helper`'s commands meet, for a person to answer once in a VM saved as a base layer, and saying which are granted; macOS grants none without a person (TCC, under SIP), so raising them is what a tool can do. The ones agents meet: Files and Folders (Desktop, Documents, Downloads), Photos, and the media library, which [vm-prompts.zig](vm-prompts.zig) raises today (a working example to start from: each prompt raised by touching what it guards, from the helper's child process, so it names `terrarium-helper`; its answer awaited, bounded; exit 0 when all are granted, 1 listing those not); and those it doesn't yet, which cost agents a step each round: Local Network (an app's first browse; the helper's when it launches an app with `open --stderr`), Automation (the helper controlling System Events and Finder), Accessibility (clicking by an element's title), and Screen Recording (the guest reading window titles, or capturing itself). With it, `macos/quiet-setup` could also open the built-in apps once past their welcomes (Notes, Music, Reminders, Photos, Mail), which otherwise ask on their first launch in every VM.
+
+### In this monorepo
+
+* **Helpers:** [mac-vm.zsh](mac-vm.zsh) (above) and each app's `tools/screenshots.sh` do the above: `tm` runs terrarium off standard input; `KEEP_VM=DIR` keeps one VM (one DIR for both apps); `PREBUILT=App.app` reuses a build; `PHONOTHEQUE_MOCK=DIR` and `CINEMATHEQUE_MOCK=DIR` make the mock library once (Cinematheque's takes about 13 minutes); `APPEARANCES=dark` runs one appearance.
+* **The lock:** `zig run .coordination/lock.zig -- take vm`, retried every 30 seconds; simulator-only work holds `simulator` alone.
+* **The layer:** `ferry-macos` ([below](#the-agents-macos-layer)), the developer's; what would spare agents a step each round: Local Network and Automation allowed for the helper, and Notes, Music, Reminders, Photos, and Mail opened once past their welcomes.
+
 ## The agents' macOS layer
 
 Agents check the Mac apps in ephemeral terrarium VMs, and macOS stops them there with privacy prompts nobody answers: macOS has no command to grant them (`tccutil` only resets; the TCC database is SIP-protected; a PPPC profile needs MDM). So a person answers them once, in a VM saved as the layer `ferry-macos`, which agents start from instead of the bare image (`macos-27.2-quiet`).
