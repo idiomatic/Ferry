@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* The README's screenshots show the apps as they are now (the Mac's library and the hero, the iPhone's in dark, and the loop), retaken by [tools/screenshots.sh](tools/screenshots.sh).
 * Fixed: `title show` printed a movie's cast (and its other credits, a name a line) over several lines, and a description's or a file's newlines and tabs as they were, so a value could forge a line; credits now show on one line, joined by commas, and every value from the library or files in every command (titles, fields, paths, URLs, lists, notes) stays on its line, its newlines shown as `\n` and tabs as `\t`, control characters as `?` as before.
 * Refresh Library (⌘R on the Mac, and in the iPhone's, Apple TV's, and web client's Settings) and `crawl` list every folder afresh, so a file retagged in place is always seen, describing then reading only files whose size or time changed; refreshes not asked for (at launch, on the timer, `refresh`) and a source's crawl as it's added or its volume comes or goes still reuse unchanged folders' listings. Refresh Library Fully (⌥⌘R), the web client's Refresh Fully, `crawl --full`, and `cq_crawl_full` are gone; adding a server or folder crawls that source alone (`cq_crawl_source`).
 * Fixed: a refresh crawling more than one source described again only the last source's changed files; the others' titles kept what they were described from before, so a retagged movie's new sort name or details never came in, even after Refresh Library Fully.
