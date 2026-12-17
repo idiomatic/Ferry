@@ -93,6 +93,9 @@ struct CinemathequeApp: App {
         // A player isn't reopened at launch, playing on its own (and, with
         // a debug launch option, beside another).
         .restorationBehavior(.disabled)
+        // No File › New Player Window, which SwiftUI adds for a window group:
+        // a player opens only for something to play (⌘ with Play).
+        .commandsRemoved()
         Settings {
             ManageView()
                 .environment(library)
