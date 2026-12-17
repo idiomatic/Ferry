@@ -57,6 +57,17 @@ final class Model {
         }
     }
     @ObservationIgnored private var storedBooks: [Book] = []
+
+    /// A book's name, by its key (nil for none, or one not in the library).
+    func bookName(_ key: String?) -> String? {
+        guard let key else { return nil }
+        return books.first { $0.key == key }?.name
+    }
+
+    /// Downloading's failure, whole, as Settings › Downloads says it.
+    var downloadFailureWhole: String? {
+        sharing?.downloadFailure.map { $0.whole(bookName($0.book)) }
+    }
     /// Whether the books are being read at launch: the shelves say so,
     /// with a spinner, as nothing's there to choose yet.
     private(set) var opening = true

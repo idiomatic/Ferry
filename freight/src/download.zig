@@ -499,9 +499,23 @@ pub const Reconciled = struct {
     held: usize = 0,
     /// Why the last file that failed did, as it failed (the API names it).
     @"error": ?anyerror = null,
+    /// Which file that was: its copy's key, and its path in the folder
+    /// (for `PathTaken`, the file in the way); null where it failed
+    /// before it was a file to fetch (a kept item with no copy), and the
+    /// path null where it isn't one fit to show (`UnsafePath`).
+    failed_key: ?[]const u8 = null,
+    failed_path: ?[]const u8 = null,
     /// What's kept changed as it ran (`Fetching.recheck`): it stopped
     /// before the next file, for its app to plan again and reconcile.
     replan: bool = false,
+
+    /// Notes a file failing (the last failure, as `error` keeps it).
+    fn fail(r: *Reconciled, err: anyerror, key: ?[]const u8, path: ?[]const u8) void {
+        r.failed += 1;
+        r.@"error" = err;
+        r.failed_key = key;
+        r.failed_path = path;
+    }
 };
 
 /// How far reconciling has come, in megabytes, and the file under way.
@@ -664,8 +678,8 @@ pub fn reconcile(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, clien
     const reach = try reach_.Reach.load(freight, arena);
     var out: Reconciled = .{};
     if (plan.missing > 0) {
-        out.failed += plan.missing;
-        out.@"error" = error.NoSuchKey;
+        out.fail(error.NoSuchKey, null, null);
+        out.failed += plan.missing - 1;
     }
     try Io.Dir.cwd().createDirPath(io, s.dir);
     var dir = try Io.Dir.cwd().openDir(io, s.dir, .{});
@@ -687,8 +701,7 @@ pub fn reconcile(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, clien
     // Done with: deleted, and not fetched again; a path not `safe`, failed.
     for (plan.done) |h| {
         if (!safe(h.path)) {
-            out.failed += 1;
-            out.@"error" = error.UnsafePath;
+            out.fail(error.UnsafePath, h.key, null);
             continue;
         }
         try delete(io, arena, dir, db, writer, s.source, h, &out);
@@ -703,8 +716,7 @@ pub fn reconcile(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, clien
             try fit_files.append(arena, f);
             continue;
         }
-        out.failed += 1;
-        out.@"error" = error.UnsafePath;
+        out.fail(error.UnsafePath, f.key, null);
     }
     const files = fit_files.items;
 
@@ -815,8 +827,7 @@ pub fn reconcile(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, clien
                 out.away += 1;
                 continue;
             }
-            out.failed += 1;
-            out.@"error" = err;
+            out.fail(err, f.key, f.path);
             continue;
         };
         if (fetched == .fetched) out.fetched += 1 else out.kept += 1;

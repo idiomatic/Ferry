@@ -384,6 +384,10 @@ final class Library {
         var noRoom: UInt64 = 0
         var busy = false
         var error: String?
+        /// The last failure's book, and its file's path in the downloads
+        /// folder (for `PathTaken`, the file in the way).
+        var book: String?
+        var path: String?
     }
 
     /// Long: fetches wanted books' tracks and deletes those no longer
@@ -392,7 +396,8 @@ final class Library {
         guard let r = pq_reconcile(h.pointer) else { return Reconciled(error: CoreError().name) }
         defer { pq_free(r) }
         let x = r.pointee
-        return Reconciled(fetched: x.fetched, kept: x.kept, deleted: x.deleted, failed: x.failed, noRoom: x.no_room, busy: x.busy, error: x.error.map { String(cString: $0) })
+        return Reconciled(fetched: x.fetched, kept: x.kept, deleted: x.deleted, failed: x.failed, noRoom: x.no_room, busy: x.busy, error: x.error.map { String(cString: $0) },
+                          book: x.failed_book.map { String(cString: $0) }, path: x.failed_path.map { String(cString: $0) })
     }
 
     nonisolated static func stopReconciling(_ h: Handle) { pq_reconcile_stop(h.pointer) }

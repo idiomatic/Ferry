@@ -17,12 +17,16 @@ public struct StatusLine: Equatable, Sendable {
     public var rest: String
     /// What went wrong, in place of `rest`.
     public var problem: String?
+    /// The whole of it, as its help, where `problem` says it short; nil,
+    /// `problem` itself.
+    public var problemHelp: String?
     /// What's running, at its right.
     public var activity: StatusActivity?
 
-    public init(rest: String = "", problem: String? = nil, activity: StatusActivity? = nil) {
+    public init(rest: String = "", problem: String? = nil, problemHelp: String? = nil, activity: StatusActivity? = nil) {
         self.rest = rest
         self.problem = problem
+        self.problemHelp = problemHelp
         self.activity = activity
     }
 }
@@ -68,7 +72,7 @@ public struct StatusBar: View {
         if let problem = line.problem {
             HStack(spacing: 4) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                Text(problem).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(problem)
+                Text(problem).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(line.problemHelp ?? problem)
                     .fixedSize(horizontal: whole, vertical: false)
             }
         } else if !line.rest.isEmpty {

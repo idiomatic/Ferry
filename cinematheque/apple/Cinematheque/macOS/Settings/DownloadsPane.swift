@@ -28,7 +28,22 @@ struct DownloadsSettings: View {
             // Its tile, selected in the library's window, as the inspector
             // shows it.
             reveal: { library.revealing = $0 }
-        ) {}
+        ) {
+            // Downloading's problem, whole, with the file in the way to
+            // show, if one is.
+            if let problem = library.downloadProblem {
+                HStack(alignment: .firstTextBaseline) {
+                    // As the problem bar says it, legible on either ground.
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                    Text(problem.text).foregroundStyle(.primary).textSelection(.enabled)
+                    if let file = problem.file {
+                        Spacer()
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                            .help("Show the file in the way in Finder")
+                    }
+                }
+            }
+        }
         .confirmsDeletingDownloads()
     }
 }

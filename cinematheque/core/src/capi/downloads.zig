@@ -226,8 +226,8 @@ fn shelfStateFor(state: keep.ShelfState) c.cq_shelf_state {
 /// with what it keeps (see download.zig), fetching, recording, and deleting
 /// as it goes; if one runs already, asks it to run again and returns at
 /// once, busy. Returns files fetched, kept, deleted, failed (and the last
-/// failure's name), left to keep the floor free, and waiting while
-/// downloads are held.
+/// failure's name, item, and path), left to keep the floor free, and
+/// waiting while downloads are held.
 export fn cq_reconcile(lib: *Library) ?*const c.cq_reconciled {
     return capi.made(c.cq_reconciled, lib, reconcile, .{});
 }
@@ -286,6 +286,11 @@ fn reconcile(lib: *Library, arena: std.mem.Allocator, result: *c.cq_reconciled) 
             lib.no_room.store(@intCast(@min(done.no_room, std.math.maxInt(u32))), .monotonic);
             out.held = done.held;
             out.@"error" = if (done.failure) |e| @errorName(e) else null;
+            // Which file: its item, as video files its copy, and its path
+            // in the folder (for PathTaken, the file in the way).
+            const failed_copy = if (done.failed_key) |k| @import("../video/titles.zig").copyOf(k) else null;
+            out.failed_item = if (done.failed_key) |k| try capi.z(arena, if (failed_copy) |x| x.item else k) else null;
+            out.failed_path = if (done.failed_path) |p| try capi.z(arena, p) else null;
         }
         lib.reconciling.store(false, .release);
         // A caller may have asked after the last check and found us still

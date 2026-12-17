@@ -309,6 +309,11 @@ typedef struct {
     // Another reconciling ran; asked to run again, it will.
     bool busy;
     const char *error;
+    // The last failure's file: its book's key, and its path in the
+    // downloads folder (for PathTaken, the file in the way, of another
+    // size, left alone); each NULL if none.
+    const char *failed_book;
+    const char *failed_path;
 } pq_reconciled;
 
 // Long, on a connection of its own: fetches the wanted books' tracks not

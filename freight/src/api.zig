@@ -307,6 +307,11 @@ pub const Downloaded = struct {
     replan: bool = false,
     /// Why the last that failed did.
     failure: ?api.Error = null,
+    /// Which that was: its copy's key, and its path in the downloads
+    /// folder (for `PathTaken`, the file in the way), as
+    /// `download.Reconciled` gives them.
+    failed_key: ?[]const u8 = null,
+    failed_path: ?[]const u8 = null,
 };
 
 /// A plan of what to keep downloaded, as an app that plans its own files
@@ -445,6 +450,8 @@ pub const Fetcher = struct {
             .held = done.held,
             .replan = done.replan,
             .failure = if (done.@"error") |e| wrap(e) else null,
+            .failed_key = done.failed_key,
+            .failed_path = done.failed_path,
         };
     }
 
@@ -458,9 +465,11 @@ pub const Fetcher = struct {
         const resolver = Resolver.load(f.own, arena) catch |e| return wrap(e);
         var files: std.ArrayList(download_.File) = .empty;
         var failed: u64 = 0;
+        var unknown: ?[]const u8 = null;
         for (wanted) |w| {
             const file = try fileOf(f.own.collection, &resolver, arena, &s.source.id, w) orelse {
                 failed += 1;
+                unknown = w.key;
                 continue;
             };
             try files.append(arena, file);
@@ -473,6 +482,8 @@ pub const Fetcher = struct {
         if (failed > 0) {
             out.failed += failed;
             out.failure = error.NoSuchKey;
+            out.failed_key = unknown;
+            out.failed_path = null;
         }
         return out;
     }
@@ -586,12 +597,28 @@ test "a fetcher brings the downloads folder in line with what's wanted, and race
     } }, f.mark(), null);
     try std.testing.expectEqual(@as(u64, 3), unsafe.failed);
     try std.testing.expectEqual(@as(?api.Error, error.InvalidArgument), unsafe.failure);
+    try std.testing.expectEqualStrings(bicycle.key, unsafe.failed_key.?);
+    try std.testing.expect(unsafe.failed_path == null);
     try std.testing.expectError(error.FileNotFound, std.Io.Dir.cwd().access(std.testing.io, try std.fmt.allocPrint(arena, "{s}/04 Bicycle.smp", .{root}), .{}));
 
     // One with no copies: failed, saying why.
     const none = try f.download(arena, &.{ bicycle, .{ .key = "s/hal/05-pod-bay/hq" } }, &.{});
     try std.testing.expectEqual(@as(u64, 1), none.failed);
     try std.testing.expectEqual(@as(?api.Error, error.NoSuchKey), none.failure);
+    try std.testing.expectEqualStrings("s/hal/05-pod-bay/hq", none.failed_key.?);
+    try std.testing.expect(none.failed_path == null);
+
+    // Its download changed in place (another size, as a tagger leaves it):
+    // forgotten, and left alone as another's file, the failure saying
+    // which file is in the way.
+    const bicycle_path = try std.fmt.allocPrint(arena, "{s}/Hal/04 Bicycle.smp", .{folder});
+    try std.Io.Dir.cwd().writeFile(std.testing.io, .{ .sub_path = bicycle_path, .data = "bicycle built for three" });
+    const taken = try f.download(arena, &.{bicycle}, &.{});
+    try std.testing.expectEqual(@as(u64, 1), taken.failed);
+    try std.testing.expectEqual(@as(?api.Error, error.PathTaken), taken.failure);
+    try std.testing.expectEqualStrings(bicycle.key, taken.failed_key.?);
+    try std.testing.expectEqualStrings("Hal/04 Bicycle.smp", taken.failed_path.?);
+    try std.testing.expectEqualStrings("bicycle built for three", try std.Io.Dir.cwd().readFileAlloc(std.testing.io, bicycle_path, arena, .limited(64)));
 
     // Racing: the server's copy, which answers.
     const got = try copies(fr, arena, daisy.key);

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* FerryKit's status bar takes the whole of a problem it says short as its help (`StatusLine`'s `problemHelp`).
 * A Mac virtual machine offering to be added shows as a Mac, not its identifier (`VirtualMac2,1`) taken for a PC's.
 * The specification moved beside the code it specifies (READMEs in [src/library](src/library/README.md), [src/replica](src/replica/README.md), [src/net](src/net/README.md), [src/cli](src/cli/README.md), [include](include/README.md), and [apple/FerryKit](apple/FerryKit/README.md), [SECURITY.md](SECURITY.md), and a new [ARCHITECTURE.md](ARCHITECTURE.md)), unchanged; [AGENTS.md](AGENTS.md) is now a short guide, mapping where each part is specified.
 * Fixed: a Mac Settings list's row with a line under its name (Downloads', Sources') showed its symbol by the name, not centered on both lines as Login Items' are; FerryKit's `ListRowLabelStyle` (`.labelStyle(.listRow)`) centers it, the words and the row's height where they were, and Devices' rows have it too.

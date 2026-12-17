@@ -278,6 +278,12 @@ typedef struct {
     uint64_t held; // left while held (something playing)
     bool replan; // what's kept changed as it ran (freight_recheck): download again
     FerryError failure; // why the last that failed did, else FERRY_ERROR_NONE
+    // Which that was: its copy's key (NULL for none, as a wanted key with no
+    // copy's), and its path in the downloads folder (NULL for none, or one
+    // not fit to fetch to); for FERRY_ERROR_PATH_TAKEN, the file in the way,
+    // of another size, which isn't replaced, as it isn't a download of its.
+    const char *failed_key;
+    const char *failed_path;
 } FreightDownloaded;
 
 // Long, on the fetcher's own connections, so on a thread of its own: brings

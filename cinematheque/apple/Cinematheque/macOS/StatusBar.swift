@@ -21,6 +21,7 @@ struct ProblemBar: View {
                     Text(problem)
                         .lineLimit(2)
                         .textSelection(.enabled)
+                        .help(library.said == nil ? library.problemHelp ?? problem : problem)
                     Spacer()
                 }
                 .font(.callout)
@@ -40,6 +41,8 @@ extension StatusLine {
     /// itself, so it's shown once).
     @MainActor static func library(_ library: Library, counts: String, state: ControlActiveState) -> StatusLine {
         let problem = state == .active ? nil : library.said ?? library.problem
+        // The whole of the problem, where it's said short.
+        let help = library.said == nil ? library.problemHelp : nil
         var activity: StatusActivity?
         // What runs, else the sweep of episodes beside it.
         if let what = library.activity {
@@ -47,7 +50,7 @@ extension StatusLine {
         } else if let steps = library.episodeSteps {
             activity = StatusActivity(describe("Getting episode details", steps), progress: fraction(steps))
         }
-        return StatusLine(rest: counts, problem: problem, activity: activity)
+        return StatusLine(rest: counts, problem: problem, problemHelp: help, activity: activity)
     }
 
     /// How far, as a bar; nil, a spinner, while there's nothing to count.

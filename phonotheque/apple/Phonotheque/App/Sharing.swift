@@ -70,7 +70,7 @@ final class Sharing {
     /// Whether the last reconcile left files for want of room, and why its
     /// files failed, if any did.
     private(set) var noRoom = false
-    private(set) var downloadFailure: String?
+    private(set) var downloadFailure: DownloadFailure?
     /// Whether leaving is under way, and why it last failed, if it did.
     private(set) var leavingNow = false
     private(set) var leaveFailure: String?
@@ -551,7 +551,7 @@ final class Sharing {
             }
             // Why files failed, kept where downloads show until one runs
             // without a failure, as a download stalled says nothing else.
-            if !done.busy { downloadFailure = done.failed > 0 ? done.error ?? "failed" : nil }
+            if !done.busy { downloadFailure = done.failed > 0 ? DownloadFailure(error: done.error ?? "Other", book: done.book, path: done.path) : nil }
             // Left for want of room: said where downloads show, until a
             // reconcile fits them.
             noRoom = done.busy ? noRoom : done.noRoom > 0
@@ -672,5 +672,57 @@ extension Sharing: LibraryModel {
 
     func removeMember(_ id: Member.ID) {
         change("remove them") { try library.removeMember(id) }
+    }
+}
+
+/// Why downloading's last file failed: the core's error, by name, and the
+/// file's book and path in the downloads folder, where they're known; said
+/// short (the status bar's, a book's page's) and whole (the bar's help,
+/// Settings › Downloads'), naming the book as the library does.
+struct DownloadFailure: Equatable, Sendable {
+    let error: String
+    let book: String?
+    let path: String?
+
+    /// The book's file in the way (`PathTaken`, of another size, which
+    /// Freight won't replace, as it may be the person's own, or a download
+    /// changed since), within `folder`.
+    func inTheWay(_ folder: String?) -> URL? {
+        guard error == "PathTaken", let folder, let path, !path.split(separator: "/").contains(where: { $0 == ".." }) else { return nil }
+        return URL(fileURLWithPath: folder).appending(path: path)
+    }
+
+    /// What failed and why, briefly: "Couldn't download “Silo”: another
+    /// file is in its place."
+    func short(_ name: String?) -> String {
+        guard let name else { return "Couldn't download: \(why)." }
+        if error == "PathTaken", path != nil { return "Couldn't download “\(name)”: another file is in its place." }
+        return "Couldn't download “\(name)”: \(why)."
+    }
+
+    /// What failed, why, and what to do: for a file in the way, where it
+    /// is (its name, and its folder in the downloads folder).
+    func whole(_ name: String?) -> String {
+        guard let name, error == "PathTaken", let path else { return short(name) }
+        let parts = path.split(separator: "/").map { Self.shown(String($0)) }
+        let file = parts.last ?? Self.shown(path)
+        let within = parts.count > 1 ? "in “\(parts.dropLast().joined(separator: "/"))” in the downloads folder" : "in the downloads folder"
+        return "Couldn't download “\(name)”: a file of another size, “\(file)”, is already where it would go, \(within). Phonotheque won't replace it, in case it's yours: move or delete it, and Phonotheque downloads the book again."
+    }
+
+    /// The error in words.
+    private var why: String {
+        switch error {
+        case "PathTaken": "another file is already where it would go"
+        case "NoSuchKey": "it has no copy left to download from: wait for its source to come back, or delete its download"
+        case "UnsafePath", "InvalidArgument": "its source names a place outside the downloads folder"
+        default: error.replacing(/([a-z])([A-Z])/) { "\($0.1) \($0.2)" }.lowercased()
+        }
+    }
+
+    /// A name from a source's path, as text shows it: its control
+    /// characters (a newline, say) as spaces.
+    private static func shown(_ name: String) -> String {
+        String(String.UnicodeScalarView(name.unicodeScalars.map { $0.properties.generalCategory == .control ? " " : $0 }))
     }
 }

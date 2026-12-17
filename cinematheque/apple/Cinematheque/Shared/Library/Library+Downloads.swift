@@ -477,12 +477,17 @@ extension Library {
                 let failed: Int
                 let no_room: Int
                 let error: Failure?
+                /// The last failure's item and its file's path in the folder.
+                let item: String?
+                let path: String?
             }
             // The core's error is the thread's own: read where it failed.
             let (result, failure): (Result?, Failure?) = await Task.detached {
                 guard let r = cq_reconcile(handle.pointer) else { return (nil, Failure.last()) }
                 defer { ferry_free(r) }
-                return (Result(failed: Int(r.pointee.failed), no_room: Int(r.pointee.no_room), error: string(r.pointee.error).map(Failure.init(named:))), nil)
+                let x = r.pointee
+                return (Result(failed: Int(x.failed), no_room: Int(x.no_room), error: string(x.error).map(Failure.init(named:)),
+                               item: string(x.failed_item), path: string(x.failed_path)), nil)
             }.value
             watcher.cancel()
             reconciling = nil
@@ -490,19 +495,60 @@ extension Library {
             if let result, result.no_room > 0 {
                 reportNoRoom(result.no_room)
             } else if let result, result.failed > 0, let error = result.error {
-                report(.download, Self.downloadFailure(error))
+                let said = Self.downloadFailure(error, name: result.item.map(downloadName), path: result.path)
+                let file = result.path.flatMap { URL(fileURLWithPath: downloadsDir).within($0) }
+                report(.download, said.short, help: said.whole, file: error.error == FERRY_ERROR_PATH_TAKEN ? file : nil)
             } else {
                 report(.download, failure.map { "Downloading failed: \(Self.reason($0))." })
             }
         }
     }
 
-    /// Why downloading failed, in words, and what to do: a video wanted by
-    /// hand with no copy anywhere (Freight's planner's `NoSuchKey`) needs
-    /// its source back or its download deleted, as nothing else brings it.
-    nonisolated static func downloadFailure(_ failure: Failure) -> String {
-        guard failure.error == FERRY_ERROR_NO_SUCH_KEY else { return "Downloading failed: \(reason(failure))." }
-        return "A video you asked to download has no copy left to download from: delete its download, or wait for its source to come back."
+    /// Why downloading failed, in words, and what to do, short (the status
+    /// bar's) and whole (its help, and Settings › Downloads'), naming the
+    /// video (`name`) and its file's path in the folder, where they're
+    /// known: a video wanted by hand with no copy anywhere (Freight's
+    /// planner's `NoSuchKey`) needs its source back or its download
+    /// deleted, as nothing else brings it; a file in the way (`PathTaken`,
+    /// of another size, which Freight won't replace, as it may be the
+    /// person's own, or a download changed since) needs moving or deleting.
+    nonisolated static func downloadFailure(_ failure: Failure, name: String? = nil, path: String? = nil) -> (short: String, whole: String) {
+        if failure.error == FERRY_ERROR_NO_SUCH_KEY {
+            let said = "\(name.map { "“\($0)”" } ?? "A video you asked to download") has no copy left to download from: delete its download, or wait for its source to come back."
+            return (said, said)
+        }
+        guard let name else {
+            let said = "Downloading failed: \(reason(failure))."
+            return (said, said)
+        }
+        if failure.error == FERRY_ERROR_PATH_TAKEN, let path {
+            let parts = path.split(separator: "/").map { shown(String($0)) }
+            let file = parts.last ?? shown(path)
+            let within = parts.count > 1 ? "in “\(parts.dropLast().joined(separator: "/"))” in the downloads folder" : "in the downloads folder"
+            return ("Couldn't download “\(name)”: another file is in its place.",
+                    "Couldn't download “\(name)”: a file of another size, “\(file)”, is already where it would go, \(within). Cinematheque won't replace it, in case it's yours: move or delete it, and Cinematheque downloads the video again.")
+        }
+        let said = "Couldn't download “\(name)”: \(reason(failure))."
+        return (said, said)
+    }
+
+    /// A name from a source's path, as text shows it: its control
+    /// characters (a newline, say) as spaces.
+    nonisolated private static func shown(_ name: String) -> String {
+        String(String.UnicodeScalarView(name.unicodeScalars.map { $0.properties.generalCategory == .control ? " " : $0 }))
+    }
+
+    /// A download's item as a person names it: its movie's or series'
+    /// name, a season's and an episode's after it ("Chernobyl › Season 1
+    /// › Episode 2"), as Settings › Downloads lists them.
+    func downloadName(_ item: String) -> String {
+        guard let key = ItemKey(item) else { return item }
+        let tile = tiles.first { $0.id == key.tile } ?? tiles.first { $0.id == key.title }
+        guard let tile else { return key.title }
+        var name = tile.name
+        if let season = tile.seasonName { name += " › \(season)" }
+        if let episode = key.item.firstMatch(of: /^e\/s\d+e(\d+)/)?.1, let number = Int(episode) { name += " › Episode \(number)" }
+        return name
     }
 
     /// Says how many files are left for want of room.

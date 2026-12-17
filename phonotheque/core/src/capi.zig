@@ -714,6 +714,10 @@ fn reconcile(arena: std.mem.Allocator, out: *c.pq_reconciled, lib: *Library) !vo
             out.failed = done.failed;
             out.no_room = done.no_room;
             out.@"error" = if (done.failure) |e| @errorName(e) else null;
+            // Which file: its book, and its path in the folder (for
+            // PathTaken, the file in the way).
+            out.failed_book = if (done.failed_key) |k| try cresult.z(arena, keys.bookOf(k)) else null;
+            out.failed_path = if (done.failed_path) |p| try cresult.z(arena, p) else null;
         }
         lib.reconciling.store(false, .release);
         // Asked after the last check by a caller that found it running.

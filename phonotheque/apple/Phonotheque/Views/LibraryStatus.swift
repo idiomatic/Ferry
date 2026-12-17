@@ -15,7 +15,13 @@ extension StatusLine {
     /// (Settings, which says it itself), so it's said once; what runs, the
     /// one asked for first; and the shelf's counts.
     @MainActor static func library(_ model: Model, counts: String, state: ControlActiveState) -> StatusLine {
-        StatusLine(rest: counts, problem: state == .active ? nil : problem(model), activity: activity(model))
+        let shown = state == .active ? nil : problem(model)
+        return StatusLine(rest: counts, problem: shown, problemHelp: shown != nil && shown == shortDownloadFailure(model) ? model.downloadFailureWhole : nil, activity: activity(model))
+    }
+
+    /// Downloading's failure, briefly, as the bar says it.
+    @MainActor private static func shortDownloadFailure(_ model: Model) -> String? {
+        model.sharing?.downloadFailure.map { $0.short(model.bookName($0.book)) }
     }
 
     @MainActor private static func problem(_ model: Model) -> String? {
@@ -24,8 +30,7 @@ extension StatusLine {
         if let f = model.bookTranscriptions?.failure { return "Couldn't transcribe \(f.name): \(f.why)" }
         if let failure = sharing.crawled?.failure { return "Couldn't reach every source as Phonotheque looked for new books (\(failure)): Settings › Sources says which." }
         if sharing.noRoom { return "Some downloads are waiting for space: downloads leave \(ByteCount.string(Platform.floorBytes)) free." }
-        if let failure = sharing.downloadFailure { return "Couldn't download: \(failure)." }
-        return nil
+        return shortDownloadFailure(model)
     }
 
     /// What runs: what was asked for (looking for new books, reading a

@@ -69,8 +69,9 @@ struct BookDownloadProblem: View {
         if state == .wanted, let sharing = model.sharing, sharing.hasLibrary {
             let w = sharing.downloads?.of(book.key)
             let done = book.downloaded(w, sharing.downloads)
-            if let failure = sharing.downloadFailure, done < (w?.bytes ?? 1) {
-                DownloadProblem("Couldn't download: \(failure)")
+            // Downloading's failure, if it's this book's, or no book's.
+            if let failure = sharing.downloadFailure, failure.book == nil || failure.book == book.key, done < (w?.bytes ?? 1) {
+                DownloadProblem(failure.whole(failure.book == nil ? nil : book.name))
             } else if sharing.noRoom, done == 0 {
                 DownloadProblem("Not enough space: downloads leave \(ByteCount.string(Platform.floorBytes)) free")
             }

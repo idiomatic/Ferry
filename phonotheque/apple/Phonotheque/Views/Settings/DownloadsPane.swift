@@ -39,7 +39,18 @@ struct DownloadsSettings: View {
                 if sharing.noRoom {
                     Text("Some downloads are waiting for space: downloads leave \(ByteCount.string(Platform.floorBytes)) free.").foregroundStyle(.orange)
                 } else if let failure = sharing.downloadFailure {
-                    Text("Couldn't download: \(failure).").foregroundStyle(.orange)
+                    // Whole, with the file in the way to show, if one is.
+                    // A warning, the words in the primary color, as orange
+                    // text falls short of 4.5:1 on a light ground.
+                    HStack(alignment: .firstTextBaseline) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                        Text(failure.whole(model.bookName(failure.book))).foregroundStyle(.primary).textSelection(.enabled)
+                        if let file = failure.inTheWay(sharing.downloads?.dir) {
+                            Spacer()
+                            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+                                .help("Show the file in the way in Finder")
+                        }
+                    }
                 }
             }
             .confirming($deleting, title: { "Delete the Download of “\($0.name)”?" },

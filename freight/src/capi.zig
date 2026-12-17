@@ -326,6 +326,8 @@ fn downloaded(arena: std.mem.Allocator, out: *c.FreightDownloaded, fetcher: ?*Fe
         .held = done.held,
         .replan = done.replan,
         .failure = if (done.failure) |e| codeOf(e) else c.FERRY_ERROR_NONE,
+        .failed_key = if (done.failed_key) |k| try cresult.z(arena, k) else null,
+        .failed_path = if (done.failed_path) |p| try cresult.z(arena, p) else null,
     };
 }
 export fn freight_progress(fetcher: ?*Fetcher) ?*const c.FreightProgress {

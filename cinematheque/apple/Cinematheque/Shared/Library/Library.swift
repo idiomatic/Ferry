@@ -42,8 +42,18 @@ final class Library {
     /// modelessly (Settings, the Mac's status bar); never an alert, nothing
     /// to dismiss. A source's crawl failing is its own (`Source.last`).
     private(set) var problem: String?
+    /// The whole of `problem`, where it says it short (the status bar's
+    /// help), else nil.
+    private(set) var problemHelp: String?
+    /// The file `problem` is about, if it's one (a download's, in the way).
+    private(set) var problemFile: URL?
     enum Kind { case read, serve, download }
     private var problemKind: Kind?
+    /// Downloading's problem, whole, and its file, for Settings › Downloads.
+    var downloadProblem: (text: String, file: URL?)? {
+        guard problemKind == .download, let problem else { return nil }
+        return (problemHelp ?? problem, problemFile)
+    }
     /// What an action this person took just came to, if it failed (a
     /// refresh they started, a change, playing), said briefly where
     /// progress shows (`say`), then gone.
@@ -203,6 +213,8 @@ final class Library {
         // starts afresh.
         if hasLibrary != had, status != nil {
             problem = nil
+            problemHelp = nil
+            problemFile = nil
             problemKind = nil
             said = nil
             dirty = true
@@ -588,6 +600,8 @@ final class Library {
         servingPort = nil
         refreshedAtLaunch = false
         problem = nil
+        problemHelp = nil
+        problemFile = nil
         said = nil
         refreshed = nil
         // Nothing of the old library stays: not what was read, served, or
@@ -737,13 +751,18 @@ final class Library {
         name.replacing(/([a-z])([A-Z])/) { "\($0.1) \($0.2)" }.lowercased()
     }
 
-    /// Shows a problem, or with none, clears one of the same kind.
-    func report(_ kind: Kind, _ failure: String?) {
+    /// Shows a problem (short, with the whole of it as `help`, and the
+    /// file it's about), or with none, clears one of the same kind.
+    func report(_ kind: Kind, _ failure: String?, help: String? = nil, file: URL? = nil) {
         if let failure {
             problem = failure
+            problemHelp = help
+            problemFile = file
             problemKind = kind
         } else if problemKind == kind {
             problem = nil
+            problemHelp = nil
+            problemFile = nil
             problemKind = nil
         }
     }

@@ -173,11 +173,16 @@ typedef struct {
 } cq_sizes;
 
 // What reconciling came to: files fetched, kept, deleted, failed (error
-// naming the last failure, else NULL), left for want of room, and waiting
-// while downloads are held; busy if one already ran, asked to run again.
+// naming the last failure, else NULL; failed_item, the item whose file it
+// was, else NULL; failed_path, that file's path in the downloads folder,
+// else NULL: for PathTaken, the file in the way, of another size, left
+// alone), left for want of room, and waiting while downloads are held; busy
+// if one already ran, asked to run again.
 typedef struct {
     size_t fetched, kept, deleted, failed, no_room, held;
     const char *error;
+    const char *failed_item;
+    const char *failed_path;
     bool busy;
 } cq_reconciled;
 
