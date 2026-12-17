@@ -191,13 +191,13 @@ private struct HomeView: View {
             .padding(.vertical, 40)
         }
         .scrollClipDisabled()
-        .defaultFocus($focus, HomeFocus.start(rows))
         // Moved by the person first: theirs to keep.
         .onChange(of: focus) { old, new in
             if old == .firstSection, new != .continueWatching { settled = true }
         }
-        // Set on appearing too, as `defaultFocus` alone left it on the
-        // first button; or as the rows are read, off the main thread.
+        // Set on appearing, or as the rows are read, off the main thread;
+        // not by `defaultFocus`, which alone left it on the first button,
+        // and after Back took the next move to Continue Watching's first.
         .onAppear { start(rows) }
         .onChange(of: library.tiles.isEmpty) { start(rows) }
     }
@@ -245,7 +245,7 @@ private struct Sections: View {
 }
 
 /// Each list, a row apiece, by name, with New List; a list's own Rename
-/// and Delete in its heading's menu.
+/// and Delete on its page, which its See All opens.
 private struct ListsView: View {
     @Environment(Library.self) private var library
     @Environment(WindowRequests.self) private var requests
@@ -260,8 +260,8 @@ private struct ListsView: View {
                 }
                 ForEach(library.lists) { list in
                     let tiles = Shelf.list(list.id).tiles(in: library)
-                    // Its heading the list's link, as Home's rows have it:
-                    // its page renames, shares, or deletes it.
+                    // Ending in See All, as Home's rows do: its page
+                    // renames, shares, or deletes it.
                     Row(title: list.shownName, tiles: tiles, list: list.id, shared: list.isShared)
                 }
                 // Rare, so last.
@@ -307,8 +307,7 @@ private struct ListPage: View {
 private struct Row: View {
     let title: String
     let tiles: [Tile]
-    /// A list's, whose page its heading opens, so a long row needn't be
-    /// scrolled through to reach it.
+    /// A list's, whose page its last tile opens (`SeeAll`).
     var list: String? = nil
     /// A shared list's, its heading marked with people.
     var shared = false
@@ -327,32 +326,14 @@ private struct Row: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            // A list's heading is its link, "Favorites 3 ›", at the row's
-            // left edge, as Apple's apps' shelves' are: moving down from it
-            // goes to the row's first cover, and up from any cover to it, so
-            // focus doesn't drift right as it did through a See All beside
-            // the heading, over the second cover. Borderless, so it lines up
-            // with a heading that isn't one; its count and chevron grey.
-            Group {
-                if let list {
-                    NavigationLink(value: Shelf.list(list)) {
-                        HStack(alignment: .firstTextBaseline, spacing: 16) {
-                            heading
-                            Text(tiles.count, format: .number).foregroundStyle(.secondary)
-                            Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
-                        }
-                        .font(.title3)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(title), \(tiles.count) titles")
-                } else {
-                    heading.font(.title3)
-                }
+            // Text, not a control, as the TV app's shelves' titles are, so
+            // moving down goes cover to cover, each step alike; a list's
+            // count grey.
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                heading
+                if list != nil { Text(tiles.count, format: .number).foregroundStyle(.secondary) }
             }
-            // The heading's whole width takes focus moving down from the
-            // sections' buttons.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .focusSection()
+            .font(.title3)
             // A carousel, not a grid: every cover one height, each its own
             // width, as its shape has it.
             ScrollView(.horizontal) {
@@ -364,6 +345,7 @@ private struct Row: View {
                             Poster(tile: tile, inRow: true)
                         }
                     }
+                    if let list { SeeAll(list: list, title: title, count: tiles.count) }
                 }
                 .padding(.vertical, 30)
             }
@@ -373,6 +355,27 @@ private struct Row: View {
             // down that's more nearly beneath the button.
             .focusSection()
         }
+    }
+}
+
+/// A list's row's last tile, opening the whole list, as the TV app's
+/// shelves end in See All: a lockup as a cover is, borderless and lifting,
+/// so moving along the row is alike to its end.
+private struct SeeAll: View {
+    let list: String
+    let title: String
+    let count: Int
+
+    var body: some View {
+        NavigationLink(value: Shelf.list(list)) {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.quaternary)
+                .overlay { Text("See All").font(.headline).foregroundStyle(.secondary) }
+                .frame(width: Poster.rowHeight * 2 / 3, height: Poster.rowHeight)
+                .hoverEffect(.highlight)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("See All, \(title), \(count) titles")
     }
 }
 
