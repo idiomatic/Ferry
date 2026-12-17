@@ -244,9 +244,6 @@ fn settingsOf(arena: std.mem.Allocator, settings: ?[*]const c.FreightSetting, co
 export fn freight_crawl(handle: ?*Handle) ?*const c.FreightCrawls {
     return made(c.FreightCrawls, crawls, .{ handle, freight.api.crawl });
 }
-export fn freight_crawl_fully(handle: ?*Handle) ?*const c.FreightCrawls {
-    return made(c.FreightCrawls, crawls, .{ handle, freight.api.crawlFully });
-}
 export fn freight_crawl_due(handle: ?*Handle) ?*const c.FreightCrawls {
     return made(c.FreightCrawls, crawls, .{ handle, freight.api.crawlDue });
 }

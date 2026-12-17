@@ -230,13 +230,14 @@ typedef struct {
 } FreightCrawls;
 
 // Long: crawls every source a device here can reach, a device's downloads
-// aside.
+// aside, as asked for: every directory listed afresh, so a file rewritten in
+// place (retagged), its directory's time unchanged, is seen.
 const FreightCrawls *freight_crawl(Freight *freight);
-// As freight_crawl, every directory listed afresh.
-const FreightCrawls *freight_crawl_fully(Freight *freight);
-// As freight_crawl, for a refresh not asked for: only sources due.
+// As freight_crawl, for a refresh not asked for: only sources due, reusing
+// the last crawl's listings of directories whose files' times are unchanged.
 const FreightCrawls *freight_crawl_due(Freight *freight);
-// Long: crawls one source, by ID or URL.
+// Long: crawls one source, by ID or URL, as it comes or goes, reusing as
+// freight_crawl_due does.
 const FreightCrawled *freight_crawl_source(Freight *freight, const char *source);
 
 // Racing and downloads, for Freight's collection, on connections of its own:

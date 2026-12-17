@@ -33,7 +33,7 @@ pub const Hooks = struct {
     /// `error.SourceFailed` if any failed.
     crawl: *const fn (context: *Context, sources: []const Source, options: Crawl) anyerror!void,
     /// The app's own crawl flags (`--reread`), which its crawl reads from
-    /// the command, and their usage, beside `--workers` and `--full`.
+    /// the command, and their usage, beside `--workers`.
     crawl_flags: []const []const u8 = &.{},
     crawl_synopsis: []const u8 = "",
     crawl_help: []const u8 = "",
@@ -68,13 +68,15 @@ pub const Settings = struct {
 pub const Shown = struct { label: []const u8, value: []const u8 };
 
 /// How a crawl lists its sources' directories: reusing one whose files'
-/// times are unchanged, or every one afresh (`--full`).
+/// times are unchanged (`refresh`, not asked for), or every one afresh
+/// (`crawl`, asked for, as a file retagged in place leaves its directory's
+/// time as it was).
 pub const Listing = enum { reuse, afresh };
 
 pub const Crawl = struct {
     /// Concurrent workers (`--workers`, 16).
     workers: usize = 16,
-    listing: Listing = .reuse,
+    listing: Listing,
     /// For a refresh: sources not due are skipped (`Due.skip`).
     due: ?sources.Due = null,
     /// The command line, for the app's own flags.
@@ -171,11 +173,11 @@ pub fn Commands(comptime hooks: Hooks) type {
             .name = "crawl",
             .kind = .action,
             .run = crawlRun,
-            .flags = &([_][]const u8{"--full"} ++ crawl_flags),
-            .usage = "  crawl [SOURCE] [--workers WORKERS] [--full]" ++ hooks.crawl_synopsis ++ "\n" ++
+            .flags = &crawl_flags,
+            .usage = "  crawl [SOURCE] [--workers WORKERS]" ++ hooks.crawl_synopsis ++ "\n" ++
                 \\                               crawl every source, or one, and update
-                \\                               copies, with concurrent workers (16);
-                \\                               --full lists every folder afresh, to see
+                \\                               copies, with concurrent workers (16),
+                \\                               listing every folder afresh, to see
                 \\                               files rewritten in place (retagged)
             ++ "\n" ++ hooks.crawl_help,
         };
@@ -326,15 +328,15 @@ pub fn Commands(comptime hooks: Hooks) type {
             } else return error.Usage;
         }
 
-        /// `crawl [SOURCE] [--workers WORKERS] [--full]`: crawls every
-        /// source, or one; with `--full`, listing every directory afresh.
+        /// `crawl [SOURCE] [--workers WORKERS]`: crawls every source, or
+        /// one, listing every directory afresh, as it's asked for.
         fn crawlRun(c: *Context, cmd: Command) anyerror!void {
             if (cmd.rest.len > 1) return error.Usage;
-            try cmd.args.only(&([_][]const u8{ "--workers", "--full" } ++ crawl_flags));
+            try cmd.args.only(&([_][]const u8{"--workers"} ++ crawl_flags));
             const workers = try cmd.args.number("--workers", 16);
             const f = try freightOf(c);
             const list = if (cmd.rest.len == 1) &[_]Source{try sources.findSource(f, c.arena, cmd.rest[0])} else try sources.sources(f, c.arena);
-            try hooks.crawl(c, list, .{ .workers = workers, .listing = if (cmd.args.has("--full")) .afresh else .reuse, .command = cmd });
+            try hooks.crawl(c, list, .{ .workers = workers, .listing = .afresh, .command = cmd });
         }
 
         /// `refresh [--jitter SECONDS]`: waits a random time up to the
@@ -357,7 +359,7 @@ pub fn Commands(comptime hooks: Hooks) type {
             // and sources others crawled lately are skipped.
             try fcli.commands.syncEvery(c);
             const f = try freightOf(c);
-            const crawled = hooks.crawl(c, try sources.sources(f, c.arena), .{ .due = try sources.due(f.collection, c.io, c.arena, c.now()) });
+            const crawled = hooks.crawl(c, try sources.sources(f, c.arena), .{ .listing = .reuse, .due = try sources.due(f.collection, c.io, c.arena, c.now()) });
             // Finished, though a source failed (its own last crawl says so).
             if (hooks.refreshed) |r| try r(c);
             return crawled;

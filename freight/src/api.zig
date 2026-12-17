@@ -41,17 +41,17 @@ pub const Crawled = struct {
 };
 
 /// Long: crawls every source a device here can reach, a device's downloads
-/// aside.
+/// aside, as asked for: every directory listed afresh, as a file rewritten
+/// in place (retagged) leaves its directory's time as it was.
 pub fn crawl(f: Freight, arena: std.mem.Allocator) api.Error![]const Crawled {
-    return crawlAll(f, arena, .reuse);
+    const all = sources_.sources(f, arena) catch |e| return wrap(e);
+    const out = try arena.alloc(Crawled, all.len);
+    for (all, out) |src, *o| o.* = try crawlOne(f.collection, arena, src, .afresh);
+    return out;
 }
 
-/// As `crawl`, every directory listed afresh.
-pub fn crawlFully(f: Freight, arena: std.mem.Allocator) api.Error![]const Crawled {
-    return crawlAll(f, arena, .afresh);
-}
-
-/// As `crawl`, for a refresh not asked for: only sources due.
+/// As `crawl`, for a refresh not asked for: only sources due, reusing the
+/// last crawl's listings of directories whose files' times are unchanged.
 pub fn crawlDue(f: Freight, arena: std.mem.Allocator) api.Error![]const Crawled {
     const collection = f.collection;
     const all = sources_.sources(f, arena) catch |e| return wrap(e);
@@ -67,7 +67,8 @@ pub fn crawlDue(f: Freight, arena: std.mem.Allocator) api.Error![]const Crawled 
     return out;
 }
 
-/// Long: crawls one source, by ID or URL.
+/// Long: crawls one source, by ID or URL, as it comes or goes, reusing
+/// as `crawlDue` does.
 pub fn crawlSource(f: Freight, arena: std.mem.Allocator, source: []const u8) api.Error!Crawled {
     const found = sources_.findSource(f, arena, source) catch |e| return wrap(e);
     return crawlOne(f.collection, arena, found, .reuse);
@@ -80,13 +81,6 @@ const Listed = enum { reuse, afresh };
 
 /// How many listings a crawl fetches at once.
 const workers = 4;
-
-fn crawlAll(f: Freight, arena: std.mem.Allocator, listing: Listed) api.Error![]const Crawled {
-    const all = sources_.sources(f, arena) catch |e| return wrap(e);
-    const out = try arena.alloc(Crawled, all.len);
-    for (all, out) |src, *o| o.* = try crawlOne(f.collection, arena, src, listing);
-    return out;
-}
 
 /// Crawls a source, but a device's downloads, never crawled; its crawl
 /// notes how it went on this device (`LastCrawl`).

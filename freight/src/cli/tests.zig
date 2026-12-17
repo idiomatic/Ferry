@@ -40,9 +40,9 @@ fn shown(arena: std.mem.Allocator, s: sources.Source) anyerror![]const commands.
     return &.{};
 }
 
-/// Lists each source due, as Freight's crawl notes it, filing nothing; a
-/// source at `/broken/` fails the crawl itself (`Broken`), as a storage
-/// failure would.
+/// Lists each source due, as Freight's crawl notes it, afresh or reusing as
+/// asked (saying which), filing nothing; a source at `/broken/` fails the
+/// crawl itself (`Broken`), as a storage failure would.
 fn crawl(c: *fcli.Context, list: []const sources.Source, options: commands.Crawl) anyerror!void {
     var client: std.http.Client = .{ .allocator = c.gpa, .io = c.io };
     defer client.deinit();
@@ -53,7 +53,12 @@ fn crawl(c: *fcli.Context, list: []const sources.Source, options: commands.Crawl
             try c.out.print("{s}: skipped, {t}\n", .{ s.url, why });
             continue;
         };
-        const listed = crawl_.listSource(try c.db(), c.io, c.arena, &client, s, options.workers) catch |err| {
+        try c.out.print("{s}: listing, {t}\n", .{ s.url, options.listing });
+        const lister = switch (options.listing) {
+            .reuse => &crawl_.listSource,
+            .afresh => &crawl_.listSourceAfresh,
+        };
+        const listed = lister(try c.db(), c.io, c.arena, &client, s, options.workers) catch |err| {
             failed = true;
             c.warn(s.url, err);
             continue;
@@ -145,6 +150,7 @@ test "Freight's commands' usage: the app's words, and a command line that isn't 
         &.{ "source", "set", "s" },
         &.{ "crawl", "a", "b" },
         &.{ "crawl", "--workers", "none" },
+        &.{ "crawl", "--full" },
         &.{ "download", "want" },
         &.{ "library", "set", "--crawl", "5" },
         &.{ "refresh", "--jitter", "-1" },
@@ -266,8 +272,11 @@ test "refresh: synced first, sources crawled lately skipped, the hook run though
     defer nas.stop();
     _ = try runIn(arena, &(d ++ [_][]const u8{ "library", "create" }));
     _ = try runIn(arena, &(d ++ [_][]const u8{ "source", "add", nas.url }));
+    // Asked for, every folder listed afresh; a refresh, not asked for,
+    // reuses what's unchanged.
     var r = try runIn(arena, &(d ++ [_][]const u8{"crawl"}));
     try std.testing.expectEqual(fcli.Status.ok, r.status);
+    try std.testing.expect(contains(r.out, try std.fmt.allocPrint(arena, "{s}: listing, afresh\n", .{nas.url})));
     _ = try runIn(arena, &(d ++ [_][]const u8{ "source", "add", "http://127.0.0.1:1/" }));
 
     const before = refreshes;
@@ -275,6 +284,7 @@ test "refresh: synced first, sources crawled lately skipped, the hook run though
     try std.testing.expectEqual(fcli.Status.failed, r.status);
     try std.testing.expect(std.mem.startsWith(u8, r.out, "no devices of this library found or added\n"));
     try std.testing.expect(contains(r.out, try std.fmt.allocPrint(arena, "{s}: skipped, lately\n", .{nas.url})));
+    try std.testing.expect(contains(r.out, "http://127.0.0.1:1/: listing, reuse\n"));
     try std.testing.expect(std.mem.startsWith(u8, r.err, "error: http://127.0.0.1:1/: ") and std.mem.endsWith(u8, r.err, "error: a source couldn't be crawled, as said above\n"));
     try std.testing.expectEqual(before + 1, refreshes);
 
