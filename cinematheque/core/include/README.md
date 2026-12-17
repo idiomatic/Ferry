@@ -1,6 +1,16 @@
 # The C interface
 
-The core's interface for apps in other languages: [cinematheque.h](cinematheque.h), exported by [capi.zig](../src/capi.zig) and its parts in [capi/](../src/capi), built into `libcinematheque.a` by `zig build`, which an app links with `stamp.o` beside it (the build's version and revision, apart so a commit recompiles nothing else), and exporting Ferry's and Freight's interfaces beside it. Swift imports it as `CCinematheque`, by its [module map](module.modulemap). [AGENTS.md](../../AGENTS.md#core-interface) specifies what it does; this is how to call it.
+The core's interface for apps in other languages: [cinematheque.h](cinematheque.h), exported by [capi.zig](../src/capi.zig) and its parts in [capi/](../src/capi), built into `libcinematheque.a` by `zig build`, which an app links with `stamp.o` beside it (the build's version and revision, apart so a commit recompiles nothing else), and exporting Ferry's and Freight's interfaces beside it. Swift imports it as `CCinematheque`, by its [module map](module.modulemap). [Core interface](#core-interface) specifies what it does; this is how to call it.
+
+## Core interface
+
+Ferry's C conventions ([its C interface](../../../ferry/include/README.md#c-interface)) hold: C's own types, one function per action, results freed by `ferry_free`, failures by `ferry_error`. Cinematheque's:
+
+* **One handle** (`cq_open`) opens Ferry's suite and its collection (`cq_ferry_suite`, `cq_ferry_collection`), reopened as pairing or leaving changes the identity, so an app calls Ferry's and Freight's interfaces on them (Freight's attached with `cq_freight_app`) for what the header doesn't list (serving, pairing, names, lists, sources).
+* **Arguments:** a kind's unnamed enum value refused; an absent integer -1. Strings passed in are copied if kept; strings out are as stored, a player reading bad UTF-8 as U+FFFD. A few small results are by value.
+* **Threads:** functions belong to one thread, but long ones (crawling, syncing, describing, downloads' configuring, deleting, and reconciling) and reading the catalog, a title, or downloads (`cq_tiles`, `cq_title`, `cq_downloads`), each on a connection of its own. One connection writes as the device at a time; the main one catches up before acting. `cq_leave` refuses as `Busy` while another connection is open, and none opens while it leaves.
+* **Long operations** commit as they go: `ferry_data_version` changes when they or a device's push have, `cq_steps` tells how far one has come, and `cq_prioritize` names titles for a crawl to describe first. `cq_crawl_due` crawls only sources no device crawled within the library's interval.
+* **Syncing** is Ferry's (`ferry_sync`, `ferry_sync_with`, `ferry_sync_recent`), off the main thread; its sessions answer a version with `cq_version`'s.
 
 ## Conventions
 
@@ -39,7 +49,7 @@ Cinematheque's own come as `FERRY_ERROR_OTHER`, `ferry_error_name` naming them:
 
 | Function | |
 |---|---|
-| `cq_open(data_dir)` | Opens `data_dir`, else `$CINEMATHEQUE_DATA`, else the [default](../../AGENTS.md#identity-and-membership) |
+| `cq_open(data_dir)` | Opens `data_dir`, else `$CINEMATHEQUE_DATA`, else the [default](../README.md#identity-and-membership) |
 | `cq_ferry_suite(library)`, `cq_ferry_collection(library)` | The suite and its collection of the library (NULL until there's one) as [Ferry's interface](../../../ferry/include/ferry.h) opens them, for calling it directly; this library's, closed with it, its store theirs, so both act as one device. Any thread |
 | `cq_freight_app()` | Cinematheque as [Freight's interface](../../../freight/include/freight.h) takes an app (its device scheme, `cqdevice`), to attach Freight to the collection or a reader (`freight_attach`) for calling it directly. Any thread |
 | `cq_close(library)` | Stops serving and pairing; frees the handle |
@@ -87,7 +97,7 @@ A **tile** (`cq_tile`), a movie or season with this person's progress ([views.zi
 | `aspect` | The cover's width over height, 0 if unknown |
 | `watched`, `progress`, `elapsed`, `runtime`, `started` | All watched; share played (0 to 1); ms played, of how many; any item begun |
 | `items`, `unavailable` | Item count; every copy unavailable |
-| `order` | A `cq_order`: places from each order's start (`title`, `released`, `added`, `modified`, `watched`), -1 for none ([orders](../../AGENTS.md#library)) |
+| `order` | A `cq_order`: places from each order's start (`title`, `released`, `added`, `modified`, `watched`), -1 for none ([orders](../README.md#library)) |
 
 A **title** (`cq_title_detail`): `key`, `name`, `year`, `fields` (`cq_field`s: `description`, `genre`, `released`, ...), `covers` (`cq_field_cover`s, by field, `art`, `art:s01`...), `seasons` (in order, specials, 0, last), and `items` in order, each a `cq_item`:
 
@@ -131,7 +141,7 @@ This device's own, served as a source no device crawls.
 
 ## Progress and lists
 
-This person's, on this device's [private stream](../../AGENTS.md#library).
+This person's, on this device's [private stream](../README.md#library).
 
 | Function | |
 |---|---|

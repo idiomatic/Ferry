@@ -1,6 +1,17 @@
 # Security
 
-What Cinematheque parses that others give it, how each is bounded, and its fuzz target; who's trusted is [AGENTS.md](AGENTS.md#trust)'s. Ferry's parsers (sessions, pairing, operations, the web's checks) are in [Ferry's SECURITY.md](../ferry/SECURITY.md), Freight's (listings, `INDEX`, ranges, folders served) in [Freight's](../freight/SECURITY.md).
+What Cinematheque parses that others give it, how each is bounded, and its fuzz target; who's trusted is [below](#whos-trusted). Ferry's parsers (sessions, pairing, operations, the web's checks) are in [Ferry's SECURITY.md](../ferry/SECURITY.md), Freight's (listings, `INDEX`, ranges, folders served) in [Freight's](../freight/SECURITY.md).
+
+## Who's trusted
+
+Ferry's ([its](../ferry/SECURITY.md#whos-trusted)) and Freight's ([its](../freight/SECURITY.md#whos-trusted)) hold; Cinematheque adds:
+
+* **MP4s and images read:** covers and metadata by range, each read within a minute; texts as Describing bounds them, atoms as Freight's reader does, freed once parsed; a JPEG's frame header, in its first MiB, for its shape; images never replicated.
+* **Browsers other than this computer's:** refused by the web client unless `--permissive`, and by Ferry's web checks; its API fetches only URLs within the library's sources.
+* **Folders and media served:** anyone's who reaches their port, by a host no other site can take (Freight's Who may read, and its Limit).
+* **URLs written by other devices:** the apps open or fetch only http(s) (where FreightKit's `Reach` allows), a cover no more than its length, and only paths within a folder shown in Finder or played.
+* **Text from others** (names, notes): the command-line app's output and logs show control characters as `?`.
+* **Parsers:** each of what others send has a fuzz target and a row in [SECURITY.md](SECURITY.md), with its bounds and how to report a vulnerability; the web client remembers at most 256 unreachable devices.
 
 ## Reporting a vulnerability
 

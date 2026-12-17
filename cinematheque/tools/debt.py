@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Code debt, by the measures AGENTS.md's Practice keeps: declarations
-nothing uses, files past a length, and the specs' lengths. Prints what it
-finds; exits 1 if a declaration is unused or a spec is over its budget, so a
-check can stop on it."""
+nothing uses, files past a length, and the lengths of the docs holding the
+spec. Prints what it finds; exits 1 if a declaration is unused or a spec is
+over its budget, so a check can stop on it."""
 
 import collections
 import pathlib
@@ -15,8 +15,16 @@ root = pathlib.Path(__file__).resolve().parent.parent
 LONG = 1600
 # The most words each spec may run to.
 BUDGETS = {
-    "AGENTS.md": 8000,
-    "ARCHITECTURE.md": 1800,  # with how it.s built
+    "AGENTS.md": 1300,  # a guide, mapping the docs below
+    "ARCHITECTURE.md": 2200,  # with how it's built
+    "SECURITY.md": 1200,
+    "core/README.md": 3300,
+    "core/include/README.md": 2700,
+    "cli/README.md": 4000,
+    "apple/README.md": 5500,
+    "apple/macOS/README.md": 3400,
+    "apple/iOS/README.md": 400,
+    "apple/tvOS/README.md": 1900,
 }
 # Names a framework calls, not the code.
 CALLED = {

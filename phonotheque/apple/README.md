@@ -94,7 +94,7 @@ The Mac app reads the library in `~/Library/Application Support/Phonotheque` (or
 ## Throughout
 
 * **Never blocking:** the books read off the main thread (at launch, the shelves saying "Opening Library…" with a spinner meanwhile; after, as a sync or crawl commits); Settings' people, devices, and sources read only while it's open.
-* **Setup, settings, sharing, failures, modelessness:** Cinematheque's ([its AGENTS.md](../../cinematheque/AGENTS.md#apple-players)), with audiobooks' words; confirmations only for what's destructive or can't be undone (leaving, removing someone, deleting a list, deleting a book's only copy; on the iPhone, removing a device or a source too, the Mac's being unconfirmed as Cinematheque's), in a dialog over the control that asked, saying what's lost, with Cancel and the action in red; everything else acts at once.
+* **Setup, settings, sharing, failures, modelessness:** Cinematheque's ([its apple/README.md](../../cinematheque/apple/README.md#what-they-do)), with audiobooks' words; confirmations only for what's destructive or can't be undone (leaving, removing someone, deleting a list, deleting a book's only copy; on the iPhone, removing a device or a source too, the Mac's being unconfirmed as Cinematheque's), in a dialog over the control that asked, saying what's lost, with Cancel and the action in red; everything else acts at once.
 
 ## Playing
 

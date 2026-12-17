@@ -18,7 +18,7 @@ From [phonotheque](..): `zig build` (the command-line app), `zig build test`, an
 
 * **Suite** `com.rbrian.media` (with [Cinematheque](../../cinematheque/AGENTS.md), so a device paired for one is paired for both), its common directory and app group `group.com.rbrian.media`; service type `_phonotheque._tcp` (only what its collections' IDs derive from; devices advertise Ferry's `_ferry._tcp`, as [Info.plist](../apple/Phonotheque/Info.plist) declares); instances `phonotheque-`; environment prefix `PHONOTHEQUE_`; data directory `Phonotheque`; first list Want to Listen. As Freight's app, its devices' scheme `pqdevice`. None changes once released.
 * **Content types:** audiobooks (`a/`, `x/`) and Freight's.
-* **Core interface:** Cinematheque's conventions ([its AGENTS.md](../../cinematheque/AGENTS.md#core-interface)): one handle (`pq_open`) opening the suite and collection, Ferry's and Freight's interfaces called on them for the rest; long operations committing as they go, on connections of their own.
+* **Core interface:** Cinematheque's conventions ([its AGENTS.md](../../cinematheque/core/include/README.md#core-interface)): one handle (`pq_open`) opening the suite and collection, Ferry's and Freight's interfaces called on them for the rest; long operations committing as they go, on connections of their own.
 
 ## Library
 

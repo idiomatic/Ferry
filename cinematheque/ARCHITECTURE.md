@@ -20,7 +20,7 @@ Video's, under its content type's prefixes (`t/` and `u/`), written by [video.zi
 | `private/<person hex>/watchlist`, `.../list/<ID>` | per `<title key>` or `<title key>#<season>`: `1`, a placeholder (`w`, name, note, tab-separated), or empty | Ferry, entries video's |
 | `lists/<owner hex>/<ID>` | `name`; `mode:<16 hex>` (`shared` or `private`); titles, as a list's | Ferry |
 
-Ferry's own (`members`, `revoked`, `certificates/`) are in its [AGENTS.md](../ferry/AGENTS.md). A device's own state, never replicated (`local`), holds crawl listings and each source's last crawl there (Freight's), when it last finished a refresh (`refreshed`), addresses added, what it keeps downloaded, and Freight's downloads records.
+Ferry's own (`members`, `revoked`, `certificates/`) are in its [library's README](../ferry/src/library/README.md#libraries-and-collections). A device's own state, never replicated (`local`), holds crawl listings and each source's last crawl there (Freight's), when it last finished a refresh (`refreshed`), addresses added, what it keeps downloaded, and Freight's downloads records.
 
 A cover is a byte range of a file in a source, its stamp what describing read it from (the cover's file's size and time, the video's beside a poster, and describing's version), so a title is described again only when that changes; images never replicate.
 
@@ -75,6 +75,12 @@ Debug while developing (Zig's default, and the Xcode phase's for Debug); Release
 ### Copying it
 
 For another app on Ferry: one package with Ferry and Freight by path; a `core` step and an `xcode` step as here (the latter's `Platform` and `Arch` enums and `ld`, `libtool`, and `lipo` steps carry over as they are); Ferry's `stamp` fed a version file; a module map naming the app's header and `CFerry`; and an Xcode target with the phase's few lines, its output path, the library search path, `-lsqlite3`, the Swift include paths, and script sandboxing off.
+
+### Versions, platforms, releases, and CI
+
+* **Versions:** one, [build.zig.zon](build.zig.zon)'s `.version` (semantic, `0.1.0`), as released, a zero patch dropped (`0.1`, by [build.zig](build.zig)'s `released`), for the command-line and Apple apps; [Version.xcconfig](apple/Version.xcconfig)'s `MARKETING_VERSION` is Xcode's copy, kept by hand, which `zig build check` holds to it; the core takes it from its builder (`-Dversion`, Xcode's `MARKETING_VERSION`), else the `.zon`'s, its revision stamped as Ferry's `stamp` does, by its own tags alone (`cinematheque-v`), as the Mac's About shows (FerryKit's `AboutCommand`). A release is a tag `cinematheque-v<version>`, its commit renaming [CHANGELOG.md](CHANGELOG.md)'s Unreleased, released at the [storefront](storefront/README.md) as `v<version>`: a GitHub release, its notes the changelog's section (the monorepo's [release-check.sh](../tools/release-check.sh), which also holds the tag to build.zig.zon and Version.xcconfig, refusing a version but digits and dots), with the command-line app for macOS and Linux on aarch64 and x86_64 (`.tar.gz`, SHA-256 checksums) and the Mac app, signed ad hoc, zipped.
+* **Platforms:** the Apple app on macOS, iOS, and tvOS; the core and command-line app on macOS and Linux (glibc's and musl's), on aarch64 and x86_64, as Ferry's ([its ARCHITECTURE.md](../ferry/ARCHITECTURE.md#platforms)). Windows and Android are unsupported, as Ferry and Freight are, for the reasons theirs give; their players are planned ([DEVELOPMENT.md](DEVELOPMENT.md)).
+* **CI** ([cinematheque.yml](../.github/workflows/cinematheque.yml)): on macOS (aarch64), Ubuntu 24.04 (aarch64 and x86_64), and Alpine, Fedora, and Debian (x86_64, as containers), the storefronts' README maker's tests ([storefront-readme.zig](../tools/storefront-readme.zig)), the package's tests (the core's, its C interface's, and the command-line app's), the command-line app ReleaseSafe, and [cli/test.sh](cli/test.sh) (allowed to fail on macOS, for Local Network privacy); the Apple app (macOS, the tvOS and iOS simulators) and its logic's tests.
 
 ## Measurements
 

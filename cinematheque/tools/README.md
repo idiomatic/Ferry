@@ -43,7 +43,7 @@ A debug build runs on a copy of its data, `SIMCTL_CHILD_CINEMATHEQUE_DATA=/tmp/c
 
 ## Screenshots
 
-[screenshots.sh](screenshots.sh) takes the README's pictures of every player, in dark and light appearance, into [docs/screenshots](../docs/screenshots): `tools/screenshots.sh`, or some of `mac`, `tv`, `iphone`, and `web`; `video` (only when named, as it takes longer) also records the loop. It makes a fresh mock library (above), or copies one from `CINEMATHEQUE_MOCK` (below), serves it on port 8649 (so a developer's 8642 is left alone), and builds the apps, Debug, for their launch options ([AGENTS.md](../AGENTS.md#debugging)), unless `PREBUILT` gives the Mac's.
+[screenshots.sh](screenshots.sh) takes the README's pictures of every player, in dark and light appearance, into [docs/screenshots](../docs/screenshots): `tools/screenshots.sh`, or some of `mac`, `tv`, `iphone`, and `web`; `video` (only when named, as it takes longer) also records the loop. It makes a fresh mock library (above), or copies one from `CINEMATHEQUE_MOCK` (below), serves it on port 8649 (so a developer's 8642 is left alone), and builds the apps, Debug, for their launch options ([apple/README.md](../apple/README.md#debugging)), unless `PREBUILT` gives the Mac's.
 
 * **The iPhone** (`Mockup iPhone 17`): Home, the Series tab, and a season's page, side by side by [side.swift](screenshots/side.swift), as one tall screen would stand far above the README's row; its status bar at 9:41.
 * **The Apple TV** (the `Mockup Apple TV 4K` simulator, a 3rd generation one, scaled to 1080p): a season's page, opened by its Top Shelf link so Resume is focused.
