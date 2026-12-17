@@ -269,8 +269,10 @@ fi
 # NAS (bijou), a new device offering to pair (perihelion), wanting a
 # season and two movies, which the app downloads from the VM's server as it opens. Each
 # tab clicked in the window's toolbar, at its center, measured in points
-# from the window's corner; People's last, as the window opens on it with
-# its name field focused, and comes back to it with none.
+# from the window's corner; Sources' first, as the window opens on People
+# with its name field focused, and comes back to it with none; People's
+# before the offer starts, so it's still looking, and Devices' after, its
+# row waiting to pair.
 if (( ${which[(Ie)settings]} )); then
     mac_vm
     tool grid
@@ -279,7 +281,6 @@ if (( ${which[(Ie)settings]} )); then
         \$=c person set --name Avery > /dev/null; \$=c device set --name hal > /dev/null
         for t in t/s/worldhoppers/-/e/s01 t/m/the-last-gate-station/2019 t/m/quiet-orbit/2022; do \$=c download want \$t > /dev/null; done"
     nas bijou /tmp/cinematheque /tmp/m/settings
-    offer /tmp/cinematheque CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD
     typeset -A tabs=(
         people 228
         devices 284
@@ -292,20 +293,23 @@ if (( ${which[(Ie)settings]} )); then
         allow
         tm key $vm 'cmd+,' > /dev/null
         opened 2
-        for p in devices sources downloads people; do
-            poke $tabs[$p] 57
-            if [[ $p == (people|devices) ]]; then
-                # Looking nearby's spinner never holds still.
-                sleep 1.5
-                glance $tmp/panes/$p.png 24
-            else
-                take $tmp/panes/$p.png 24
-            fi
-        done
+        poke $tabs[sources] 57
+        take $tmp/panes/sources.png 24
+        # Still looking: its spinner never holds still.
+        poke $tabs[people] 57
+        sleep 1.5
+        glance $tmp/panes/people.png 24
+        # Devices once perihelion's listed: still only once its row
+        # replaces the spinner.
+        offer /tmp/cinematheque CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD
+        poke $tabs[devices] 57
+        take $tmp/panes/devices.png 24
+        poke $tabs[downloads] 57
+        take $tmp/panes/downloads.png 24
+        offer_stop /tmp/cinematheque
         $tmp/grid $out/mac-settings-$a.png 2 40 2400 $tmp/panes/{people,devices,sources,downloads}.png
         squeeze $out/mac-settings-$a.png
     done
-    offer_stop /tmp/cinematheque
 fi
 
 # The loop, in the README's How it works: a movie stopped partway on the

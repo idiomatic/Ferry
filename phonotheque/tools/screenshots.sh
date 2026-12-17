@@ -239,16 +239,16 @@ fi
 # offering to pair (perihelion), wanting three books, which the app downloads from the
 # VM's server as it opens, with a floor of 1 GB, as the VM's disk has
 # less free than the 20 GB one. Each tab clicked in the window's toolbar,
-# at its center, measured in points from the window's corner; People's
-# last, as the window opens on it with its name field focused, and comes
-# back to it with none.
+# at its center, measured in points from the window's corner; Sources'
+# first, as the window opens on People with its name field focused, and
+# comes back to it with none; People's before the offer starts, so it's
+# still looking, and Devices' after, its row waiting to pair.
 if (( ${which[(Ie)settings]} )); then
     mac_vm
     tool grid
     mkdir -p $tmp/panes
     guest "rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings"
     nas alexandria /tmp/phonotheque /tmp/m/settings
-    offer /tmp/phonotheque PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD
     guest "for b in a/marisol-teague/night-ferry-to-corvane a/ottoline-fairbairn/weather-for-beginners a/tobias-quillfeather/the-copper-orchard; do
             /tmp/phonotheque --data /tmp/m/settings download want \$b > /dev/null; done"
     mock=settings
@@ -265,20 +265,25 @@ if (( ${which[(Ie)settings]} )); then
         allow
         tm key $vm 'cmd+,' > /dev/null
         opened 2
-        for p in devices sources transcripts downloads people; do
+        poke $tabs[sources] 57
+        take $tmp/panes/sources.png 24
+        # Still looking: its spinner never holds still.
+        poke $tabs[people] 57
+        sleep 1.5
+        glance $tmp/panes/people.png 24
+        # Devices once perihelion's listed: still only once its row
+        # replaces the spinner.
+        offer /tmp/phonotheque PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD
+        poke $tabs[devices] 57
+        take $tmp/panes/devices.png 24
+        for p in downloads transcripts; do
             poke $tabs[$p] 57
-            if [[ $p == (people|devices) ]]; then
-                # Looking nearby's spinner never holds still.
-                sleep 1.5
-                glance $tmp/panes/$p.png 24
-            else
-                take $tmp/panes/$p.png 24
-            fi
+            take $tmp/panes/$p.png 24
         done
+        offer_stop /tmp/phonotheque
         $tmp/grid $out/mac-settings-$a.png 3 40 2400 $tmp/panes/{people,devices,sources,downloads,transcripts}.png
         squeeze $out/mac-settings-$a.png
     done
-    offer_stop /tmp/phonotheque
     mock=data
 fi
 
