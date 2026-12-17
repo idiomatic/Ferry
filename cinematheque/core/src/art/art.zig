@@ -6,9 +6,11 @@
 //!   and so on, its seasons'; `shape` (and `shape:s01`...), each cover's
 //!   width and height (`667x1000`), for players to lay it out before it
 //!   loads (`-` if its image isn't a JPEG they can be read from);
-//!   and `description`, `genre`, `released`, and `network`.
+//!   `description`, `genre`, `released`, `network`, and `rating`; a
+//!   movie's `artist` and credits (`directors`, `cast`, `producers`,
+//!   `screenwriters`, each its names a line).
 //! * on an item's key: `title` (an episode's), `description`, and
-//!   `duration` (milliseconds).
+//!   `duration` (milliseconds); an episode's `artist` and credits.
 //!
 //! A cover is a byte range of a file in a source, `<source> TAB
 //! <path> TAB <offset> TAB <length> TAB <stamp>`, where the stamp is what
@@ -129,8 +131,9 @@ pub const Job = struct {
     }
 };
 
-/// What describing reads, by version: `r2`, an MP4's sort names too.
-const reads = "r2";
+/// What describing reads, by version: `r2`, an MP4's sort names too;
+/// `r3`, its credits, artist, and rating.
+const reads = "r3";
 
 /// Marks a cover recorded as none from an MP4 once its title's other MP4s
 /// were tried (`Job.others`), so it isn't tried again until its file
@@ -540,7 +543,7 @@ pub const RunOptions = struct {
 pub const max_source_text = 16 << 20;
 
 /// The fields describing writes texts read from files to (`appendInfo`).
-const text_fields = [_][]const u8{ "genre", "network", "sort", "title", "description", "released" };
+const text_fields = [_][]const u8{ "genre", "network", "sort", "title", "description", "released", "rating", "artist", "directors", "cast", "producers", "screenwriters" };
 
 fn isText(field: []const u8) bool {
     for (text_fields) |f| if (std.mem.eql(u8, f, field)) return true;
@@ -695,8 +698,15 @@ const Runner = struct {
 
 fn appendInfo(arena: std.mem.Allocator, writes: *std.ArrayList(Write), t: Target, info: mp4.Info) !void {
     const W = Write;
-    const title_fields = .{ .{ "genre", info.genre }, .{ "network", info.network } };
+    const title_fields = .{ .{ "genre", info.genre }, .{ "network", info.network }, .{ "rating", info.rating } };
     inline for (title_fields) |f| if (f[1]) |v| try writes.append(arena, W{ .key = t.title_key, .field = f[0], .value = v });
+    // Who made it and is in it: a movie's, or an episode's own.
+    const credited = if (t.is_episode) t.item_key else t.title_key;
+    if (info.artist) |v| try writes.append(arena, W{ .key = credited, .field = "artist", .value = v });
+    inline for (comptime std.enums.values(mp4.Role)) |role| {
+        const names = info.credits.names.get(role);
+        if (names.len > 0) try writes.append(arena, W{ .key = credited, .field = @tagName(role), .value = names });
+    }
     // What the title sorts as: a show's, from an episode; a movie's own.
     if (if (t.is_episode) info.sort_show else info.sort_name) |v| try writes.append(arena, W{ .key = t.title_key, .field = "sort", .value = v });
     if (t.is_episode) {
@@ -1192,19 +1202,79 @@ fn testMp4(arena: std.mem.Allocator, cover: ?[]const u8) ![]u8 {
 
 /// `testMp4`, with a description (`ldes`), if given.
 fn testMp4Described(arena: std.mem.Allocator, cover: ?[]const u8, description: ?[]const u8) ![]u8 {
-    const W = struct {
-        fn atom(gpa: std.mem.Allocator, kind: []const u8, body: []const u8) ![]u8 {
-            var size: [4]u8 = undefined;
-            std.mem.writeInt(u32, &size, @intCast(8 + body.len), .big);
-            return std.mem.concat(gpa, u8, &.{ &size, kind, body });
+    const covr = if (cover) |c| try testAtom(arena, "covr", try testAtom(arena, "data", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, 13, 0, 0, 0, 0 }, c }))) else "";
+    const ldes = if (description) |d| try testText(arena, "ldes", d) else "";
+    return testMp4Items(arena, try std.mem.concat(arena, u8, &.{ covr, ldes }));
+}
+
+/// A minimal MP4 holding `items`, an `ilst`'s.
+fn testMp4Items(arena: std.mem.Allocator, items: []const u8) ![]u8 {
+    const ftyp = try testAtom(arena, "ftyp", "M4V \x00\x00\x00\x00");
+    const meta = try testAtom(arena, "meta", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, 0 }, try testAtom(arena, "hdlr", &@as([25]u8, @splat(0))), try testAtom(arena, "ilst", items) }));
+    return std.mem.concat(arena, u8, &.{ ftyp, try testAtom(arena, "moov", try testAtom(arena, "udta", meta)) });
+}
+
+fn testAtom(arena: std.mem.Allocator, kind: []const u8, body: []const u8) ![]u8 {
+    var size: [4]u8 = undefined;
+    std.mem.writeInt(u32, &size, @intCast(8 + body.len), .big);
+    return std.mem.concat(arena, u8, &.{ &size, kind, body });
+}
+
+/// A text item, or a freeform one (`----:com.apple.iTunes:<name>`) if
+/// `kind` is longer than an atom's.
+fn testText(arena: std.mem.Allocator, kind: []const u8, value: []const u8) ![]u8 {
+    const data = try testAtom(arena, "data", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, 1, 0, 0, 0, 0 }, value }));
+    if (kind.len == 4) return testAtom(arena, kind, data);
+    return testAtom(arena, "----", try std.mem.concat(arena, u8, &.{
+        try testAtom(arena, "mean", "\x00\x00\x00\x00com.apple.iTunes"),
+        try testAtom(arena, "name", try std.mem.concat(arena, u8, &.{ "\x00\x00\x00\x00", kind })),
+        data,
+    }));
+}
+
+test "credits, an artist, and a rating: a movie's on its title, an episode's on it, its series' rating on the series" {
+    const io = std.testing.io;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const served = try testkit.Served.start(arena, "");
+    defer served.stop();
+    const movi = "<plist><dict><key>directors</key><array><dict><key>name</key><string>Ridley Scott</string></dict></array>" ++
+        "<key>cast</key><array><dict><key>name</key><string>Sigourney Weaver</string></dict><dict><key>name</key><string>Tom Skerritt</string></dict></array></dict></plist>";
+    try served.tmp.dir.writeFile(io, .{ .sub_path = "Alien (1979).m4v", .data = try testMp4Items(arena, try std.mem.concat(arena, u8, &.{
+        try testText(arena, "iTunMOVI", movi),
+        try testText(arena, "iTunEXTC", "mpaa|R|400|"),
+        try testText(arena, "\xa9ART", "Jerry Goldsmith"),
+    })) });
+    try served.tmp.dir.createDirPath(io, "Devs");
+    try served.tmp.dir.writeFile(io, .{ .sub_path = "Devs/Devs S01E01.m4v", .data = try testMp4Items(arena, try std.mem.concat(arena, u8, &.{
+        try testText(arena, "iTunMOVI", movi),
+        try testText(arena, "iTunEXTC", "us-tv|TV-MA|600|"),
+    })) });
+    try served.tmp.dir.writeFile(io, .{ .sub_path = "Brazil (1985).m4v", .data = try testMp4(arena, null) });
+    const fx = try Fixture.open(io);
+    defer fx.close();
+    _ = try video.addSource(fx.c, served.url, .{});
+    const source = (try sources_.sources(freightOf(fx.c), arena))[0];
+    const crawled = try video.crawlSourceAfresh(fx.c, io, arena, &served.client, source, 1);
+    const c = [_]Crawled{.{ .source = source, .entries = crawled.entries }};
+    _ = try run(io, fx.c, arena, &served.client, (try plan(fx.c, arena, &c)).jobs, .{ .workers = 1 });
+    const reads_ = @import("ferry").testkit.internals.reads;
+    const field = struct {
+        fn of(f: *Fixture, a: std.mem.Allocator, key: []const u8, name: []const u8) !?[]const u8 {
+            return reads_.fieldValue(f.replica(), a, key, name);
         }
-    };
-    const ftyp = try W.atom(arena, "ftyp", "M4V \x00\x00\x00\x00");
-    const covr = if (cover) |c| try W.atom(arena, "covr", try W.atom(arena, "data", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, 13, 0, 0, 0, 0 }, c }))) else "";
-    const ldes = if (description) |d| try W.atom(arena, "ldes", try W.atom(arena, "data", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, 1, 0, 0, 0, 0 }, d }))) else "";
-    const items = try std.mem.concat(arena, u8, &.{ covr, ldes });
-    const meta = try W.atom(arena, "meta", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, 0 }, try W.atom(arena, "hdlr", &@as([25]u8, @splat(0))), try W.atom(arena, "ilst", items) }));
-    return std.mem.concat(arena, u8, &.{ ftyp, try W.atom(arena, "moov", try W.atom(arena, "udta", meta)) });
+    }.of;
+    try std.testing.expectEqualStrings("Ridley Scott", (try field(fx, arena, "t/m/alien/1979", "directors")).?);
+    try std.testing.expectEqualStrings("Sigourney Weaver\nTom Skerritt", (try field(fx, arena, "t/m/alien/1979", "cast")).?);
+    try std.testing.expectEqualStrings("R", (try field(fx, arena, "t/m/alien/1979", "rating")).?);
+    try std.testing.expectEqualStrings("Jerry Goldsmith", (try field(fx, arena, "t/m/alien/1979", "artist")).?);
+    try std.testing.expectEqual(null, try field(fx, arena, "t/m/alien/1979", "producers"));
+    try std.testing.expectEqualStrings("TV-MA", (try field(fx, arena, "t/s/devs/-", "rating")).?);
+    try std.testing.expectEqual(null, try field(fx, arena, "t/s/devs/-", "cast"));
+    try std.testing.expectEqualStrings("Ridley Scott", (try field(fx, arena, "t/s/devs/-/e/s01e01", "directors")).?);
+    // A file saying none of it: nothing written.
+    for ([_][]const u8{ "rating", "cast", "directors", "artist" }) |name| try std.testing.expectEqual(null, try field(fx, arena, "t/m/brazil/1985", name));
 }
 
 test "a season whose first MP4 has no cover takes another's, and one with none anywhere isn't read again" {

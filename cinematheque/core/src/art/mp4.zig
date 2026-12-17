@@ -8,6 +8,8 @@ const freight = @import("freight");
 const reach = freight.reach;
 const window = freight.window;
 const jpeg = @import("jpeg.zig");
+const itunes = @import("itunes.zig");
+pub const Role = itunes.Role;
 
 /// Where a cover's bytes are in the file, so any device can fetch them with
 /// one range request.
@@ -42,6 +44,12 @@ pub const Info = struct {
     episode: ?u32 = null,
     /// From `mvhd`.
     duration_ms: ?u64 = null,
+    /// `©ART`: a music video's or concert's.
+    artist: ?[]const u8 = null,
+    /// `iTunEXTC`'s content rating ("PG-13").
+    rating: ?[]const u8 = null,
+    /// `iTunMOVI`'s.
+    credits: itunes.Credits = .{},
 };
 
 /// The most of one text kept (a title, description, or the like): Freight
@@ -75,11 +83,18 @@ fn keep(arena: std.mem.Allocator, w: *window.Window, found: freight.mp4.Info) !I
         .{ "sort_show", "sosn" },
         .{ "show", "tvsh" },
         .{ "network", "tvnn" },
+        .{ "artist", "\xa9ART" },
     };
     inline for (texts) |t| if (found.text(t[1])) |v| {
         @field(info, t[0]) = try arena.dupe(u8, v);
     };
     if (found.text("ldes") orelse found.text("desc")) |v| info.description = try arena.dupe(u8, v);
+    if (found.freeform("iTunEXTC")) |i| if (i.text()) |v| if (itunes.rating(v)) |r| {
+        info.rating = try arena.dupe(u8, r);
+    };
+    if (found.freeform("iTunMOVI")) |i| if (i.text()) |v| {
+        info.credits = try itunes.credits(arena, v);
+    };
     info.season = number(found, "tvsn");
     info.episode = number(found, "tves");
     if (found.cover) |c| {
@@ -104,12 +119,22 @@ fn testAtom(arena: std.mem.Allocator, kind: *const [4]u8, body: []const u8) ![]u
     return std.mem.concat(arena, u8, &.{ &size, kind, body });
 }
 
+/// A freeform item (`----`): its mean, `com.apple.iTunes`, its name, and
+/// its text.
+fn testFreeform(arena: std.mem.Allocator, name: []const u8, value: []const u8) ![]u8 {
+    return testAtom(arena, "----", try std.mem.concat(arena, u8, &.{
+        try testAtom(arena, "mean", "\x00\x00\x00\x00com.apple.iTunes"),
+        try testAtom(arena, "name", try std.mem.concat(arena, u8, &.{ "\x00\x00\x00\x00", name })),
+        try testAtom(arena, "data", try std.mem.concat(arena, u8, &.{ "\x00\x00\x00\x01\x00\x00\x00\x00", value })),
+    }));
+}
+
 /// An item: its `data` atom's type, its locale, then its value.
 fn testItem(arena: std.mem.Allocator, name: *const [4]u8, kind: u8, value: []const u8) ![]u8 {
     return testAtom(arena, name, try testAtom(arena, "data", try std.mem.concat(arena, u8, &.{ &.{ 0, 0, 0, kind, 0, 0, 0, 0 }, value })));
 }
 
-test "video's items, its description ldes over desc, and a JPEG cover's shape" {
+test "video's items, its description ldes over desc, its credits and rating, and a JPEG cover's shape" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const ar = arena_state.allocator();
@@ -121,6 +146,9 @@ test "video's items, its description ldes over desc, and a JPEG cover's shape" {
         try testItem(ar, "tvsn", 21, &.{ 0, 0, 0, 1 }),
         try testItem(ar, "tves", 21, &.{ 0, 0, 0, 14 }),
         try testItem(ar, "covr", 13, @embedFile("testdata/pattern.jpg")),
+        try testItem(ar, "\xa9ART", 1, "The Band"),
+        try testFreeform(ar, "iTunEXTC", "mpaa|PG-13|300|"),
+        try testFreeform(ar, "iTunMOVI", "<dict><key>directors</key><array><dict><key>name</key><string>Joss Whedon</string></dict></array></dict>"),
     });
     const meta = try testAtom(ar, "meta", try std.mem.concat(ar, u8, &.{ &.{ 0, 0, 0, 0 }, try testAtom(ar, "hdlr", &@as([25]u8, @splat(0))), try testAtom(ar, "ilst", items) }));
     var mvhd: [100]u8 = @splat(0);
@@ -140,6 +168,9 @@ test "video's items, its description ldes over desc, and a JPEG cover's shape" {
     try std.testing.expectEqual(@as(?u32, 14), info.episode);
     try std.testing.expectEqual(@as(?u64, 2_700_000), info.duration_ms);
     try std.testing.expectEqual(jpeg.Size{ .width = 80, .height = 120 }, info.cover.?.shape.?);
+    try std.testing.expectEqualStrings("The Band", info.artist.?);
+    try std.testing.expectEqualStrings("PG-13", info.rating.?);
+    try std.testing.expectEqualStrings("Joss Whedon", info.credits.names.get(.directors));
 
     // The cover's bytes failing to come: its shape unknown, the rest kept.
     const Failing = struct {

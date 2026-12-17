@@ -16,6 +16,66 @@ extension TitleDetail {
     /// A movie's description, or a season's (its series').
     var summary: String? { fields["description"] ?? items.first?.fields["description"] }
 
+    /// Its content rating, as its files say it ("PG-13", "TV-MA").
+    var rating: String? { fields["rating"] }
+
+    /// A movie's credits, as its file gives them: its artist, directors,
+    /// cast, screenwriters, and producers, those it names.
+    var credits: [Credit] { Credit.of(fields) }
+}
+
+/// A role and its names, in its file's order (the core stores each role's
+/// a line), labeled as the TV app's and Music's info label theirs.
+struct Credit: Identifiable {
+    let field: String
+    let names: [String]
+    var id: String { field }
+
+    /// "Director" for one, "Directors" for more; "Cast" either way.
+    var label: String {
+        let (one, more) = Self.roles.first { $0.field == field }.map { ($0.one, $0.more) } ?? (field, field)
+        return names.count == 1 ? one : more
+    }
+
+    private static let roles: [(field: String, one: String, more: String)] = [
+        ("artist", "Artist", "Artists"),
+        ("directors", "Director", "Directors"),
+        ("cast", "Cast", "Cast"),
+        ("screenwriters", "Screenwriter", "Screenwriters"),
+        ("producers", "Producer", "Producers"),
+    ]
+
+    static func of(_ fields: [String: String]) -> [Credit] {
+        roles.compactMap { role in
+            let names = (fields[role.field] ?? "").split(separator: "\n").map(String.init)
+            return names.isEmpty ? nil : Credit(field: role.field, names: names)
+        }
+    }
+}
+
+/// A content rating, as the TV app shows one among a title's facts: its
+/// text in a small bordered box, said as "Rated PG-13".
+struct RatingBadge: View {
+    let rating: String
+
+    init(_ rating: String) { self.rating = rating }
+
+    var body: some View {
+        Text(rating)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 1)
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.secondary, lineWidth: 1))
+            .fixedSize()
+            .accessibilityLabel("Rated \(rating)")
+            .help("Rated \(rating)")
+    }
+}
+
+extension TitleDetail {
+
     /// `chosen`, if any of `items` has it, else the best this device plays
     /// (`QualityChoice.best`).
     func quality(for items: [Item], chosen: String?) -> String? {

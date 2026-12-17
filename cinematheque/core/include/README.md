@@ -99,14 +99,14 @@ A **tile** (`cq_tile`), a movie or season with this person's progress ([views.zi
 | `items`, `unavailable` | Item count; every copy unavailable |
 | `order` | A `cq_order`: places from each order's start (`title`, `released`, `added`, `modified`, `watched`), -1 for none ([orders](../README.md#library)) |
 
-A **title** (`cq_title_detail`): `key`, `name`, `year`, `fields` (`cq_field`s: `description`, `genre`, `released`, ...), `covers` (`cq_field_cover`s, by field, `art`, `art:s01`...), `seasons` (in order, specials, 0, last), and `items` in order, each a `cq_item`:
+A **title** (`cq_title_detail`): `key`, `name`, `year`, `fields` (`cq_field`s: `description`, `genre`, `released`, `rating`, a movie's credits, `cast` and the like, names a line each, ...), `covers` (`cq_field_cover`s, by field, `art`, `art:s01`...), `seasons` (in order, specials, 0, last), and `items` in order, each a `cq_item`:
 
 | Field | |
 |---|---|
 | `key` | The item's |
 | `season`, `number`, `aired` | An episode's (-1 for none: a special's `number`; a dated one's season its year, number its month and day, `aired` `YYYY-MM-DD`, else NULL) |
 | `label`, `name`, `version` | "Episode 3", "Special", "March 12", or a version's name; "3. Title"; a movie's version ("Extended"), empty for an episode |
-| `fields` | `title`, `description`, `duration` |
+| `fields` | `title`, `description`, `duration`; an episode's credits, as a title's |
 | `position`, `duration`, `watched` | This person's progress, in ms |
 | `next` | Play plays it |
 | `described` | Described from its file as it is now; else `cq_describe` it when shown |

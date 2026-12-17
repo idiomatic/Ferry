@@ -11,6 +11,7 @@ pub const naming = @import("video/naming.zig");
 pub const art = @import("art/art.zig");
 pub const mp4 = @import("art/mp4.zig");
 pub const jpeg = @import("art/jpeg.zig");
+pub const itunes = @import("art/itunes.zig");
 pub const tiles = @import("views/tiles.zig");
 pub const views = @import("views/views.zig");
 pub const json = @import("views/json.zig");
@@ -57,6 +58,7 @@ test {
     _ = art;
     _ = mp4;
     _ = jpeg;
+    _ = itunes;
     _ = tiles;
     _ = views;
     _ = json;

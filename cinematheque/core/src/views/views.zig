@@ -316,7 +316,8 @@ pub fn title(db: *Db, arena: std.mem.Allocator, key: []const u8) !Title {
     for (d.items.items) |item| for (item.qualities.items) |q| for (q.copies.items) |h|
         try holders.append(arena, .{ .source = h.source, .path = h.path, .unavailable = h.unavailable });
     for (d.fields.keys(), d.fields.values()) |k, v| {
-        if (std.mem.startsWith(u8, k, "art")) {
+        // A cover's (`art`, `art:s01`), not another beginning so (`artist`).
+        if (std.mem.eql(u8, k, "art") or std.mem.startsWith(u8, k, "art:")) {
             const c = art.Cover.parse(v) orelse continue;
             if (c.length == 0) continue;
             if (try coverJson(arena, bases, c, holders.items)) |cj| try covers.put(arena, k, cj);
@@ -461,7 +462,11 @@ test "a cover gives the same file at other sources, its own first, a moved one's
     try std.testing.expectEqual(@as(usize, 0), after.others.len);
     // A sidecar's: at any source holding a copy in its folder or under it.
     try r.write(2, "t/m/alien/1979", "art", try (art.Cover{ .source = &old, .path = "Alien (1979)/poster.jpg", .offset = 0, .length = 9, .stamp = "9\tp\t2\tt" }).format(arena));
+    // A field beginning as a cover's does (`artist`) is a field, not one.
+    try r.write(2, "t/m/alien/1979", "artist", "Jerry Goldsmith");
     const detail = try title(fx.c, arena, "t/m/alien/1979");
+    try std.testing.expectEqualStrings("Jerry Goldsmith", detail.fields.map.get("artist").?);
+    try std.testing.expectEqual(null, detail.covers.map.get("artist"));
     const poster = detail.covers.map.get("art").?;
     try std.testing.expectEqualStrings("http://nas2/tv/Alien%20%281979%29/poster.jpg", poster.url);
     try std.testing.expectEqual(@as(usize, 0), poster.others.len);

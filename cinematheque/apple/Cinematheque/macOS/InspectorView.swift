@@ -109,6 +109,7 @@ struct InspectorView: View {
             HStack {
                 OneLine([facts, SeasonDownload.said(chosen), chosen == .nothing ? nil : size.map { bytes($0.size) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .foregroundStyle(.secondary)
+                if let rating = detail.rating { RatingBadge(rating) }
                 Spacer()
                 FactsMenu(items: items, title: detail.key)
             }
@@ -119,6 +120,7 @@ struct InspectorView: View {
             HStack {
                 OneLine([facts, movieSize.map { bytes($0.size) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .foregroundStyle(.secondary)
+                if let rating = detail.rating { RatingBadge(rating) }
                 Spacer()
                 FactsMenu(items: items, title: detail.key)
             }
@@ -130,6 +132,7 @@ struct InspectorView: View {
         if tile.season == nil, let description = detail.summary {
             Text(description).textSelection(.enabled)
         }
+        if tile.season == nil { CreditRows(credits: detail.credits) }
     }
 
     /// A season's episodes, each playing on through the series, or a
@@ -238,7 +241,12 @@ struct SeriesInspectorView: View {
                     // A series' (no runtime, which a movie's facts give as
                     // its first item's).
                     let facts = detail.facts(season: 0)
-                    if !facts.isEmpty { OneLine(facts).foregroundStyle(.secondary) }
+                    if !facts.isEmpty || detail.rating != nil {
+                        HStack {
+                            OneLine(facts).foregroundStyle(.secondary)
+                            if let rating = detail.rating { RatingBadge(rating) }
+                        }
+                    }
                     if let description = detail.fields["description"] {
                         Text(description).textSelection(.enabled)
                     }
@@ -282,6 +290,35 @@ struct SeriesInspectorView: View {
         .task(id: library.detailsRevision) {
             let read = await library.loadDetail(series.key)
             if !Task.isCancelled, read != detail { detail = read }
+        }
+    }
+}
+
+/// A movie's credits, as labeled rows under its description (the TV app's
+/// and Music's info, Finder's Get Info): each role's label, then its
+/// names on one line, the first few (`few`) and "…" past them, cut short
+/// where narrow, all of them its help. Nothing for a role it doesn't name.
+private struct CreditRows: View {
+    let credits: [Credit]
+    private static let few = 4
+
+    var body: some View {
+        if !credits.isEmpty {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 4) {
+                ForEach(credits) { credit in
+                    let all = credit.names.joined(separator: ", ")
+                    let shown = credit.names.prefix(Self.few).joined(separator: ", ") + (credit.names.count > Self.few ? ", …" : "")
+                    GridRow {
+                        Text(credit.label)
+                            .foregroundStyle(.secondary)
+                            .gridColumnAlignment(.trailing)
+                            .fixedSize()
+                        OneLine(Text(shown), whole: all)
+                            .help(all)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
         }
     }
 }

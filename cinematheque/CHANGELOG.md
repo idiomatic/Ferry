@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* The Mac's inspector shows a title's content rating ("PG-13", "TV-MA") beside its facts, as the TV app does, and a movie's credits under its description: its director, cast, screenwriters, producers, and artist, as its MP4 names them (iTunes' `iTunMOVI` and `iTunEXTC`, and `©ART`), read by describing (its version `r3`, so every title is read again once) into fields every device shares, `rating` on the title, credits on a movie or an episode.
 * The README shows the Mac's Settings, each pane in its window (People, Devices, Sources, and Downloads), taken by [tools/screenshots.sh](tools/screenshots.sh)'s new `settings` scene on the mock library, a season and two movies downloaded, its server shown as a NAS (bijou), and a new device offering to pair (perihelion); its Mac shots run with a 1 GB free-space floor, not none.
 * The specification moved beside the code it specifies (the core's, its C interface's, the command-line app's, and the Apple apps' READMEs, the Mac's, iPhone's, and Apple TV's each in a README of its own, [SECURITY.md](SECURITY.md), and [ARCHITECTURE.md](ARCHITECTURE.md)), unchanged; [AGENTS.md](AGENTS.md) is now a short guide, mapping where each part is specified, and [tools/debt.py](tools/debt.py) budgets each of those docs.
 * Fixed: on the Mac, Settings › Downloads' and Sources' rows showed their symbol by the name, high, when a line was under it; it's centered on both lines now.
