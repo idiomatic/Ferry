@@ -352,21 +352,21 @@ struct SeriesPlayButtons: View {
 
 /// An item's row on the Apple TV and the iPhone, where the whole row plays
 /// it, as the Mac's inspector and the web client lay theirs out: its name,
-/// the watched mark and its runtime at the line's end, and partway, a thin
-/// bar under it.
+/// then on its first line's baseline (not centered on the bar under a begun
+/// one), on the iPhone its download mark (`ItemDownloadMark`), the watched
+/// mark, and its runtime at the line's end; partway, a thin bar under it.
 struct ItemLine: View {
     let item: TitleDetail.Item
     var name: String? = nil
     /// Its list's widest runtime, the width its own keeps.
     var widest: String? = nil
+    #if os(iOS)
+    /// Its key, `title/item`, for its download mark.
+    let key: String
+    #endif
 
     var body: some View {
-        LabeledContent {
-            HStack {
-                if item.watched { WatchedMark() }
-                RuntimeText(runtime: item.runtime, widest: widest)
-            }
-        } label: {
+        HStack(alignment: .firstTextBaseline) {
             Label {
                 VStack(alignment: .leading) {
                     Text(name ?? item.name)
@@ -377,6 +377,12 @@ struct ItemLine: View {
             } icon: {
                 Image(systemName: "play.circle")
             }
+            Spacer()
+            #if os(iOS)
+            ItemDownloadMark(key: key)
+            #endif
+            if item.watched { WatchedMark() }
+            RuntimeText(runtime: item.runtime, widest: widest).foregroundStyle(.secondary)
         }
     }
 }

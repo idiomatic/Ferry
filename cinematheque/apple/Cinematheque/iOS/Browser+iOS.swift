@@ -216,15 +216,18 @@ struct TileCover: View {
 }
 
 /// A title's name under its cover (or `title` in its place), up to two
-/// lines, its marks (on a list, watched) at the line's end, so name and
-/// marks span the cover's width; and a season's name under that.
+/// lines, its marks (downloaded, on a list, watched) at the line's end, so
+/// name and marks span the cover's width; and a season's name under that.
+/// A series' tile, standing for every season, is marked as the Mac's: on a
+/// list if any season is, never downloaded.
 private struct PosterName: View {
     let tile: Tile
     /// What it's called, if not its title's name (a season, among its
     /// series' seasons).
     var title: String? = nil
-    /// Not for a series' tile, which stands for every season.
-    var showsSeason = true
+    /// Whether it stands for its whole series (a series' tile), not a
+    /// season, which then shows no season's name.
+    var series = false
     /// Whether it keeps room for two lines of name and a season's line,
     /// whatever it shows, as in a carousel, whose lazy stack takes its
     /// height from the tiles first laid out, cutting taller ones after.
@@ -238,10 +241,10 @@ private struct PosterName: View {
                     .lineLimit(2, reservesSpace: reservesLines)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                TileMarks(listed: library.isListed(tile), watched: tile.watched, downloaded: library.downloadedTiles.contains(tile.id))
+                TileMarks(listed: series ? library.isAnySeasonListed(tile) : library.isListed(tile), watched: tile.watched, downloaded: !series && library.downloadedTiles.contains(tile.id))
             }
             .font(.caption)
-            if let season = tile.isWanted ? "Not in library" : showsSeason ? tile.seasonName : nil {
+            if let season = tile.isWanted ? "Not in library" : series || title != nil ? nil : tile.seasonName {
                 Text(season).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             } else if reservesLines {
                 Text(verbatim: " ").font(.caption2).accessibilityHidden(true)
@@ -323,7 +326,7 @@ private struct JustifiedGrid: View {
                                 UnderCover {
                                     TileCover(tile: item.tile)
                                         .frame(width: item.shape * row.height, height: row.height)
-                                    PosterName(tile: item.tile, showsSeason: false)
+                                    PosterName(tile: item.tile, series: item.tile.isSeries)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -356,7 +359,7 @@ struct CoverGrid: View {
                             Color.clear
                                 .aspectRatio(2.0 / 3.0, contentMode: .fit)
                                 .overlay(alignment: .bottom) { TileCover(tile: tile) }
-                            PosterName(tile: tile, showsSeason: !series)
+                            PosterName(tile: tile, series: series && tile.isSeries)
                         }
                     }
                     .buttonStyle(.plain)
@@ -410,7 +413,7 @@ private struct SeasonsPage: View {
                             Color.clear
                                 .aspectRatio(1, contentMode: .fit)
                                 .overlay { TileCover(tile: tile) }
-                            PosterName(tile: tile, title: tile.seasonName ?? "", showsSeason: false)
+                            PosterName(tile: tile, title: tile.seasonName ?? "")
                         }
                     }
                     .buttonStyle(.plain)

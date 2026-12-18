@@ -254,7 +254,7 @@ Lists are yours: a Watchlist to start, and as many more as you make.
 On a Mac, iPhone, or iPad, download what you'll watch away from home, or keep on hand when the network is slow:
 
 * **Movies:** the download button beside the title's name downloads the version Play plays; on a Mac, Control-click it to choose a quality. Its size ends the details line (on an iPhone, the line under the button).
-* **Series:** a season's download button chooses which episodes the device keeps as you watch: Nothing, the Next one or few, or All. The details line says what's chosen.
+* **Series:** a season's download button chooses which episodes the device keeps as you watch: Nothing, the Next one or few, or All. The details line says what's chosen. In its list of episodes, each one here has a blue arrow, and one coming a ring, filling as it downloads (empty while it waits its turn).
 * **Where:** on a Mac, `~/Movies/Cinematheque`, unless Settings › Downloads says otherwise; on an iPhone or iPad, inside the app, left out of backups, as each comes again from its source.
 * **Space:** each choice gives its size and the space available for downloads: what's free, less what Cinematheque always leaves free (20 GB on a Mac, 2 GB on an iPhone or iPad). It's orange when a choice wouldn't fit; on an iPhone, it says what it needs and what's available.
 * **While something streams,** downloads wait, so as not to slow it.

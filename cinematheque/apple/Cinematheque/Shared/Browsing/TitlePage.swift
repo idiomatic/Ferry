@@ -185,9 +185,11 @@ struct TitlePage: View {
         }
         #else
         HStack { play }.controlSize(.large)
-        HStack(spacing: 20) {
-            QualityPicker(detail: detail, items: items, chosen: $quality)
-            Spacer()
+        // The quality on one line, whole, the marks their own size: side by
+        // side where they fit, else the marks on a line under it, so neither
+        // is squeezed into what follows.
+        let picker = QualityPicker(detail: detail, items: items, chosen: $quality).fixedSize()
+        let trailing = HStack(spacing: 20) {
             marks
             Group {
                 if let season, tile.isSeries {
@@ -197,6 +199,18 @@ struct TitlePage: View {
                 }
             }
             .labelStyle(.iconOnly)
+        }
+        .fixedSize()
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 20) {
+                picker
+                Spacer()
+                trailing
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                picker
+                trailing
+            }
         }
         DownloadLine(detail: detail, items: items, season: tile.isSeries ? season : nil, movieSize: movieSize, seasonSizes: seasonSizes)
         #endif
@@ -211,11 +225,13 @@ struct TitlePage: View {
                 Button {
                     playing = Playback.request(detail, item: item, quality: detail.quality(for: episodes ? items : [item], chosen: quality))
                 } label: {
-                    ItemLine(item: item, name: episodes ? nil : item.label, widest: items.widestRuntime)
-                        #if os(iOS)
+                    #if os(iOS)
+                    ItemLine(item: item, name: episodes ? nil : item.label, widest: items.widestRuntime, key: "\(detail.key)/\(item.key)")
                         .padding(.vertical, 10)
                         .contentShape(.rect)
-                        #endif
+                    #else
+                    ItemLine(item: item, name: episodes ? nil : item.label, widest: items.widestRuntime)
+                    #endif
                 }
                 #if os(iOS)
                 .buttonStyle(.plain)

@@ -71,6 +71,29 @@ private struct DownloadRow: View {
     }
 }
 
+/// An episode's or version's mark on its page, before its runtime, as
+/// Music marks a song downloaded: the Mac's downloaded mark; a ring filling
+/// as it comes, empty (still, not spinning) while it waits its turn; nothing
+/// if it isn't asked for. As large as the mark, so nothing moves as it comes.
+struct ItemDownloadMark: View {
+    let key: String
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        if library.isDownloaded(key) {
+            DownloadedMark()
+        } else if library.isRequested(key) {
+            let coming = library.downloads?.fetching?.item == key
+            let progress = library.downloadProgress(key)
+            Image(systemName: "arrow.down.circle.fill")
+                .hidden()
+                .overlay { DownloadRing(progress: coming ? progress : 0) }
+                .accessibilityElement()
+                .accessibilityLabel(coming ? "Downloading, \(progress.formatted(.percent.precision(.fractionLength(0))))" : "Waiting to download")
+        }
+    }
+}
+
 /// Leaving Now (FreightKit's), atop the Downloaded shelf and Settings ›
 /// Downloads: the screen kept on until what's asked for is here, saying what
 /// it waits on.
