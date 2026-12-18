@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: on the Mac, a shelf's scroller's thumb shrank and slid as it was first scrolled, its rows' heights guessed at less than half their own until laid out; every row is one height now, 55 points, which the list guesses too.
 * A [guide](docs/guide.md), new: setting up, adding audiobooks and naming their files, listening, transcripts, finding chapters, lists, downloading, sharing with others, keyboard shortcuts, and troubleshooting; and the Mac app has a Help menu, each item a section of it in the browser (as released, for a release), then Release Notes and Report an Issue….
 * The README's screenshots show the apps as they are now (the Mac's library and player windows, the iPhone's, and the hero), retaken by [tools/screenshots.sh](tools/screenshots.sh).
 * Fixed: `book show`, `book list`, `probe`, and `crawl` wrote a book's, track's, or chapter's name, a path, or a URL with its newlines and tabs as they were, so a tag could forge a line; each stays on its line now, its newlines shown as `\n` and tabs as `\t`, control characters as `?` as before.

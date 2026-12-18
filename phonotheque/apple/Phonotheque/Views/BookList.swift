@@ -25,6 +25,12 @@ struct BookList: View {
 
     private var books: [Book] { Self.books(model.books, shelf: shelf, list: list, search: search) }
 
+    #if os(macOS)
+    /// A row's height on the Mac: a two-line name's, or one beside a
+    /// progress bar (its cover's alone, 48; measured in a VM).
+    static let rowHeight: CGFloat = 55
+    #endif
+
     /// The books a shelf or list shows, as searched, in its order.
     static func books(_ books: [Book], shelf: Shelf, list: UserList?, search: String) -> [Book] {
         let all = books.filter {
@@ -74,6 +80,13 @@ struct BookList: View {
         // measured the new rows ("reentrant operation in its NSTableView
         // delegate", whatever their heights; measured in a VM).
         .id(list?.id ?? shelf.rawValue)
+        #if os(macOS)
+        // Every row at least as tall as the tallest most are (a two-line
+        // name, or a progress bar), which the table takes, too, for rows
+        // it hasn't laid out yet (24 points, else), so its scroller's
+        // thumb holds its size and place as they're laid out.
+        .environment(\.defaultMinListRowHeight, Self.rowHeight)
+        #endif
         .confirmingDeletingDownload($deleting, model)
         .overlay {
             if model.opening {
