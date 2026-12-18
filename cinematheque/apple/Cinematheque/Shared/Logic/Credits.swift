@@ -12,9 +12,9 @@ nonisolated struct Credit: Identifiable, Hashable {
     /// What a search finds each name's titles with: the name itself, or
     /// a track's term (`Track.term`); none for a track that says nothing.
     var terms: [String?] = []
-    /// What follows each name, quieter (a series' ", 12 episodes"); none
+    /// Each name's episodes, in a column after it (a series' crew's); none
     /// for a movie's.
-    var notes: [String] = []
+    var counts: [Int] = []
     var id: String { field }
 
     private static let roles: [(field: String, one: String, more: String)] = [

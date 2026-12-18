@@ -34,7 +34,7 @@ nonisolated struct SeriesSummary: Hashable {
     /// "S2 E5", "S4 E11–12", "Season 3", then "and 4 more"; none without
     /// gaps.
     let gaps: [String]
-    /// Starring, then Directors and Writers, each name's episodes noted.
+    /// Starring, then Directors and Writers, each name's episodes counted.
     let castAndCrew: [Credit]
 
     init(firstYear: Int?, lastYear: Int?, seasons: Int, specials: Int, episodes: Int, typicalMs: Int, totalMs: Int,
@@ -77,8 +77,14 @@ nonisolated struct SeriesSummary: Hashable {
         guard !list.isEmpty else { return nil }
         let names = list.map(\.name)
         return Credit(field: field, names: names, label: list.count == 1 ? one : more, terms: names,
-                      notes: noted ? list.map { ", " + count($0.episodes, "episode") } : [])
+                      counts: noted ? list.map(\.episodes) : [])
     }
+
+    /// Over a credit's counts, the unit they're in, said once.
+    static let countsHeading = "Episodes"
+
+    /// A credit's count, as it's read aloud and its help says it.
+    static func episodes(_ n: Int) -> String { count(n, "episode") }
 
     /// "3", or with its noun, "1 special", "3 specials".
     private static func count(_ n: Int, _ noun: String? = nil) -> String {

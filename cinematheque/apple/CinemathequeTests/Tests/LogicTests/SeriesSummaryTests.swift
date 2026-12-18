@@ -38,9 +38,10 @@ private func rows(_ s: SeriesSummary) -> [String] { s.information.map { "\($0.la
 @Test func castAndCrew() {
     let s = summary(starring: [.init(name: "Steve Carell", episodes: 188)], directors: [.init(name: "Ken Kwapis", episodes: 12), .init(name: "Paul Feig", episodes: 1)])
     #expect(s.castAndCrew.map(\.label) == ["Starring", "Directors"])
-    #expect(s.castAndCrew[0].notes.isEmpty)
+    #expect(s.castAndCrew[0].counts.isEmpty)
     #expect(s.castAndCrew[1].names == ["Ken Kwapis", "Paul Feig"])
     #expect(s.castAndCrew[1].terms == ["Ken Kwapis", "Paul Feig"])
-    #expect(s.castAndCrew[1].notes == [", 12 episodes", ", 1 episode"])
+    #expect(s.castAndCrew[1].counts == [12, 1])
+    #expect([12, 1].map(SeriesSummary.episodes) == ["12 episodes", "1 episode"])
     #expect(summary(directors: [.init(name: "Ken Kwapis", episodes: 3)]).castAndCrew.map(\.label) == ["Director"])
 }

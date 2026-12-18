@@ -297,10 +297,12 @@ struct SeriesInspectorView: View {
 /// tracks, as the TV app's Information lists them: each role's label in
 /// secondary text (none if empty), then its names (or tracks), every one,
 /// a line each, labels and names on one leading edge, so a name has the
-/// inspector's whole width, cut short with "…" only if wider, then its
-/// note (", 12 episodes"), cut first; each name a link searching for it
-/// (`SearchLink`). Under a `heading`, as a series' blocks are; nothing for
-/// a role it doesn't name.
+/// inspector's whole width, cut short with "…" only if wider; each name a
+/// link searching for it (`SearchLink`). A series' crew's episodes are a
+/// column at the trailing edge, as a Finder list's Size: bare numbers,
+/// whole, its unit named once at the label's line's end, each read aloud
+/// with the name ("Ken Okada, 107 episodes"). Under a `heading`, as a
+/// series' blocks are; nothing for a role it doesn't name.
 private struct CreditRows: View {
     let credits: [Credit]
     var heading: String?
@@ -313,24 +315,32 @@ private struct CreditRows: View {
                     ForEach(credits) { credit in
                         VStack(alignment: .leading, spacing: 2) {
                             if !credit.label.isEmpty {
-                                Text(credit.label)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.secondary)
+                                HStack {
+                                    Text(credit.label)
+                                    Spacer()
+                                    if !credit.counts.isEmpty { Text(SeriesSummary.countsHeading).fixedSize() }
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
                             }
                             ForEach(Array(credit.names.enumerated()), id: \.offset) { i, name in
-                                HStack(spacing: 0) {
-                                    Group {
-                                        if let term = credit.terms.indices.contains(i) ? credit.terms[i] : nil {
-                                            SearchLink(name, term: term)
-                                        } else {
-                                            OneLine(name).textSelection(.enabled)
-                                        }
+                                HStack(spacing: 8) {
+                                    if let term = credit.terms.indices.contains(i) ? credit.terms[i] : nil {
+                                        SearchLink(name, term: term)
+                                    } else {
+                                        OneLine(name).textSelection(.enabled)
                                     }
-                                    .layoutPriority(1)
-                                    if credit.notes.indices.contains(i) {
-                                        Text(credit.notes[i]).foregroundStyle(.secondary).lineLimit(1)
+                                    if let count = credit.counts.indices.contains(i) ? credit.counts[i] : nil {
+                                        Spacer(minLength: 0)
+                                        Text(count.formatted())
+                                            .monospacedDigit()
+                                            .foregroundStyle(.secondary)
+                                            .fixedSize()
+                                            .help(SeriesSummary.episodes(count))
+                                            .accessibilityLabel(SeriesSummary.episodes(count))
                                     }
                                 }
+                                .accessibilityElement(children: .combine)
                             }
                         }
                     }
