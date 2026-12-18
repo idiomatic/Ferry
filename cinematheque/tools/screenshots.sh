@@ -276,7 +276,7 @@ fi
 # Settings, each pane shot in its window, then all in their tabs' order
 # in a grid by grid.swift, 2 by 2, at most 2400 pixels wide; on a copy of
 # the mock library, its person and device named, its server named as a
-# NAS (bijou), a new device offering to pair (perihelion), wanting a
+# NAS (mediaunit), a new device offering to pair (perihelion), wanting a
 # season and two movies, which the app downloads from the VM's server as it opens. Each
 # tab clicked in the window's toolbar, at its center, measured in points
 # from the window's corner; Sources' first, as the window opens on People
@@ -291,10 +291,10 @@ if (( ${which[(Ie)settings]} )); then
     making="rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings; c='/tmp/cinematheque --data /tmp/m/settings'
         \$=c person set --name Avery > /dev/null; \$=c device set --name hal > /dev/null
         for t in t/s/worldhoppers/-/e/s01 t/m/the-last-gate-station/2019 t/m/quiet-orbit/2022; do \$=c download want \$t > /dev/null; done"
-    made="$app bijou $(print -r -- $making | shasum -a 256)"
+    made="$app mediaunit $(print -r -- $making | shasum -a 256)"
     if vm_lacks settings $made; then
         guest $making
-        nas bijou /tmp/cinematheque /tmp/m/settings
+        nas mediaunit /tmp/cinematheque /tmp/m/settings
         vm_mark settings $made
     fi
     typeset -A tabs=(
