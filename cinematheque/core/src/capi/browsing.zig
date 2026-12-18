@@ -117,7 +117,46 @@ fn title(lib: *Library, arena: std.mem.Allocator, out: *c.cq_title_detail, key: 
         .item_count = items.len,
         .seasons = t.seasons.ptr,
         .season_count = t.seasons.len,
+        .summary = if (t.summary) |sm| try summaryOf(arena, sm) else null,
     };
+}
+
+fn summaryOf(arena: std.mem.Allocator, s: views.Summary) !*const c.cq_series_summary {
+    const sizes = try arena.alloc(c.cq_quality_size, s.sizes.len);
+    for (s.sizes, sizes) |q, *o| o.* = .{ .label = try z(arena, q.label), .short_name = try z(arena, q.short), .height = int(q.height), .size = q.size, .episodes = q.episodes };
+    const gaps = try arena.alloc(c.cq_gap, s.gaps.len);
+    for (s.gaps, gaps) |g, *o| o.* = .{ .season = g.season, .first = int(g.first), .last = int(g.last) };
+    const starring = try creditedOf(arena, s.starring);
+    const directors = try creditedOf(arena, s.directors);
+    const writers = try creditedOf(arena, s.writers);
+    const out = try arena.create(c.cq_series_summary);
+    out.* = .{
+        .first_year = int(s.first_year),
+        .last_year = int(s.last_year),
+        .seasons = s.seasons,
+        .specials = s.specials,
+        .episodes = s.episodes,
+        .typical_ms = s.typical_ms,
+        .total_ms = s.total_ms,
+        .sizes = sizes.ptr,
+        .size_count = sizes.len,
+        .gaps = gaps.ptr,
+        .gap_count = gaps.len,
+        .more_gaps = s.more_gaps,
+        .starring = starring.ptr,
+        .starring_count = starring.len,
+        .directors = directors.ptr,
+        .director_count = directors.len,
+        .writers = writers.ptr,
+        .writer_count = writers.len,
+    };
+    return out;
+}
+
+fn creditedOf(arena: std.mem.Allocator, list: []const views.Credited) ![]c.cq_credited {
+    const out = try arena.alloc(c.cq_credited, list.len);
+    for (list, out) |n, *o| o.* = .{ .name = try z(arena, n.name), .episodes = n.episodes };
+    return out;
 }
 
 const z = capi.z;

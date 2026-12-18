@@ -113,6 +113,17 @@ A **title** (`cq_title_detail`): `key`, `name`, `year`, `fields` (`cq_field`s: `
 | `after` | The key of the item that plays on after it: its season's next episode, else the next season's first; NULL after the series' last, a special, or a movie's |
 | `qualities` | `cq_quality`s: `label` as keyed, `name` as named, `short_name` ("4K HDR"), `height` in lines or -1; `copies`, `cq_copy`s (`url`, `size`, `mtime`, `source`, `unavailable`) |
 
+A series' `summary` (`cq_series_summary`, NULL for a movie; [its rules](../README.md#library)):
+
+| Field | |
+|---|---|
+| `first_year`, `last_year` | The years its seasons span, -1 if none says |
+| `seasons`, `specials`, `episodes` | Numbered seasons held; specials; episodes, specials aside |
+| `typical_ms`, `total_ms` | Its episodes' median length, and all of theirs, an unknown one counted at the median; 0 if none's known |
+| `sizes` | `cq_quality_size`s, highest resolution first: `label`, `short_name`, `height` (-1), `size` in bytes, `episodes` holding it |
+| `gaps`, `more_gaps` | `cq_gap`s, the first 10 episodes missing by number (`season`, `first`, `last`; -1 and -1, the whole season), and how many more |
+| `starring`, `directors`, `writers` | `cq_credited`s (`name`, `episodes`), most credited first |
+
 ## Copy racing
 
 | Function | |

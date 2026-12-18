@@ -243,7 +243,7 @@ struct Browser: View {
             if let id = Launch.selection {
                 selection = id
                 // On the shelf it's on, whatever was shown last.
-                shelf = id.contains("#") ? .series : .movies
+                shelf = id.hasPrefix("t/s/") ? .series : .movies
             }
         }
         #endif

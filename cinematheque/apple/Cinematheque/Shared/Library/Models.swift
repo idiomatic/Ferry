@@ -263,6 +263,8 @@ nonisolated struct TitleDetail: Equatable {
     /// By field: `art`, `art:s01`...
     let covers: [String: Cover]
     let items: [Item]
+    /// A series' whole; nil for a movie.
+    let seriesSummary: SeriesSummary?
     private let digest: Int
 
     static func == (a: TitleDetail, b: TitleDetail) -> Bool { a.digest == b.digest && a.key == b.key }
@@ -276,13 +278,32 @@ nonisolated struct TitleDetail: Equatable {
         for i in 0..<t.cover_count { covers[String(cString: t.covers[i].field)] = Cover(t.covers[i].cover) }
         self.covers = covers
         items = (0..<t.item_count).map { Item(t.items[$0]) }
+        seriesSummary = t.summary.map { SeriesSummary($0.pointee) }
         var h = Hasher()
         h.combine(name)
         h.combine(year)
         h.combine(fields)
         h.combine(covers)
         h.combine(items)
+        h.combine(seriesSummary)
         digest = h.finalize()
+    }
+}
+
+extension SeriesSummary {
+    nonisolated init(_ s: cq_series_summary) {
+        let credited = { (list: UnsafePointer<cq_credited>?, count: Int) in
+            (0..<count).map { Credited(name: String(cString: list![$0].name), episodes: Int(list![$0].episodes)) }
+        }
+        self.init(firstYear: optional(s.first_year), lastYear: optional(s.last_year), seasons: Int(s.seasons), specials: Int(s.specials),
+                  episodes: Int(s.episodes), typicalMs: Int(s.typical_ms), totalMs: Int(s.total_ms),
+                  sizes: (0..<s.size_count).map { i in
+                      let q = s.sizes[i]
+                      return Size(label: String(cString: q.label), short: String(cString: q.short_name), size: Int64(q.size), episodes: Int(q.episodes))
+                  },
+                  gaps: (0..<s.gap_count).map { Gap(season: Int(s.gaps[$0].season), first: optional(s.gaps[$0].first), last: optional(s.gaps[$0].last)) },
+                  moreGaps: s.more_gaps, starring: credited(s.starring, s.starring_count),
+                  directors: credited(s.directors, s.director_count), writers: credited(s.writers, s.writer_count))
     }
 }
 

@@ -4,7 +4,7 @@ import Foundation
 /// a line), labeled as the TV app's and Music's info label theirs. Only
 /// the Mac shows them, so the rule of which it shows is here, not the
 /// core's; tested apart (CinemathequeTests).
-nonisolated struct Credit: Identifiable, Equatable {
+nonisolated struct Credit: Identifiable, Hashable {
     let field: String
     let names: [String]
     /// "Director" for one, "Directors" for more; "Cast" either way.
@@ -12,6 +12,9 @@ nonisolated struct Credit: Identifiable, Equatable {
     /// What a search finds each name's titles with: the name itself, or
     /// a track's term (`Track.term`); none for a track that says nothing.
     var terms: [String?] = []
+    /// What follows each name, quieter (a series' ", 12 episodes"); none
+    /// for a movie's.
+    var notes: [String] = []
     var id: String { field }
 
     private static let roles: [(field: String, one: String, more: String)] = [

@@ -66,6 +66,7 @@ test {
     _ = views;
     _ = json;
     _ = @import("views/order.zig");
+    _ = @import("views/series.zig");
     _ = keep;
     _ = @import("keep/keep_tests.zig");
 }

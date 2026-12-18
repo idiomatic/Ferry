@@ -11,6 +11,9 @@ const order = @import("order.zig");
 const tiles_ = @import("tiles.zig");
 const sources_ = @import("freight").sources;
 const titles = @import("../video/titles.zig");
+const series = @import("series.zig");
+pub const Summary = series.Summary;
+pub const Credited = series.Credited;
 const height = video.height;
 /// Freight over a collection, as Cinematheque gives it.
 const freightOf = @import("../app/app.zig").freight;
@@ -153,6 +156,8 @@ pub const Title = struct {
     items: []const ItemJson,
     /// A series' seasons, in order, specials (0) last.
     seasons: []const u16,
+    /// A series' whole (`series.Summary`); null for a movie.
+    summary: ?series.Summary = null,
 };
 
 pub const UnavailableJson = struct { dir: []const u8, since: u64 };
@@ -332,6 +337,7 @@ pub fn title(db: *Db, arena: std.mem.Allocator, key: []const u8) !Title {
         .covers = .{ .map = covers },
         .items = items,
         .seasons = seasons,
+        .summary = if (std.mem.startsWith(u8, d.key, "t/s/")) try series.of(arena, items, fields, d.year) else null,
     };
 }
 
@@ -354,7 +360,7 @@ fn episodeCode(key: []const u8) ?Code {
 const months = [_][]const u8{ "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
 
 /// An item's key without its part: `e/s03e17/p/1` as `e/s03e17`.
-fn wholeKey(key: []const u8) []const u8 {
+pub fn wholeKey(key: []const u8) []const u8 {
     return key[0 .. std.mem.indexOf(u8, key, "/p/") orelse key.len];
 }
 

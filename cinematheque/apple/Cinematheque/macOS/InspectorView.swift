@@ -281,6 +281,7 @@ struct SeriesInspectorView: View {
                         Divider()
                     }
                 }
+                if let summary = detail?.seriesSummary { SeriesSummaryRows(summary: summary) }
             }
             .padding(16)
         }
@@ -294,26 +295,42 @@ struct SeriesInspectorView: View {
 
 /// A movie's credits under its description, then its audio and subtitle
 /// tracks, as the TV app's Information lists them: each role's label in
-/// secondary text, then its names (or tracks), every one, a line each,
-/// labels and names on one leading edge, so a name has the inspector's
-/// whole width, cut short with "…" only if wider; each name a link
-/// searching for it (`SearchLink`). Nothing for a role it doesn't name.
+/// secondary text (none if empty), then its names (or tracks), every one,
+/// a line each, labels and names on one leading edge, so a name has the
+/// inspector's whole width, cut short with "…" only if wider, then its
+/// note (", 12 episodes"), cut first; each name a link searching for it
+/// (`SearchLink`). Under a `heading`, as a series' blocks are; nothing for
+/// a role it doesn't name.
 private struct CreditRows: View {
     let credits: [Credit]
+    var heading: String?
 
     var body: some View {
         if !credits.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(credits) { credit in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(credit.label)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        ForEach(Array(credit.names.enumerated()), id: \.offset) { i, name in
-                            if let term = credit.terms.indices.contains(i) ? credit.terms[i] : nil {
-                                SearchLink(name, term: term)
-                            } else {
-                                OneLine(name).textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 6) {
+                if let heading { Text(heading).font(.headline) }
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(credits) { credit in
+                        VStack(alignment: .leading, spacing: 2) {
+                            if !credit.label.isEmpty {
+                                Text(credit.label)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            ForEach(Array(credit.names.enumerated()), id: \.offset) { i, name in
+                                HStack(spacing: 0) {
+                                    Group {
+                                        if let term = credit.terms.indices.contains(i) ? credit.terms[i] : nil {
+                                            SearchLink(name, term: term)
+                                        } else {
+                                            OneLine(name).textSelection(.enabled)
+                                        }
+                                    }
+                                    .layoutPriority(1)
+                                    if credit.notes.indices.contains(i) {
+                                        Text(credit.notes[i]).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
                             }
                         }
                     }
@@ -321,6 +338,42 @@ private struct CreditRows: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+/// A series' whole below its seasons, as the TV app's show page ends:
+/// Information; its size in each quality; Gaps, episodes missing by
+/// number, if any; and Cast & Crew (`SeriesSummary`, worded as it's read).
+private struct SeriesSummaryRows: View {
+    let summary: SeriesSummary
+
+    var body: some View {
+        CreditRows(credits: summary.information, heading: "Information")
+        if !summary.sizes.isEmpty {
+            // One unit and precision down the column, named in its heading,
+            // so sizes line up on the decimal point; a quality some episodes
+            // lack says how many hold it.
+            let column = ByteColumn(largest: summary.sizes.map(\.size).max() ?? 0)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(column.heading).font(.headline)
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 2) {
+                    ForEach(summary.sizes, id: \.label) { size in
+                        GridRow {
+                            OneLine(size.short).foregroundStyle(.secondary)
+                            Text(column.shown(size.size)).monospacedDigit().fixedSize().gridColumnAlignment(.trailing)
+                            Text(size.episodes < summary.held ? "\(size.episodes) of \(summary.held)" : "")
+                                .foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                        }
+                        .help(size.episodes < summary.held ? "\(size.short): \(size.episodes) of \(summary.held) episodes" : size.short)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if !summary.gaps.isEmpty {
+            CreditRows(credits: [Credit(field: "gaps", names: summary.gaps, label: "")], heading: "Gaps")
+        }
+        CreditRows(credits: summary.castAndCrew, heading: "Cast & Crew")
     }
 }
 
