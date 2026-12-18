@@ -19,9 +19,18 @@ struct BookList: View {
     var showList: (String) -> Void = { _ in }
     /// A book to scroll to, by its key, once its row's there; then nil.
     @Binding var scrollingTo: String?
+    /// What has the window's keys, the list's `.books(shown)` (the Mac's).
+    var pane: FocusState<Pane?>.Binding
     /// A coming book whose download, an only copy in part, is asked to be
     /// stopped, deleting what's here.
     @State private var deleting: Book?
+    #if os(macOS)
+    /// Whether the window's key.
+    @Environment(\.controlActiveState) private var activeState
+    #endif
+
+    /// The shelf or list shown.
+    private var shown: SidebarItem { list.map { .list($0.id) } ?? .shelf(shelf) }
 
     private var books: [Book] { Self.books(model.books, shelf: shelf, list: list, search: search) }
 
@@ -75,12 +84,31 @@ struct BookList: View {
                 rows(books)
             }
         }
+        #if os(macOS)
+        // The keys (↑ and ↓ moving through the books) each list's as it
+        // comes (the window opening, a shelf or list chosen, by a click as
+        // Finder's and Music's sidebars leave them with what they show),
+        // unless the sidebar's keys chose it, once it's in the window (a
+        // task); within its identity (below), so each new one takes them.
+        .focused(pane, equals: .books(shown))
+        .task { if pane.wrappedValue != .sidebar { pane.wrappedValue = .books(shown) } }
+        #endif
         // A list of its own for each shelf or list, as switching between
         // them changed one in place, AppKit's table resizing itself as it
         // measured the new rows ("reentrant operation in its NSTableView
         // delegate", whatever their heights; measured in a VM).
-        .id(list?.id ?? shelf.rawValue)
+        .id(shown)
         #if os(macOS)
+        // And a turn later, as a write in the update that let them go is
+        // lost: as the window becomes key with nothing focused (opened
+        // behind the player, brought forward by Reveal), and as the list
+        // it replaced lets them go (Reveal's).
+        .onChange(of: activeState) { _, now in
+            if now == .key, pane.wrappedValue == nil { Task { pane.wrappedValue = .books(shown) } }
+        }
+        .onChange(of: pane.wrappedValue) { old, new in
+            if new == nil, case .books(let other)? = old, other != shown { Task { pane.wrappedValue = .books(shown) } }
+        }
         // Every row at least as tall as the tallest most are (a two-line
         // name, or a progress bar), which the table takes, too, for rows
         // it hasn't laid out yet (24 points, else), so its scroller's

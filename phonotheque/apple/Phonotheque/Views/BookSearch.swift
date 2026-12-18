@@ -11,11 +11,13 @@ import AppKit
 #endif
 
 extension View {
-    /// The books' search, `text`, beside the list showing them.
-    func bookSearch(_ text: Binding<String>) -> some View {
+    /// The books' search, `text`, beside the list showing them; the Mac's
+    /// field, focused, `focus`'s `.search`.
+    func bookSearch(_ text: Binding<String>, focus: FocusState<Pane?>.Binding) -> some View {
         #if os(macOS)
         safeAreaInset(edge: .top, spacing: 0) {
             SearchField(text: text, prompt: "Search")
+                .focused(focus, equals: .search)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(.bar)

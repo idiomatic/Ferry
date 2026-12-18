@@ -8,6 +8,15 @@ import AppKit
 import FerryKit
 #endif
 
+/// What has the library window's keys (the Mac's): the sidebar (a list's
+/// name field in it too), the books' list showing a shelf or list (each
+/// list its own, so a new one takes them from the old), or the search.
+enum Pane: Hashable {
+    case sidebar
+    case books(SidebarItem)
+    case search
+}
+
 struct ContentView: View {
     @Environment(Model.self) private var model
     /// The shelf or list shown, as last shown, across launches (a list by
@@ -21,6 +30,8 @@ struct ContentView: View {
     /// the iPhone, nothing once Back leaves it, so choosing it again pushes
     /// it again (a selection kept would be no change, pushing nothing).
     @State private var picked: SidebarItem?
+    /// What has the window's keys (the Mac's).
+    @FocusState private var pane: Pane?
     #if os(iOS)
     @State private var settings = false
     #endif
@@ -130,7 +141,7 @@ struct ContentView: View {
     }
 
     private var sidebar: some View {
-        Sidebar(selection: Binding(get: { sidebarSelection }, set: { show($0) }))
+        Sidebar(selection: Binding(get: { sidebarSelection }, set: { show($0) }), pane: $pane)
         .navigationSplitViewColumnWidth(min: 160, ideal: 200)
         #if os(iOS)
         .navigationTitle("Phonotheque")
@@ -145,8 +156,8 @@ struct ContentView: View {
     }
 
     private var bookList: some View {
-        BookList(shelf: shelf, list: shownList, search: search, selection: Binding(get: { model.selected }, set: { model.selected = $0 }), showList: { show(.list($0)) }, scrollingTo: $scrollingTo)
-            .bookSearch($search)
+        BookList(shelf: shelf, list: shownList, search: search, selection: Binding(get: { model.selected }, set: { model.selected = $0 }), showList: { show(.list($0)) }, scrollingTo: $scrollingTo, pane: $pane)
+            .bookSearch($search, focus: $pane)
             .navigationSplitViewColumnWidth(min: 280, ideal: 340)
     }
 

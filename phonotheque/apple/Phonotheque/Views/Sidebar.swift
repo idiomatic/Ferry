@@ -19,6 +19,8 @@ enum SidebarItem: Hashable {
 struct Sidebar: View {
     @Environment(Model.self) private var model
     @Binding var selection: SidebarItem?
+    /// What has the window's keys, the sidebar's `.sidebar` (the Mac's).
+    var pane: FocusState<Pane?>.Binding
     /// The list being named, or renamed (its ID; `""` a new one), in place.
     @State private var naming: String?
     @State private var name = ""
@@ -64,6 +66,7 @@ struct Sidebar: View {
             }
         }
         #if os(macOS)
+        .focused(pane, equals: .sidebar)
         // File › New List, the library's window opened for it.
         .onChange(of: model.newListAsked, initial: true) { _, asked in
             guard asked else { return }
