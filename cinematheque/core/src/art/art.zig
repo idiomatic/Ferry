@@ -756,21 +756,17 @@ fn appendInfo(arena: std.mem.Allocator, writes: *std.ArrayList(Write), t: Target
         }
     };
     const out: Out = .{ .arena = arena, .writes = writes };
-    const read = struct {
-        fn all(i: mp4.Info, text: mp4.Info.Text) bool {
-            return !i.unreadable.contains(text);
-        }
-    }.all;
+    const read = info.unreadable.complement();
     const own_title = !t.is_episode;
-    try out.put(t.title_key, "genre", info.genre, own_title and read(info, .genre));
-    try out.put(t.title_key, "network", info.network, own_title and read(info, .network));
-    try out.put(t.title_key, "rating", info.rating, own_title and read(info, .rating));
+    try out.put(t.title_key, "genre", info.genre, own_title and read.contains(.genre));
+    try out.put(t.title_key, "network", info.network, own_title and read.contains(.network));
+    try out.put(t.title_key, "rating", info.rating, own_title and read.contains(.rating));
     // Who made it and is in it: a movie's, or an episode's own.
     const credited = if (t.is_episode) t.item_key else t.title_key;
-    try out.put(credited, "artist", info.artist, read(info, .artist));
+    try out.put(credited, "artist", info.artist, read.contains(.artist));
     inline for (comptime std.enums.values(mp4.Role)) |role| {
         const names = info.credits.names.get(role);
-        try out.put(credited, @tagName(role), if (names.len > 0) names else null, read(info, .credits));
+        try out.put(credited, @tagName(role), if (names.len > 0) names else null, read.contains(.credits));
     }
     // Its tracks, on what's credited: a movie's, or an episode's own.
     inline for (comptime std.enums.values(mp4.TrackKind)) |kind| {
@@ -778,17 +774,17 @@ fn appendInfo(arena: std.mem.Allocator, writes: *std.ArrayList(Write), t: Target
         try out.put(credited, @tagName(kind), if (lines.len > 0) lines else null, true);
     }
     // What the title sorts as: a show's, from an episode; a movie's own.
-    try out.put(t.title_key, "sort", if (t.is_episode) info.sort_show else info.sort_name, own_title and read(info, .sort_name));
+    try out.put(t.title_key, "sort", if (t.is_episode) info.sort_show else info.sort_name, own_title and read.contains(.sort_name));
     if (t.is_episode) {
         // Its season's release (`released:s01`), as its first episode's,
         // for search's years.
         if (std.mem.startsWith(u8, t.field, "art:"))
-            try out.put(t.title_key, try std.fmt.allocPrint(arena, "released{s}", .{t.field[3..]}), info.released, read(info, .released));
-        try out.put(t.item_key, "title", info.title, read(info, .title) and std.mem.indexOf(u8, t.item_key, "/e/s00-") == null);
-        try out.put(t.item_key, "description", info.description, read(info, .description));
+            try out.put(t.title_key, try std.fmt.allocPrint(arena, "released{s}", .{t.field[3..]}), info.released, read.contains(.released));
+        try out.put(t.item_key, "title", info.title, read.contains(.title) and std.mem.indexOf(u8, t.item_key, "/e/s00-") == null);
+        try out.put(t.item_key, "description", info.description, read.contains(.description));
     } else {
-        try out.put(t.title_key, "description", info.description, read(info, .description));
-        try out.put(t.title_key, "released", info.released, read(info, .released));
+        try out.put(t.title_key, "description", info.description, read.contains(.description));
+        try out.put(t.title_key, "released", info.released, read.contains(.released));
     }
     try out.put(t.item_key, "duration", if (info.duration_ms) |d| try std.fmt.allocPrint(arena, "{d}", .{d}) else null, true);
 }

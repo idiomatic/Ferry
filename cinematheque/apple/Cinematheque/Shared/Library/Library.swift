@@ -212,10 +212,7 @@ final class Library {
         // Problems were the library's, or setup's: a library gained or left
         // starts afresh.
         if hasLibrary != had, status != nil {
-            problem = nil
-            problemHelp = nil
-            problemFile = nil
-            problemKind = nil
+            clearProblem()
             said = nil
             dirty = true
             readRefreshed()
@@ -599,9 +596,7 @@ final class Library {
         Platform.forget()
         servingPort = nil
         refreshedAtLaunch = false
-        problem = nil
-        problemHelp = nil
-        problemFile = nil
+        clearProblem()
         said = nil
         refreshed = nil
         // Nothing of the old library stays: not what was read, served, or
@@ -760,11 +755,15 @@ final class Library {
             problemFile = file
             problemKind = kind
         } else if problemKind == kind {
-            problem = nil
-            problemHelp = nil
-            problemFile = nil
-            problemKind = nil
+            clearProblem()
         }
+    }
+
+    private func clearProblem() {
+        problem = nil
+        problemHelp = nil
+        problemFile = nil
+        problemKind = nil
     }
 
     /// Runs a long operation off the main thread, unless another runs or

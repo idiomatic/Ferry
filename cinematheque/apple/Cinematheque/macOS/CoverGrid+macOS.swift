@@ -632,7 +632,7 @@ struct CoverGrid: View {
     /// beside them: the library window's least widths are made of these, so
     /// at its least the grid's columns are whole, the inspector shown or not.
     nonisolated static func width(columns: Int) -> CGFloat {
-        2 * margin + CGFloat(columns) * (cell + gutter) - gutter
+        2 * margin + CGFloat(columns) * column - gutter
     }
 
     /// What each column adds to the grid's width.

@@ -512,23 +512,17 @@ extension Library {
     /// deleted, as nothing else brings it; a file in the way (`PathTaken`,
     /// of another size, which Freight won't replace, as it may be the
     /// person's own, or a download changed since) needs moving or deleting.
-    nonisolated static func downloadFailure(_ failure: Failure, name: String? = nil, path: String? = nil) -> (short: String, whole: String) {
-        if failure.error == FERRY_ERROR_NO_SUCH_KEY {
-            let said = "\(name.map { "“\($0)”" } ?? "A video you asked to download") has no copy left to download from: delete its download, or wait for its source to come back."
-            return (said, said)
-        }
-        guard let name else {
-            let said = "Downloading failed: \(reason(failure))."
-            return (said, said)
-        }
-        if failure.error == FERRY_ERROR_PATH_TAKEN, let path {
+    nonisolated static func downloadFailure(_ failure: Failure, name: String?, path: String?) -> (short: String, whole: String) {
+        if failure.error == FERRY_ERROR_PATH_TAKEN, let name, let path {
             let parts = path.split(separator: "/").map { shown(String($0)) }
             let file = parts.last ?? shown(path)
             let within = parts.count > 1 ? "in “\(parts.dropLast().joined(separator: "/"))” in the downloads folder" : "in the downloads folder"
             return ("Couldn't download “\(name)”: another file is in its place.",
                     "Couldn't download “\(name)”: a file of another size, “\(file)”, is already where it would go, \(within). Cinematheque won't replace it, in case it's yours: move or delete it, and Cinematheque downloads the video again.")
         }
-        let said = "Couldn't download “\(name)”: \(reason(failure))."
+        let said = failure.error == FERRY_ERROR_NO_SUCH_KEY
+            ? "\(name.map { "“\($0)”" } ?? "A video you asked to download") has no copy left to download from: delete its download, or wait for its source to come back."
+            : name.map { "Couldn't download “\($0)”: \(reason(failure))." } ?? "Downloading failed: \(reason(failure))."
         return (said, said)
     }
 
