@@ -12,7 +12,6 @@
 # the rest of a script fed to zsh on its standard input.
 tm() { $terrarium "$@" < /dev/null }
 guest() { tm exec $vm -- /bin/zsh -c $1 }
-shoot() { tm shot $vm > $1 }
 
 # What's in the VM: its ID (`vm`), and a sum a file copied in (`sums/`).
 vm_state=${KEEP_VM:-$tmp/vm}
@@ -215,14 +214,22 @@ place() {
 # whose names it shows.
 park() { tm move $vm $(( 20 * scale )),$(( 450 * scale )) > /dev/null }
 
+# Shoots the app's window (as `frontmost` last found it) into FILE,
+# cropped to it by `terrarium shot --crop`: `shoot FILE [OPTION...]`,
+# OPTION `shot`'s (`--now`).
+shoot() {
+    local b=(${=win})
+    tm shot $vm --crop $(( b[1] * scale )),$(( b[2] * scale )),$(( b[3] * scale )),$(( b[4] * scale )) "${@:2}" > $1
+}
+
 # Waits for the app's window (as `frontmost` last found it) to hold
-# still, then shoots the screen into FILE: recorded, cropped to the
-# window but for its trailing 20 points (where a scroll bar fades, for
-# seconds, after a scroll), for 1.5 seconds, and still if that took no
-# frame past its first (a still screen adds none), as a shot takes 1.5
-# seconds and a recording's start and stop half one; after some 20
-# seconds, shot as it is, with a warning. The shot's a `terrarium shot`,
-# not the recording's last frame, which is H.264's, lossy (some 37 dB).
+# still, then shoots it into FILE: recorded, cropped to the window but
+# for its trailing 20 points (where a scroll bar fades, for seconds,
+# after a scroll), for 1.5 seconds, and still if that took no frame past
+# its first (a still screen adds none), as a shot takes 1.5 seconds and a
+# recording's start and stop half one; after some 20 seconds, shot as it
+# is, with a warning. The shot's a `terrarium shot`, not the recording's
+# last frame, which is H.264's, lossy (some 37 dB).
 still() {
     local i frames
     frontmost
@@ -282,24 +289,21 @@ tinted() {
     return 1
 }
 
-# The window, now, cropped to OUT as `take` crops it: `glance OUT
-# RADIUS`, for a window that never holds still (a spinner's); its bounds
-# from `allow`'s listing. A shot of a screen that's moving takes some 5
-# seconds, as `terrarium shot` samples it up to 9 times, 0.3 seconds
-# apart, for two alike, then gives the last, so the rest of the window
-# has had that long to settle; a recording's frame would take a fifth of
-# a second, but it's lossy (H.264, 4:2:0, some 37 dB).
+# The window, now, into OUT as `take` makes it: `glance OUT RADIUS`, for
+# a window that never holds still (a spinner's); its bounds from
+# `allow`'s listing. Shot at once (`shot --now`), as a moving screen
+# never settles: `shot` alone would sample it for some 5 seconds.
 glance() {
     park
     allow
     frontmost
-    shoot $tmp/mac.png
-    $tmp/frame $tmp/mac.png $1 ${=win} $2 $scale
+    shoot $tmp/mac.png --now
+    $tmp/frame $tmp/mac.png $1 $2 $scale
     cp $1 $tmp/$1:t
 }
 
-# The window, once still and with no prompt up, cropped to OUT by
-# `frame`, its corners' radius RADIUS: `take OUT RADIUS`, the
+# The window, once still and with no prompt up, into OUT, its corners,
+# of radius RADIUS, made clear by `frame`: `take OUT RADIUS`, the
 # pointer parked; kept unsqueezed in $tmp too.
 take() {
     local i
@@ -310,6 +314,6 @@ take() {
         allow
         [[ -n $asked ]] || break
     done
-    $tmp/frame $tmp/mac.png $1 ${=win} $2 $scale
+    $tmp/frame $tmp/mac.png $1 $2 $scale
     cp $1 $tmp/$1:t
 }

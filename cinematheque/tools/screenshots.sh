@@ -311,8 +311,8 @@ if (( ${which[(Ie)settings]} )); then
         opened 2
         tab $tabs[sources] 57
         take $tmp/panes/sources.png 24
-        # Still looking: its spinner never holds still, so `glance`, whose
-        # shot of a moving screen is as it is some 5 seconds on.
+        # Still looking: its spinner never holds still, so `glance`, which
+        # shoots it at once.
         tab $tabs[people] 57
         glance $tmp/panes/people.png 24
         # Devices once perihelion's listed: still only once its row

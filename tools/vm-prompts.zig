@@ -1,8 +1,9 @@
-//! Raises, one at a time, each macOS privacy (TCC) prompt agents' VM checks
-//! meet, so a person answers them once in a VM saved as the agents' base
-//! layer (tools/README.md says how). Run in the guest by `terrarium exec`,
-//! it's terrarium-helper's child, so each prompt names terrarium-helper, as
-//! agents' own commands do.
+//! Raises, one at a time, the macOS privacy (TCC) prompts agents' VM checks
+//! meet that terrarium's `macos/privacy-prompts` tweak doesn't (Photos and
+//! the media library), so a person answers them once in a VM saved as the
+//! agents' base layer (tools/README.md says how). Run in the guest by
+//! `terrarium exec`, it's terrarium-helper's child, so each prompt names
+//! terrarium-helper, as agents' own commands do.
 //!
 //!   vm-prompts [--timeout SECONDS]
 //!   vm-prompts --help | --version
@@ -21,8 +22,9 @@ const Io = std.Io;
 const version = "0.1.0";
 const usage = "usage: vm-prompts [--timeout SECONDS]\n       vm-prompts --help | --version\n";
 const help =
-    \\Raises each macOS privacy prompt agents' VM checks meet, one at a time,
-    \\for a person to answer in the VM's window (tools/README.md).
+    \\Raises the macOS privacy prompts agents' VM checks meet that terrarium's
+    \\macos/privacy-prompts tweak doesn't (Photos, the media library), one at
+    \\a time, for a person to answer in the VM's window (tools/README.md).
     \\
     \\
 ++ usage ++
@@ -38,17 +40,11 @@ const help =
 
 /// Each prompt raised, in order.
 const Prompt = enum {
-    desktop,
-    documents,
-    downloads,
     photos,
     media_library,
 
     fn name(p: Prompt) []const u8 {
         return switch (p) {
-            .desktop => "Desktop",
-            .documents => "Documents",
-            .downloads => "Downloads",
             .photos => "Photos",
             .media_library => "Media library",
         };
@@ -57,9 +53,6 @@ const Prompt = enum {
     /// What the prompt says.
     fn says(p: Prompt) []const u8 {
         return switch (p) {
-            .desktop => "\"terrarium-helper\" would like to access files in your Desktop folder.",
-            .documents => "\"terrarium-helper\" would like to access files in your Documents folder.",
-            .downloads => "\"terrarium-helper\" would like to access files in your Downloads folder.",
             .photos => "Allow \"terrarium-helper\" to access your photo library?",
             .media_library => "Allow \"terrarium-helper\" to access your music, video activity, and media library in Apple Music?",
         };
@@ -69,22 +62,14 @@ const Prompt = enum {
     fn button(p: Prompt) []const u8 {
         return switch (p) {
             .photos => "Allow Full Access",
-            else => "Allow",
-        };
-    }
-
-    /// The folder whose listing raises it, from the home directory; null
-    /// for one a framework raises.
-    fn folder(p: Prompt) ?[]const u8 {
-        return switch (p) {
-            .desktop => "Desktop",
-            .documents => "Documents",
-            .downloads => "Downloads",
-            .photos => "Pictures/Photos Library.photoslibrary",
-            .media_library => null,
+            .media_library => "Allow",
         };
     }
 };
+
+/// The Photos library, from the home directory, whose listing raises
+/// Photos' prompt.
+const photos_library = "Pictures/Photos Library.photoslibrary";
 
 const Outcome = enum {
     granted,
@@ -220,10 +205,17 @@ fn wait(io: Io, duration: Io.Duration) Io.Cancelable!void {
 
 /// The access that raises `prompt`, blocking until it's answered.
 fn access(io: Io, home: []const u8, prompt: Prompt) Outcome {
-    const sub = prompt.folder() orelse return mediaLibrary();
+    return switch (prompt) {
+        .photos => photos(io, home),
+        .media_library => mediaLibrary(),
+    };
+}
+
+/// Listing the Photos library, what TCC asks about (opening it may not
+/// be).
+fn photos(io: Io, home: []const u8) Outcome {
     var path_buffer: [std.fs.max_path_bytes]u8 = undefined;
-    const path = std.fmt.bufPrint(&path_buffer, "{s}/{s}", .{ home, sub }) catch return .failed;
-    // Listing a folder is what TCC asks about (opening it may not be).
+    const path = std.fmt.bufPrint(&path_buffer, "{s}/{s}", .{ home, photos_library }) catch return .failed;
     var dir = Io.Dir.openDirAbsolute(io, path, .{ .iterate = true }) catch |err| return switch (err) {
         error.PermissionDenied => .denied,
         error.FileNotFound => .absent,

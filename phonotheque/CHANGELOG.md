@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* [tools/screenshots.sh](tools/screenshots.sh)'s Mac shots are cropped to the window by terrarium (`shot --crop`, which waits for the window alone to settle, not the whole screen), and Settings' People pane, its spinner never still, is shot at once (`shot --now`), not after some 5 seconds of sampling; its `settings` scene takes some 100 seconds to 62 in a kept VM, its montages unchanged.
 * Fixed: on the Mac, a shelf's scroller's thumb shrank and slid as it was first scrolled, its rows' heights guessed at less than half their own until laid out; every row is one height now, 55 points, which the list guesses too.
 * A [guide](docs/guide.md), new: setting up, adding audiobooks and naming their files, listening, transcripts, finding chapters, lists, downloading, sharing with others, keyboard shortcuts, and troubleshooting; and the Mac app has a Help menu, each item a section of it in the browser (as released, for a release), then Release Notes and Report an Issue….
 * The README's screenshots show the apps as they are now (the Mac's library and player windows, the iPhone's, and the hero), retaken by [tools/screenshots.sh](tools/screenshots.sh).
