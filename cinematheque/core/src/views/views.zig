@@ -158,6 +158,8 @@ pub const Title = struct {
     seasons: []const u16,
     /// A series' whole (`series.Summary`); null for a movie.
     summary: ?series.Summary = null,
+    /// Each of a series' `seasons`' own (`series.ofSeason`), in its order.
+    season_summaries: []const series.Summary = &.{},
 };
 
 pub const UnavailableJson = struct { dir: []const u8, since: u64 };
@@ -329,6 +331,9 @@ pub fn title(db: *Db, arena: std.mem.Allocator, key: []const u8) !Title {
             if (try coverJson(arena, bases, c, holders.items)) |cj| try covers.put(arena, k, cj);
         } else try fields.put(arena, k, v);
     }
+    const is_series = std.mem.startsWith(u8, d.key, "t/s/");
+    const season_summaries = try arena.alloc(series.Summary, if (is_series) seasons.len else 0);
+    for (season_summaries, seasons[0..season_summaries.len]) |*o, s| o.* = try series.ofSeason(arena, items, fields, d.year, s);
     return .{
         .key = d.key,
         .name = d.name,
@@ -337,7 +342,8 @@ pub fn title(db: *Db, arena: std.mem.Allocator, key: []const u8) !Title {
         .covers = .{ .map = covers },
         .items = items,
         .seasons = seasons,
-        .summary = if (std.mem.startsWith(u8, d.key, "t/s/")) try series.of(arena, items, fields, d.year) else null,
+        .summary = if (is_series) try series.of(arena, items, fields, d.year) else null,
+        .season_summaries = season_summaries,
     };
 }
 

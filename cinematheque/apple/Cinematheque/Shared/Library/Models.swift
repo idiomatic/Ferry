@@ -265,6 +265,8 @@ nonisolated struct TitleDetail: Equatable {
     let items: [Item]
     /// A series' whole; nil for a movie.
     let seriesSummary: SeriesSummary?
+    /// Each of a series' seasons' own, by its number.
+    let seasonSummaries: [Int: SeriesSummary]
     private let digest: Int
 
     static func == (a: TitleDetail, b: TitleDetail) -> Bool { a.digest == b.digest && a.key == b.key }
@@ -278,7 +280,10 @@ nonisolated struct TitleDetail: Equatable {
         for i in 0..<t.cover_count { covers[String(cString: t.covers[i].field)] = Cover(t.covers[i].cover) }
         self.covers = covers
         items = (0..<t.item_count).map { Item(t.items[$0]) }
-        seriesSummary = t.summary.map { SeriesSummary($0.pointee) }
+        seriesSummary = t.summary.map { SeriesSummary(.series, $0.pointee) }
+        seasonSummaries = Dictionary(uniqueKeysWithValues: (0..<(t.season_summaries == nil ? 0 : t.season_count)).map {
+            (Int(t.seasons[$0]), SeriesSummary(.season, t.season_summaries[$0]))
+        })
         var h = Hasher()
         h.combine(name)
         h.combine(year)
@@ -286,17 +291,19 @@ nonisolated struct TitleDetail: Equatable {
         h.combine(covers)
         h.combine(items)
         h.combine(seriesSummary)
+        h.combine(seasonSummaries)
         digest = h.finalize()
     }
 }
 
 extension SeriesSummary {
-    nonisolated init(_ s: cq_series_summary) {
+    nonisolated init(_ scope: Scope, _ s: cq_series_summary) {
         let credited = { (list: UnsafePointer<cq_credited>?, count: Int) in
             (0..<count).map { Credited(name: String(cString: list![$0].name), episodes: Int(list![$0].episodes)) }
         }
-        self.init(firstYear: optional(s.first_year), lastYear: optional(s.last_year), seasons: Int(s.seasons), specials: Int(s.specials),
+        self.init(scope, firstYear: optional(s.first_year), lastYear: optional(s.last_year), seasons: Int(s.seasons), specials: Int(s.specials),
                   episodes: Int(s.episodes), typicalMs: Int(s.typical_ms), totalMs: Int(s.total_ms),
+                  timed: Int(s.timed), credited: Int(s.credited),
                   sizes: (0..<s.size_count).map { i in
                       let q = s.sizes[i]
                       return Size(label: String(cString: q.label), short: String(cString: q.short_name), size: Int64(q.size), episodes: Int(q.episodes))

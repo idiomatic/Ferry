@@ -88,4 +88,4 @@ The prototypes the core grew from (on an Apple M2; retired after commit `436e5ea
 
 Later, on a Caddy server on a NAS over Wi-Fi, with a folder per quality and tens of thousands of files: a crawl took under a second with 32 workers, a second crawl with nothing changed about 1% of the first's requests, and a second device synced the library (about 100,000 operations) in under half a second.
 
-A series' summary ([series.zig](core/src/views/series.zig)) of 30 seasons of 50 episodes, each with credits and a length, takes about 1.5 ms (ReleaseSafe; 22 to 37 ms Debug) on the development Mac, with the title's detail, off the main thread.
+A series' summary ([series.zig](core/src/views/series.zig)) of 30 seasons of 50 episodes, each with credits and a length, takes about 1.5 ms (ReleaseSafe; 22 to 37 ms Debug) on the development Mac, and its 30 seasons' as long again (0.8 to 1.8 ms; 11 to 19 ms Debug), with the title's detail, off the main thread.

@@ -2,7 +2,8 @@
 //! Information and Cast & Crew: the years its seasons span, its counts,
 //! its running time, its size in each quality, the episodes its numbers
 //! skip, and who's credited most. Computed once with its detail (`title`),
-//! from the items that already holds, so no player counts them its own way.
+//! from the items that already holds, so no player counts them its own way;
+//! and each season's alike (`ofSeason`), as its own page ends.
 
 const std = @import("std");
 const views = @import("views.zig");
@@ -20,11 +21,15 @@ pub const Summary = struct {
     specials: u32,
     /// Episodes held, specials aside.
     episodes: u32,
-    /// Its episodes' (specials too) median length, and their lengths in
-    /// all, each unknown one counted at the median, in milliseconds; 0 if
-    /// none's known.
+    /// Its episodes' (specials too) median length, and the known ones'
+    /// in all, in milliseconds; 0 if none's known; and how many are
+    /// known (`timed`), as describing reads about one file a season.
     typical_ms: u64,
     total_ms: u64,
+    timed: u32,
+    /// Episodes (specials too) crediting anyone (cast, directors, or
+    /// writers), so a player says what its counts were counted from.
+    credited: u32,
     /// Its size in each quality, highest resolution first.
     sizes: []const QualitySize,
     /// Episodes missing by number, in order, the first `max_gaps`; how
@@ -54,8 +59,6 @@ pub const max_gaps = 10;
 /// Cast listed, and directors and writers each, at most.
 pub const max_starring = 10;
 pub const max_crew = 5;
-/// Episodes a name needs to be listed, unless the series has fewer.
-pub const least_episodes = 3;
 
 /// `items` in order (as `title` sorts them), and the series' `fields`.
 pub fn of(arena: std.mem.Allocator, items: []const ItemJson, fields: std.StringArrayHashMapUnmanaged([]const u8), year: ?u16) !Summary {
@@ -68,11 +71,10 @@ pub fn of(arena: std.mem.Allocator, items: []const ItemJson, fields: std.StringA
         if (!entry.found_existing) entry.value_ptr.* = .empty;
         try entry.value_ptr.append(arena, item);
     }
-    var out: Summary = .{ .first_year = null, .last_year = null, .seasons = 0, .specials = 0, .episodes = 0, .typical_ms = 0, .total_ms = 0, .sizes = &.{}, .gaps = &.{}, .more_gaps = 0, .starring = &.{}, .directors = &.{}, .writers = &.{} };
+    var out: Summary = .{ .first_year = null, .last_year = null, .seasons = 0, .specials = 0, .episodes = 0, .typical_ms = 0, .total_ms = 0, .timed = 0, .credited = 0, .sizes = &.{}, .gaps = &.{}, .more_gaps = 0, .starring = &.{}, .directors = &.{}, .writers = &.{} };
     // Numbered seasons' numbers, for years and gaps.
     var seasons: std.AutoArrayHashMapUnmanaged(u16, std.ArrayList(u16)) = .empty;
     var lengths: std.ArrayList(u64) = .empty;
-    var unknown: u64 = 0;
     for (episodes.values()) |list| {
         const first = list.items[0];
         const season = first.season.?;
@@ -88,7 +90,8 @@ pub fn of(arena: std.mem.Allocator, items: []const ItemJson, fields: std.StringA
         for (list.items) |it| if (std.mem.eql(u8, views.wholeKey(it.key), whole)) {
             length += duration(it.*);
         };
-        if (length > 0) try lengths.append(arena, length) else unknown += 1;
+        if (length > 0) try lengths.append(arena, length);
+        if (credits(list.items)) out.credited += 1;
     }
     out.seasons = @intCast(seasons.count());
     if (lengths.items.len > 0) {
@@ -96,16 +99,24 @@ pub fn of(arena: std.mem.Allocator, items: []const ItemJson, fields: std.StringA
         const n = lengths.items.len;
         out.typical_ms = if (n % 2 == 1) lengths.items[n / 2] else (lengths.items[n / 2 - 1] + lengths.items[n / 2]) / 2;
         for (lengths.items) |l| out.total_ms += l;
-        out.total_ms += unknown * out.typical_ms;
+        out.timed = @intCast(n);
     }
     try years(&out, seasons.keys(), fields, year);
     out.sizes = try sizes(arena, episodes.values());
     try gaps(arena, &out, &seasons);
-    const total: u32 = @intCast(episodes.count());
-    out.starring = try ranked(arena, episodes.values(), "cast", max_starring, total);
-    out.directors = try ranked(arena, episodes.values(), "directors", max_crew, total);
-    out.writers = try ranked(arena, episodes.values(), "screenwriters", max_crew, total);
+    out.starring = try ranked(arena, episodes.values(), "cast", max_starring);
+    out.directors = try ranked(arena, episodes.values(), "directors", max_crew);
+    out.writers = try ranked(arena, episodes.values(), "screenwriters", max_crew);
     return out;
+}
+
+/// One season's (0, its specials), summed as `of` sums a series, from
+/// its items alone: its year its `released:sNN`, else the series'; its
+/// gaps within it.
+pub fn ofSeason(arena: std.mem.Allocator, items: []const ItemJson, fields: std.StringArrayHashMapUnmanaged([]const u8), year: ?u16, season: u16) !Summary {
+    var own: std.ArrayList(ItemJson) = .empty;
+    for (items) |it| if (it.season == season) try own.append(arena, it);
+    return of(arena, own.items, fields, year);
 }
 
 /// An item's episode's key: `e/s03e17/p/1` as `e/s03e17`.
@@ -113,6 +124,16 @@ fn episodeKey(key: []const u8) []const u8 {
     const slash = std.mem.indexOfScalarPos(u8, key, 2, '/') orelse key.len;
     return key[0..slash];
 }
+
+/// Whether any of an episode's items credits anyone.
+fn credits(items: []const *const ItemJson) bool {
+    for (items) |it| for (crew) |field| {
+        if (std.mem.trim(u8, it.fields.map.get(field) orelse "", " \t\r\n").len > 0) return true;
+    };
+    return false;
+}
+
+const crew = [_][]const u8{ "cast", "directors", "screenwriters" };
 
 /// An item's length from its file (`duration`, ms), 0 if unknown.
 fn duration(item: ItemJson) u64 {
@@ -195,32 +216,39 @@ fn gaps(arena: std.mem.Allocator, out: *Summary, seasons: *std.AutoArrayHashMapU
 }
 
 /// The names `field` credits (one a line), each counted once an episode,
-/// most first, ties by name; those of at least `least_episodes` episodes
-/// (every one, if the series has fewer), at most `most`.
-fn ranked(arena: std.mem.Allocator, episodes: []const std.ArrayList(*const ItemJson), field: []const u8, most: usize, total: u32) ![]const Credited {
-    var counts: std.StringArrayHashMapUnmanaged(u32) = .empty;
+/// most first, at most `most`; ties by billing, a name's best (lowest)
+/// place in any file crediting it, so the files' leads come first; then
+/// as first credited.
+fn ranked(arena: std.mem.Allocator, episodes: []const std.ArrayList(*const ItemJson), field: []const u8, most: usize) ![]const Credited {
+    const Ranked = struct { name: []const u8, episodes: u32, billed: usize };
+    var by: std.StringArrayHashMapUnmanaged(Ranked) = .empty;
     for (episodes) |list| {
         var seen: std.StringHashMapUnmanaged(void) = .empty;
         for (list.items) |it| {
             var names = std.mem.splitScalar(u8, it.fields.map.get(field) orelse continue, '\n');
+            var place: usize = 0;
             while (names.next()) |raw| {
                 const name = std.mem.trim(u8, raw, " \t\r");
-                if (name.len == 0 or (try seen.getOrPut(arena, name)).found_existing) continue;
-                const entry = try counts.getOrPut(arena, name);
-                entry.value_ptr.* = if (entry.found_existing) entry.value_ptr.* + 1 else 1;
+                if (name.len == 0) continue;
+                defer place += 1;
+                const entry = try by.getOrPut(arena, name);
+                if (!entry.found_existing) entry.value_ptr.* = .{ .name = name, .episodes = 0, .billed = place };
+                entry.value_ptr.billed = @min(entry.value_ptr.billed, place);
+                if (!(try seen.getOrPut(arena, name)).found_existing) entry.value_ptr.episodes += 1;
             }
         }
     }
-    const least = @min(least_episodes, total);
-    var out: std.ArrayList(Credited) = .empty;
-    for (counts.keys(), counts.values()) |name, n| if (n >= least) try out.append(arena, .{ .name = name, .episodes = n });
-    std.mem.sort(Credited, out.items, {}, struct {
-        fn lt(_: void, a: Credited, b: Credited) bool {
+    // Stable, so equal billing keeps first-credited order.
+    const all = try arena.dupe(Ranked, by.values());
+    std.mem.sort(Ranked, all, {}, struct {
+        fn lt(_: void, a: Ranked, b: Ranked) bool {
             if (a.episodes != b.episodes) return a.episodes > b.episodes;
-            return std.ascii.lessThanIgnoreCase(a.name, b.name);
+            return a.billed < b.billed;
         }
     }.lt);
-    return out.items[0..@min(out.items.len, most)];
+    const out = try arena.alloc(Credited, @min(all.len, most));
+    for (out, all[0..out.len]) |*o, r| o.* = .{ .name = r.name, .episodes = r.episodes };
+    return out;
 }
 
 // Tests.
@@ -258,9 +286,12 @@ test "counts, years, running time, and sizes" {
     try testing.expectEqual(2, s.seasons);
     try testing.expectEqual(1, s.specials);
     try testing.expectEqual(4, s.episodes);
-    // 20, 20, and 30 minutes known; the median, 20, for the two unknown.
+    // 20, 20, and 30 minutes known, of 5: the median, 20; the known
+    // ones' total, none guessed.
     try testing.expectEqual(1_200_000, s.typical_ms);
-    try testing.expectEqual(1_200_000 * 4 + 1_800_000, s.total_ms);
+    try testing.expectEqual(1_200_000 * 2 + 1_800_000, s.total_ms);
+    try testing.expectEqual(3, s.timed);
+    try testing.expectEqual(0, s.credited);
     try testing.expectEqual(2, s.sizes.len);
     try testing.expectEqualStrings("1080p", s.sizes[0].short);
     try testing.expectEqual(6_000, s.sizes[0].size);
@@ -279,6 +310,7 @@ test "unknown durations, and one season's year from the series" {
     const s = try of(ar, &items, fields, 2018);
     try testing.expectEqual(0, s.typical_ms);
     try testing.expectEqual(0, s.total_ms);
+    try testing.expectEqual(0, s.timed);
     try testing.expectEqual(2019, s.first_year.?);
     try testing.expectEqual(2019, s.last_year.?);
     try testing.expectEqual(1, s.seasons);
@@ -313,41 +345,109 @@ test "gaps: runs, whole seasons, specials and dated seasons aside, capped" {
     try testing.expectEqual(Gap{ .season = 1, .first = 1, .last = 1 }, capped.gaps[0]);
 }
 
-test "credits: ranked by episodes, ties by name, cut and capped" {
+test "a season's own: its year, counts, and gaps within it; specials" {
+    var a = std.heap.ArenaAllocator.init(testing.allocator);
+    defer a.deinit();
+    const ar = a.allocator();
+    var items: std.ArrayList(ItemJson) = .empty;
+    // Season 1: 1, 2, 5; season 3: 2 (season 2 and 3's 1 missing); a special.
+    for ([_][2]u16{ .{ 1, 1 }, .{ 1, 2 }, .{ 1, 5 }, .{ 3, 2 } }) |e|
+        try items.append(ar, try episode(ar, try std.fmt.allocPrint(ar, "e/s{d:0>2}e{d:0>2}", .{ e[0], e[1] }), e[0], e[1], &.{.{ "cast", if (e[0] == 1) "Ann" else "Bo" }}, &.{}));
+    try items.append(ar, try episode(ar, "e/s00-x", 0, null, &.{}, &.{}));
+    var fields: std.StringArrayHashMapUnmanaged([]const u8) = .empty;
+    try fields.put(ar, "released", "2010-01-01");
+    try fields.put(ar, "released:s03", "2014-05-01");
+    const one = try ofSeason(ar, items.items, fields, null, 1);
+    try testing.expectEqual(3, one.episodes);
+    // All three credited; of the series' five, four (not the special).
+    try testing.expectEqual(3, one.credited);
+    try testing.expectEqual(4, (try of(ar, items.items, fields, null)).credited);
+    try testing.expectEqual(0, one.specials);
+    // No released:s01: the series'.
+    try testing.expectEqual(2010, one.first_year.?);
+    try testing.expectEqual(2010, one.last_year.?);
+    try testing.expectEqualSlices(Gap, &.{.{ .season = 1, .first = 3, .last = 4 }}, one.gaps);
+    try testing.expectEqual(1, one.starring.len);
+    try testing.expectEqualStrings("Ann", one.starring[0].name);
+    // Season 3's gap is its own 1, not season 2.
+    const three = try ofSeason(ar, items.items, fields, null, 3);
+    try testing.expectEqual(2014, three.first_year.?);
+    try testing.expectEqualSlices(Gap, &.{.{ .season = 3, .first = 1, .last = 1 }}, three.gaps);
+    try testing.expectEqualStrings("Bo", three.starring[0].name);
+    const specials = try ofSeason(ar, items.items, fields, null, 0);
+    try testing.expectEqual(1, specials.specials);
+    try testing.expectEqual(0, specials.episodes);
+    try testing.expectEqual(0, specials.gaps.len);
+    // A one-season series: its season's summary is the series'.
+    const only = items.items[0..3];
+    const whole = try of(ar, only, fields, null);
+    const season = try ofSeason(ar, only, fields, null, 1);
+    try testing.expectEqual(whole.episodes, season.episodes);
+    try testing.expectEqualSlices(Gap, whole.gaps, season.gaps);
+    try testing.expectEqual(whole.first_year, season.first_year);
+}
+
+test "credits: ranked by episodes, ties by billing, none cut, capped" {
     var a = std.heap.ArenaAllocator.init(testing.allocator);
     defer a.deinit();
     const ar = a.allocator();
     var items: std.ArrayList(ItemJson) = .empty;
     for (0..4) |i| {
-        // Steve in all 4 (twice in one, as its two parts), Pam and Dwight
-        // in 3, Toby in 2; Ken directs 3.
+        // Steve in all 4 (twice in one, as its two parts), Dwight and Pam
+        // in 3 (each billed second at best), Toby in 2, Jan in 1; Ken
+        // directs 3.
         const cast: []const u8 = switch (i) {
-            0 => "Steve\nPam\nDwight\nToby",
-            1 => "Steve\nPam\nDwight\nToby",
-            2 => "Steve\nPam\nDwight",
+            0 => "Steve\nDwight\nPam\nToby",
+            1 => "Steve\nPam\nDwight\nToby\nJan",
+            2 => "Steve\nDwight\nPam",
             else => "Steve",
         };
         try items.append(ar, try episode(ar, try std.fmt.allocPrint(ar, "e/s01e{d:0>2}/p/1", .{i + 1}), 1, @intCast(i + 1), &.{ .{ "cast", cast }, .{ "directors", if (i < 3) "Ken" else "Greg" } }, &.{}));
         if (i == 0) try items.append(ar, try episode(ar, "e/s01e01/p/2", 1, 1, &.{.{ "cast", "Steve" }}, &.{}));
     }
     const s = try of(ar, items.items, .empty, null);
-    try testing.expectEqual(3, s.starring.len);
-    try testing.expectEqualStrings("Steve", s.starring[0].name);
-    try testing.expectEqual(4, s.starring[0].episodes);
-    try testing.expectEqualStrings("Dwight", s.starring[1].name);
-    try testing.expectEqualStrings("Pam", s.starring[2].name);
-    try testing.expectEqual(1, s.directors.len);
+    // Every episode credits someone.
+    try testing.expectEqual(4, s.credited);
+    // Each name, however few its episodes; Dwight before Pam, billed
+    // alike, as credited first.
+    const names = [_][]const u8{ "Steve", "Dwight", "Pam", "Toby", "Jan" };
+    const counts = [_]u32{ 4, 3, 3, 2, 1 };
+    try testing.expectEqual(names.len, s.starring.len);
+    for (names, counts, s.starring) |n, c, got| {
+        try testing.expectEqualStrings(n, got.name);
+        try testing.expectEqual(c, got.episodes);
+    }
+    try testing.expectEqual(2, s.directors.len);
     try testing.expectEqualStrings("Ken", s.directors[0].name);
+    try testing.expectEqualStrings("Greg", s.directors[1].name);
     try testing.expectEqual(0, s.writers.len);
-    // Of fewer episodes than the cut, every one; at most the cap.
-    const two = try of(ar, items.items[0..2], .empty, null);
-    try testing.expectEqual(4, two.starring.len);
+    // Billing decides a tie, not the alphabet: Zoe billed before Al.
+    const billed = [_]ItemJson{
+        try episode(ar, "e/s01e01", 1, 1, &.{.{ "cast", "Zoe\nAl" }}, &.{}),
+        try episode(ar, "e/s01e02", 1, 2, &.{.{ "cast", "Al\nZoe" }}, &.{}),
+        try episode(ar, "e/s01e03", 1, 3, &.{.{ "cast", "Bo\nZoe\nAl" }}, &.{}),
+    };
+    const tie = try of(ar, &billed, .empty, null);
+    try testing.expectEqualStrings("Zoe", tie.starring[0].name);
+    try testing.expectEqualStrings("Al", tie.starring[1].name);
+    try testing.expectEqualStrings("Bo", tie.starring[2].name);
+    // One credited episode of many: its names, in its order, at most the
+    // caps.
     var many: std.ArrayList(u8) = .empty;
-    for (0..15) |i| try many.print(ar, "Name {d:0>2}\n", .{i});
-    const big = [_]ItemJson{try episode(ar, "e/s01e01", 1, 1, &.{.{ "cast", many.items }}, &.{})};
-    const capped = try of(ar, &big, .empty, null);
+    for (0..15) |i| try many.print(ar, "Name {d:0>2}\n", .{14 - i});
+    var staff: std.ArrayList(u8) = .empty;
+    for (0..7) |i| try staff.print(ar, "Crew {d}\n", .{6 - i});
+    var one: std.ArrayList(ItemJson) = .empty;
+    try one.append(ar, try episode(ar, "e/s01e01", 1, 1, &.{ .{ "cast", many.items }, .{ "directors", staff.items }, .{ "screenwriters", staff.items } }, &.{}));
+    for (2..25) |n| try one.append(ar, try episode(ar, try std.fmt.allocPrint(ar, "e/s01e{d:0>2}", .{n}), 1, @intCast(n), &.{}, &.{}));
+    const capped = try of(ar, one.items, .empty, null);
+    try testing.expectEqual(1, capped.credited);
     try testing.expectEqual(max_starring, capped.starring.len);
-    try testing.expectEqualStrings("Name 00", capped.starring[0].name);
+    try testing.expectEqualStrings("Name 14", capped.starring[0].name);
+    try testing.expectEqualStrings("Name 05", capped.starring[9].name);
+    try testing.expectEqual(max_crew, capped.directors.len);
+    try testing.expectEqual(max_crew, capped.writers.len);
+    try testing.expectEqualStrings("Crew 6", capped.writers[0].name);
 }
 
 test "at scale: 30 seasons of 50 episodes" {
@@ -365,8 +465,16 @@ test "at scale: 30 seasons of 50 episodes" {
     const s = try of(ar, items.items, .empty, null);
     const took = start.durationTo(std.Io.Clock.awake.now(testing.io));
     std.log.debug("summary of 1,500 episodes: {d} µs", .{@divTrunc(took.nanoseconds, 1000)});
+    // And each of its 30 seasons', as a detail read sums them too.
+    const seasons_start = std.Io.Clock.awake.now(testing.io);
+    for (1..31) |n| try testing.expectEqual(50, (try ofSeason(ar, items.items, .empty, null, @intCast(n))).episodes);
+    const seasons_took = seasons_start.durationTo(std.Io.Clock.awake.now(testing.io));
+    std.log.debug("30 seasons' summaries: {d} µs", .{@divTrunc(seasons_took.nanoseconds, 1000)});
     try testing.expectEqual(1500, s.episodes);
-    try testing.expectEqual(2, s.starring.len);
+    // Lead and Second, then guests of one episode each, to the cap.
+    try testing.expectEqual(max_starring, s.starring.len);
+    try testing.expectEqualStrings("Lead", s.starring[0].name);
+    try testing.expectEqualStrings("Guest 1-1", s.starring[2].name);
     try testing.expectEqual(1_500_000_000_000, s.sizes[0].size);
     try testing.expectEqualStrings("Paul", s.directors[0].name);
 }

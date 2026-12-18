@@ -336,6 +336,8 @@ typedef struct {
     unsigned episodes;
     unsigned long long typical_ms;
     unsigned long long total_ms;
+    unsigned timed;
+    unsigned credited;
     const cq_quality_size *sizes;
     size_t size_count;
     const cq_gap *gaps;
@@ -351,7 +353,8 @@ typedef struct {
 // One title in full: its key, name, year (-1 if none), metadata, covers by
 // field, items in order (each season's episodes by number, specials last; a
 // movie's versions), a series' seasons in order (specials, 0, last), and a
-// series' summary (NULL for a movie).
+// series' summary (NULL for a movie) and each season's, season_count of
+// them in its seasons' order (NULL for a movie).
 typedef struct {
     const char *key;
     const char *name;
@@ -365,6 +368,7 @@ typedef struct {
     const unsigned short *seasons;
     size_t season_count;
     const cq_series_summary *summary;
+    const cq_series_summary *season_summaries;
 } cq_title_detail;
 
 // What this build is: which app, its version, what it was built from (git

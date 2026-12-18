@@ -105,6 +105,10 @@ fn title(lib: *Library, arena: std.mem.Allocator, out: *c.cq_title_detail, key: 
     const fields = try fieldsOf(arena, t.fields);
     const covers = try arena.alloc(c.cq_field_cover, t.covers.map.count());
     for (t.covers.map.keys(), t.covers.map.values(), covers) |k, v, *o| o.* = .{ .field = try z(arena, k), .cover = try coverOf(arena, v) };
+    const season_summaries = try arena.alloc(c.cq_series_summary, t.season_summaries.len);
+    for (t.season_summaries, season_summaries) |sm, *o| o.* = try summaryOf(arena, sm);
+    const summary: ?*c.cq_series_summary = if (t.summary) |_| try arena.create(c.cq_series_summary) else null;
+    if (summary) |o| o.* = try summaryOf(arena, t.summary.?);
     out.* = .{
         .key = try z(arena, t.key),
         .name = try z(arena, t.name),
@@ -117,11 +121,12 @@ fn title(lib: *Library, arena: std.mem.Allocator, out: *c.cq_title_detail, key: 
         .item_count = items.len,
         .seasons = t.seasons.ptr,
         .season_count = t.seasons.len,
-        .summary = if (t.summary) |sm| try summaryOf(arena, sm) else null,
+        .summary = summary,
+        .season_summaries = if (t.season_summaries.len > 0) season_summaries.ptr else null,
     };
 }
 
-fn summaryOf(arena: std.mem.Allocator, s: views.Summary) !*const c.cq_series_summary {
+fn summaryOf(arena: std.mem.Allocator, s: views.Summary) !c.cq_series_summary {
     const sizes = try arena.alloc(c.cq_quality_size, s.sizes.len);
     for (s.sizes, sizes) |q, *o| o.* = .{ .label = try z(arena, q.label), .short_name = try z(arena, q.short), .height = int(q.height), .size = q.size, .episodes = q.episodes };
     const gaps = try arena.alloc(c.cq_gap, s.gaps.len);
@@ -129,8 +134,7 @@ fn summaryOf(arena: std.mem.Allocator, s: views.Summary) !*const c.cq_series_sum
     const starring = try creditedOf(arena, s.starring);
     const directors = try creditedOf(arena, s.directors);
     const writers = try creditedOf(arena, s.writers);
-    const out = try arena.create(c.cq_series_summary);
-    out.* = .{
+    return .{
         .first_year = int(s.first_year),
         .last_year = int(s.last_year),
         .seasons = s.seasons,
@@ -138,6 +142,8 @@ fn summaryOf(arena: std.mem.Allocator, s: views.Summary) !*const c.cq_series_sum
         .episodes = s.episodes,
         .typical_ms = s.typical_ms,
         .total_ms = s.total_ms,
+        .timed = s.timed,
+        .credited = s.credited,
         .sizes = sizes.ptr,
         .size_count = sizes.len,
         .gaps = gaps.ptr,
@@ -150,7 +156,6 @@ fn summaryOf(arena: std.mem.Allocator, s: views.Summary) !*const c.cq_series_sum
         .writers = writers.ptr,
         .writer_count = writers.len,
     };
-    return out;
 }
 
 fn creditedOf(arena: std.mem.Allocator, list: []const views.Credited) ![]c.cq_credited {

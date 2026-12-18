@@ -1,11 +1,15 @@
 import Foundation
 
-/// A series' whole, as the core sums it with its detail
+/// A series' whole, or one season's, as the core sums it with its detail
 /// (`cq_series_summary`, core/README.md's "A series' summary"), and its
-/// rows as a series' page ends with them, the TV app's show page's
+/// rows as a series' or season's page ends with them, the TV app's show page's
 /// Information and Cast & Crew, worded once as it's read, not as it's
 /// drawn; tested apart (CinemathequeTests).
 nonisolated struct SeriesSummary: Hashable {
+    /// What it sums: a season's has no Seasons row, counts its specials
+    /// as episodes, and gives its gaps without their season.
+    enum Scope: Hashable { case series, season }
+
     struct Size: Hashable {
         let label: String
         let short: String
@@ -31,14 +35,18 @@ nonisolated struct SeriesSummary: Hashable {
     let held: Int
     /// Years, Seasons, Episodes, and Running time, those known.
     let information: [Credit]
-    /// "S2 E5", "S4 E11–12", "Season 3", then "and 4 more"; none without
-    /// gaps.
+    /// "S2 E5", "S4 E11–12", "Season 3", then "and 4 more" (a season's,
+    /// "E5"); none without gaps.
     let gaps: [String]
-    /// Starring, then Directors and Writers, each name's episodes counted.
+    /// Starring, then Directors and Writers; their episodes counted only
+    /// if every episode credits someone, else said once (`castNote`).
     let castAndCrew: [Credit]
+    /// "From 39 of 211 episodes", under Cast & Crew if not every episode
+    /// credits anyone; else nil.
+    let castNote: String?
 
-    init(firstYear: Int?, lastYear: Int?, seasons: Int, specials: Int, episodes: Int, typicalMs: Int, totalMs: Int,
-         sizes: [Size], gaps: [Gap], moreGaps: Int, starring: [Credited], directors: [Credited], writers: [Credited]) {
+    init(_ scope: Scope, firstYear: Int?, lastYear: Int?, seasons: Int, specials: Int, episodes: Int, typicalMs: Int, totalMs: Int,
+         timed: Int, credited: Int, sizes: [Size], gaps: [Gap], moreGaps: Int, starring: [Credited], directors: [Credited], writers: [Credited]) {
         self.sizes = sizes
         held = episodes + specials
         var info: [(String, String)] = []
@@ -46,31 +54,40 @@ nonisolated struct SeriesSummary: Hashable {
             let last = lastYear ?? firstYear
             info.append(last == firstYear ? ("Year", String(firstYear)) : ("Years", "\(firstYear)–\(last)"))
         }
-        if seasons > 0 {
-            info.append(("Seasons", Self.count(seasons) + (specials > 0 ? ", and \(Self.count(specials, "special"))" : "")))
-        } else if specials > 0 {
-            info.append(("Specials", Self.count(specials)))
+        switch scope {
+        case .series:
+            if seasons > 0 {
+                info.append(("Seasons", Self.count(seasons) + (specials > 0 ? ", and \(Self.count(specials, "special"))" : "")))
+            } else if specials > 0 {
+                info.append(("Specials", Self.count(specials)))
+            }
+            if episodes > 0 { info.append(("Episodes", Self.count(episodes))) }
+        case .season:
+            if held > 0 { info.append(("Episodes", Self.count(held))) }
         }
-        if episodes > 0 { info.append(("Episodes", Self.count(episodes))) }
+        // Its total only if every length is known, none guessed.
         if typicalMs > 0 {
-            info.append(("Running time", episodes + specials > 1
-                ? "about \(Self.length(typicalMs)) an episode, \(Self.whole(totalMs)) in all"
-                : "about \(Self.length(typicalMs))"))
+            info.append(("Running time", held == 1 ? "about \(Self.length(typicalMs))"
+                : timed < held ? "about \(Self.length(typicalMs)) an episode (from \(Self.count(timed)) of \(Self.count(held)))"
+                : "about \(Self.length(typicalMs)) an episode, \(Self.whole(totalMs)) in all"))
         }
         information = info.map { Credit(field: $0.0, names: [$0.1], label: $0.0) }
-        self.gaps = gaps.map(Self.said) + (moreGaps > 0 ? ["and \(moreGaps) more"] : [])
+        self.gaps = gaps.map { Self.said($0, scope) } + (moreGaps > 0 ? ["and \(moreGaps) more"] : [])
+        let counted = credited >= held
         castAndCrew = [
             Self.credit("starring", starring, one: "Starring", more: "Starring", noted: false),
-            Self.credit("directors", directors, one: "Director", more: "Directors", noted: true),
-            Self.credit("writers", writers, one: "Writer", more: "Writers", noted: true),
+            Self.credit("directors", directors, one: "Director", more: "Directors", noted: counted),
+            Self.credit("writers", writers, one: "Writer", more: "Writers", noted: counted),
         ].compactMap { $0 }
+        castNote = counted || castAndCrew.isEmpty ? nil : "From \(Self.count(credited)) of \(Self.count(held)) episodes"
     }
 
-    /// A gap, as a list of them says it.
-    static func said(_ gap: Gap) -> String {
+    /// A gap, as a list of them says it; a season's, without its season.
+    private static func said(_ gap: Gap, _ scope: Scope) -> String {
         guard let first = gap.first else { return "Season \(gap.season)" }
         let last = gap.last ?? first
-        return last == first ? "S\(gap.season) E\(first)" : "S\(gap.season) E\(first)–\(last)"
+        let season = scope == .series ? "S\(gap.season) " : ""
+        return season + (last == first ? "E\(first)" : "E\(first)–\(last)")
     }
 
     private static func credit(_ field: String, _ list: [Credited], one: String, more: String, noted: Bool) -> Credit? {

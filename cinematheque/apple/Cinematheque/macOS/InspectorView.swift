@@ -29,6 +29,7 @@ struct InspectorView: View {
                     controls(detail)
                     metadata(detail)
                     if tile.season != nil || detail.items.count > 1 { itemList(detail) }
+                    if let season = tile.season, let summary = detail.seasonSummaries[season] { SummaryRows(summary: summary) }
                 }
             }
             .padding(16)
@@ -281,7 +282,7 @@ struct SeriesInspectorView: View {
                         Divider()
                     }
                 }
-                if let summary = detail?.seriesSummary { SeriesSummaryRows(summary: summary) }
+                if let summary = detail?.seriesSummary { SummaryRows(summary: summary) }
             }
             .padding(16)
         }
@@ -298,14 +299,16 @@ struct SeriesInspectorView: View {
 /// secondary text (none if empty), then its names (or tracks), every one,
 /// a line each, labels and names on one leading edge, so a name has the
 /// inspector's whole width, cut short with "…" only if wider; each name a
-/// link searching for it (`SearchLink`). A series' crew's episodes are a
-/// column at the trailing edge, as a Finder list's Size: bare numbers,
-/// whole, its unit named once at the label's line's end, each read aloud
-/// with the name ("Ken Okada, 107 episodes"). Under a `heading`, as a
-/// series' blocks are; nothing for a role it doesn't name.
+/// link searching for it (`SearchLink`); a fact (a series' or season's, a gap)
+/// wrapped. A series' crew's episodes are a column at the trailing edge,
+/// as a Finder list's Size: bare numbers, whole, its unit named once at
+/// the label's line's end, each read aloud with the name ("Ken Okada, 107 episodes"). Under a `heading`, as a
+/// series' and a season's blocks are, a `note` in secondary text under
+/// it; nothing for a role it doesn't name.
 private struct CreditRows: View {
     let credits: [Credit]
     var heading: String?
+    var note: String?
 
     var body: some View {
         if !credits.isEmpty {
@@ -328,7 +331,8 @@ private struct CreditRows: View {
                                     if let term = credit.terms.indices.contains(i) ? credit.terms[i] : nil {
                                         SearchLink(name, term: term)
                                     } else {
-                                        OneLine(name).textSelection(.enabled)
+                                        // A fact, wrapped: cut, it hid "(from 9 of 15)".
+                                        Text(name).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                                     }
                                     if let count = credit.counts.indices.contains(i) ? credit.counts[i] : nil {
                                         Spacer(minLength: 0)
@@ -345,37 +349,47 @@ private struct CreditRows: View {
                         }
                     }
                 }
+                if let note { Text(note).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
 
-/// A series' whole below its seasons, as the TV app's show page ends:
-/// Information; its size in each quality; Gaps, episodes missing by
-/// number, if any; and Cast & Crew (`SeriesSummary`, worded as it's read).
-private struct SeriesSummaryRows: View {
+/// A series' whole below its seasons, or a season's below its episodes,
+/// as the TV app's show page ends: its facts (years, counts, running
+/// time), under no heading; its size in each quality;
+/// Gaps, episodes missing by number, if any; and Cast & Crew
+/// (`SeriesSummary`, worded as it's read).
+private struct SummaryRows: View {
     let summary: SeriesSummary
 
     var body: some View {
-        CreditRows(credits: summary.information, heading: "Information")
+        CreditRows(credits: summary.information)
         if !summary.sizes.isEmpty {
-            // One unit and precision down the column, named in its heading,
-            // so sizes line up on the decimal point; a quality some episodes
-            // lack says how many hold it.
+            // As the crew's rows: "Quality" leading and the size column's
+            // heading, naming its unit, trailing; one unit and precision down
+            // it, so sizes line up on the decimal point; a quality some
+            // episodes lack says how many hold it.
             let column = ByteColumn(largest: summary.sizes.map(\.size).max() ?? 0)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(column.heading).font(.headline)
-                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 2) {
-                    ForEach(summary.sizes, id: \.label) { size in
-                        GridRow {
-                            OneLine(size.short).foregroundStyle(.secondary)
-                            Text(column.shown(size.size)).monospacedDigit().fixedSize().gridColumnAlignment(.trailing)
-                            Text(size.episodes < summary.held ? "\(size.episodes) of \(summary.held)" : "")
-                                .foregroundStyle(.secondary).monospacedDigit().fixedSize()
-                        }
-                        .help(size.episodes < summary.held ? "\(size.short): \(size.episodes) of \(summary.held) episodes" : size.short)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text("Quality")
+                    Spacer()
+                    Text(column.heading).fixedSize()
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                ForEach(summary.sizes, id: \.label) { size in
+                    let partial = size.episodes < summary.held
+                    HStack(spacing: 8) {
+                        OneLine(Text(size.short) + Text(partial ? " (\(size.episodes) of \(summary.held))" : "").foregroundStyle(.secondary),
+                                whole: size.short)
+                        Spacer(minLength: 0)
+                        Text(column.shown(size.size)).monospacedDigit().fixedSize()
                     }
+                    .help(partial ? "\(size.short): \(size.episodes) of \(summary.held) episodes" : size.short)
+                    .accessibilityElement(children: .combine)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -383,7 +397,7 @@ private struct SeriesSummaryRows: View {
         if !summary.gaps.isEmpty {
             CreditRows(credits: [Credit(field: "gaps", names: summary.gaps, label: "")], heading: "Gaps")
         }
-        CreditRows(credits: summary.castAndCrew, heading: "Cast & Crew")
+        CreditRows(credits: summary.castAndCrew, heading: "Cast & Crew", note: summary.castNote)
     }
 }
 
