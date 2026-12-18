@@ -14,6 +14,7 @@ const Context = fcli.Context;
 const Command = fcli.Command;
 const Noun = fcli.Noun;
 const sources = @import("../sources.zig");
+const crawl = @import("../crawl.zig");
 const keep = @import("../keep.zig");
 const api = @import("../api.zig");
 const server = @import("../server.zig");
@@ -67,16 +68,10 @@ pub const Settings = struct {
 
 pub const Shown = struct { label: []const u8, value: []const u8 };
 
-/// How a crawl lists its sources' directories: reusing one whose files'
-/// times are unchanged (`refresh`, not asked for), or every one afresh
-/// (`crawl`, asked for, as a file retagged in place leaves its directory's
-/// time as it was).
-pub const Listing = enum { reuse, afresh };
-
 pub const Crawl = struct {
     /// Concurrent workers (`--workers`, 16).
     workers: usize = 16,
-    listing: Listing,
+    listing: crawl.Relisting,
     /// For a refresh: sources not due are skipped (`Due.skip`).
     due: ?sources.Due = null,
     /// The command line, for the app's own flags.

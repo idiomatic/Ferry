@@ -313,10 +313,7 @@ pub fn sourceShown(arena: std.mem.Allocator, rp: lib.Source) anyerror![]const Sh
 pub fn crawl(app: *App, sources: []const lib.Source, options: core.freight_cli.Crawl) anyerror!void {
     try crawlAndDescribe(app, try app.db(), sources, .{
         .workers = options.workers,
-        .listing = switch (options.listing) {
-            .reuse => .reuse,
-            .afresh => .afresh,
-        },
+        .listing = options.listing,
         .due = options.due,
     });
 }

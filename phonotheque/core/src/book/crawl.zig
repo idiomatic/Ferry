@@ -17,11 +17,6 @@ const Track = @import("../audio/track.zig").Track;
 const keys = @import("keys.zig");
 const fuzz = @import("../fuzz.zig");
 
-/// Which directories a crawl lists: those changed since the last (by their
-/// times), or every one afresh, as a file retagged in place leaves its
-/// directory's time as it was.
-pub const Listing = enum { changed, afresh };
-
 /// Which tracks a crawl reads: those new or changed (by path, size, and
 /// time); every one afresh, its key and description too, as a reader
 /// changed; or those new or changed and these paths besides, however they
@@ -46,7 +41,7 @@ pub const Paths = std.StringHashMapUnmanaged(void);
 
 pub const Options = struct {
     workers: usize = 16,
-    listing: Listing = .changed,
+    listing: freight.crawl.Relisting = .reuse,
     reading: Reading = .changed,
     /// Set to stop: each reader finishes the track in hand and takes no
     /// more, and the crawl files nothing (`error.Stopped`), so a track not
@@ -140,7 +135,7 @@ pub fn crawlSource(db: *Collection, io: Io, arena: std.mem.Allocator, client: *s
     if (options.stop) |s| if (s.load(.acquire)) return error.Stopped;
     // Freight's crawl notes how it went, away (`DeviceAway`) too.
     const listed = switch (options.listing) {
-        .changed => try freight.crawl.listSource(db, io, arena, client, source, options.workers),
+        .reuse => try freight.crawl.listSource(db, io, arena, client, source, options.workers),
         .afresh => try freight.crawl.listSourceAfresh(db, io, arena, client, source, options.workers),
     };
     // Listed, so it's reached: Freight's listing fails first (`DeviceAway`)

@@ -181,14 +181,6 @@ extension View {
         .animation(StatusBar.slide, value: shown)
     }
 
-    /// This window's status bar, as View › Show Status Bar finds it while
-    /// the window's key: `shown`, or, with a reason, none to toggle now; a
-    /// SwiftUI scene's window's alone (`StatusBarCommand`'s `appKitWindow`
-    /// for AppKit's).
-    public func statusBarToggle(_ shown: Binding<Bool>, unavailable: String? = nil) -> some View {
-        focusedSceneValue(\.statusBar, StatusBarToggle(shown: shown, unavailable: unavailable))
-    }
-
     /// The library window's status bar, saying `line` below this view
     /// while View › Show Status Bar has it shown, kept across launches
     /// (`StatusBar.shownKey`).
@@ -197,7 +189,8 @@ extension View {
     }
 }
 
-/// The library window's status bar, as View › Show Status Bar has it.
+/// The library window's status bar, as View › Show Status Bar has it,
+/// found by it in the scene's focused values while the window's key.
 private struct LibraryStatusBar: ViewModifier {
     let line: StatusLine
     @AppStorage(StatusBar.shownKey) private var shown = StatusBar.shownAtFirst
@@ -205,12 +198,12 @@ private struct LibraryStatusBar: ViewModifier {
     func body(content: Content) -> some View {
         content
             .statusBar(line, shown: shown)
-            .statusBarToggle($shown)
+            .focusedSceneValue(\.statusBar, StatusBarToggle(shown: $shown))
     }
 }
 
 /// View › Show Status Bar or Hide Status Bar (⌘/), as Finder's: the key
-/// window's status bar shown or hidden (`statusBarToggle`); disabled with
+/// window's status bar shown or hidden (`StatusBarToggle`); disabled with
 /// none to toggle (no such window key, or one saying why it has none now).
 public struct StatusBarCommand: View {
     @FocusedValue(\.statusBar) private var focused

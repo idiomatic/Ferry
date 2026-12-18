@@ -178,10 +178,7 @@ fn crawl(c: *Context, list: []const Source, options: core.freight_cli.Crawl) any
         try c.out.flush();
         const st = switch (try core.crawl.crawlOutcome(db, c.io, c.arena, &client, s, .{
             .workers = options.workers,
-            .listing = switch (options.listing) {
-                .reuse => .changed,
-                .afresh => .afresh,
-            },
+            .listing = options.listing,
             .reading = if (reread) .all else .changed,
         })) {
             .crawled => |st| st,

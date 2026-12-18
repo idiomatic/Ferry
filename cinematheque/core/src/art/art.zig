@@ -1001,11 +1001,6 @@ pub const Steps = struct {
     }
 };
 
-/// Whether a crawl reuses the listings of directories whose files' times
-/// are unchanged (a refresh not asked for), or lists every one afresh (one
-/// asked for, as a file retagged in place leaves its directory's time).
-pub const Listing = enum { reuse, afresh };
-
 pub const Result = struct {
     source: sources_.Source,
     /// Declined, video's choosing not to crawl it (`video.Declined`), its
@@ -1014,7 +1009,7 @@ pub const Result = struct {
 };
 
 pub const Options = struct {
-    listing: Listing = .reuse,
+    listing: crawl.Relisting = .reuse,
     workers: usize = 16,
     /// Taken for each source's crawl and describing's writes.
     writer: ?*Io.Mutex = null,

@@ -74,17 +74,12 @@ pub fn crawlSource(f: Freight, arena: std.mem.Allocator, source: []const u8) api
     return crawlOne(f.collection, arena, found, .reuse);
 }
 
-/// Whether a crawl reuses the last one's listings where directories haven't
-/// changed, or lists every one afresh (as a file rewritten in place leaves
-/// its directory's time as it was).
-const Listed = enum { reuse, afresh };
-
 /// How many listings a crawl fetches at once.
 const workers = 4;
 
 /// Crawls a source, but a device's downloads, never crawled; its crawl
 /// notes how it went on this device (`LastCrawl`).
-fn crawlOne(collection: *api.Collection, arena: std.mem.Allocator, src: sources_.Source, listing: Listed) api.Error!Crawled {
+fn crawlOne(collection: *api.Collection, arena: std.mem.Allocator, src: sources_.Source, listing: crawl_.Relisting) api.Error!Crawled {
     var out: Crawled = .{ .source = try arena.dupe(u8, &src.id), .url = src.url, .outcome = .crawled };
     if (src.managed) {
         out.outcome = .{ .skipped = .downloads };
@@ -106,7 +101,7 @@ fn crawlOne(collection: *api.Collection, arena: std.mem.Allocator, src: sources_
 }
 
 /// Lists a source, `DeviceAway` if its device hasn't said where it serves.
-fn listOne(collection: *api.Collection, arena: std.mem.Allocator, src: sources_.Source, listing: Listed) !crawl_.Listed {
+fn listOne(collection: *api.Collection, arena: std.mem.Allocator, src: sources_.Source, listing: crawl_.Relisting) !crawl_.Listed {
     const io = collection.suite.io;
     var client: std.http.Client = .{ .allocator = collection.suite.gpa, .io = io };
     defer client.deinit();

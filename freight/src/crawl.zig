@@ -769,6 +769,12 @@ pub fn timeMs(text: []const u8) ?u64 {
     return @intCast(((days * 24 + h) * 60 + mi) * 60_000 + @as(i64, sec) * 1000);
 }
 
+/// Whether a crawl reuses the last one's listings of directories whose
+/// times are unchanged (`listSource`; a refresh, not asked for), or lists
+/// every one afresh (`listSourceAfresh`; a crawl asked for, as a file
+/// retagged in place leaves its directory's time as it was).
+pub const Relisting = enum { reuse, afresh };
+
 /// What a crawl of a source found, for its app to file
 /// (`library.fileCopies`, given `listing`) and describe.
 pub const Listed = struct {
