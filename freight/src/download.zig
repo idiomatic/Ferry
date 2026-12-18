@@ -38,6 +38,9 @@ pub const File = struct {
     size: u64,
     /// Its copies' URLs, those not under an unavailable directory first.
     urls: []const []const u8,
+    /// The source of the copy its path and size are (its first available
+    /// one's), to say which it waits on while it's away; empty if unknown.
+    source: []const u8 = "",
     /// Whether a file already at its path, of another size, may be
     /// replaced: one this device's own downloads recorded. Else it's
     /// someone's own file, or another download's that a member's device
@@ -377,8 +380,9 @@ pub fn localFiles(db: *api.Collection, arena: std.mem.Allocator) ![]LocalFile {
     return out.items;
 }
 
-/// Free space a download never goes below.
-pub const floor_bytes: u64 = 20_000_000_000;
+/// Free space a download never goes below: a computer's 20 GB; a phone's
+/// or tablet's 2 GB, as 20 is more than many have free.
+pub const floor_bytes: u64 = if (@import("builtin").os.tag == .ios) 2_000_000_000 else 20_000_000_000;
 
 /// `floor_bytes`, unless the app's environment's `DOWNLOAD_FLOOR` gives
 /// another (in bytes), for testing on a small disk, such as a VM's; none in
@@ -493,6 +497,9 @@ pub const Reconciled = struct {
     /// reach: a drive unplugged, a server off), left for the next pass,
     /// unsaid, as being away is no failure.
     away: usize = 0,
+    /// The source the last of those waits on (`File.source`), for its app
+    /// to say "waiting for it to come back", if known.
+    away_source: ?[]const u8 = null,
     /// Files left for want of space (keeping `floor_bytes` free).
     no_room: usize = 0,
     /// Files left while held (a stream playing), for when it isn't.
@@ -508,6 +515,12 @@ pub const Reconciled = struct {
     /// What's kept changed as it ran (`Fetching.recheck`): it stopped
     /// before the next file, for its app to plan again and reconcile.
     replan: bool = false,
+
+    /// Notes a file left as it's away, and the source it waits on.
+    fn leftAway(r: *Reconciled, f: File) void {
+        r.away += 1;
+        if (f.source.len > 0) r.away_source = f.source;
+    }
 
     /// Notes a file failing (the last failure, as `error` keeps it).
     fn fail(r: *Reconciled, err: anyerror, key: ?[]const u8, path: ?[]const u8) void {
@@ -816,7 +829,7 @@ pub fn reconcile(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, clien
             if ((try sizeAt(io, dir, part_path) orelse 0) >= part +| again_bytes) {
                 const again = queue.items[next].again;
                 if (again >= max_again) {
-                    out.away += 1;
+                    out.leftAway(f);
                     continue;
                 }
                 try queue.append(arena, .{ .file = f, .again = again + 1 });
@@ -824,7 +837,7 @@ pub fn reconcile(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, clien
                 continue;
             }
             if (away(err)) {
-                out.away += 1;
+                out.leftAway(f);
                 continue;
             }
             out.fail(err, f.key, f.path);
@@ -1043,8 +1056,8 @@ test "a copy that stalls is given up on within its deadline, the rest fetched, a
         // bytes kept, and resumed once the rest are fetched.
         .{ .key = "s/hal/08/-", .path = "Hal/08.smp", .size = trickled_size, .urls = &.{try at(arena, served.url, "trickle/Hal/08.smp")} },
         .{ .key = "s/hal/01/-", .path = "Hal/01.smp", .size = stalled_size, .urls = &.{try at(arena, served.url, "nas/Hal/01.smp")} },
-        // Silent alone: away, no part left behind.
-        .{ .key = "s/hal/06/-", .path = "Hal/06.smp", .size = stalled_size, .urls = &.{try at(arena, served.url, "silent/Hal/06.smp")} },
+        // Silent alone: away, no part left behind, its source said.
+        .{ .key = "s/hal/06/-", .path = "Hal/06.smp", .size = stalled_size, .urls = &.{try at(arena, served.url, "silent/Hal/06.smp")}, .source = "perihelion" },
         // Silent, then another copy: from the other.
         .{ .key = "s/hal/07/-", .path = "Hal/07.smp", .size = stalled_size, .urls = &.{ try at(arena, served.url, "silent/Hal/07.smp"), try at(arena, served.url, "nas/Hal/07.smp") } },
     };
@@ -1054,6 +1067,7 @@ test "a copy that stalls is given up on within its deadline, the rest fetched, a
     const done = try reconcile(io, gpa, arena, &served.client, &memory, f, null, 5, .{ .files = &files }, 0, null, null);
     try std.testing.expectEqual(3, done.fetched);
     try std.testing.expectEqual(1, done.away);
+    try std.testing.expectEqualStrings("perihelion", done.away_source.?);
     try std.testing.expectEqual(0, done.failed);
     // Each stall given up on within its deadline (2 seconds in tests): two
     // stalls, two races waiting out a silent copy, and room for a busy

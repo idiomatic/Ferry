@@ -139,6 +139,7 @@ On a Mac or an iPhone, download a book for away from home:
 * **Downloading:** the download button beside the book's name on its page. A ring fills as it comes; Downloaded, in the sidebar, lists every book here or coming.
 * **Its transcript** comes with it, if the book has one.
 * **Where:** on a Mac, `~/Music/Phonotheque/Downloads`, unless Settings › Downloads says otherwise; on an iPhone, the app's own storage.
+* **Leaving Now** (iPhone): downloads only run while Phonotheque is open. Before you go, choose Leaving Now (atop Downloaded, or in Settings › Downloads): it downloads everything asked for at once, keeping the screen on until it's done. If a source is off or out of reach, it says it's waiting for it, tries again every 30 seconds, and goes on once it's back.
 * **Space:** downloads always leave 20 GB free on a Mac and 2 GB on an iPhone, and wait, saying so, when a book won't fit.
 * **Already here:** a book in one of this Mac's own folders needs no download ("Already on this Mac").
 * **Deleting:** the download button's menu, or Settings › Downloads. A book whose download is its only copy anywhere asks first.

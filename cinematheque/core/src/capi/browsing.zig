@@ -4,6 +4,7 @@ const std = @import("std");
 const Db = @import("ferry").api.Collection;
 const capi = @import("../capi.zig");
 const views = @import("../views/views.zig");
+const titles = @import("../video/titles.zig");
 const long = @import("long.zig");
 const Library = capi.Library;
 const c = capi.c;
@@ -55,6 +56,13 @@ export fn cq_title(lib: *Library, key: [*:0]const u8) ?*const c.cq_title_detail 
     return capi.made(c.cq_title_detail, lib, title, .{std.mem.span(key)});
 }
 
+/// How much Play, on a display of `lines`, wants a quality (`titles.weight`,
+/// the one ranking, a download's `playing` too). Any thread.
+export fn cq_play_rank(lines: c_uint, height: c_int, plays: bool, present: bool) c_longlong {
+    const h = std.math.cast(u16, height);
+    return titles.weight(.{ .playing = lines }, .{ .height = h, .plays = plays, .present = present });
+}
+
 /// Each of `labels`' (`count` of them) quality's short name by its label
 /// alone, in order (`views.shortName`), as a list of what's downloaded
 /// shows them, where no title's other qualities tell them apart. Any thread.
@@ -79,7 +87,7 @@ fn title(lib: *Library, arena: std.mem.Allocator, out: *c.cq_title_detail, key: 
         for (item.qualities, qualities) |q, *qo| {
             const copies = try arena.alloc(c.cq_copy, q.copies.len);
             for (q.copies, copies) |cp, *co| co.* = .{ .url = try z(arena, cp.url), .size = cp.size, .mtime = try z(arena, cp.mtime), .source = try z(arena, cp.source), .unavailable = cp.unavailable };
-            qo.* = .{ .label = try z(arena, q.label), .name = try z(arena, q.name), .short_name = try z(arena, q.short), .height = int(q.height), .copies = copies.ptr, .copy_count = copies.len };
+            qo.* = .{ .label = try z(arena, q.label), .name = try z(arena, q.name), .short_name = try z(arena, q.short), .height = int(q.height), .plays = q.plays, .present = q.present, .copies = copies.ptr, .copy_count = copies.len };
         }
         const fields = try fieldsOf(arena, item.fields);
         o.* = .{

@@ -43,7 +43,7 @@ A prototype: its first release is 0.1, the Mac app and the command-line app. Exp
 | **Mac** (macOS 15+) | Setup, shelves, a book's page, the player window with its transcript, downloads, transcribing, and Settings for sources, people, devices, and downloads |
 | **iPhone and iPad** (iOS 18+) | Setup, the Mac's shelves (stacked), a book's page, the mini and full players with the transcript, downloads, and Settings; Home, Library, Lists, and Search tabs still to come |
 | **Command-line app** | For macOS and Linux, for a computer that stays on: looking through sources, syncing, and listing books |
-| **Still to come** | Downloading the book you're listening to on its own, and Leaving Now on the iPhone (fetching what's wanted at once); a Finished shelf; CarPlay and Apple Watch |
+| **Still to come** | Downloading the book you're listening to on its own; a Finished shelf; CarPlay and Apple Watch |
 
 [DEVELOPMENT.md](DEVELOPMENT.md#plan) has the plan, step by step.
 

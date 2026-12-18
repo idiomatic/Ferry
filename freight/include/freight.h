@@ -275,6 +275,7 @@ typedef struct {
     uint64_t deleted; // done with: deleted, and their copies removed
     uint64_t failed;
     uint64_t away; // left as their copies are away for now, no failure
+    const char *away_source; // the source the last of those waits on (its first copy's ID), else NULL
     uint64_t no_room; // left, keeping the free-space floor
     uint64_t held; // left while held (something playing)
     bool replan; // what's kept changed as it ran (freight_recheck): download again
@@ -319,6 +320,14 @@ void freight_recheck(FreightFetcher *fetcher);
 // Notes key (an item's, or a key above items) no longer kept: its file under
 // way stops, its part deleted, and none is begun, until the download ends.
 int freight_unwant(FreightFetcher *fetcher, const char *key);
+
+// Free space for downloads, read by the app from now on (NULL: by the
+// system's statfs again, on macOS and Linux alone): reader(path) gives the
+// free bytes on the volume holding path, negative if unknown; called from
+// whichever thread reconciles or reports. iOS's apps give
+// volumeAvailableCapacityForImportantUsage, counting what iOS would purge.
+typedef int64_t (*FreightFreeSpace)(const char *path);
+void freight_read_free_space(FreightFreeSpace reader);
 
 // This device's own folders, served as its sources, on a port of their own
 // (Ferry's answers syncs): files with byte ranges, listings, and any

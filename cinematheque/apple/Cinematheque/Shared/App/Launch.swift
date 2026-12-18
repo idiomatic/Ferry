@@ -16,8 +16,9 @@ enum Launch {
     static var dataDir: String? { env["CINEMATHEQUE_DATA"] }
 
     /// `CINEMATHEQUE_TAB`: a section's page to open (`movies`, `series`,
-    /// `lists`, `watched`, `search`, or `settings`; tvOS), or in setup, a
-    /// step (`join`), offering its code (both platforms).
+    /// `lists`, `watched`, `search`, or `settings`; tvOS; on iOS, also
+    /// `downloaded`, the shelf, and `downloads`, Settings › Downloads), or
+    /// in setup, a step (`join`), offering its code (both platforms).
     static var tab: String? { env["CINEMATHEQUE_TAB"] }
 
     /// `CINEMATHEQUE_SELECT`: a tile to select (macOS) or whose title's
@@ -33,6 +34,16 @@ enum Launch {
         return true
     }
     private static var selectionTaken = false
+
+    /// `CINEMATHEQUE_LEAVE_NOW` (iOS): Leaving Now started once, as soon
+    /// as something's coming, to see it wait and finish where no one can
+    /// tap; whether it's still to start (`takeLeaveNow`).
+    static func takeLeaveNow() -> Bool {
+        guard env["CINEMATHEQUE_LEAVE_NOW"] != nil, !leftNow else { return false }
+        leftNow = true
+        return true
+    }
+    private static var leftNow = false
 
     /// The selection's title key.
     static var selectedTitle: String? { selection.map { String($0.split(separator: "#")[0]) } }

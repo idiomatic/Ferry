@@ -7,6 +7,7 @@
 
 import CFerry
 import FerryKit
+import FreightKit
 import SwiftUI
 
 #if os(iOS)
@@ -21,6 +22,7 @@ struct SettingsSheet: View {
                 PeopleSection()
                 DevicesSection()
                 SourcesSection()
+                LeavingNowRows(header: "Downloads")
                 DownloadsSection()
                 TranscriptsSection()
             }
@@ -345,8 +347,6 @@ private struct DownloadsSection: View {
                 } else {
                     Text("Nothing downloaded. Download a book from its page.").foregroundStyle(.secondary)
                 }
-            } header: {
-                Text("Downloads")
             } footer: {
                 if sharing.noRoom {
                     Text("Some downloads are waiting for space: downloads leave \(ByteCount.string(Platform.floorBytes)) free.").foregroundStyle(.orange)
@@ -363,6 +363,25 @@ private struct DownloadsSection: View {
     /// A book's name, else its key.
     private func name(_ w: Downloads.Wanted) -> String {
         model.books.first { $0.key == w.book }?.name ?? w.book
+    }
+}
+
+/// Leaving Now (FreightKit's), as Cinematheque's iPhone has it: atop
+/// Settings' downloads (under their heading, `header`) and the Downloaded
+/// shelf; the screen kept on until what's asked for is here, saying what
+/// it waits on.
+struct LeavingNowRows: View {
+    var header: String? = nil
+    @Environment(Model.self) private var model
+
+    var body: some View {
+        if let sharing = model.sharing {
+            let coming = sharing.downloads?.coming ?? []
+            LeavingNowSection(sharing.leaving, header: header, app: "Phonotheque", coming: !coming.isEmpty,
+                              done: coming.reduce(0) { $0 + $1.held }, total: coming.reduce(0) { $0 + $1.bytes },
+                              problem: sharing.downloadFailure.map { $0.short(model.bookName($0.book)) }
+                                  ?? (sharing.noRoom ? "Some downloads are waiting for space: downloads leave \(ByteCount.string(Platform.floorBytes)) free." : nil))
+        }
     }
 }
 #endif

@@ -49,6 +49,11 @@ struct SettingsView: View {
                 ChoiceRow(title: "Look for New Videos", choices: Library.crawlChoices.map { ($0.name, $0.hours) }, selection: Binding(get: { library.crawlEvery }, set: { library.setCrawlEvery($0) }))
                     .explained()
             }
+            #if os(iOS)
+            SettingsSection(header: "Downloads", footer: "Downloaded videos play without a network, on the go.") {
+                SettingsLink(title: "Downloads", value: DownloadSpace.gigabytesUnit(library.downloadedBytes)) { DownloadsSettingsPage() }
+            }
+            #endif
             // When this device last refreshed, and how many sources couldn't
             // be reached: on the iPhone the section's footer, as iOS's
             // Software Update says when it last checked; on the Apple TV,

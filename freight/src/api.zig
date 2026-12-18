@@ -287,6 +287,9 @@ pub const Downloaded = struct {
     /// Left as their copies are away for now (a drive unplugged, a server
     /// off), for the next time: no failure.
     away: u64 = 0,
+    /// The source the last of those waits on (its first copy's), its ID,
+    /// if known: an app's "waiting for it to come back".
+    away_source: ?[]const u8 = null,
     /// Left for want of room, keeping the free-space floor.
     no_room: u64 = 0,
     /// Left while held (something playing).
@@ -435,6 +438,7 @@ pub const Fetcher = struct {
             .deleted = done.deleted,
             .failed = done.failed,
             .away = done.away,
+            .away_source = done.away_source,
             .no_room = done.no_room,
             .held = done.held,
             .replan = done.replan,

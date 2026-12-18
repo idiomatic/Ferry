@@ -158,18 +158,15 @@ extension Playback {
     }
 }
 
-/// Which quality a player plays: one in a format it plays (MP4, MOV, or
-/// M4V; not MKV or ISO), at the most its display shows (`Platform`), else
-/// the least above that.
+/// Which quality a player plays, as the core ranks it (`cq_play_rank`, as
+/// Same as Playing downloads): one there, then one in a format it plays
+/// (MP4, MOV, or M4V; not MKV or ISO), at the most its display shows
+/// (`DownloadSettings.playingLines`), else the least above that; the first
+/// of equals.
 enum QualityChoice {
     static func best(_ items: [TitleDetail.Item]) -> String? {
-        let limit = Platform.displayHeight >= 2160 ? 2160 : 1080
-        // Those with a copy that's there (not on a drive unplugged), if any.
-        let all = items.flatMap(\.qualities)
-        let present = all.filter { $0.copies.contains { !$0.unavailable } }
-        let qualities = present.isEmpty ? all : present
-        let playable = qualities.filter { r in r.copies.contains { URL(string: $0.url).map(Playback.playsNatively) ?? false } }
-        return (playable.isEmpty ? qualities : playable).max { score($0.height, limit) < score($1.height, limit) }?.label
+        let lines = DownloadSettings.playingLines(displayHeight: Double(Platform.displayHeight))
+        return items.lazy.flatMap(\.qualities).max { $0.playRank(lines: lines) < $1.playRank(lines: lines) }?.label
     }
 
     /// The items' qualities for a picker, by label: highest resolution
@@ -193,13 +190,6 @@ enum QualityChoice {
         var out: [String: String] = [:]
         for q in items.lazy.flatMap(\.qualities) where labels.contains(q.label) && out[q.label] == nil { out[q.label] = q.short }
         return out
-    }
-
-    /// The highest resolution up to the limit, then those above it, least
-    /// first; one of unknown resolution ranks low.
-    private static func score(_ height: Int?, _ limit: Int) -> Int {
-        guard let height else { return 0 }
-        return height <= limit ? 10_000 + height : 10_000 - height
     }
 }
 

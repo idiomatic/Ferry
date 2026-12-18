@@ -26,7 +26,31 @@ final class Sharing {
     private(set) var members: [Member] = []
     private(set) var devices: [Device] = []
     private(set) var sources: [Source] = []
-    private(set) var downloads: Downloads?
+    private(set) var downloads: Downloads? {
+        didSet {
+            #if os(iOS)
+            // Leaving Now ends once everything asked for is here, and
+            // waits no longer once bytes come.
+            let coming = downloads?.coming ?? []
+            leaving.update(coming: !coming.isEmpty, here: coming.reduce(0) { $0 + $1.held })
+            #if DEBUG
+            if leaveNowAtLaunch, !coming.isEmpty {
+                leaveNowAtLaunch = false
+                leaving.start(coming: true)
+            }
+            #endif
+            #endif
+        }
+    }
+    #if os(iOS)
+    /// Leaving Now (FreightKit's), its passes `leaveAgain`'s.
+    @ObservationIgnored lazy var leaving = LeavingNow { [weak self] in self?.leaveAgain() }
+    #if DEBUG
+    /// `PHONOTHEQUE_LEAVE_NOW`: Leaving Now to start once something's
+    /// coming.
+    @ObservationIgnored var leaveNowAtLaunch = false
+    #endif
+    #endif
     /// This person's lists, then others' shared and collaborative ones.
     private(set) var lists: [UserList] = []
     /// This Mac's folders it serves as sources (Sharing+Folders.swift).
@@ -71,8 +95,9 @@ final class Sharing {
     /// files failed, if any did.
     private(set) var noRoom = false
     private(set) var downloadFailure: DownloadFailure?
-    /// Whether leaving is under way, and why it last failed, if it did.
-    private(set) var leavingNow = false
+    /// Whether leaving the library is under way, and why it last failed,
+    /// if it did.
+    private(set) var leavingLibrary = false
     private(set) var leaveFailure: String?
     /// Called once what's read of the library changed (a sync, a crawl,
     /// a download, founding, joining, or leaving), to reload the books.
@@ -112,7 +137,7 @@ final class Sharing {
     /// which take a while (counting each source's copies), too long to read
     /// on the main thread every few seconds as a sync commits.
     func reread() {
-        guard !leavingNow else { return }
+        guard !leavingLibrary else { return }
         sharingLog.debug("reread")
         hasLibrary = library.hasLibrary
         status = library.status()
@@ -252,7 +277,7 @@ final class Sharing {
     /// Reconciles, unless downloads were stopped for a suspension (iOS),
     /// which reconciling would start again, or the library's being left.
     private func reconcileUnlessStopped() {
-        guard !suspended, !leavingNow else { return }
+        guard !suspended, !leavingLibrary else { return }
         reconcile()
     }
 
@@ -278,6 +303,7 @@ final class Sharing {
         suspended = true
         let h = library.handle
         sharingLog.info("suspending: serving and downloads stopped")
+        leaving.stop()
         Library.stopReconciling(h)
         if crawling { Library.stopCrawling(h) }
         // Time asked for to finish stopping, as iOS suspends an app in the
@@ -473,13 +499,13 @@ final class Sharing {
     /// Leaves the library, forgetting this device's identity, back to
     /// setup.
     ///
-    /// While it's under way (`leavingNow`), nothing rereads whether there's
+    /// While it's under way (`leavingLibrary`), nothing rereads whether there's
     /// a library, so setup doesn't show until it's done; if it fails, why
     /// stays where it was asked (`leaveFailure`), the library as it was.
     @discardableResult
     func leave() async -> String? {
-        guard !leavingNow else { return nil }
-        leavingNow = true
+        guard !leavingLibrary else { return nil }
+        leavingLibrary = true
         leaveFailure = nil
         sharingLog.info("leaving: stopping what runs")
         stop()
@@ -494,7 +520,7 @@ final class Sharing {
         } catch {
             leaveFailure = "Couldn't leave the library: \(error.localizedDescription)."
         }
-        leavingNow = false
+        leavingLibrary = false
         reread()
         if hasLibrary { start() }
         changed?()
@@ -567,8 +593,31 @@ final class Sharing {
                 downloads = library.downloads()
             }
             if reconcileAgain { reconcileUnlessStopped() }
+            #if os(iOS)
+            if !done.busy { leaving.reconciled(coming: downloads?.coming.isEmpty == false, away: done.awaySource.map(sourceName)) }
+            #endif
         }
     }
+
+    #if os(iOS)
+    /// Whether anything asked for isn't here whole yet.
+    var downloadsComing: Bool { downloads?.coming.isEmpty == false }
+
+    /// Leaving Now's pass (FreightKit's `LeavingNow`: the screen kept on
+    /// until nothing's coming, tried again every 30 seconds while something
+    /// is, as a source's server coming back needn't sync anything): a
+    /// reconcile, unless one's running, nothing's coming, or downloads are
+    /// stopped for a suspension.
+    func leaveAgain() {
+        if downloadsComing, !reconciling { reconcileUnlessStopped() }
+    }
+
+    /// A source's name as people read it, by its ID ("nas › Audiobooks"),
+    /// else "its source".
+    private func sourceName(_ id: String) -> String {
+        library.sources().first { $0.id == id }?.shown ?? "its source"
+    }
+    #endif
 
     func setDownloadsFolder(_ path: String) {
         change("use that folder") { try library.setDownloadsFolder(path) }

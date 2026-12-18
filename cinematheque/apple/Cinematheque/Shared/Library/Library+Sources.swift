@@ -120,7 +120,7 @@ extension Library {
         // copy racing finds them answered.
         let urls = sources.compactMap(\.address)
         Task { _ = await apart { handle in withCStrings(urls) { cq_race_warm(handle, $0, $1) } } }
-        #if os(macOS)
+        #if !os(tvOS)
         reconcileSoon()
         #endif
     }
@@ -192,7 +192,7 @@ extension Library {
         guard hasLibrary else { return }
         await apart { ferry_free(cq_crawl_source($0, source)) }
         reread()
-        #if os(macOS)
+        #if !os(tvOS)
         reconcileSoon()
         #endif
     }
@@ -366,7 +366,7 @@ extension Library {
         #endif
         report(.serve, nil)
         nameFolders()
-        #if os(macOS)
+        #if !os(tvOS)
         Task { await configureDownloads() }
         #endif
     }
@@ -454,7 +454,7 @@ extension Library {
         let synced = await longSync("Looking for new videos", results: noteReceived, unreported: \.isAway) { ferry_sync($0) }
         let crawled = await crawlSources { cq_crawl($0) }
         endRefresh(asked: synced, crawled)
-        #if os(macOS)
+        #if !os(tvOS)
         reconcileSoon()
         #endif
     }

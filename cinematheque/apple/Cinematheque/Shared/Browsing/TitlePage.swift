@@ -25,6 +25,12 @@ struct TitlePage: View {
     @FocusState private var playFocused: Bool
     /// Playing what Play plays at once, once (a Top Shelf item's Play).
     @State private var playsAtOnce: Bool
+    #if os(iOS)
+    /// What a movie's download comes to, in this device's quality; a
+    /// season's choices'.
+    @State private var movieSize: Library.DownloadSize?
+    @State private var seasonSizes = SeasonSizes()
+    #endif
 
     /// With its details if they're kept, so Play is there to focus first;
     /// else read off the main thread, Play focused as they come.
@@ -98,6 +104,14 @@ struct TitlePage: View {
         }
         // A season's other episodes, described as they're shown.
         .task(id: shown.season) { if shown.isSeries { await library.describeItems(of: tile.key, season: shown.season) } }
+        #if os(iOS)
+        .task(id: "\(library.revision) \(library.downloadedBytes) \(library.settingsRevision) \(detail?.key ?? "") \(shown.season ?? -1)") {
+            movieSize = shown.isSeries ? nil : detail?.downloadTarget.flatMap { library.downloadSizes($0.key, choices: [.own])[.own] }
+            if let detail, let season = shown.season, shown.isSeries { seasonSizes = SeasonSizes(library, detail: detail, items: Playback.items(detail, season: season)) }
+        }
+        // Asked for by deleting an only copy.
+        .confirmsDeletingDownloads()
+        #endif
         #if os(tvOS)
         .modifier(PlaysFullScreen(request: $playing, startsBlack: playsAtOnce))
         #else
@@ -175,7 +189,16 @@ struct TitlePage: View {
             QualityPicker(detail: detail, items: items, chosen: $quality)
             Spacer()
             marks
+            Group {
+                if let season, tile.isSeries {
+                    SeasonDownload(detail: detail, items: items, season: season, sizes: seasonSizes)
+                } else if let target = detail.downloadTarget {
+                    MovieDownload(detail: detail, target: target, quality: nil, size: movieSize)
+                }
+            }
+            .labelStyle(.iconOnly)
         }
+        DownloadLine(detail: detail, items: items, season: tile.isSeries ? season : nil, movieSize: movieSize, seasonSizes: seasonSizes)
         #endif
     }
 

@@ -715,6 +715,8 @@ fn reconcile(arena: std.mem.Allocator, out: *c.pq_reconciled, lib: *Library) !vo
             out.deleted += done.deleted;
             out.failed = done.failed;
             out.no_room = done.no_room;
+            out.away = done.away;
+            out.away_source = if (done.away_source) |s| try cresult.z(arena, s) else null;
             out.@"error" = if (done.failure) |e| @errorName(e) else null;
             // Which file: its book, and its path in the folder (for
             // PathTaken, the file in the way).

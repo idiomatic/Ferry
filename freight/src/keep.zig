@@ -93,7 +93,8 @@ pub const Resolver = struct {
 /// first's), and the URLs of those of its size, servers' available first,
 /// then other devices' downloads (served only while their app is), then
 /// the unavailable (one whose source is away has none), as a copy of
-/// another size is another file (or its record wrong). Null if it has none.
+/// another size is another file (or its record wrong); its source the one
+/// it's fetched from first, in that order. Null if it has none.
 pub fn fileOf(arena: std.mem.Allocator, all: []const Copy, key: []const u8, downloads: []const u8, takes: ?*const fn ([]const u8) bool) !?download.File {
     var chosen: ?Copy = null;
     for (all) |copy| {
@@ -104,14 +105,20 @@ pub fn fileOf(arena: std.mem.Allocator, all: []const Copy, key: []const u8, down
     var urls: std.ArrayList([]const u8) = .empty;
     var devices: std.ArrayList([]const u8) = .empty;
     var later: std.ArrayList([]const u8) = .empty;
+    // The source it's fetched from first, in that order, its URL or not
+    // (a device away gives none).
+    var lead: ?struct { rank: u2, source: []const u8 } = null;
     for (all) |copy| {
         if (!candidate(copy, key, downloads, takes)) continue;
-        if (copy.size != first.size or copy.url.len == 0) continue;
+        if (copy.size != first.size) continue;
+        const rank: u2 = if (copy.unavailable) 2 else if (copy.downloads) 1 else 0;
+        if (lead == null or rank < lead.?.rank) lead = .{ .rank = rank, .source = copy.source };
+        if (copy.url.len == 0) continue;
         try (if (copy.unavailable) &later else if (copy.downloads) &devices else &urls).append(arena, copy.url);
     }
     try urls.appendSlice(arena, devices.items);
     try urls.appendSlice(arena, later.items);
-    return .{ .key = key, .path = first.path, .size = first.size, .urls = urls.items };
+    return .{ .key = key, .path = first.path, .size = first.size, .urls = urls.items, .source = lead.?.source };
 }
 
 fn candidate(copy: Copy, key: []const u8, downloads: []const u8, takes: ?*const fn ([]const u8) bool) bool {
@@ -655,6 +662,7 @@ test "a key's file skips copies unfit to fetch, taking a fit one beside them" {
     try std.testing.expectEqualStrings(good.url, ordered.urls[0]);
     try std.testing.expectEqualStrings(phone.url, ordered.urls[1]);
     try std.testing.expectEqualStrings(ejected.url, ordered.urls[2]);
+    try std.testing.expectEqualStrings("b", ordered.source);
     // Unfit alone: none to fetch.
     try std.testing.expectEqual(null, try fileOf(arena, &.{ unsafe, huge }, key, "d", null));
 }

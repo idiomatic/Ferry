@@ -4,12 +4,16 @@ import FerryKit
 import Foundation
 #if os(macOS)
 import SystemConfiguration
+#elseif os(iOS)
+import FreightKit
+import UIKit
 #endif
 
-#if os(macOS)
+#if !os(tvOS)
 extension Library {
-    // Downloads, this Mac's (see the core's download.zig): kept in a folder
-    // served as a source of its own, which no one crawls.
+    // Downloads, this Mac's, iPhone's, or iPad's (see the core's keep.zig):
+    // kept in a folder that's a source of its own, which no one crawls (the
+    // Mac's served; an iPhone's away to others, as it serves no folders).
 
     struct Downloads: Equatable {
         struct Held: Equatable {
@@ -70,6 +74,9 @@ extension Library {
         }
         /// The Downloaded shelf's tiles, by ID: nil, held; else coming.
         let shelf: [String: Coming?]
+        /// Items watched kept, though this device deletes what's watched,
+        /// as they're the only copies.
+        let kept_watched: [String]
 
         nonisolated init(_ r: cq_downloads_report) {
             dir = string(r.dir)
@@ -86,10 +93,12 @@ extension Library {
             no_room = Int(r.no_room)
             files = (0..<r.file_count).map { let f = r.files[$0]; return File(item: String(cString: f.item), path: String(cString: f.path), quality: String(cString: f.quality), size: Int(f.size)) }
             fetching = r.fetching.map { Fetching(item: String(cString: $0.pointee.item), size: Int($0.pointee.size), done: Int($0.pointee.done)) }
+            kept_watched = stringsOf(r.kept_watched)
             shelf = Dictionary((0..<r.shelf_count).map { let t = r.shelf[$0]; return (String(cString: t.id), t.state == CQ_SHELF_COMING ? Coming(size: Int(t.size), here: Int(t.here)) : nil) }, uniquingKeysWith: { a, _ in a })
         }
     }
 
+    #if os(macOS)
     /// Where downloads go unless Settings says otherwise.
     static var defaultDownloads: String { URL.moviesDirectory.appending(path: "Cinematheque").path }
 
@@ -100,6 +109,12 @@ extension Library {
         let name = SCDynamicStoreCopyLocalHostName(nil) as String? ?? ProcessInfo.processInfo.hostName
         return name.hasSuffix(".local") ? name : name + ".local"
     }
+    #else
+    /// The app's own folder, in its Application Support, never chosen or
+    /// shown, pointed at afresh each launch as iOS moves the app's
+    /// container (an update's or reinstall's new path).
+    var downloadsDir: String { URL.applicationSupportDirectory.appending(path: "Downloads").path }
+    #endif
 
     /// Changes what this Mac keeps (its own, never synced), reading back
     /// its downloads alone: the whole catalog read again, on the main
@@ -162,6 +177,14 @@ extension Library {
         if shelf != shelfTiles { shelfTiles = shelf }
         let coming = (loaded?.shelf ?? [:]).compactMapValues { $0 }
         if coming != comingTiles { comingTiles = coming }
+        #if os(iOS)
+        // Leaving Now ends once everything asked for is here, and waits
+        // no longer once bytes come.
+        leaving.update(coming: !coming.isEmpty, here: Int64(coming.values.reduce(0) { $0 + $1.here }))
+        #if DEBUG
+        if !coming.isEmpty, Launch.takeLeaveNow() { leaving.start(coming: true) }
+        #endif
+        #endif
         if let d = downloads, let id = d.source, let dir = d.dir, let source = sources.first(where: { $0.id == id }) {
             Playback.downloads = source.address.map { .init(source: id, base: $0, dir: dir) }
         } else {
@@ -277,6 +300,7 @@ extension Library {
         if keys.contains(where: { onlyCopies($0) > 0 }) { requests.deletingListDownloads = list } else { keys.forEach(removeDownload) }
     }
 
+    #if os(macOS)
     /// What New List from Downloads names its list: "Downloads on firefly",
     /// by this device's name.
     var downloadsListName: String {
@@ -298,6 +322,8 @@ extension Library {
         for key in list.titles where !held.contains(key) { removeFromList(key, list.id) }
         return list.id
     }
+
+    #endif
 
     /// Deletes a title's, season's, or item's downloads, and stops wanting
     /// them.
@@ -396,6 +422,7 @@ extension Library {
         reconcileSoon()
     }
 
+    #if os(macOS)
     /// Whether two folders are one, or one holds the other.
     static func overlap(_ a: String, _ b: String) -> Bool {
         func parts(_ path: String) -> [String] { URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.pathComponents }
@@ -430,12 +457,24 @@ extension Library {
         }
     }
 
+    #endif
+
     /// Tells the core where downloads are kept and served, by their
-    /// port-free address (`ownAddress`), reached where this Mac serves.
+    /// port-free address (`ownAddress`), reached where this Mac serves; on
+    /// iOS, the app's own folder, kept out of backups (iCloud's and a
+    /// computer's), as a download comes again from its source, and this
+    /// device's settings.
     func configureDownloads(dir: String? = nil) async {
         guard hasLibrary, let url = ownAddress("/\(Self.downloadsPrefix)/") else { return }
         let path = dir ?? downloadsDir
         try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        #if os(iOS)
+        var folder = URL(fileURLWithPath: path)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? folder.setResourceValues(values)
+        preferDownloads()
+        #endif
         // Off the main thread, as it waits its turn to write.
         await changeApart { cq_downloads_configure($0, path, url) }
     }
@@ -480,6 +519,8 @@ extension Library {
                 /// The last failure's item and its file's path in the folder.
                 let item: String?
                 let path: String?
+                /// The source a file left away waits on, its ID.
+                let awaySource: String?
             }
             // The core's error is the thread's own: read where it failed.
             let (result, failure): (Result?, Failure?) = await Task.detached {
@@ -487,7 +528,7 @@ extension Library {
                 defer { ferry_free(r) }
                 let x = r.pointee
                 return (Result(failed: Int(x.failed), no_room: Int(x.no_room), error: string(x.error).map(Failure.init(named:)),
-                               item: string(x.failed_item), path: string(x.failed_path)), nil)
+                               item: string(x.failed_item), path: string(x.failed_path), awaySource: string(x.away_source)), nil)
             }.value
             watcher.cancel()
             reconciling = nil
@@ -501,6 +542,9 @@ extension Library {
             } else {
                 report(.download, failure.map { "Downloading failed: \(Self.reason($0))." })
             }
+            #if os(iOS)
+            leaving.reconciled(coming: downloadsComing, away: result?.awaySource.flatMap { id in sources.first { $0.id == id }?.displayName })
+            #endif
         }
     }
 
@@ -536,12 +580,14 @@ extension Library {
     /// name, a season's and an episode's after it ("Chernobyl › Season 1
     /// › Episode 2"), as Settings › Downloads lists them.
     func downloadName(_ item: String) -> String {
-        guard let key = ItemKey(item) else { return item }
-        let tile = tiles.first { $0.id == key.tile } ?? tiles.first { $0.id == key.title }
-        guard let tile else { return key.title }
+        // A movie's download is keyed by its title, its tile's ID.
+        let key = ItemKey(item)
+        let id = key?.tile ?? item
+        let tile = tiles.first { $0.id == id } ?? key.flatMap { k in tiles.first { $0.id == k.title } }
+        guard let tile else { return key?.title ?? item }
         var name = tile.name
         if let season = tile.seasonName { name += " › \(season)" }
-        if let episode = key.item.firstMatch(of: /^e\/s\d+e(\d+)/)?.1, let number = Int(episode) { name += " › Episode \(number)" }
+        if let episode = key?.item.firstMatch(of: /^e\/s\d+e(\d+)/)?.1, let number = Int(episode) { name += " › Episode \(number)" }
         return name
     }
 
@@ -550,5 +596,76 @@ extension Library {
         let floor = ByteCount.string(downloads?.floor ?? 0)
         report(.download, "Not enough space to download \(files == 1 ? "one more file" : "\(files) more files"): Cinematheque keeps \(floor) free.")
     }
+}
+#endif
+
+#if os(iOS)
+extension Library {
+    // An iPhone's and iPad's own: their settings, Leaving Now, and stopping
+    // as the app's suspended.
+
+    /// Whether this device is an iPad, whose defaults differ.
+    static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    /// This device's download settings, as kept, else its defaults.
+    var downloadSettings: DownloadSettings {
+        get { _ = settingsRevision; return DownloadSettings.kept(in: .standard, pad: Self.isPad) }
+        set {
+            newValue.keep(in: .standard)
+            settingsRevision += 1
+            preferDownloads()
+            reconcileSoon()
+        }
+    }
+
+    /// Tells the core this device's settings (written only as they change).
+    func preferDownloads() {
+        guard let handle else { return }
+        let s = downloadSettings
+        let prefs = cq_download_prefs(quality: s.quality == .smaller ? CQ_QUALITY_SMALLER : CQ_QUALITY_PLAYING,
+                                      lines: s.lines(displayHeight: Double(Platform.displayHeight)), delete_watched: s.deleteWatched)
+        if cq_download_prefer(handle.pointer, prefs) != 0 { report(.download, "Couldn't keep the download settings: \(Self.reason(.last())).") }
+    }
+
+    /// Free space for downloads as iOS judges it for important use (counting
+    /// what it would purge), by FreightKit's `FreeSpace`, Freight's reader
+    /// from now on, as `statfs` leaves purgeable space out.
+    static func readFreeSpace() {
+        freight_read_free_space(freeBytesForFreight)
+    }
+
+
+    /// Whether anything asked for isn't here yet.
+    var downloadsComing: Bool { !comingTiles.isEmpty }
+
+    /// Leaving Now's pass (FreightKit's `LeavingNow`: the screen kept on
+    /// until nothing's coming, tried again every 30 seconds while something
+    /// is, as nothing else may: a source's server coming back needn't sync
+    /// anything): a reconcile, unless one's running or nothing's coming.
+    func leaveAgain() {
+        if downloadsComing, reconciling == nil { reconcileSoon() }
+    }
+
+    /// About to be suspended: downloads stop at their next mebibyte, the
+    /// file under way kept to resume at the front; no background transfers.
+    func stopReconciling() {
+        leaving.stop()
+        guard let handle, reconciling != nil else { return }
+        let time = UIApplication.shared.beginBackgroundTask(withName: "Stop downloading")
+        cq_reconcile_stop(handle.pointer)
+        Task {
+            while reconciling != nil { try? await Task.sleep(for: .milliseconds(100)) }
+            UIApplication.shared.endBackgroundTask(time)
+        }
+    }
+}
+#endif
+
+#if os(iOS)
+/// Freight's reader of free space (`freight_read_free_space`), called on
+/// whichever thread reconciles or reports, so of no actor: FreightKit's
+/// `FreeSpace`, unknown as -1.
+nonisolated private func freeBytesForFreight(_ path: UnsafePointer<CChar>?) -> Int64 {
+    path.flatMap { FreeSpace.available(atPath: String(cString: $0)) } ?? -1
 }
 #endif

@@ -315,6 +315,10 @@ typedef struct {
     // size, left alone); each NULL if none.
     const char *failed_book;
     const char *failed_path;
+    // Left as their copies are away for now (no failure), and the source
+    // the last of those waits on, its ID (NULL if none).
+    uint64_t away;
+    const char *away_source;
 } pq_reconciled;
 
 // Long, on a connection of its own: fetches the wanted books' tracks not

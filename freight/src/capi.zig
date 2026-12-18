@@ -319,6 +319,7 @@ fn downloaded(arena: std.mem.Allocator, out: *c.FreightDownloaded, fetcher: ?*Fe
         .deleted = done.deleted,
         .failed = done.failed,
         .away = done.away,
+        .away_source = if (done.away_source) |s| try cresult.z(arena, s) else null,
         .no_room = done.no_room,
         .held = done.held,
         .replan = done.replan,
@@ -349,6 +350,11 @@ export fn freight_recheck(fetcher: ?*Fetcher) void {
 export fn freight_unwant(fetcher: ?*Fetcher, key: ?[*:0]const u8) c_int {
     const f = fetcher orelse return fail(c_int, error.InvalidArgument, -1);
     return succeeded(f.unwant(cresult.span(key) catch |e| return fail(c_int, e, -1)));
+}
+/// Any thread: free space read by the app's `reader` from now on (null:
+/// the system's again), as `volumes.readFreeBy`.
+export fn freight_read_free_space(reader: c.FreightFreeSpace) void {
+    freight.volumes.readFreeBy(reader);
 }
 
 /// A result of type `T`, made by `f(arena, out, args...)`; NULL failing,

@@ -69,6 +69,10 @@ struct BookList: View {
 
     private func content(_ proxy: ScrollViewProxy) -> some View {
         List(selection: $selection) {
+            #if os(iOS)
+            // Leaving Now atop Downloaded, as Cinematheque's iPhone has it.
+            if shelf == .downloaded, list == nil { LeavingNowRows() }
+            #endif
             // A list's books in one run, as Books' are.
             switch list == nil ? shelf : .books {
             case .authors:

@@ -74,8 +74,10 @@ private struct Stack<Content: View>: View {
                 .navigationDestination(for: Shelf.self) { ShelfPage(shelf: $0) }
         }
         #if DEBUG
-        // A season's page, or a series' seasons, once the title's there.
+        // A season's page, or a series' seasons, once the title's there;
+        // or the Downloaded shelf.
         .task(id: library.tiles.isEmpty) {
+            if path.isEmpty, Launch.tab == "downloaded", Launch.takeSelection() { path = NavigationPath([Shelf.downloaded]) }
             guard path.isEmpty, let id = Launch.selection else { return }
             // The first tab to find it opens it, not every tab as it's first
             // shown.
@@ -99,6 +101,7 @@ private struct ShelfPage: View {
         case .home: HomeView()
         case .lists: ListsView()
         case .list(let id): ListPage(id: id)
+        case .downloaded: DownloadedPage()
         default: ShelfGrid(shelf: shelf).navigationTitle(shelf.title)
         }
     }
@@ -117,15 +120,20 @@ private struct HomeView: View {
         let rows = library.homeRows
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
-                NavigationLink(value: Shelf.watched) {
-                    HStack {
-                        Label(Shelf.watched.title, systemImage: Shelf.watched.symbol)
-                        Spacer()
-                        Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
+                // Watched and Downloaded, as Music's library lists its own.
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach([Shelf.watched, .downloaded]) { shelf in
+                        NavigationLink(value: shelf) {
+                            HStack {
+                                Label(shelf.title, systemImage: shelf.symbol)
+                                Spacer()
+                                Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
                 .font(.title3.weight(.semibold))
                 .padding(.horizontal)
                 if rows.isEmpty {
@@ -141,7 +149,7 @@ private struct HomeView: View {
         }
         .sheet(isPresented: $settings) { SettingsSheet() }
         #if DEBUG
-        .onAppear { if Launch.tab == "settings" { settings = true } }
+        .onAppear { if Launch.tab == "settings" || Launch.tab == "downloads" { settings = true } }
         #endif
     }
 }
@@ -230,7 +238,7 @@ private struct PosterName: View {
                     .lineLimit(2, reservesSpace: reservesLines)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                TileMarks(listed: library.isListed(tile), watched: tile.watched)
+                TileMarks(listed: library.isListed(tile), watched: tile.watched, downloaded: library.downloadedTiles.contains(tile.id))
             }
             .font(.caption)
             if let season = tile.isWanted ? "Not in library" : showsSeason ? tile.seasonName : nil {

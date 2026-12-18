@@ -184,7 +184,7 @@ final class Model {
         AppDelegate.model = self
         #endif
         do {
-            Platform.setDownloadFloor()
+            Platform.readFreeSpace()
             let lib = try Library(dataDir: Platform.dataDir)
             library = lib
             #if os(macOS)
@@ -446,6 +446,14 @@ final class Model {
             selected = book
             sharing.want(key)
         }
+        #if os(iOS)
+        // Leaving Now started as soon as something's coming, on
+        // Downloaded, to see it wait and finish where no one can tap.
+        if env["PHONOTHEQUE_LEAVE_NOW"] != nil {
+            sharing.leaveNowAtLaunch = true
+            revealing = .downloaded("")
+        }
+        #endif
         // Devices nearby as this one judges them, in the log.
         if env["PHONOTHEQUE_NEARBY"] != nil {
             let h = lib.handle

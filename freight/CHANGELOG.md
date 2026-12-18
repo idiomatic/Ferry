@@ -4,6 +4,8 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* A download run's result names the source a file left waiting waits on (`Downloaded`'s `away_source`, `FreightDownloaded`'s), and FreightKit has Leaving Now for the iPhone (`LeavingNow`, `LeavingNowSection`: fetching at once with the screen on, retried every 30 seconds, saying which source it waits for, ending on its own), Cinematheque's moved there for Phonotheque's to share.
+* An app may read free space itself (`freight_read_free_space`, `volumes.readFreeBy`), as iOS's count purgeable space, which `statfs` leaves out; FreightKit's `FreeSpace` reads it (`volumeAvailableCapacityForImportantUsage`), and the download floor is 2 GB on iOS (20 GB elsewhere).
 * One crawl mode for Freight's own crawls, its command line's, and the apps' (`crawl.Relisting`: `reuse` or `afresh`), replacing the command line's `Listing` and the apps' own.
 * An MP4's tracks' languages (`mdhd`'s ISO 639-2, `elng`'s BCP 47) and names (`udta` > `name`, and the handler's, `hdlr`) are read (`mp4.Track`'s `language`, `extended_language`, `name`, `handler_name`); a QuickTime file's data handler (`minf`'s `hdlr`, `alis`) no longer replaces its track's handler.
 * Fixed: the command-line app's source, download, and serve lines wrote a URL, a setting, or a path with its newlines and tabs as they were, so a setting or a server's folder could forge a line; each is one value on its line now (Ferry's `cli.value`).

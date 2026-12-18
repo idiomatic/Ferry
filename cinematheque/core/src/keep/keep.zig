@@ -30,6 +30,74 @@ pub const nexts: fkeep.Nexts = .{ .prefix = "downloads/next/" };
 pub const Choice = fkeep.Choice;
 pub const Size = fkeep.Size;
 
+/// How a device picks an item's quality to download where none's given (a
+/// series' next episodes; a title downloaded without one), its own setting:
+/// the quality most of a title's or season's items have (`commonest`, a
+/// Mac's, whose picker gives one); or each item's, ranked as Play ranks
+/// (`titles.weight`: there before on a drive unplugged, then in a format
+/// Apple's players play, then by resolution, unknown last): the least of at
+/// least `smaller` lines, else the least (`smaller`, a phone's); or the
+/// most of at most `playing` lines, else the least above, as Play picks
+/// (`playing`).
+pub const Quality = union(enum) {
+    commonest,
+    smaller: u32,
+    playing: u32,
+
+    /// Its ranking, unless it's `commonest`.
+    fn rank(q: Quality) ?titles.Rank {
+        return switch (q) {
+            .commonest => null,
+            .smaller => |n| .{ .smaller = n },
+            .playing => |n| .{ .playing = n },
+        };
+    }
+};
+
+/// A device's own download settings (local, never synced): how it picks
+/// qualities, and whether a download watched since it came goes, whoever
+/// asked for it, unless it's the only copy (`delete_watched`); without, only
+/// a series' next episodes go once watched.
+pub const Prefs = struct {
+    quality: Quality = .commonest,
+    delete_watched: bool = false,
+
+    const key = "downloads/prefs";
+
+    /// As kept (`smaller 720`, `playing 1080`, then ` delete-watched`), the
+    /// defaults if never set; a word this build doesn't know, ignored.
+    pub fn load(db: *Db, arena: std.mem.Allocator) !Prefs {
+        const text = db.getLocal(arena, key) catch |err| switch (err) {
+            error.NoSuchKey => return .{},
+            else => |e| return e,
+        };
+        var out: Prefs = .{};
+        var words = std.mem.tokenizeScalar(u8, text, ' ');
+        while (words.next()) |w| {
+            if (std.mem.eql(u8, w, "delete-watched")) {
+                out.delete_watched = true;
+            } else if (std.mem.eql(u8, w, "smaller") or std.mem.eql(u8, w, "playing")) {
+                const lines = std.fmt.parseInt(u32, words.next() orelse break, 10) catch continue;
+                out.quality = if (w[0] == 's') .{ .smaller = lines } else .{ .playing = lines };
+            }
+        }
+        return out;
+    }
+
+    /// Keeps them, writing only if they changed.
+    pub fn save(p: Prefs, db: *Db, arena: std.mem.Allocator) !void {
+        const quality = switch (p.quality) {
+            .commonest => "",
+            .smaller => |n| try std.fmt.allocPrint(arena, "smaller {d}", .{n}),
+            .playing => |n| try std.fmt.allocPrint(arena, "playing {d}", .{n}),
+        };
+        const text = try std.mem.join(arena, " ", if (p.delete_watched) &.{ quality, "delete-watched" } else &.{quality});
+        const trimmed = std.mem.trim(u8, text, " ");
+        if (std.meta.eql(try load(db, arena), p)) return;
+        try db.setLocal(key, trimmed);
+    }
+};
+
 /// Video's items, as Freight plans them: a title's (`t/m/alien/1979`), a
 /// season's (`t/s/firefly/-/e/s01`), a version's (its parts, if it has no
 /// whole file), or an item's (`t/s/firefly/-/e/s01e02`, that file alone)
@@ -37,6 +105,8 @@ pub const Size = fkeep.Size;
 const Video = struct {
     db: *Db,
     details: std.StringHashMapUnmanaged(?titles.Detail) = .empty,
+    /// How this device picks an item's quality where none's given.
+    quality: Quality = .commonest,
 
     fn items(v: *Video) fkeep.Items {
         return .{ .context = v, .wants = wants, .files = files, .item_of = itemOf, .takes = video.takes };
@@ -58,7 +128,7 @@ const Video = struct {
         const v: *Video = @ptrCast(@alignCast(context));
         const title_end = titles.prefixSegments(key, 4) orelse return error.NotFound;
         const d = try v.detail(arena, key[0..title_end]) orelse return error.NotFound;
-        return copiesOf(arena, d, if (title_end < key.len) key[title_end + 1 ..] else "", if (quality.len > 0) quality else null);
+        return copiesOf(arena, d, if (title_end < key.len) key[title_end + 1 ..] else "", if (quality.len > 0) quality else null, v.quality);
     }
 };
 
@@ -71,7 +141,7 @@ const Planned = struct {
 
 fn planner(db: *Db, arena: std.mem.Allocator) !Planned {
     const v = try arena.create(Video);
-    v.* = .{ .db = db };
+    v.* = .{ .db = db, .quality = (try Prefs.load(db, arena)).quality };
     return .{ .planner = try fkeep.Planner.init(freightOf(db), arena, v.items()), .video = v };
 }
 
@@ -82,15 +152,21 @@ pub fn plan(db: *Db, arena: std.mem.Allocator, key: []const u8, quality: ?[]cons
     return p.filesOf(arena, key, quality orelse "");
 }
 
-fn copiesOf(arena: std.mem.Allocator, d: titles.Detail, below: []const u8, quality: ?[]const u8) ![]const []const u8 {
+fn copiesOf(arena: std.mem.Allocator, d: titles.Detail, below: []const u8, quality: ?[]const u8, rule: Quality) ![]const []const u8 {
     var items: std.ArrayList(titles.Item) = .empty;
     const exact = hasItem(d, below);
     for (d.items.items) |item| if (covers(item.key, below, exact)) try items.append(arena, item);
     if (items.items.len == 0) return error.NotFound;
-    const label = quality orelse commonest(items.items);
+    const rank = if (quality == null) rule.rank() else null;
+    const label = quality orelse if (rank == null) commonest(items.items) else "";
 
     var out: std.ArrayList([]const u8) = .empty;
     for (items.items) |item| {
+        if (rank) |by| {
+            const r = pick(item.qualities.items, by) orelse continue;
+            try out.append(arena, try titles.copyKey(arena, try std.fmt.allocPrint(arena, "{s}/{s}", .{ d.key, item.key }), r.label));
+            continue;
+        }
         const r = for (item.qualities.items) |r| {
             if (std.mem.eql(u8, r.label, label)) break r;
         } else nearest(item.qualities.items, label) orelse if (quality != null) continue else item.qualities.items[0];
@@ -125,6 +201,24 @@ fn nearest(qualities: []const titles.Quality, label: []const u8) ?titles.Quality
         } else if (above == null or h < rank(above.?.label).?) above = q;
     }
     return below orelse above;
+}
+
+/// An item's quality by `rank`, null if it has none; of equals, the
+/// first. Ranked as Play ranks (`titles.weight`), each quality's height by
+/// its label (`video.height`). Limit: Play's height is its label's, else
+/// its name's (views.zig), which a download hasn't; they differ only where
+/// normalizing a name into its label joined its digits (`5.1.1080p`).
+pub fn pick(qualities: []const titles.Quality, rank: titles.Rank) ?titles.Quality {
+    var best: ?titles.Quality = null;
+    var most: i64 = 0;
+    for (qualities) |q| {
+        const w = titles.weight(rank, q.weighed(video.height(q.label, q.label)));
+        if (best == null or w > most) {
+            best = q;
+            most = w;
+        }
+    }
+    return best;
 }
 
 /// Whether an item's key (below its title's) is `below`, or within it: a
@@ -165,25 +259,49 @@ pub fn want(db: *Db, arena: std.mem.Allocator, key: []const u8, quality: []const
     }
 }
 
-/// A series' downloads watched since they were fetched, not wanted by hand
-/// (nor all of their series chosen), that another source holds alike: done
-/// with, to delete. The only copy stays.
+/// Downloads watched since they were fetched that another source holds
+/// alike: done with, to delete. Only a series' next episodes (not wanted by
+/// hand, nor all of their series chosen), unless this device deletes every
+/// download watched (`Prefs.delete_watched`). The only copy stays.
 pub fn finishedWith(db: *Db, arena: std.mem.Allocator, source: sources_.Source) ![]download.Held {
+    return (try watchedDownloads(db, arena, source)).done;
+}
+
+/// Of the downloads done with but for being the only copy, the items (full
+/// keys), as a device deleting every download watched says it keeps them.
+pub fn keptWatched(db: *Db, arena: std.mem.Allocator, source: sources_.Source) ![]const []const u8 {
+    return (try watchedDownloads(db, arena, source)).only;
+}
+
+const Watched = struct {
+    done: []download.Held,
+    only: []const []const u8,
+};
+
+fn watchedDownloads(db: *Db, arena: std.mem.Allocator, source: sources_.Source) !Watched {
+    const prefs = try Prefs.load(db, arena);
     const only = try fkeep.Only.load(freightOf(db), arena);
     // Series whose every episode is chosen keep them, watched or not.
     var all: std.StringHashMapUnmanaged(void) = .empty;
     for (try nexts.all(db, arena)) |n| if (n.choice == .all) try all.put(arena, n.group, {});
     var out: std.ArrayList(download.Held) = .empty;
+    var kept: std.ArrayList([]const u8) = .empty;
     for (try download.held(db, arena, source)) |h| {
         const item = (titles.copyOf(h.key) orelse continue).item;
-        if (try wants.of(db, arena, item) != null) continue;
-        if (titles.prefixSegments(item, 4)) |end| if (all.contains(item[0..end])) continue;
+        if (!prefs.delete_watched) {
+            if (try wants.of(db, arena, item) != null) continue;
+            if (titles.prefixSegments(item, 4)) |end| if (all.contains(item[0..end])) continue;
+        }
         const at = try download.fetchedAt(db, arena, h.key);
         const watched_ms = try watchedAt(db, arena, item) orelse continue;
-        if (watched_ms <= at or try only.is(db, arena, h.key, h.size)) continue;
+        if (watched_ms <= at) continue;
+        if (try only.is(db, arena, h.key, h.size)) {
+            if (prefs.delete_watched) try kept.append(arena, item);
+            continue;
+        }
         try out.append(arena, h);
     }
-    return out.items;
+    return .{ .done = out.items, .only = kept.items };
 }
 
 /// When this person marked an item watched (its mark's clock, in ms), if it
@@ -365,6 +483,9 @@ pub const Report = struct {
     files: []const download.LocalFile,
     /// The Downloaded shelf's tiles (see `shelfOf`).
     shelf: []const ShelfTile,
+    /// Items watched that a device deleting what's watched keeps, as they're
+    /// the only copies (`keptWatched`).
+    kept_watched: []const []const u8,
 };
 pub const HeldReport = struct { item: []const u8, quality: []const u8, size: u64, only: bool };
 pub const FetchingReport = struct { item: []const u8, done: u64, size: u64 };
@@ -476,6 +597,7 @@ pub fn report(io: Io, db: *Db, arena: std.mem.Allocator, live: Live) !Report {
         .files = r.files,
         .fetching = fetching,
         .shelf = try shelfOf(if (planned) |*pl| pl else null, arena, list, r.files, wanted, coming.items, fetching),
+        .kept_watched = if (try download.settings(freightOf(db), arena)) |s| try keptWatched(db, arena, s.source) else &.{},
     };
 }
 
@@ -585,6 +707,8 @@ fn isComing(p: *fkeep.Planner, arena: std.mem.Allocator, item: []const u8, quali
 pub fn planNow(db: *Db, arena: std.mem.Allocator) !download.Plan {
     const s = try download.settings(freightOf(db), arena) orelse return error.NoDownloads;
     const done = try finishedWith(db, arena, s.source);
+    // Wanted by hand, and watched: no longer wanted, else it'd come again.
+    for (done) |h| if (try wants.of(db, arena, itemOf(h.key)) != null) try wants.unset(db, arena, itemOf(h.key));
     var planned = try planner(db, arena);
     const p = &planned.planner;
     for (done) |h| try p.leave(arena, itemOf(h.key));

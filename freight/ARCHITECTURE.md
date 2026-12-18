@@ -30,4 +30,4 @@ As Ferry's API names them (`api.wrap`; named a layer below, by [sources.zig](src
 ## Platforms
 
 * **Platforms:** Ferry's ([its ARCHITECTURE.md](../ferry/ARCHITECTURE.md#platforms)): macOS, iOS, tvOS, and Linux (glibc's and musl's), on aarch64 and x86_64. CI ([freight.yml](../.github/workflows/freight.yml)) runs the tests on macOS (aarch64), Ubuntu 24.04 (aarch64 and x86_64), and Alpine, Fedora, and Debian (x86_64, as containers), and FreightKit's on macOS; iOS and tvOS are built by the apps.
-* **Unsupported:** Windows and Android, as Ferry is, and on Windows, too, free space is read by POSIX's `statvfs` ([volumes.zig](src/volumes.zig)) and copy racing connects by POSIX sockets ([race.zig](src/race.zig)).
+* **Unsupported:** Windows and Android, as Ferry is, and on Windows, too, free space is read by POSIX's `statvfs` ([volumes.zig](src/volumes.zig)) unless the app gives a reader (`freight_read_free_space`, as iOS's apps do) and copy racing connects by POSIX sockets ([race.zig](src/race.zig)).

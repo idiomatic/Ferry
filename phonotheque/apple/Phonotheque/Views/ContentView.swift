@@ -69,11 +69,14 @@ struct ContentView: View {
         }
         #if DEBUG
         // A book revealed at launch (`PHONOTHEQUE_SELECT`): its page
-        // pushed over Books.
+        // pushed over Books; or Downloaded (`PHONOTHEQUE_LEAVE_NOW`).
         .onChange(of: model.revealing, initial: true) { _, reveal in
             guard let reveal else { return }
             model.revealing = nil
-            show(.shelf(.books))
+            switch reveal {
+            case .downloaded: show(.shelf(.downloaded))
+            case .whereShown: show(.shelf(.books))
+            }
             model.selected = model.books.first { $0.key == reveal.key }
         }
         #endif

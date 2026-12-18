@@ -2,6 +2,10 @@
 // and UIKit have them.
 
 import SwiftUI
+#if os(iOS)
+import CFerry
+import FreightKit
+#endif
 
 #if os(macOS)
 import AppKit
@@ -100,15 +104,16 @@ enum Platform {
         #endif
     }
 
-    /// The free space downloads leave, unless the environment gives one
-    /// (Freight's `PHONOTHEQUE_DOWNLOAD_FLOOR`, read as it reconciles): a
-    /// phone's 2 GB, as Freight's 20 GB is a Mac's, more than many a phone
-    /// has free; set before the core opens.
-    static func setDownloadFloor() {
+    /// Free space for downloads as iOS judges it for important use
+    /// (counting what it would purge), by FreightKit's `FreeSpace`,
+    /// Freight's reader from now on, as `statfs` leaves purgeable space out
+    /// (Freight's floor on iOS is a phone's 2 GB, as its 20 GB is a Mac's).
+    static func readFreeSpace() {
         #if os(iOS)
-        setenv("PHONOTHEQUE_DOWNLOAD_FLOOR", "\(floorBytes)", 0)
+        freight_read_free_space(freeBytesForFreight)
         #endif
     }
+
 
     /// The floor, as Settings says it.
     static var floorBytes: Int64 {
@@ -157,3 +162,12 @@ enum Platform {
         return nil
     }
 }
+
+#if os(iOS)
+/// Freight's reader of free space (`freight_read_free_space`), called on
+/// whichever thread reconciles or reports, so of no actor: FreightKit's
+/// `FreeSpace`, unknown as -1.
+nonisolated private func freeBytesForFreight(_ path: UnsafePointer<CChar>?) -> Int64 {
+    path.flatMap { FreeSpace.available(atPath: String(cString: $0)) } ?? -1
+}
+#endif

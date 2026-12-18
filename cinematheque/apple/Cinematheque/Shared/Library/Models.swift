@@ -190,7 +190,18 @@ nonisolated struct TitleDetail: Equatable {
         let short: String
         /// Its resolution's lines (2160 for 4K), if it says.
         let height: Int?
+        /// Whether Apple's players play one of its copies, and one's there
+        /// (not on a drive unplugged), as the core weighs them
+        /// (`QualityChoice.best`).
+        let plays: Bool
+        let present: Bool
         let copies: [Copy]
+
+        /// How much Play, showing `lines`, wants it, the most first, as the
+        /// core ranks it (`cq_play_rank`), Same as Playing's downloads alike.
+        func playRank(lines: UInt32) -> Int64 {
+            cq_play_rank(lines, Int32(height ?? -1), plays, present)
+        }
     }
 
     /// An item, as the core names it (no key is read here).
@@ -326,7 +337,7 @@ extension TitleDetail.Item {
         qualities = (0..<i.quality_count).map { q in
             let quality = i.qualities[q]
             return TitleDetail.Quality(label: String(cString: quality.label), name: String(cString: quality.name), short: String(cString: quality.short_name),
-                                       height: optional(quality.height),
+                                       height: optional(quality.height), plays: quality.plays, present: quality.present,
                                        copies: (0..<quality.copy_count).map { c in
                                            let copy = quality.copies[c]
                                            return TitleDetail.Copy(url: String(cString: copy.url), size: Int(copy.size), source: String(cString: copy.source),

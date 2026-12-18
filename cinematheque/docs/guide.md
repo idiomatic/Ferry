@@ -239,7 +239,7 @@ Lists are yours: a Watchlist to start, and as many more as you make.
 
 ## Watching
 
-* **Shelves:** on the Mac, Watching, Movies, Series, Watched, and Downloaded, then your lists; on the Apple TV and iPhone, Home, Movies, Series, Lists, and Watched. View › Sort By chooses each shelf's order, and View › Group by Series shows a tile per series on the Series shelf, its seasons opening below it.
+* **Shelves:** on the Mac, Watching, Movies, Series, Watched, and Downloaded, then your lists; on the Apple TV and iPhone, Home, Movies, Series, Lists, and Watched (on the iPhone, Downloaded too). View › Sort By chooses each shelf's order, and View › Group by Series shows a tile per series on the Series shelf, its seasons opening below it.
 * **Marks:** a thin white bar for how far you are, a green check when watched, a yellow star when on a list, and a blue arrow when downloaded. Click the watched mark on a title's page to change it.
 * **The inspector,** on the Mac, shows the selected title: its cover, details, credits, quality, and its versions or episodes, each playable; a series', its seasons, then its years, episode count, and running time, its size in each quality, any episodes missing by number, and the cast and crew credited most; a season's, the same of that season, below its episodes. As details are read from about one episode a season, counts and a total running time show only where every episode's were read; else it says how many they're from.
 * **Playing** resumes where you left off, on any of your devices. A season plays on from the episode you're partway through, else its next unwatched one, and on through every later season to the series' last episode (specials aside).
@@ -251,16 +251,22 @@ Lists are yours: a Watchlist to start, and as many more as you make.
 
 ## Downloading
 
-On a Mac, download what you'll watch away from home, or keep on hand when the network is slow:
+On a Mac, iPhone, or iPad, download what you'll watch away from home, or keep on hand when the network is slow:
 
-* **Movies:** the download button beside the title's name downloads the version Play plays; Control-click it to choose a quality. Its size ends the details line.
-* **Series:** a season's download button chooses which episodes the Mac keeps as you watch: Nothing, the Next one or few, or All. The details line says what's chosen.
-* **Where:** `~/Movies/Cinematheque`, unless Settings › Downloads says otherwise.
-* **Space:** each choice gives its size and the space available for downloads: what's free, less the 20 GB Cinematheque always leaves free. It's orange when a choice wouldn't fit.
+* **Movies:** the download button beside the title's name downloads the version Play plays; on a Mac, Control-click it to choose a quality. Its size ends the details line (on an iPhone, the line under the button).
+* **Series:** a season's download button chooses which episodes the device keeps as you watch: Nothing, the Next one or few, or All. The details line says what's chosen.
+* **Where:** on a Mac, `~/Movies/Cinematheque`, unless Settings › Downloads says otherwise; on an iPhone or iPad, inside the app, left out of backups, as each comes again from its source.
+* **Space:** each choice gives its size and the space available for downloads: what's free, less what Cinematheque always leaves free (20 GB on a Mac, 2 GB on an iPhone or iPad). It's orange when a choice wouldn't fit; on an iPhone, it says what it needs and what's available.
 * **While something streams,** downloads wait, so as not to slow it.
-* **Sharing:** your downloads are a source like any other, so your other devices play from them while the app runs.
+* **Sharing:** a Mac's downloads are a source like any other, so your other devices play from them while the app runs; an iPhone's and iPad's are its own.
 * **What stays:** what you download yourself stays until you delete it, with Delete Download (a season's, Delete Season's Downloads) in the menu its download button opens, which asks first if it's the only copy.
 * **What goes:** a series' episodes you've watched are deleted (unless you chose All), but only if a source still holds the same file, never the only copy.
+* **On an iPhone or iPad:**
+  * **Quality:** Settings › Downloads › Quality: Smaller (the smallest at 720p or above, so more fits; an iPhone's) or Same as Playing (the quality Play chooses; an iPad's).
+  * **Delete Watched Downloads** (on at first): whatever you watch to the end is deleted, making room, and with Next the next episode comes; an only copy is kept, and Settings › Downloads says so.
+  * **When:** only while Cinematheque is open; it pauses as you leave it and picks up when you're back. Before you go, choose Leaving Now (atop Downloaded, or in Settings › Downloads): it downloads everything asked for at once, keeping the screen on until it's done. If a source is off or out of reach, it says it's waiting for it, tries again every 30 seconds, and goes on once it's back.
+  * **Downloaded,** on Home beside Watched, lists what's here and coming; swipe one to delete it. Settings › Downloads lists each with its size, and the space used and available.
+  * **Offline:** a download plays from the device, with no network at all.
 
 ## Sharing with Others
 

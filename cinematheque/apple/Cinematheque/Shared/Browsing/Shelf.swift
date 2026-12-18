@@ -87,7 +87,7 @@ enum Shelf: Identifiable, Hashable, RawRepresentable {
 
     /// As `tiles`, in no order (for counting, which needs none).
     @MainActor func members(in library: Library, search: String = "") -> [Tile] {
-        #if os(macOS)
+        #if !os(tvOS)
         let downloaded = self == .downloaded ? library.shelfTiles : []
         #else
         let downloaded: Set<String> = []

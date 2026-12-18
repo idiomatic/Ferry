@@ -325,7 +325,7 @@ final class Library {
         // from: at every apply, as this device's ID (`status`) may come
         // after its sources do.
         Reach.shared.update(own: repos.filter { $0.owner != nil && $0.owner == status?.device }.map(\.reached))
-        #if os(macOS)
+        #if !os(tvOS)
         reloadDownloadsApart()
         #endif
         // Views of a title's details reread them with it: each apply follows
@@ -423,13 +423,7 @@ final class Library {
     }
     #endif
 
-    // Stored for Library+Downloads.swift.
     #if os(macOS)
-    var downloads: Downloads?
-    /// Reads of `downloads` begun, so one off the main thread finishing
-    /// after a later one is dropped.
-    @ObservationIgnored var downloadReads = 0
-    var reconciling: Task<Void, Never>?
     /// The sweep describing every episode no describing read, after a
     /// refresh (`describeEpisodes`), and how far it's come.
     var describing: Task<Void, Never>?
@@ -437,6 +431,22 @@ final class Library {
     /// A tile to select in the library's window, as Settings › Downloads
     /// asks (Return, or a double click, on a download's row).
     var revealing: String?
+    #endif
+
+    // Stored for Library+Downloads.swift.
+    #if os(iOS)
+    /// Leaving Now (FreightKit's), its passes `leaveAgain`'s.
+    @ObservationIgnored lazy var leaving = LeavingNow { [weak self] in self?.leaveAgain() }
+    /// Changes to `downloadSettings`, kept in the defaults, so views of
+    /// them redraw.
+    var settingsRevision = 0
+    #endif
+    #if !os(tvOS)
+    var downloads: Downloads?
+    /// Reads of `downloads` begun, so one off the main thread finishing
+    /// after a later one is dropped.
+    @ObservationIgnored var downloadReads = 0
+    var reconciling: Task<Void, Never>?
     /// The tiles (movies, and seasons) with something downloaded, as of the
     /// last reload.
     var downloadedTiles: Set<String> = []
@@ -533,10 +543,10 @@ final class Library {
         #endif
     }
 
-    /// Whether downloads are reconciling (on the Mac, the only one that
-    /// downloads).
+    /// Whether downloads are reconciling (not on the Apple TV, which
+    /// doesn't download).
     private var reconcilingNow: Bool {
-        #if os(macOS)
+        #if !os(tvOS)
         reconciling != nil
         #else
         false
@@ -614,7 +624,7 @@ final class Library {
         sources = []
         members = []
         devices = []
-        #if os(macOS)
+        #if !os(tvOS)
         reconciling?.cancel()
         reconciling = nil
         streams = []
@@ -876,7 +886,7 @@ final class Library {
             }
         }
         reread()
-        #if os(macOS)
+        #if !os(tvOS)
         reloadDownloads()
         #endif
     }

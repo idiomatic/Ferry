@@ -159,7 +159,26 @@ typedef struct {
     size_t file_count;
     const cq_shelf_tile *shelf;
     size_t shelf_count;
+    // Items watched that cq_download_prefs' delete_watched keeps, as no
+    // other source holds them alike.
+    cq_strings kept_watched;
 } cq_downloads_report;
+
+// This device's own download settings, never synced: how it picks an
+// item's quality where none's given (a series' next episodes, or
+// cq_download's null): the commonest of a title's or season's
+// (CQ_QUALITY_COMMONEST, the default); else each item's own, ranked as
+// cq_play_rank (one there, then one Apple's players play): the least of at
+// least lines, else the least (CQ_QUALITY_SMALLER); the most of at most
+// lines, else the least above, as Play picks (CQ_QUALITY_PLAYING). And whether every
+// download watched since it came goes (delete_watched), its want too, but
+// an only copy; else only a series' next episodes go once watched.
+typedef enum { CQ_QUALITY_COMMONEST = 0, CQ_QUALITY_SMALLER = 1, CQ_QUALITY_PLAYING = 2 } cq_quality_rule;
+typedef struct {
+    cq_quality_rule quality;
+    unsigned int lines;
+    bool delete_watched;
+} cq_download_prefs;
 
 // What downloading would come to, per choice, in the order given: the
 // size of all its files, and what of that isn't here yet.
@@ -176,13 +195,16 @@ typedef struct {
 // naming the last failure, else NULL; failed_item, the item whose file it
 // was, else NULL; failed_path, that file's path in the downloads folder,
 // else NULL: for PathTaken, the file in the way, of another size, left
-// alone), left for want of room, and waiting while downloads are held; busy
-// if one already ran, asked to run again.
+// alone), left for want of room, waiting while downloads are held, and left
+// as their copies are away (no failure; away_source, the source the last of
+// those waits on, its ID, else NULL); busy if one already ran, asked to run
+// again.
 typedef struct {
-    size_t fetched, kept, deleted, failed, no_room, held;
+    size_t fetched, kept, deleted, failed, no_room, held, away;
     const char *error;
     const char *failed_item;
     const char *failed_path;
+    const char *away_source;
     bool busy;
 } cq_reconciled;
 
@@ -271,13 +293,16 @@ typedef struct {
     bool unavailable;
 } cq_copy;
 // A quality: its label (as keyed), its name as its sources give it, its
-// short name for a picker, its resolution's lines (-1 if unsaid), and its
-// copies.
+// short name for a picker, its resolution's lines (-1 if unsaid), whether
+// Apple's players play one of its copies (MP4, M4V, MOV) and one's there
+// (not on a drive unplugged), as cq_play_rank weighs them, and its copies.
 typedef struct {
     const char *label;
     const char *name;
     const char *short_name;
     int height;
+    bool plays;
+    bool present;
     const cq_copy *copies;
     size_t copy_count;
 } cq_quality;
@@ -452,6 +477,8 @@ int cq_download(cq_library *library, const char *key, const char *quality);
 int cq_download_remove(cq_library *library, const char *key);
 int cq_download_stop(cq_library *library, const char *key);
 int cq_download_next(cq_library *library, const char *title_key, cq_download_choice choice);
+// Sets this device's download settings, written only if changed.
+int cq_download_prefer(cq_library *library, cq_download_prefs prefs);
 // What downloading would come to, per choice in order: a series' (key its
 // title) or key's own files in quality (NULL for the commonest), its total
 // size and what of it isn't here yet (needed), in bytes.
@@ -500,6 +527,12 @@ const cq_title_detail *cq_title(cq_library *library, const char *key);
 // Each quality's short name by its label alone ("4K HDR", "1080p", "Other"),
 // in order, as a list of what's downloaded shows them. Any thread.
 const cq_strings *cq_quality_short_names(cq_library *library, const char *const *labels, size_t count);
+// How much Play, on a display of lines (1080, 2160), wants a quality of
+// height lines (-1 if unsaid), whether it plays and is present (as
+// cq_quality has them): the most first; one there, then one Apple's
+// players play, then the most of at most lines, else the least above,
+// unknown last. As CQ_QUALITY_PLAYING downloads. Any thread.
+long long cq_play_rank(unsigned int lines, int height, bool plays, bool present);
 
 // This person's progress in items (e.g., "t/m/alien/1979/v/-"). Lists are
 // Ferry's (ferry_lists), video's entries on them a movie's title key or a

@@ -65,9 +65,11 @@ final class PlaybackSession {
     private var closed = false
     /// The sound's ramp under way.
     private var ramping: Task<Void, Never>?
-    #if os(macOS)
+    #if !os(tvOS)
     /// The item reconciling downloads last began for.
     private var reconciled: String?
+    #endif
+    #if os(macOS)
     /// Held while it plays: the display doesn't dim or sleep.
     private var awake: NSObjectProtocol?
     #endif
@@ -326,9 +328,10 @@ final class PlaybackSession {
             MainActor.assumeIsolated {
                 guard let self, self.player.rate != 0, time.seconds >= 10, let duration = self.player.currentItem?.duration.seconds else { return }
                 self.library.setProgress(self.item, position: time.seconds, duration: duration)
-                #if os(macOS)
+                #if !os(tvOS)
                 // In progress now: a kept series' next episode downloads
-                // (once no stream plays).
+                // (once no stream plays), and the one before, if watched,
+                // goes, as this device deletes what's watched.
                 if self.reconciled != self.item {
                     self.reconciled = self.item
                     self.library.reconcileSoon()
@@ -447,10 +450,12 @@ final class PlaybackSession {
     /// file), so downloads wait rather than slow it; and while it plays,
     /// keeps the display awake.
     private func noteStreaming() {
-        #if os(macOS)
+        #if !os(tvOS)
         let playing = !closed && player.timeControlStatus == .playing
         let file = player.currentItem.flatMap { ($0.asset as? AVURLAsset)?.url.isFileURL } ?? false
         if playing && !file { library.startStreaming(self) } else { library.stopStreaming(self) }
+        #endif
+        #if os(macOS)
         // AVPlayer's own (preventsDisplaySleepDuringVideoPlayback) didn't
         // hold: the display dimmed and slept mid-movie on battery.
         if playing, awake == nil {
@@ -477,6 +482,11 @@ final class PlaybackSession {
         for task in recovering.values { task.cancel() }
         if player.rate != 0 { stopped() }
         player.pause()
+        #if os(iOS)
+        // What was watched through goes, if this device deletes what's
+        // watched (the Mac's next episodes go as each next one starts).
+        library.reconcileSoon()
+        #endif
     }
 
     /// Saves the progress where the player stopped.

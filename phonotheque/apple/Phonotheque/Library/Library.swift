@@ -388,6 +388,8 @@ final class Library {
         /// folder (for `PathTaken`, the file in the way).
         var book: String?
         var path: String?
+        /// The source a file left away waits on, its ID.
+        var awaySource: String?
     }
 
     /// Long: fetches wanted books' tracks and deletes those no longer
@@ -397,7 +399,8 @@ final class Library {
         defer { pq_free(r) }
         let x = r.pointee
         return Reconciled(fetched: x.fetched, kept: x.kept, deleted: x.deleted, failed: x.failed, noRoom: x.no_room, busy: x.busy, error: x.error.map { String(cString: $0) },
-                          book: x.failed_book.map { String(cString: $0) }, path: x.failed_path.map { String(cString: $0) })
+                          book: x.failed_book.map { String(cString: $0) }, path: x.failed_path.map { String(cString: $0) },
+                          awaySource: x.away_source.map { String(cString: $0) })
     }
 
     nonisolated static func stopReconciling(_ h: Handle) { pq_reconcile_stop(h.pointer) }
@@ -480,4 +483,7 @@ struct Downloads: Equatable {
 
     /// The space downloads use: each book's tracks here.
     var used: Int64 { wanted.reduce(0) { $0 + $1.held } }
+
+    /// What's asked for that isn't here whole yet.
+    var coming: [Wanted] { wanted.filter { $0.held < $0.bytes } }
 }

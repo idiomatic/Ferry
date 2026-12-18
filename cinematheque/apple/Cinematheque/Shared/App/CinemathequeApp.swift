@@ -26,6 +26,9 @@ struct CinemathequeApp: App {
         if let appearance = Launch.appearance { NSApplication.shared.appearance = appearance }
         #endif
         #endif
+        #if os(iOS)
+        Library.readFreeSpace()
+        #endif
         let dataDir = Platform.prepareDataDir()
         _library = State(initialValue: Library(dataDir: dataDir))
     }
@@ -176,6 +179,12 @@ private struct PhaseWatcher: View {
                 } else if phase == .active, library.servingPort == nil {
                     library.serve()
                 }
+                #endif
+                #if os(iOS)
+                // Downloads run only at the front: stopped as the app's about
+                // to be suspended (no background transfers), going on as
+                // it's back.
+                if phase == .background { library.stopReconciling() } else if phase == .active { library.reconcileSoon() }
                 #endif
                 if phase == .active {
                     Perf.span("connectNow") { library.connectNow() }

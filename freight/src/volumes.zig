@@ -37,10 +37,27 @@ pub fn signature(io: Io, gpa: std.mem.Allocator) u64 {
     }
 }
 
-/// Free bytes for this person on the volume holding `dir`, if the platform
-/// tells (macOS and Linux); else, or the call failing, null.
+/// An app's own reading of the free bytes on the volume holding a path
+/// (negative, unknown), where the system's own is better than `statfs`'s
+/// (iOS's, counting what it would purge for an app's important use): called
+/// from whatever thread reconciles or reports.
+pub const Reader = *const fn ([*:0]const u8) callconv(.c) i64;
+var reader: std.atomic.Value(?Reader) = .init(null);
+
+/// Reads free space by `read` from now on (null: the system's again).
+pub fn readFreeBy(read: ?Reader) void {
+    reader.store(read, .release);
+}
+
+/// Free bytes for this person on the volume holding `dir`: by the app's
+/// reader, if it gave one (`readFreeBy`); else if the platform tells (macOS
+/// and Linux); else, or the call failing, null.
 pub fn freeBytes(arena: std.mem.Allocator, dir: []const u8) ?u64 {
     const path = arena.dupeSentinel(u8, dir, 0) catch return null;
+    if (reader.load(.acquire)) |read| {
+        const free = read(path.ptr);
+        return if (free < 0) null else @intCast(free);
+    }
     switch (builtin.os.tag) {
         .macos => {
             var st: Statfs = undefined;
@@ -122,4 +139,23 @@ test "the mount table has a signature, the same while nothing mounts" {
     const a = signature(io, std.testing.allocator);
     try std.testing.expect(a != 0);
     try std.testing.expectEqual(a, signature(io, std.testing.allocator));
+}
+
+test "an app's reader of free space stands for the system's, unknown as negative" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Fake = struct {
+        fn some(_: [*:0]const u8) callconv(.c) i64 {
+            return 1234;
+        }
+        fn unknown(_: [*:0]const u8) callconv(.c) i64 {
+            return -1;
+        }
+    };
+    defer readFreeBy(null);
+    readFreeBy(Fake.some);
+    try std.testing.expectEqual(@as(?u64, 1234), freeBytes(arena, "."));
+    readFreeBy(Fake.unknown);
+    try std.testing.expectEqual(@as(?u64, null), freeBytes(arena, "."));
 }

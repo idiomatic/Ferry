@@ -108,6 +108,23 @@ fn downloadNext(lib: *Library, arena: std.mem.Allocator, title_key: []const u8, 
     if (lib.fetcher) |f| f.recheck();
 }
 
+/// Sets this device's own download settings (see `keep.Prefs`).
+export fn cq_download_prefer(lib: *Library, prefs: c.cq_download_prefs) c_int {
+    return status(lib, downloadPrefer, .{prefs});
+}
+
+const QualityRule = enum(c_int) { commonest = c.CQ_QUALITY_COMMONEST, smaller = c.CQ_QUALITY_SMALLER, playing = c.CQ_QUALITY_PLAYING };
+
+fn downloadPrefer(lib: *Library, arena: std.mem.Allocator, prefs: c.cq_download_prefs) !void {
+    const quality: keep.Quality = switch (try capi.cresult.enumFrom(QualityRule, std.math.cast(c_int, prefs.quality) orelse return error.InvalidArgument)) {
+        .commonest => .commonest,
+        .smaller => .{ .smaller = prefs.lines },
+        .playing => .{ .playing = prefs.lines },
+    };
+    try (keep.Prefs{ .quality = quality, .delete_watched = prefs.delete_watched }).save(try lib.db(), arena);
+    if (lib.fetcher) |f| f.recheck();
+}
+
 /// What a download size is of (`cq_download_kind`): `key`'s own files, or
 /// a series' choice of episodes (see `keep.Choice`).
 const ChoiceKind = enum(c_int) { own = c.CQ_DOWNLOAD_OWN, next = c.CQ_DOWNLOAD_NEXT, all = c.CQ_DOWNLOAD_ALL };
@@ -211,6 +228,7 @@ fn downloads(lib: *Library, arena: std.mem.Allocator, out: *c.cq_downloads_repor
         .file_count = files.len,
         .shelf = shelf.ptr,
         .shelf_count = shelf.len,
+        .kept_watched = try capi.cresult.strings(capi.c.cq_strings, arena, r.kept_watched),
     };
 }
 
@@ -283,6 +301,8 @@ fn reconcile(lib: *Library, arena: std.mem.Allocator, result: *c.cq_reconciled) 
             out.deleted += done.deleted;
             out.failed = done.failed;
             out.no_room = done.no_room;
+            out.away = done.away;
+            out.away_source = if (done.away_source) |s| try capi.z(arena, s) else null;
             lib.no_room.store(@intCast(@min(done.no_room, std.math.maxInt(u32))), .monotonic);
             out.held = done.held;
             out.@"error" = if (done.failure) |e| @errorName(e) else null;

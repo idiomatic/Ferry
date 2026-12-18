@@ -315,7 +315,55 @@ pub const Copy = struct {
 pub const Quality = struct {
     label: []const u8,
     copies: std.ArrayList(Copy) = .empty,
+
+    /// What a device weighs in it (`weight`), its resolution's lines as
+    /// given.
+    pub fn weighed(q: Quality, height: ?u16) Weighed {
+        var out: Weighed = .{ .height = height, .plays = false, .present = false };
+        for (q.copies.items) |c| {
+            out.plays = out.plays or playsNatively(c.path);
+            out.present = out.present or !c.unavailable;
+        }
+        return out;
+    }
 };
+
+/// What a device weighs in a quality to play or download it: its
+/// resolution's lines, if said; whether Apple's players play one of its
+/// copies (`playsNatively`); and whether one's there (not on a drive
+/// unplugged).
+pub const Weighed = struct { height: ?u16, plays: bool, present: bool };
+
+/// How a device ranks a quality: the least of at least `smaller` lines,
+/// else the least (a phone's download); the most of at most `playing`
+/// lines, else the least above (what Play plays on a display of that many,
+/// and a download the same).
+pub const Rank = union(enum) { smaller: u32, playing: u32 };
+
+/// How much `rule` wants a quality, the most first: one there before one on
+/// a drive unplugged, then one Apple's players play, then by its
+/// resolution, unknown least. The one ranking of Play's choice
+/// (`cq_play_rank`) and of a download's (keep.zig's `pick`).
+pub fn weight(rule: Rank, q: Weighed) i64 {
+    const tier: i64 = @as(i64, @intFromBool(q.present)) * 2 + @intFromBool(q.plays);
+    const h: i64 = q.height orelse return tier * tier_step;
+    const score: i64 = switch (rule) {
+        .smaller => |n| if (h >= n) 3_000_000 - h else 1_000_000 - h,
+        .playing => |n| if (h <= n) 3_000_000 + h else 2_000_000 - h,
+    };
+    return tier * tier_step + score;
+}
+
+/// Above any resolution's score, so a tier outweighs it.
+const tier_step = 10_000_000;
+
+/// Whether Apple's players play a file, by its name's extension: MP4, M4V,
+/// or MOV, not MKV or ISO.
+pub fn playsNatively(path: []const u8) bool {
+    const ext = std.fs.path.extension(path);
+    for ([_][]const u8{ ".mp4", ".m4v", ".mov" }) |e| if (std.ascii.eqlIgnoreCase(ext, e)) return true;
+    return false;
+}
 
 pub const Item = struct {
     /// The key below the title's (e.g., `e/s03e17`, `v/directors-cut`).

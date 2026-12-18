@@ -101,7 +101,9 @@ pub const CopyJson = struct { url: []const u8, size: u64, mtime: []const u8, sou
 /// A quality: its `label` (as keyed), `name` (as its sources give it),
 /// `short` name for a picker (see `shortNames`), and `height`, its
 /// resolution's lines (2160 for 4K), if it says, for players to rank by.
-pub const QualityJson = struct { label: []const u8, name: []const u8, short: []const u8, height: ?u16, copies: []const CopyJson };
+/// A quality as players show it; whether Apple's players play one of its
+/// copies, and one's there, as Play weighs it (`titles.weight`).
+pub const QualityJson = struct { label: []const u8, name: []const u8, short: []const u8, height: ?u16, copies: []const CopyJson, plays: bool = false, present: bool = false };
 /// An item, with what players call it, so none reads its key: an
 /// episode's `season` and `number` (a special's number null; a dated one's
 /// season its year, its number its month and day, and `aired` its date);
@@ -281,7 +283,9 @@ pub fn title(db: *Db, arena: std.mem.Allocator, key: []const u8) !Title {
                 }
             }
             name = try fullName(arena, rn.label, name);
-            ro.* = .{ .label = rn.label, .name = name, .short = "", .height = height(rn.label, name), .copies = copies };
+            const h = height(rn.label, name);
+            const w = rn.weighed(h);
+            ro.* = .{ .label = rn.label, .name = name, .short = "", .height = h, .copies = copies, .plays = w.plays, .present = w.present };
         }
         const code = episodeCode(item.key);
         const aired: ?[]const u8 = if (code) |c| if (c.season >= 1000 and c.number != null) try std.fmt.allocPrint(arena, "{d}-{d:0>2}-{d:0>2}", .{ c.season, c.number.? / 100, c.number.? % 100 }) else null else null;

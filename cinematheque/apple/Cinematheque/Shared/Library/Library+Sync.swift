@@ -74,7 +74,7 @@ extension Library {
         if let synced { noteReceived(synced) }
         reread()
         // What's watched, here or elsewhere, moves kept series along.
-        #if os(macOS)
+        #if !os(tvOS)
         reconcileSoon()
         #endif
         return true

@@ -4,10 +4,10 @@ The core's interface for apps in other languages: [cinematheque.h](cinematheque.
 
 ## Core interface
 
-Ferry's C conventions ([its C interface](../../../ferry/include/README.md#c-interface)) hold: C's own types, one function per action, results freed by `ferry_free`, failures by `ferry_error`. Cinematheque's:
+Ferry's C conventions hold ([Conventions](#conventions)). Cinematheque's:
 
 * **One handle** (`cq_open`) opens Ferry's suite and its collection (`cq_ferry_suite`, `cq_ferry_collection`), reopened as pairing or leaving changes the identity, so an app calls Ferry's and Freight's interfaces on them (Freight's attached with `cq_freight_app`) for what the header doesn't list (serving, pairing, names, lists, sources).
-* **Arguments:** a kind's unnamed enum value refused; an absent integer -1. Strings passed in are copied if kept; strings out are as stored, a player reading bad UTF-8 as U+FFFD. A few small results are by value.
+* **Arguments:** strings passed in are copied if kept; strings out are as stored, a player reading bad UTF-8 as U+FFFD. A few small results are by value.
 * **Threads:** functions belong to one thread, but long ones (crawling, syncing, describing, downloads' configuring, deleting, and reconciling) and reading the catalog, a title, or downloads (`cq_tiles`, `cq_title`, `cq_downloads`), each on a connection of its own. One connection writes as the device at a time; the main one catches up before acting. `cq_leave` refuses as `Busy` while another connection is open, and none opens while it leaves.
 * **Long operations** commit as they go: `ferry_data_version` changes when they or a device's push have, `cq_steps` tells how far one has come, and `cq_prioritize` names titles for a crawl to describe first. `cq_crawl_due` crawls only sources no device crawled within the library's interval.
 * **Syncing** is Ferry's (`ferry_sync`, `ferry_sync_with`, `ferry_sync_recent`), off the main thread; its sessions answer a version with `cq_version`'s.
@@ -85,6 +85,7 @@ Cinematheque's own come as `FERRY_ERROR_OTHER`, `ferry_error_name` naming them:
 | `cq_tiles(library)` | *Own* (reads the whole catalog). A `cq_tile_list` of `cq_tile`s |
 | `cq_title(library, key)` | *Own* (a long series' every episode and copy). One title, a `cq_title_detail`; NULL, `NoSuchTitle`, if there's none |
 | `cq_quality_short_names(library, labels, count)` | Any. Each quality's short name by its label alone ("4K HDR", "1080p", "Other"), in order, a `cq_strings`, for a list of what's downloaded, where no title's other qualities tell them apart |
+| `cq_play_rank(lines, height, plays, present)` | Any. Play's rank of a `cq_quality` showing `lines`, the most first |
 
 A **tile** (`cq_tile`), a movie or season with this person's progress ([views.zig](../src/views/views.zig)):
 
@@ -111,7 +112,7 @@ A **title** (`cq_title_detail`): `key`, `name`, `year`, `fields` (`cq_field`s: `
 | `next` | Play plays it |
 | `described` | Described from its file as it is now; else `cq_describe` it when shown |
 | `after` | The key of the item that plays on after it: its season's next episode, else the next season's first; NULL after the series' last, a special, or a movie's |
-| `qualities` | `cq_quality`s: `label` as keyed, `name` as named, `short_name` ("4K HDR"), `height` in lines or -1; `copies`, `cq_copy`s (`url`, `size`, `mtime`, `source`, `unavailable`) |
+| `qualities` | `cq_quality`s: `label` as keyed, `name` as named, `short_name` ("4K HDR"), `height` in lines or -1; `plays`, `present` (as ranked); `copies`, `cq_copy`s (`url`, `size`, `mtime`, `source`, `unavailable`) |
 
 A series' `summary` (`cq_series_summary`, NULL for a movie; [its rules](../README.md#library)), and `season_summaries`, each of its `seasons`' alike, in their order, summed from its items alone:
 
@@ -144,8 +145,9 @@ This device's own, served as a source no device crawls.
 | `cq_download_next(library, title_key, choice)` | A series' choice, a `cq_download_choice`: `CQ_DOWNLOAD_NEXT` with `count`, the next N, their watched ones going as their space is needed (if another source holds them), or `CQ_DOWNLOAD_ALL`, kept however watched; a next of 0 stops |
 | `cq_download_remove(library, key)` | *Long.* Deletes a title's, season's, or item's files here and stops wanting them |
 | `cq_download_stop(library, key)` | Stops what's coming of a title's, season's, or item's files, leaving what's here: stops wanting each item not here whole, and sets its series' choice to none if it asks for any such |
+| `cq_download_prefer(library, prefs)` | This device's `cq_download_prefs`, written if changed: a `cq_quality_rule` (with `lines`) for what's wanted with no quality, and `delete_watched` ([core/README.md](../README.md#sources)) |
 | `cq_download_sizes(library, key, choices, count, quality)` | Per `cq_download_choice` (`CQ_DOWNLOAD_NEXT` with `count` ≥ 1, `CQ_DOWNLOAD_ALL`, or `CQ_DOWNLOAD_OWN`, `key`'s own in `quality`): a `cq_sizes`, a `cq_download_size` per choice in order, `size` and `needed` (not here yet) in bytes |
-| `cq_downloads(library)` | *Own.* A `cq_downloads_report`: folder and source ID (NULL if unset); files `held` (`cq_held`: item, size, whether the only copy); `wanted` (`cq_wanted`: key, quality); `next` (`cq_next`: a series and its `cq_download_choice`); `ahead`, items the choices come to; free bytes (-1 if unknown) and floor; reconciling, MB done of total, and files left for want of room; `fetching` (NULL if none); `files`, its downloads by its own records; and `shelf`, the Downloaded shelf's tiles (`cq_shelf_tile`: tile ID, `CQ_SHELF_HELD` or `CQ_SHELF_COMING`, and a coming one's bytes, all told and here) |
+| `cq_downloads(library)` | *Own.* A `cq_downloads_report`: folder and source ID (NULL if unset); files `held` (`cq_held`: item, size, whether the only copy); `wanted` (`cq_wanted`: key, quality); `next` (`cq_next`: a series and its `cq_download_choice`); `ahead`, items the choices come to; free bytes (-1 if unknown) and floor; reconciling, MB done of total, and files left for want of room; `fetching` (NULL if none); `files`, its downloads by its own records; `kept_watched`, watched only copies kept; and `shelf`, the Downloaded shelf's tiles (`cq_shelf_tile`: tile ID, `CQ_SHELF_HELD` or `CQ_SHELF_COMING`, and a coming one's bytes, all told and here) |
 | `cq_reconcile(library)` | *Long.* Fetches, records, and deletes to match what's kept: a `cq_reconciled` (files fetched, kept, deleted, failed with the last `error`'s name and its file's item and path in the folder, for `PathTaken` the file in the way, left to keep the floor, waiting on a hold). If one runs, asks it to rerun and returns `busy` |
 | `cq_reconcile_stop(library)` | *Any.* Stops reconciling: the file under way at its next mebibyte (`.part` kept), none after |
 | `cq_downloads_hold(library)` | *Any.* Holds new downloads while a stream plays |
