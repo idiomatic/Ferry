@@ -54,6 +54,12 @@ pub const Info = struct {
     credits: itunes.Credits = .{},
     /// Its audio and subtitle tracks, a line each (tracks.zig).
     tracks: std.EnumArray(tracks.Kind, []const u8) = .initFill(""),
+    /// The texts it holds but couldn't be read (over `max_text`, not
+    /// UTF-8), so describing keeps what they were, not clearing them.
+    unreadable: std.EnumSet(Text) = .empty,
+
+    /// Its texts, by field: credits all `iTunMOVI`'s.
+    pub const Text = enum { title, genre, released, sort_name, sort_show, show, network, artist, description, rating, credits };
 };
 
 /// The most of one text kept (a title, description, or the like): Freight
@@ -89,16 +95,18 @@ fn keep(arena: std.mem.Allocator, w: *window.Window, found: freight.mp4.Info) !I
         .{ "network", "tvnn" },
         .{ "artist", "\xa9ART" },
     };
-    inline for (texts) |t| if (found.text(t[1])) |v| {
-        @field(info, t[0]) = try arena.dupe(u8, v);
+    inline for (texts) |t| if (found.item(t[1])) |i| {
+        if (i.text()) |v| @field(info, t[0]) = try arena.dupe(u8, v) else info.unreadable.insert(@field(Info.Text, t[0]));
     };
-    if (found.text("ldes") orelse found.text("desc")) |v| info.description = try arena.dupe(u8, v);
-    if (found.freeform("iTunEXTC")) |i| if (i.text()) |v| if (itunes.rating(v)) |r| {
-        info.rating = try arena.dupe(u8, r);
-    };
+    if (found.text("ldes") orelse found.text("desc")) |v| {
+        info.description = try arena.dupe(u8, v);
+    } else if (found.item("ldes") != null or found.item("desc") != null) info.unreadable.insert(.description);
+    if (found.freeform("iTunEXTC")) |i| if (i.text()) |v| {
+        if (itunes.rating(v)) |r| info.rating = try arena.dupe(u8, r);
+    } else info.unreadable.insert(.rating);
     if (found.freeform("iTunMOVI")) |i| if (i.text()) |v| {
         info.credits = try itunes.credits(arena, v);
-    };
+    } else info.unreadable.insert(.credits);
     info.tracks = try tracks.lines(arena, found.tracks);
     info.season = number(found, "tvsn");
     info.episode = number(found, "tves");

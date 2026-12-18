@@ -347,3 +347,177 @@ test "describing a copy at another device's source on this device's own network 
     // And Freight's own reading of a range, refused before anything's sent.
     try std.testing.expectError(error.OwnNetwork, reach.getRange(arena, &client, .off_own_network, try std.Uri.parse(try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/Devs/Devs%20S01E01.m4v", .{server.port})), 0, 8, .{ .partial = 8, .whole = 0 }));
 }
+
+/// Crawls `served`'s folder afresh into `fx`'s library, then describes
+/// what changed.
+fn describeServed(fx: *Fixture, arena: std.mem.Allocator, served: *testkit.Served) !void {
+    const io = std.testing.io;
+    const source = (try sources_.sources(freightOf(fx.c), arena))[0];
+    const crawled = try video.crawlSourceAfresh(fx.c, io, arena, &served.client, source, 1);
+    const c = [_]Crawled{.{ .source = source, .entries = crawled.entries }};
+    _ = try run(io, fx.c, arena, &served.client, (try plan(fx.c, arena, &c)).jobs, .{ .workers = 1 });
+}
+
+/// `key`'s `field` as it's won, null if cleared or never held.
+fn fieldOf(fx: *Fixture, arena: std.mem.Allocator, key: []const u8, field: []const u8) !?[]const u8 {
+    return @import("ferry").testkit.internals.reads.fieldValue(fx.replica(), arena, key, field);
+}
+
+test "describing again clears what a file no longer gives, a credit dropped too, but keeps what it holds unreadable, what an unreadable file said, and a special's name" {
+    const io = std.testing.io;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const served = try testkit.Served.start(arena, "");
+    defer served.stop();
+    const dir = served.tmp.dir;
+    const movi = "<plist><dict><key>directors</key><array><dict><key>name</key><string>Ridley Scott</string></dict></array>" ++
+        "<key>cast</key><array><dict><key>name</key><string>Sigourney Weaver</string></dict><dict><key>name</key><string>Tom Skerritt</string></dict></array></dict></plist>";
+    const cast_only = "<plist><dict><key>cast</key><array><dict><key>name</key><string>Sigourney Weaver</string></dict></array></dict></plist>";
+    try dir.writeFile(io, .{ .sub_path = "Alien (1979).m4v", .data = try testMp4Items(arena, try std.mem.concat(arena, u8, &.{
+        try testText(arena, "iTunMOVI", movi),
+        try testText(arena, "\xa9gen", "Horror"),
+        try testText(arena, "\xa9day", "1979"),
+        try testText(arena, "ldes", "In space."),
+    })) });
+    try dir.writeFile(io, .{ .sub_path = "Brazil (1985).m4v", .data = try testMp4Items(arena, try testText(arena, "\xa9gen", "Satire")) });
+    try dir.createDirPath(io, "Devs");
+    try dir.writeFile(io, .{ .sub_path = "Devs/Devs S01E01.m4v", .data = try testMp4Items(arena, try std.mem.concat(arena, u8, &.{
+        try testText(arena, "\xa9nam", "Episode 1"),
+        try testText(arena, "\xa9gen", "Drama"),
+        try testText(arena, "\xa9day", "2020-03-05"),
+    })) });
+    try dir.writeFile(io, .{ .sub_path = "Devs/Devs The Making.m4v", .data = try testMp4(arena, null) });
+    const fx = try Fixture.open(io);
+    defer fx.close();
+    _ = try video.addSource(fx.c, served.url, .{});
+    try describeServed(fx, arena, served);
+    try std.testing.expectEqualStrings("Ridley Scott", (try fieldOf(fx, arena, "t/m/alien/1979", "directors")).?);
+    try std.testing.expectEqualStrings("Episode 1", (try fieldOf(fx, arena, "t/s/devs/-/e/s01e01", "title")).?);
+    try std.testing.expectEqualStrings("Satire", (try fieldOf(fx, arena, "t/m/brazil/1985", "genre")).?);
+    // A file saying nothing of a field clears none it never held: no op.
+    try std.testing.expectEqual(@as(i64, 0), try fx.replica().db.scalar("SELECT count(*) FROM winners WHERE key = 't/m/brazil/1985' AND field = 'cast'"));
+
+    // Retagged: Alien's genre, release, and director gone, a cast member
+    // dropped, its description too long to read; Devs' episode its title
+    // gone; Brazil no MP4 at all.
+    const long: [mp4.max_text + 1]u8 = @splat('a');
+    try dir.writeFile(io, .{ .sub_path = "Alien (1979).m4v", .data = try testMp4Items(arena, try std.mem.concat(arena, u8, &.{
+        try testText(arena, "iTunMOVI", cast_only),
+        try testText(arena, "ldes", &long),
+    })) });
+    try dir.writeFile(io, .{ .sub_path = "Devs/Devs S01E01.m4v", .data = try testMp4Items(arena, "") });
+    try dir.writeFile(io, .{ .sub_path = "Brazil (1985).m4v", .data = "not an mp4 now" });
+    try describeServed(fx, arena, served);
+    for ([_][]const u8{ "genre", "released", "directors" }) |name| try std.testing.expectEqual(null, try fieldOf(fx, arena, "t/m/alien/1979", name));
+    try std.testing.expectEqualStrings("Sigourney Weaver", (try fieldOf(fx, arena, "t/m/alien/1979", "cast")).?);
+    try std.testing.expectEqualStrings("In space.", (try fieldOf(fx, arena, "t/m/alien/1979", "description")).?);
+    try std.testing.expectEqual(null, try fieldOf(fx, arena, "t/s/devs/-/e/s01e01", "title"));
+    try std.testing.expectEqual(null, try fieldOf(fx, arena, "t/s/devs/-", "released:s01"));
+    // The series' own, from an episode's file: never cleared by one.
+    try std.testing.expectEqualStrings("Drama", (try fieldOf(fx, arena, "t/s/devs/-", "genre")).?);
+    // Unreadable now: what it said is kept.
+    try std.testing.expect(art.isUnread(Cover.parse((try fieldOf(fx, arena, "t/m/brazil/1985", "art")).?).?));
+    try std.testing.expectEqualStrings("Satire", (try fieldOf(fx, arena, "t/m/brazil/1985", "genre")).?);
+
+    // A special's name is its file's, kept though its MP4 names none.
+    const special = "t/s/devs/-/e/s00-the-making";
+    try std.testing.expectEqualStrings("The Making", (try fieldOf(fx, arena, special, "title")).?);
+    try art.describeItem(fx.c, arena, &served.client, null, special);
+    try std.testing.expect(try fieldOf(fx, arena, special, "read") != null);
+    try std.testing.expectEqualStrings("The Making", (try fieldOf(fx, arena, special, "title")).?);
+}
+
+test "a read that fails keeps what an item's file said: the network's, or the file's" {
+    const io = std.testing.io;
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const served = try testkit.Served.start(arena, "");
+    var stopped = false;
+    defer if (!stopped) served.stop();
+    var client: std.http.Client = .{ .allocator = std.testing.allocator, .io = io };
+    defer client.deinit();
+    const dir = served.tmp.dir;
+    try dir.createDirPath(io, "Devs");
+    try dir.writeFile(io, .{ .sub_path = "Devs/Devs S01E02.m4v", .data = try testMp4Items(arena, try testText(arena, "\xa9nam", "Episode 2")) });
+    const fx = try Fixture.open(io);
+    defer fx.close();
+    _ = try video.addSource(fx.c, served.url, .{});
+    const key = "t/s/devs/-/e/s01e02";
+    _ = try video.crawlSourceAfresh(fx.c, io, arena, &served.client, (try sources_.sources(freightOf(fx.c), arena))[0], 1);
+    try art.describeItem(fx.c, arena, &served.client, null, key);
+    try std.testing.expectEqualStrings("Episode 2", (try fieldOf(fx, arena, key, "title")).?);
+    // Not an MP4 now, read by the sweep: described, its title kept.
+    try dir.writeFile(io, .{ .sub_path = "Devs/Devs S01E02.m4v", .data = "not an mp4 now" });
+    _ = try video.crawlSourceAfresh(fx.c, io, arena, &served.client, (try sources_.sources(freightOf(fx.c), arena))[0], 1);
+    const jobs = try planItems(fx.c, arena);
+    try std.testing.expectEqual(@as(usize, 1), jobs.len);
+    _ = try run(io, fx.c, arena, &served.client, jobs, .{ .workers = 1 });
+    try std.testing.expectEqual(@as(usize, 0), (try planItems(fx.c, arena)).len);
+    try std.testing.expectEqualStrings("Episode 2", (try fieldOf(fx, arena, key, "title")).?);
+    // Its server gone: a network failure, nothing written.
+    served.stop();
+    stopped = true;
+    if (art.describeItem(fx.c, arena, &client, null, key)) |_| return error.TestUnexpectedResult else |_| {}
+    try std.testing.expectEqualStrings("Episode 2", (try fieldOf(fx, arena, key, "title")).?);
+}
+
+test "a field cleared by describing again is cleared on the device that syncs with it" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    const api = @import("ferry").api;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const served = try testkit.Served.start(arena, "");
+    defer served.stop();
+    try served.tmp.dir.writeFile(io, .{ .sub_path = "Alien (1979).m4v", .data = try testMp4Items(arena, try testText(arena, "\xa9gen", "Horror")) });
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const app = try @import("../app/app.zig").ferryApp(arena);
+    const advertised = @import("ferry").testkit.serviceType("cq");
+    const a = try api.Suite.open(gpa, io, app, try std.fmt.allocPrint(arena, "{s}/a", .{dir}), try std.fmt.allocPrint(arena, "{s}/a-shared", .{dir}), advertised);
+    defer a.close();
+    const b = try api.Suite.open(gpa, io, app, try std.fmt.allocPrint(arena, "{s}/b", .{dir}), try std.fmt.allocPrint(arena, "{s}/b-shared", .{dir}), advertised);
+    defer b.close();
+    const id = try a.createLibrary(arena, "");
+    const code = (try b.pairOffer(arena, "Hal", "iPhone14,4")).offering;
+    _ = try a.pairOwnDevice(arena, try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/", .{b.pairing.?.host.port}), code);
+    try std.testing.expect(try b.pairState(arena) == .paired);
+    const at_a = try api.Collection.open(a, id);
+    defer at_a.close();
+    const at_b = try api.Collection.open(b, id);
+    defer at_b.close();
+    const port = try a.serve();
+    defer a.stopServing();
+    const sync_url = try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/", .{port});
+    const genre = struct {
+        fn of(c: *api.Collection, ar: std.mem.Allocator) !?[]const u8 {
+            for (try c.getFields(ar, "t/m/alien/1979")) |f| if (std.mem.eql(u8, f.name, "genre")) return f.value;
+            return null;
+        }
+    }.of;
+
+    _ = try video.addSource(at_a, served.url, .{});
+    const describe = struct {
+        fn at(c: *api.Collection, ar: std.mem.Allocator, s: *testkit.Served) !void {
+            const source = (try sources_.sources(freightOf(c), ar))[0];
+            const crawled = try video.crawlSourceAfresh(c, std.testing.io, ar, &s.client, source, 1);
+            const listed = [_]Crawled{.{ .source = source, .entries = crawled.entries }};
+            _ = try run(std.testing.io, c, ar, &s.client, (try plan(c, ar, &listed)).jobs, .{ .workers = 1 });
+        }
+    }.at;
+    try describe(at_a, arena, served);
+    try std.testing.expectEqual(@as(?api.Error, null), (try at_b.syncWith(arena, sync_url)).failure);
+    try std.testing.expectEqualStrings("Horror", (try genre(at_b, arena)).?);
+
+    // Retagged without it: cleared here, then there.
+    try served.tmp.dir.writeFile(io, .{ .sub_path = "Alien (1979).m4v", .data = try testMp4Items(arena, "") });
+    try describe(at_a, arena, served);
+    try std.testing.expectEqual(null, try genre(at_a, arena));
+    try std.testing.expectEqual(@as(?api.Error, null), (try at_b.syncWith(arena, sync_url)).failure);
+    try std.testing.expectEqual(null, try genre(at_b, arena));
+    try std.testing.expectEqualStrings(try at_a.digest(arena), try at_b.digest(arena));
+}

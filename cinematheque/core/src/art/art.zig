@@ -14,6 +14,8 @@
 //! * on an item's key: `title` (an episode's), `description`, and
 //!   `duration` (milliseconds); an episode's `artist`, credits, and
 //!   tracks.
+//! Each is cleared as describing reads a file that no longer gives it
+//! (`appendInfo`).
 //!
 //! A cover is a byte range of a file in a source, `<source> TAB
 //! <path> TAB <offset> TAB <length> TAB <stamp>`, where the stamp is what
@@ -358,13 +360,19 @@ fn steady(source: sources_.Source) bool {
     return !source.device;
 }
 
-pub const Write = struct { key: []const u8, field: []const u8, value: []const u8 };
+/// A field describing sets, or clears (`value` null) as its file no longer
+/// gives it.
+pub const Write = struct { key: []const u8, field: []const u8, value: ?[]const u8 };
 
-/// Writes what describing found, as one batch.
+/// Writes what describing found, as one batch: a clear only of a field
+/// held, as each write is an op every device syncs.
 fn writeAll(db: *Db, arena: std.mem.Allocator, writes: []const Write) !void {
-    const batch = try arena.alloc(@import("ferry").api.Write, writes.len);
-    for (writes, batch) |w, *b| b.* = .{ .key = w.key, .field = w.field, .value = w.value };
-    try db.writeAll(batch);
+    var batch: std.ArrayList(@import("ferry").api.Write) = .empty;
+    for (writes) |w| {
+        if (w.value == null and try fieldValue(db, arena, w.key, w.field) == null) continue;
+        try batch.append(arena, .{ .key = w.key, .field = w.field, .value = w.value });
+    }
+    try db.writeAll(batch.items);
 }
 
 /// `key`'s `field`, if it's held and not empty.
@@ -443,7 +451,7 @@ fn describeJob(arena: std.mem.Allocator, client: *std.http.Client, device: [32]u
 fn markUnread(arena: std.mem.Allocator, writes: *std.ArrayList(Write), job: Job, sidecar_write: ?usize, stamp: []const u8) !void {
     const marked = try std.fmt.allocPrint(arena, "{s}{s}", .{ stamp, unread });
     if (sidecar_write) |i| {
-        var c = Cover.parse(writes.items[i].value).?;
+        var c = Cover.parse(writes.items[i].value.?).?;
         c.stamp = marked;
         writes.items[i].value = try c.format(arena);
         return;
@@ -704,12 +712,12 @@ const Runner = struct {
         const texts = try r.texts.getOrPut(r.arena, source.id);
         if (!texts.found_existing) texts.value_ptr.* = 0;
         for (writes) |w| if (isText(w.field)) {
-            texts.value_ptr.* += w.value.len;
+            texts.value_ptr.* += if (w.value) |v| v.len else 0;
         };
         for (writes) |w| try r.pending.append(r.arena, .{
             .key = try r.arena.dupe(u8, w.key),
             .field = try r.arena.dupe(u8, w.field),
-            .value = try r.arena.dupe(u8, w.value),
+            .value = if (w.value) |v| try r.arena.dupe(u8, v) else null,
         });
         r.stats.covers += stats.covers;
         r.stats.described += stats.described;
@@ -733,36 +741,56 @@ const Runner = struct {
     }
 };
 
+/// What a file read says (`info`, of a read that succeeded): each field it
+/// gives, and a clear of each it doesn't, unless it holds the field but it
+/// couldn't be read (`mp4.Info.unreadable`). Not cleared: a series' own
+/// fields from an episode's file (`genre`, `network`, `rating`, `sort`), as
+/// each season's speaks for it in part, nor a special's `title`, which its
+/// file's name gives.
 fn appendInfo(arena: std.mem.Allocator, writes: *std.ArrayList(Write), t: Target, info: mp4.Info) !void {
-    const W = Write;
-    const title_fields = .{ .{ "genre", info.genre }, .{ "network", info.network }, .{ "rating", info.rating } };
-    inline for (title_fields) |f| if (f[1]) |v| try writes.append(arena, W{ .key = t.title_key, .field = f[0], .value = v });
+    const Out = struct {
+        arena: std.mem.Allocator,
+        writes: *std.ArrayList(Write),
+        fn put(o: @This(), key: []const u8, field: []const u8, value: ?[]const u8, clears: bool) !void {
+            if (value != null or clears) try o.writes.append(o.arena, .{ .key = key, .field = field, .value = value });
+        }
+    };
+    const out: Out = .{ .arena = arena, .writes = writes };
+    const read = struct {
+        fn all(i: mp4.Info, text: mp4.Info.Text) bool {
+            return !i.unreadable.contains(text);
+        }
+    }.all;
+    const own_title = !t.is_episode;
+    try out.put(t.title_key, "genre", info.genre, own_title and read(info, .genre));
+    try out.put(t.title_key, "network", info.network, own_title and read(info, .network));
+    try out.put(t.title_key, "rating", info.rating, own_title and read(info, .rating));
     // Who made it and is in it: a movie's, or an episode's own.
     const credited = if (t.is_episode) t.item_key else t.title_key;
-    if (info.artist) |v| try writes.append(arena, W{ .key = credited, .field = "artist", .value = v });
+    try out.put(credited, "artist", info.artist, read(info, .artist));
     inline for (comptime std.enums.values(mp4.Role)) |role| {
         const names = info.credits.names.get(role);
-        if (names.len > 0) try writes.append(arena, W{ .key = credited, .field = @tagName(role), .value = names });
+        try out.put(credited, @tagName(role), if (names.len > 0) names else null, read(info, .credits));
     }
     // Its tracks, on what's credited: a movie's, or an episode's own.
     inline for (comptime std.enums.values(mp4.TrackKind)) |kind| {
         const lines = info.tracks.get(kind);
-        if (lines.len > 0) try writes.append(arena, W{ .key = credited, .field = @tagName(kind), .value = lines });
+        try out.put(credited, @tagName(kind), if (lines.len > 0) lines else null, true);
     }
     // What the title sorts as: a show's, from an episode; a movie's own.
-    if (if (t.is_episode) info.sort_show else info.sort_name) |v| try writes.append(arena, W{ .key = t.title_key, .field = "sort", .value = v });
+    try out.put(t.title_key, "sort", if (t.is_episode) info.sort_show else info.sort_name, own_title and read(info, .sort_name));
     if (t.is_episode) {
         // Its season's release (`released:s01`), as its first episode's,
         // for search's years.
-        if (info.released) |v| if (std.mem.startsWith(u8, t.field, "art:"))
-            try writes.append(arena, W{ .key = t.title_key, .field = try std.fmt.allocPrint(arena, "released{s}", .{t.field[3..]}), .value = v });
-        if (info.title) |v| try writes.append(arena, W{ .key = t.item_key, .field = "title", .value = v });
-        if (info.description) |v| try writes.append(arena, W{ .key = t.item_key, .field = "description", .value = v });
+        if (std.mem.startsWith(u8, t.field, "art:"))
+            try out.put(t.title_key, try std.fmt.allocPrint(arena, "released{s}", .{t.field[3..]}), info.released, read(info, .released));
+        try out.put(t.item_key, "title", info.title, read(info, .title) and std.mem.indexOf(u8, t.item_key, "/e/s00-") == null);
+        try out.put(t.item_key, "description", info.description, read(info, .description));
     } else {
-        if (info.description) |v| try writes.append(arena, W{ .key = t.title_key, .field = "description", .value = v });
-        if (info.released) |v| try writes.append(arena, W{ .key = t.title_key, .field = "released", .value = v });
+        try out.put(t.title_key, "description", info.description, read(info, .description));
+        try out.put(t.title_key, "released", info.released, read(info, .released));
     }
-    if (info.duration_ms) |d| try writes.append(arena, W{ .key = t.item_key, .field = "duration", .value = try std.fmt.allocPrint(arena, "{d}", .{d}) });
+    try out.put(t.item_key, "duration", if (info.duration_ms) |d| try std.fmt.allocPrint(arena, "{d}", .{d}) else null, true);
 }
 
 /// A sidecar image for a target, by Plex, Jellyfin, and Kodi convention.
@@ -812,16 +840,17 @@ pub fn itemRead(arena: std.mem.Allocator, source: []const u8, path: []const u8, 
 fn describeItemJob(arena: std.mem.Allocator, client: *std.http.Client, device: [32]u8, job: Job, writes: *std.ArrayList(Write), stats: *Stats) !void {
     const t = job.target;
     if (job.source.at() == null) return;
-    const info = mp4.read(arena, client, reach.scopeOf(job.source, device), try urlOf(arena, job.source, t.path)) catch |err| blk: {
+    // Unreadable, it's read as nothing, what it said kept, so it isn't
+    // read again until it changes.
+    if (mp4.read(arena, client, reach.scopeOf(job.source, device), try urlOf(arena, job.source, t.path))) |info| {
+        var found: std.ArrayList(Write) = .empty;
+        try appendInfo(arena, &found, t, info);
+        for (found.items) |w| if (std.mem.eql(u8, w.key, t.item_key)) try writes.append(arena, w);
+    } else |err| {
         try passCanceled(err);
         stats.failed += 1;
         if (unreachable_(err)) return; // to try again next sweep
-        // Read as nothing, so it isn't read again until it changes.
-        break :blk mp4.Info{};
-    };
-    var found: std.ArrayList(Write) = .empty;
-    try appendInfo(arena, &found, t, info);
-    for (found.items) |w| if (std.mem.eql(u8, w.key, t.item_key)) try writes.append(arena, w);
+    }
     const tab = std.mem.indexOfScalar(u8, t.stamp, '\t') orelse t.stamp.len;
     const size = std.fmt.parseInt(u64, t.stamp[0..tab], 10) catch 0;
     const mtime = if (tab < t.stamp.len) t.stamp[tab + 1 ..] else "";
@@ -922,11 +951,12 @@ pub fn describeItem(db: *Db, arena: std.mem.Allocator, client: *std.http.Client,
     const read = try itemRead(arena, source_id, path, copy.size orelse 0, copy.mtime);
     const source = try sources_.findSource(freightOf(db), arena, source_id);
     // A file that isn't an MP4, or can't be read, is marked described too,
-    // so it isn't read again; a network failure is tried again later.
-    const info = mp4.read(arena, client, reach.scopeOf(source, try db.suite.store.device()), try urlOf(arena, source, path)) catch |err| if (err == error.Canceled or unreachable_(err)) return err else mp4.Info{};
+    // what it said kept, so it isn't read again; a network failure is tried
+    // again later.
+    const info: ?mp4.Info = mp4.read(arena, client, reach.scopeOf(source, try db.suite.store.device()), try urlOf(arena, source, path)) catch |err| if (err == error.Canceled or unreachable_(err)) return err else null;
     const title_end = titles.pastTitle(item_key, "/e/") orelse titles.pastTitle(item_key, "/v/") orelse item_key.len;
     var writes: std.ArrayList(Write) = .empty;
-    try appendInfo(arena, &writes, .{
+    if (info) |found| try appendInfo(arena, &writes, .{
         .title_key = item_key[0..title_end],
         .item_key = item_key,
         .field = "",
@@ -934,7 +964,7 @@ pub fn describeItem(db: *Db, arena: std.mem.Allocator, client: *std.http.Client,
         .stamp = "",
         .episode = 0,
         .is_episode = titles.pastTitle(item_key, "/e/") != null,
-    }, info);
+    }, found);
     // A version's file speaks for itself alone, not its movie (whose
     // description and release its standard version's file gave).
     if (titles.pastTitle(item_key, "/v/") != null) {
