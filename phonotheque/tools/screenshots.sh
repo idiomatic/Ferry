@@ -180,32 +180,32 @@ mac_vm() {
     [[ -n ${PREBUILT:-} ]] || build 'platform=macOS,arch=arm64'
     vm_up phonotheque-screenshots
     local sum=$(cd ${built:h} && listing ${built:t})
-    if vm_lacks /tmp/app.zip $sum; then
+    if vm_lacks $box/app.zip $sum; then
         (cd ${built:h} && ditto -c -k --keepParent ${built:t} $tmp/app.zip)
-        vm_put $tmp/app.zip /tmp/app.zip $sum
-        guest "$quitting; rm -rf /Applications/Phonotheque.app; ditto -x -k /tmp/app.zip /Applications"
+        vm_put $tmp/app.zip $box/app.zip $sum
+        guest "$quitting; rm -rf /Applications/Phonotheque.app; ditto -x -k $box/app.zip /Applications"
     fi
-    serving="(PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD nohup /tmp/phonotheque --data /tmp/m/serve serve --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
+    serving="(PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD nohup /tmp/phonotheque --data $box/serve serve --media $box/media > $box/serve.log 2>&1 &)"
     local stopping="pkill -f '^/tmp/phonotheque .* serve '; for i in {1..50}; do pgrep -f '^/tmp/phonotheque .* serve ' > /dev/null || break; sleep 0.1; done"
     local cli= up=
     if vm_put $pq /tmp/phonotheque; then cli=1; fi
     sum=$(cd $tmp && listing media data serve)
-    if vm_lacks /tmp/mock.tgz $sum; then
+    if vm_lacks $box/mock.tgz $sum; then
         # Its tracks sparse, mostly holes, as mock-library.sh pads them.
         tar -czf $tmp/mock.tgz -C $tmp media data serve
-        vm_put $tmp/mock.tgz /tmp/mock.tgz $sum
-        guest "$stopping; cd /tmp && rm -rf m && mkdir m && tar -xSzf mock.tgz -C m && chmod +x phonotheque; $serving"
+        vm_put $tmp/mock.tgz $box/mock.tgz $sum
+        guest "$stopping; cd $box && rm -rf media data serve && tar -xSzf mock.tgz && chmod +x /tmp/phonotheque; $serving"
     elif [[ -n $cli ]]; then
         guest "$stopping; chmod +x /tmp/phonotheque; $serving"
     else
         up=$(guest "pgrep -f '^/tmp/phonotheque .* serve ' > /dev/null && print up || $serving")
     fi
-    [[ -n $up ]] || vm_unmark settings
+    [[ -n $up ]] || vm_unmark $box/settings
     # A kept VM's caches gone, as a new VM's are, for the same shots.
     guest "rm -rf ~/Library/Caches/$bundle"
 }
 # Launches the app on a fresh copy of the mock library's data (the
-# guest's /tmp/m/$mock), its settings, windows' places, and downloads
+# guest's $box/$mock), its settings, windows' places, and downloads
 # forgotten but for `defaults write`'s KEY VALUE pairs, in APPEARANCE (`PHONOTHEQUE_APPEARANCE`, whatever the
 # system's), with `open`'s options (`--env NAME=VALUE`): `launch
 # APPEARANCE KEY VALUE... -- OPTION...`.
@@ -215,10 +215,10 @@ launch() {
     shift
     while [[ $1 != -- ]]; do writes+=("defaults write $bundle ${(q)1} ${(q)2}"); shift 2; done
     shift
-    guest "$quitting; rm -rf /tmp/m/run ~/Music/Phonotheque/Downloads; cp -R /tmp/m/$mock /tmp/m/run
+    guest "$quitting; rm -rf $box/run ~/Music/Phonotheque/Downloads; cp -R $box/$mock $box/run
         defaults delete $bundle 2> /dev/null; rm -rf ~/Library/Saved\ Application\ State/$bundle.savedState
         ${(j:; :)writes}
-        open --env PHONOTHEQUE_DATA=/tmp/m/run --env PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD --env PHONOTHEQUE_APPEARANCE=$a ${(j: :)${(q)@}} -a /Applications/Phonotheque.app"
+        open --env PHONOTHEQUE_DATA=$box/run --env PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD --env PHONOTHEQUE_APPEARANCE=$a ${(j: :)${(q)@}} -a /Applications/Phonotheque.app"
 }
 
 if (( ${which[(Ie)mac]} )); then
@@ -260,13 +260,13 @@ if (( ${which[(Ie)settings]} )); then
     tool grid
     mkdir -p $tmp/panes
     wanting="for b in a/marisol-teague/night-ferry-to-corvane a/ottoline-fairbairn/weather-for-beginners a/tobias-quillfeather/the-copper-orchard; do
-            /tmp/phonotheque --data /tmp/m/settings download want \$b > /dev/null; done"
+            /tmp/phonotheque --data $box/settings download want \$b > /dev/null; done"
     made="$app mediaunit $(print -r -- $wanting | shasum -a 256)"
-    if vm_lacks settings $made; then
-        guest "rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings"
-        nas mediaunit /tmp/phonotheque /tmp/m/settings
+    if vm_lacks $box/settings $made; then
+        guest "rm -rf $box/settings; cp -R $box/data $box/settings"
+        nas mediaunit /tmp/phonotheque $box/settings
         guest $wanting
-        vm_mark settings $made
+        vm_mark $box/settings $made
     fi
     mock=settings
     typeset -A tabs=(

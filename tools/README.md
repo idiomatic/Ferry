@@ -11,7 +11,10 @@ What [mac-vm.zsh](mac-vm.zsh)'s helpers do, and what an agent's own scenes need 
 * **A moving window (`glance`):** shot at once (`shot --now --crop`), as a screen with a spinner never settles, where `shot` alone sampled it for some 5 seconds.
 * **Tabs (`tab`):** a toolbar's tab clicked, then checked chosen by its accent tint (the saturation of a moment's recording of it), clicked again once, the Local Network prompt answered, if not, as a click as the app's activated is lost; the guest can't read a window's title (`kCGWindowName` needs Screen Recording, which only a layer made with terrarium's `macos/privacy-prompts` tweak grants, [below](#the-agents-macos-layer)).
 * **Windows opening (`opened COUNT`):** COUNT of the app's windows, or fewer, but one, once they've held still for 3 seconds, as a launch that may open two opens one.
-* **A kept VM (`KEEP_VM`):** what's there, by a sum of what made it (`vm_lacks`, `vm_mark`): a file copied in (the app, packed only when its build changed; the mock library, packed only when it changed), the VM's host name set, and a step done (Settings' copy of the mock library and its NAS, made again only when the scene's commands change or the app's server starts again, as `nas` names its server as it starts).
+* **A kept VM (`KEEP_VM`):** what's there, by a sum of what made it (`vm_lacks`, `vm_mark`): a file copied in (the app, packed only when its build changed; the mock library, packed only when it changed), the VM's host name set, the desktop readied, and a step done (Settings' copy of the mock library and its NAS, made again only when the scene's commands change or the app's server starts again, as `nas` names its server as it starts).
+* **Both apps in one VM:** each app's files (its app's and mock library's archives, the library, its server's data, Settings' copy, an offer's data) in a guest folder of its own, `/tmp/m/<App>` (`box`), so neither's run removes or recopies the other's; and each launch quits every app a scene launched before (listed in the guest's `/tmp/launched`), as one left running stays in front of the one `open` launches (seen on macOS 27.2), taking its keys (⌘, opened the other app's Settings) and clicks.
+* **Display:** 1440×900 points at 2×, by `start --display 2880x1800` (with `--retina`), as a macOS guest ignores `resize` (terrarium's [verbs.md](https://github.com/idiomatic/terrarium/blob/main/docs/verbs.md)); `vm_up` fails if the display's otherwise (a kept VM started before), and `place` if a window wouldn't fit it.
+* **Desktop:** its widgets hidden and a click on the wallpaper not revealing it (`com.apple.WindowManager`'s `StandardHideWidgets`, `StageManagerHideWidgets`, and `EnableStandardClickToShowDesktop`, taking effect at once on macOS 27.2), as a click that missed the app's window opened Calendar or Weather from a widget.
 
 ## Using VMs fast
 
@@ -36,7 +39,7 @@ What would make VM use faster still, in terrarium itself; each with what it woul
 
 ### In this monorepo
 
-* **Helpers:** [mac-vm.zsh](mac-vm.zsh) (above) and each app's `tools/screenshots.sh` do the above: `tm` runs terrarium off standard input; `KEEP_VM=DIR` keeps one VM (one DIR for both apps); `PREBUILT=App.app` reuses a build; `PHONOTHEQUE_MOCK=DIR` and `CINEMATHEQUE_MOCK=DIR` make the mock library once (Cinematheque's takes about 13 minutes); `APPEARANCES=dark` runs one appearance.
+* **Helpers:** [mac-vm.zsh](mac-vm.zsh) (above) and each app's `tools/screenshots.sh` do the above: `tm` runs terrarium off standard input; `KEEP_VM=DIR` keeps one VM (one DIR for both apps, each its own guest folder); `PREBUILT=App.app` reuses a build; `PHONOTHEQUE_MOCK=DIR` and `CINEMATHEQUE_MOCK=DIR` make the mock library once (Cinematheque's takes about 13 minutes); `APPEARANCES=dark` runs one appearance.
 * **The lock:** `zig run .coordination/lock.zig -- take vm`, retried every 30 seconds; simulator-only work holds `simulator` alone.
 * **The layer:** `ferry-macos` ([below](#the-agents-macos-layer)), the developer's; what would spare agents a step each round: Notes, Music, Reminders, Photos, and Mail opened once past their welcomes.
 

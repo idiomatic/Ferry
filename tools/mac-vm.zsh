@@ -6,7 +6,9 @@
 # `app` (the app's process and window owner, `Phonotheque`).
 # KEEP_VM=DIR keeps the VM running as the script ends, its ID and what's
 # been copied into it in DIR, and reuses it, if it's still running, the
-# next time; else the VM is stopped as the script ends.
+# next time; else the VM is stopped as the script ends. One kept VM
+# serves both apps' scripts: each app's files in a guest folder of its
+# own (`box`), and each launch quits every app a scene launched before.
 
 # terrarium, its standard input closed: some verbs read it, swallowing
 # the rest of a script fed to zsh on its standard input.
@@ -16,13 +18,20 @@ guest() { tm exec $vm -- /bin/zsh -c $1 }
 # What's in the VM: its ID (`vm`), and a sum a file copied in (`sums/`).
 vm_state=${KEEP_VM:-$tmp/vm}
 vm=
+# The app's own folder in the guest, its mock library, server's data, and
+# copies, apart from the other app's in a kept VM.
+box=/tmp/m/$app
+# The display's points, as the scenes' windows are placed in them: 1440×900
+# at 2× (`start --display`, as `resize` doesn't change a macOS guest's).
+display=(1440 900)
 
 # Starts the VM, or takes the kept one if it's still running: from the
 # developer's `ferry-macos` if there is one (its privacy prompts
 # answered), else `macos-27.2-quiet`; ephemeral either way, left as it
-# was; 4 GB, as more pushes the host into swap; Retina; once booted, its
-# display 1440×900 points at 2×, the guest tool `windows` in it, and the
-# shot's pixels a point in `scale`. `vm_up BY`, BY labeling it in
+# was; 4 GB, as more pushes the host into swap; Retina, its display
+# `display`'s points at 2×; once booted, the guest tool `windows` in it,
+# the shot's pixels a point in `scale`, and failing if the display isn't
+# that size (a kept VM started otherwise). `vm_up BY`, BY labeling it in
 # `terrarium ps`. Not booted during a build: the two slow each other
 # (xcodebuild 35 seconds to 80, the boot no faster).
 vm_up() {
@@ -38,7 +47,7 @@ vm_up() {
         mkdir -p $vm_state/sums
         local layer=macos-27.2-quiet
         if tm layers | awk '$1 == "ferry-macos" {found = 1} END {exit !found}'; then layer=ferry-macos; fi
-        vm=$(tm start $layer --ephemeral --memory 4096 --retina --by $1)
+        vm=$(tm start $layer --ephemeral --memory 4096 --retina --display $(( display[1] * 2 ))x$(( display[2] * 2 )) --by $1)
         print -r -- $vm > $vm_state/vm
     fi
     tm wait $vm > /dev/null
@@ -49,7 +58,14 @@ vm_up() {
         guest 'for k in LocalHostName ComputerName HostName; do sudo -n scutil --set $k hal; done'
         vm_mark hostname hal
     fi
-    tm resize $vm 2880x1800 > /dev/null 2>&1 || true
+    # The desktop's widgets hidden, and a click on the wallpaper not
+    # revealing it, as a click that missed the app's window opened
+    # Calendar or Weather from one; once a VM.
+    if vm_lacks desktop quiet; then
+        guest 'for k in StandardHideWidgets StageManagerHideWidgets; do defaults write com.apple.WindowManager $k -bool true; done
+            defaults write com.apple.WindowManager EnableStandardClickToShowDesktop -bool false'
+        vm_mark desktop quiet
+    fi
     # A recording a failed run left going, which would refuse `still`'s.
     tm record $vm --stop > /dev/null 2>&1 || true
     if vm_put $tmp/windows /tmp/windows; then guest 'chmod +x /tmp/windows'; fi
@@ -57,6 +73,10 @@ vm_up() {
     local points=(${=$(awk -F'\t' '$1 == "screen" {print $2}' $tmp/windows.txt)})
     local pixels=(${=$(awk -F'\t' '$1 == "pixels" {print $2}' $tmp/windows.txt)})
     scale=$(( pixels[1] / points[1] ))
+    if [[ "$points" != "$display" ]]; then
+        echo "error: the VM's display is ${points[1]}×${points[2]} points, not ${display[1]}×${display[2]}: stop it (terrarium stop $vm) to start one anew" >&2
+        exit 1
+    fi
 }
 
 # What's in the VM, by what identifies it (a file copied in, or a step
@@ -109,12 +129,12 @@ nas() {
 # CLI` ends it.
 offer() {
     offer_stop $1
-    guest "rm -rf /tmp/offer; sudo -n scutil --set HostName perihelion
-        ($2 nohup $1 --data /tmp/offer person pair > /tmp/offer.log 2>&1 &)
-        for i in {1..50}; do grep -q '^listening' /tmp/offer.log && break; sleep 0.1; done
-        sudo -n scutil --set HostName hal; grep -q '^listening' /tmp/offer.log"
+    guest "rm -rf $box/offer; sudo -n scutil --set HostName perihelion
+        ($2 nohup $1 --data $box/offer person pair > $box/offer.log 2>&1 &)
+        for i in {1..50}; do grep -q '^listening' $box/offer.log && break; sleep 0.1; done
+        sudo -n scutil --set HostName hal; grep -q '^listening' $box/offer.log"
 }
-offer_stop() { guest "pkill -f '^$1 --data /tmp/offer ' || true" }
+offer_stop() { guest "pkill -f '^$1 --data $box/offer ' || true" }
 
 # The VM stopped unless it's kept; `vm_forget` first, on a failure, so a
 # kept one has everything copied again.
@@ -127,9 +147,13 @@ vm_end() {
 }
 vm_forget() { rm -rf $vm_state/sums }
 
-# A guest command quitting the app and waiting for it to go, up to 10
-# seconds, for a launch's fresh start.
-quitting="pkill -x $app; for i in {1..100}; do pgrep -x $app > /dev/null || break; sleep 0.1; done"
+# A guest command quitting the app, and every app a scene launched before
+# (the other app's, in a kept VM: listed in /tmp/launched), and waiting
+# for them to go, up to 10 seconds, for a launch's fresh start: an app
+# left running stays in front of the one `open` launches (seen on macOS
+# 27.2), taking its keys and clicks.
+quitting="grep -qx $app /tmp/launched 2> /dev/null || print $app >> /tmp/launched; apps=\$(paste -sd'|' /tmp/launched)
+    pkill -x \$apps; for i in {1..100}; do pgrep -x \$apps > /dev/null || break; sleep 0.1; done"
 
 # The app's frontmost window's bounds in `win`, the guest's windows in
 # $tmp/windows.txt: `opened [COUNT]`, once COUNT (1 if not given) of its
@@ -183,7 +207,8 @@ allow() {
 # its corner to W×H: `place GX GY X Y W H [COUNT]`, in points, once
 # COUNT of the app's windows are open (1 if not given; the frontmost
 # placed, as a launch may open one, then another in front of it); neither
-# drag if it's there already. The corner is taken 1 point in: past macOS 27's rounded
+# drag if it's there already; failing first if it won't fit the display.
+# The corner is taken 1 point in: past macOS 27's rounded
 # corner, in the resize area AppKit keeps around it, so it never lands on
 # the content (a scroller at the window's foot, which 8 points in did,
 # paging it instead); and taken again, the Local Network prompt answered
@@ -193,6 +218,10 @@ allow() {
 place() {
     local gx=$1 gy=$2 i
     shift 2
+    if (( $1 + $3 > display[1] || $2 + $4 > display[2] )); then
+        echo "error: a $3×$4 window at $1,$2 doesn't fit the VM's ${display[1]}×${display[2]}-point display" >&2
+        exit 1
+    fi
     opened ${5:-1}
     allow
     b=(${=win})

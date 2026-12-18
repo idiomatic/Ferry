@@ -218,32 +218,32 @@ mac_vm() {
     [[ -n ${PREBUILT:-} ]] || build 'platform=macOS,arch=arm64'
     vm_up screenshots
     local sum=$(cd ${built:h} && listing ${built:t})
-    if vm_lacks /tmp/app.zip $sum; then
+    if vm_lacks $box/app.zip $sum; then
         (cd ${built:h} && ditto -c -k --keepParent ${built:t} $tmp/app.zip)
-        vm_put $tmp/app.zip /tmp/app.zip $sum
-        guest "$quitting; rm -rf /Applications/Cinematheque.app; ditto -x -k /tmp/app.zip /Applications"
+        vm_put $tmp/app.zip $box/app.zip $sum
+        guest "$quitting; rm -rf /Applications/Cinematheque.app; ditto -x -k $box/app.zip /Applications"
     fi
-    serving="(CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD nohup /tmp/cinematheque --data /tmp/serve serve --port $port --media /tmp/m/media > /tmp/serve.log 2>&1 &)"
+    serving="(CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD nohup /tmp/cinematheque --data $box/serve serve --port $port --media $box/media > $box/serve.log 2>&1 &)"
     local stopping="pkill -f '^/tmp/cinematheque .* serve '; for i in {1..50}; do pgrep -f '^/tmp/cinematheque .* serve ' > /dev/null || break; sleep 0.1; done"
     local cli= up=
     if vm_put $cq /tmp/cinematheque; then cli=1; fi
     sum=$(cd $tmp && listing media data)
-    if vm_lacks /tmp/mock.tgz $sum; then
+    if vm_lacks $box/mock.tgz $sum; then
         tar -czf $tmp/mock.tgz -C $tmp media data
-        vm_put $tmp/mock.tgz /tmp/mock.tgz $sum
-        guest "$stopping; cd /tmp && rm -rf m serve && mkdir m && tar -xzf mock.tgz -C m && chmod +x cinematheque
-            ./cinematheque --data /tmp/serve library create > /dev/null; $serving"
+        vm_put $tmp/mock.tgz $box/mock.tgz $sum
+        guest "$stopping; cd $box && rm -rf media data serve && tar -xzf mock.tgz && chmod +x /tmp/cinematheque
+            /tmp/cinematheque --data $box/serve library create > /dev/null; $serving"
     elif [[ -n $cli ]]; then
         guest "$stopping; chmod +x /tmp/cinematheque; $serving"
     else
         up=$(guest "pgrep -f '^/tmp/cinematheque .* serve ' > /dev/null && print up || $serving")
     fi
-    [[ -n $up ]] || vm_unmark settings
+    [[ -n $up ]] || vm_unmark $box/settings
     # A kept VM's caches gone, as a new VM's are, for the same shots.
     guest "rm -rf ~/Library/Caches/$bundle"
 }
 # Launches the app on a fresh copy of the guest's data directory DATA (in
-# /tmp/m), its windows' places and downloads forgotten, with `open`'s
+# $box), its windows' places and downloads forgotten, with `open`'s
 # options (`--env NAME=VALUE`); with a free-space floor of 1 GB, as the
 # VM's small disk (some 5 GB free) would have the inspector say there's
 # no room for downloads under the 20 GB one, and Settings › Downloads
@@ -251,7 +251,7 @@ mac_vm() {
 launch() {
     local data=$1
     shift
-    guest "$quitting; D=~/Library/Application\ Support/Cinematheque; rm -rf \$D ~/Movies/Cinematheque; mkdir -p \${D:h}; cp -R /tmp/m/$data \$D
+    guest "$quitting; D=~/Library/Application\ Support/Cinematheque; rm -rf \$D ~/Movies/Cinematheque; mkdir -p \${D:h}; cp -R $box/$data \$D
         defaults delete $bundle 2> /dev/null; rm -rf ~/Library/Saved\ Application\ State/$bundle.savedState
         open --env CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD --env CINEMATHEQUE_DOWNLOAD_FLOOR=1000000000 ${(j: :)${(q)@}} -a /Applications/Cinematheque.app"
 }
@@ -288,14 +288,14 @@ if (( ${which[(Ie)settings]} )); then
     mac_vm
     tool grid
     mkdir -p $tmp/panes
-    making="rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings; c='/tmp/cinematheque --data /tmp/m/settings'
+    making="rm -rf $box/settings; cp -R $box/data $box/settings; c='/tmp/cinematheque --data $box/settings'
         \$=c person set --name Avery > /dev/null; \$=c device set --name hal > /dev/null
         for t in t/s/worldhoppers/-/e/s01 t/m/the-last-gate-station/2019 t/m/quiet-orbit/2022; do \$=c download want \$t > /dev/null; done"
     made="$app mediaunit $(print -r -- $making | shasum -a 256)"
-    if vm_lacks settings $made; then
+    if vm_lacks $box/settings $made; then
         guest $making
-        nas mediaunit /tmp/cinematheque /tmp/m/settings
-        vm_mark settings $made
+        nas mediaunit /tmp/cinematheque $box/settings
+        vm_mark $box/settings $made
     fi
     typeset -A tabs=(
         people 228
@@ -383,8 +383,8 @@ if (( ${which[(Ie)video]} )); then
     # The Mac, which reaches the Apple TV by the host's address on its
     # network, added, as DNS-SD doesn't cross the VM's NAT.
     tar -czf $tmp/va.tgz -C $tmp va
-    tm put $vm $tmp/va.tgz /tmp/va.tgz > /dev/null
-    guest "rm -rf /tmp/m/va && tar -xzf /tmp/va.tgz -C /tmp/m && /tmp/cinematheque --data /tmp/m/va device add http://$host:$tv_port/ > /dev/null"
+    tm put $vm $tmp/va.tgz $box/va.tgz > /dev/null
+    guest "rm -rf $box/va && tar -xzf $box/va.tgz -C $box && /tmp/cinematheque --data $box/va device add http://$host:$tv_port/ > /dev/null"
     launch va --env CINEMATHEQUE_APPEARANCE=dark
     # 16:9, as the Apple TV's screen, above the Dock, where the Mac's
     # shot left it, as the app may come back there (and dragged a little
