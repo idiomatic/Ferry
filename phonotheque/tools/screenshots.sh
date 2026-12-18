@@ -245,7 +245,7 @@ fi
 
 # Settings, each pane shot in its window, then all in their tabs' order
 # in a grid by grid.swift, 3 and 2, at most 2400 pixels wide; on a copy of
-# the mock library, its server named as a NAS (alexandria), a new device
+# the mock library, its server named as a NAS (mediaunit), a new device
 # offering to pair (perihelion), wanting three books, which the app downloads from the
 # VM's server as it opens, with a floor of 1 GB, as the VM's disk has
 # less free than the 20 GB one. Each tab clicked in the window's toolbar,
@@ -261,10 +261,10 @@ if (( ${which[(Ie)settings]} )); then
     mkdir -p $tmp/panes
     wanting="for b in a/marisol-teague/night-ferry-to-corvane a/ottoline-fairbairn/weather-for-beginners a/tobias-quillfeather/the-copper-orchard; do
             /tmp/phonotheque --data /tmp/m/settings download want \$b > /dev/null; done"
-    made="$app alexandria $(print -r -- $wanting | shasum -a 256)"
+    made="$app mediaunit $(print -r -- $wanting | shasum -a 256)"
     if vm_lacks settings $made; then
         guest "rm -rf /tmp/m/settings; cp -R /tmp/m/data /tmp/m/settings"
-        nas alexandria /tmp/phonotheque /tmp/m/settings
+        nas mediaunit /tmp/phonotheque /tmp/m/settings
         guest $wanting
         vm_mark settings $made
     fi
