@@ -705,15 +705,25 @@ struct CoverGrid: View {
 
     @ViewBuilder
     private func titleMenu(_ tile: Tile) -> some View {
-        // A movie's download (the version Play plays), as an episode's is
-        // in its row's.
-        if tile.season == nil, let detail = library.detail(tile.key), let target = detail.downloadTarget,
-           DownloadMenuItems.shows(target.items, title: tile.key, library) {
-            DownloadMenuItems(key: target.key, items: target.items, title: tile.key)
-            Divider()
-        }
+        if tile.season == nil { MovieDownloadItems(key: tile.key) }
         Menu("Lists") { ListToggles(key: tile.id) }
         WatchedItems(tile: tile) { library.markWatched(tile, $0) }
+    }
+
+    /// A movie's download (the version Play plays), as an episode's is in
+    /// its row's: a view of its own, so the movie's details are read as its
+    /// menu is, not as its tile is drawn (SwiftUI builds a context menu's
+    /// content with its view), each read opening the library anew.
+    private struct MovieDownloadItems: View {
+        let key: String
+        @Environment(Library.self) private var library
+
+        var body: some View {
+            if let target = library.detail(key)?.downloadTarget, DownloadMenuItems.shows(target.items, title: key, library) {
+                DownloadMenuItems(key: target.key, items: target.items, title: key)
+                Divider()
+            }
+        }
     }
 
     /// A series' tile on the Series shelf: its cover, its name, and how
