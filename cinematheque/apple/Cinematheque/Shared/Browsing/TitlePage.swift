@@ -212,7 +212,7 @@ struct TitlePage: View {
                 trailing
             }
         }
-        DownloadLine(detail: detail, items: items, season: tile.isSeries ? season : nil, movieSize: movieSize, seasonSizes: seasonSizes)
+        DownloadLine(detail: detail, season: tile.isSeries ? season : nil, movieSize: movieSize, seasonSizes: seasonSizes)
         #endif
     }
 

@@ -192,11 +192,11 @@ private func bytes(_ n: Int) -> String { ByteCount.string(n) }
 /// Under an iPhone's page's controls, one line always there, so nothing
 /// moves as a download begins: a movie's download (here, coming, or what it
 /// would fetch, in this device's quality) or a season's choice and what it
-/// comes to; and in orange, why it won't fit, saying what it needs and
+/// comes to (else blank: its episodes' marks say what's here); and in
+/// orange, why it won't fit, saying what it needs and
 /// what's available, as the Mac's facts and problem line say them.
 struct DownloadLine: View {
     let detail: TitleDetail
-    let items: [TitleDetail.Item]
     /// The season, if it's a season's page.
     let season: Int?
     let movieSize: Library.DownloadSize?
@@ -204,10 +204,11 @@ struct DownloadLine: View {
     @Environment(Library.self) private var library
 
     var body: some View {
-        let keys = items.map { "\(detail.key)/\($0.key)" }
-        let (said, needed) = season != nil ? seasonLine(keys) : movieLine()
+        let (said, needed) = season != nil ? seasonLine() : movieLine()
         VStack(alignment: .leading, spacing: 2) {
-            Text(said).foregroundStyle(.secondary)
+            // A blank line's height kept, so nothing moves as a choice is made.
+            Text(said.isEmpty ? " " : said).foregroundStyle(.secondary)
+                .accessibilityHidden(said.isEmpty)
             if let needed, let space = library.availableForDownloads, needed > space {
                 DownloadProblem(DownloadSpace.notEnough(needed: needed, available: space))
             }
@@ -215,15 +216,15 @@ struct DownloadLine: View {
         .font(.footnote)
     }
 
-    /// What a season's choice comes to, and what of it isn't here.
-    private func seasonLine(_ keys: [String]) -> (String, Int?) {
+    /// What a season's choice comes to, and what of it isn't here; nothing
+    /// without one.
+    private func seasonLine() -> (String, Int?) {
         let chosen = library.downloadChoice(detail.key)
         if let said = SeasonDownload.said(chosen) {
             let size = seasonSizes.choices[chosen]
             return (["Downloads: \(said)", size.map { bytes($0.size) }].compactMap { $0 }.joined(separator: " · "), size?.needed)
         }
-        let held = keys.filter(library.isDownloaded).count
-        return (held > 0 ? "Downloads: \(held == 1 ? "1 episode" : "\(held) episodes")" : "Not downloaded", nil)
+        return ("", nil)
     }
 
     /// What a movie's download is, and what of it isn't here, unless it's
