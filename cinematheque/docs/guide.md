@@ -13,6 +13,7 @@ How to set up Cinematheque, give it your videos, and share them with the people 
 * [Watching](#watching)
 * [Downloading](#downloading)
 * [Sharing with Others](#sharing-with-others)
+* [Keeping Devices in Sync](#keeping-devices-in-sync)
 * [Watching in a Browser](#watching-in-a-browser)
 * [Keyboard Shortcuts](#keyboard-shortcuts)
 * [Troubleshooting](#troubleshooting)
@@ -280,6 +281,38 @@ A library is shared by the people in it, each on their own devices. Everyone see
 * **Leaving:** Leave This Library… (Settings › Devices on the Mac; Settings on the Apple TV and iPhone) takes this device out, asking first; it forgets the library and starts over at setup. Your other devices stay in.
 
 The code seals what's sent, so only the device showing it can open it; the new device stops answering an address after 3 wrong tries from it, and everyone after 30, until it offers a new code. Each device checks, by signature, that every change comes from a person in the library, and serves the library only to their devices.
+
+## Keeping Devices in Sync
+
+There's no server: your devices sync directly with each other on your network, and only while their apps run. What they share is listed under [Setting Up a Home Library](#setting-up-a-home-library).
+
+### Telling It's Out of Sync
+
+* **Last seen:** Settings › Devices on a Mac (its Last Seen column), or Settings › Your Devices on an Apple TV or iPhone ("Seen 5 minutes ago"), says when each of your devices last synced with this one; "Not seen yet" means never.
+* **A change missing:** something done on one device (a watched mark, a list, a new title) hasn't shown on another a minute after both were open.
+* **On a computer,** `cinematheque sync` syncs at once, printing a line for each device it reached, and saying why for each it couldn't.
+
+### Common Causes
+
+* **Not on the same network:** a guest Wi-Fi, a VPN, or a network that keeps its devices apart (as some hotels' and offices' do) hides them from each other. Join the same Wi-Fi, without the VPN.
+* **Local Network access off:** see [Troubleshooting](#troubleshooting).
+* **The app not running:** an iPhone or Apple TV syncs only while Cinematheque is open. Open it for a minute at home, and it catches up.
+* **A device removed:** it says so, and starts over at setup; join again (see [Sharing with Others](#sharing-with-others)).
+* **Never awake together:** a phone used on the train and a Mac opened in the evening may never run at once. An always-on device carries between them.
+
+### An Always-On Device
+
+One of your devices that stays on, with Cinematheque running, so the others catch up through it whenever they're open. Simplest first:
+
+* **A Mac** that stays on, with Cinematheque open (it needn't be in front), kept from sleeping in System Settings › Energy.
+* **A Linux computer:** a home server, a Raspberry Pi, or a NAS that runs Linux programs or containers. Install the command-line app (see [Installing](#installing)), join it as one of your devices (`cinematheque person pair` shows a code; enter it in Settings › Devices), and run `cinematheque serve` in the background, with an hourly `cinematheque refresh --jitter 600`, as [cli/README.md](../cli/README.md#in-the-background) gives them. `cinematheque sync` then checks it reaches your devices.
+* **A Mac without the app open:** `cinematheque serve` in Terminal, left open. It can't run as a login item yet, as macOS keeps such programs off the local network.
+
+### What It Carries
+
+* **For you:** everything your devices share: the catalog, sources, people, and devices, and your places, watched marks, and lists.
+* **For other people in your library:** the catalog, people, and devices, and lists they've shared, but not their places, watched marks, or own lists. Those go only to their own devices, so yours never holds them. Each person who wants theirs carried needs an always-on device of their own: a Mac of theirs left on, or the command-line app joined as theirs.
+* **Each app's own:** Cinematheque's catalog is apart from [Phonotheque](../../phonotheque/README.md)'s, so an always-on computer runs each app's `serve`. It joins once for both.
 
 ## Watching in a Browser
 

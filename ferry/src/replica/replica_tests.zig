@@ -647,6 +647,32 @@ test "private data reaches its person's other devices, directly, and no one else
     try testing.expectEqualStrings("1234", s.blob(0));
 }
 
+test "an always-on device relays its own person's private data, and only theirs" {
+    // b's devices are never on together: b's always-on b3 carries between
+    // them, a's (another person's) carries only what's public.
+    var p = try Devices.init();
+    defer p.deinit();
+    const arena = p.arena_state.allocator();
+    const a = &p.replicas[0];
+    const b = &p.replicas[1];
+    const b_person = Identity.from(&testkit.strings, @splat(2)).person;
+    var b2 = try Replica.open(testing.allocator, testing.io, &testkit.strings, ":memory:", try testPerson(1), .{ .device = @splat(42), .person = b_person });
+    defer b2.close();
+    var b3 = try Replica.open(testing.allocator, testing.io, &testkit.strings, ":memory:", try testPerson(1), .{ .device = @splat(43), .person = b_person });
+    defer b3.close();
+    const key = try std.fmt.allocPrint(arena, "private/{s}/s/hal/03-daisy", .{std.fmt.bytesToHex(b.personId(), .lower)});
+    try b.write(1000, "s/hal/03-daisy", "name", "Daisy");
+    try b.writePrivate(2000, key, &.{.{ "position", "1234" }});
+
+    _ = try sync(arena, a, b);
+    _ = try sync(arena, &b3, b);
+    _ = try sync(arena, &b2, a);
+    try testing.expectEqual(@as(i64, 1), try b2.db.scalar("SELECT count(*) FROM winners WHERE key = 's/hal/03-daisy'"));
+    try testing.expectEqual(@as(i64, 0), try b2.db.scalar("SELECT count(*) FROM winners WHERE key LIKE 'private/%'"));
+    _ = try sync(arena, &b2, &b3);
+    try testing.expectEqual(@as(i64, 1), try b2.db.scalar("SELECT count(*) FROM winners WHERE key LIKE 'private/%' AND field = 'position'"));
+}
+
 test "private data written by anyone but its person's private stream is refused" {
     var p = try Devices.init();
     defer p.deinit();

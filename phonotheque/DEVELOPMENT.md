@@ -65,6 +65,8 @@ For [the storefront](storefront/README.md), `idiomatic/Phonotheque`, made with i
 * **Transcribing on the phone,** as the Mac does as it plays, for a book with none: speed, battery, and heat on an iPhone 13 mini.
 * **Shared devices:** a device switching among people, each with their own progress, as on a family iPad (planned in [Ferry's DEVELOPMENT.md](../ferry/DEVELOPMENT.md)).
 * **CarPlay, Apple Watch, Apple TV.**
+* **A Linux app with a window,** beside the command-line app, for a Linux computer that's a player too; until then, Linux runs the command-line app alone, as an [always-on device](docs/guide.md#an-always-on-device).
+* **`serve` as a macOS background service:** a signed helper app, as [Cinematheque's](../cinematheque/DEVELOPMENT.md) plans, as a launch agent can't reach the local network.
 * **An EPUB's text** aligned to the audio, for a transcript with the book's own spelling and punctuation.
 
 ## Findings

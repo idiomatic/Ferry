@@ -35,6 +35,7 @@ extension HelpTopic {
         HelpTopic("Watching", anchor: "watching"),
         HelpTopic("Downloading", anchor: "downloading"),
         HelpTopic("Sharing with Others", anchor: "sharing-with-others"),
+        HelpTopic("Keeping Devices in Sync", anchor: "keeping-devices-in-sync"),
         HelpTopic("Watching in a Browser", anchor: "watching-in-a-browser"),
         HelpTopic("Keyboard Shortcuts", anchor: "keyboard-shortcuts"),
         HelpTopic("Troubleshooting", anchor: "troubleshooting"),

@@ -12,6 +12,7 @@ How to set up Phonotheque, give it your audiobooks, listen, and share them with 
 * [Using Lists](#using-lists)
 * [Downloading](#downloading)
 * [Sharing with Others](#sharing-with-others)
+* [Keeping Devices in Sync](#keeping-devices-in-sync)
 * [Keyboard Shortcuts](#keyboard-shortcuts)
 * [Troubleshooting](#troubleshooting)
 
@@ -154,6 +155,38 @@ A library is shared by the people in it, each on their own devices. Everyone see
 * **Kept private:** your places, finished marks, and lists sync only among your own devices; nobody else in the library sees them, unless you share a list (see [Using Lists](#using-lists)).
 * **Everyone's say:** any person in the library can add or remove another, whoever created it. Removing someone or one of their devices stops their later changes everywhere, while what they did before stands.
 * **Leaving:** Settings › Devices › Leave This Library… takes this device out, asking first; it forgets the library and starts over at setup. Your other devices stay in.
+
+## Keeping Devices in Sync
+
+There's no server: your devices sync directly with each other on your network, and only while their apps run. What they share is listed under [Setting Up a Home Library](#setting-up-a-home-library).
+
+### Telling It's Out of Sync
+
+* **Last seen:** Settings › Devices on a Mac (its Last Seen column), or Settings on an iPhone ("Seen 5 minutes ago", under each device), says when each of your devices last synced with this one; "Not seen yet" means never.
+* **A change missing:** something done on one device (your place in a book, a finished mark, a list, a new book) hasn't shown on another a minute after both were open.
+* **On a computer,** `phonotheque sync` syncs at once, printing a line for each device it reached, and saying why for each it couldn't.
+
+### Common Causes
+
+* **Not on the same network:** a guest Wi-Fi, a VPN, or a network that keeps its devices apart (as some hotels' and offices' do) hides them from each other. Join the same Wi-Fi, without the VPN.
+* **Local Network access off:** see [Troubleshooting](#troubleshooting).
+* **The app not running:** an iPhone syncs only while Phonotheque is open. Open it for a minute at home, and it catches up.
+* **A device removed:** it says so, and starts over at setup; join again (see [Sharing with Others](#sharing-with-others)).
+* **Never awake together:** a phone used on the train and a Mac opened in the evening may never run at once. An always-on device carries between them.
+
+### An Always-On Device
+
+One of your devices that stays on, with Phonotheque running, so the others catch up through it whenever they're open. Simplest first:
+
+* **A Mac** that stays on, with Phonotheque open (it needn't be in front), kept from sleeping in System Settings › Energy.
+* **A Linux computer:** a home server, a Raspberry Pi, or a NAS that runs Linux programs or containers. Get the command-line app for Linux from the [releases page](https://github.com/idiomatic/Phonotheque/releases), join it as one of your devices (`phonotheque person pair` shows a code; enter it in Settings › Devices), and run `phonotheque serve` in the background, with an hourly `phonotheque refresh --jitter 600`, as [cli/README.md](../cli/README.md#in-the-background) gives them. `phonotheque sync` then checks it reaches your devices. An app for Linux with a window is planned.
+* **A Mac without the app open:** `phonotheque serve` in Terminal, left open. It can't run as a login item yet, as macOS keeps such programs off the local network.
+
+### What It Carries
+
+* **For you:** everything your devices share: the books, their chapters, sources, people, and devices, and your places, finished marks, and lists.
+* **For other people in your library:** the books, people, and devices, and lists they've shared, but not their places, finished marks, or own lists. Those go only to their own devices, so yours never holds them. Each person who wants theirs carried needs an always-on device of their own: a Mac of theirs left on, or the command-line app joined as theirs.
+* **Each app's own:** Phonotheque's books are apart from [Cinematheque](../../cinematheque/README.md)'s catalog, so an always-on computer runs each app's `serve`. It joins once for both.
 
 ## Keyboard Shortcuts
 

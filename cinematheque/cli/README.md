@@ -129,6 +129,60 @@ On macOS, Local Network privacy is asked of the app that started `cinematheque`,
 
 Run `serve` with systemd on Linux (or however you like), and `refresh --jitter 600` hourly by a timer or cron: each refresh waits up to 10 minutes, so devices don't refresh together, syncs every time, and crawls as often as the library says. On macOS, a launch agent can't reach the local network (see [DEVELOPMENT.md](../DEVELOPMENT.md)), so run them in Terminal.
 
+On Linux, as the [guide's always-on device](../docs/guide.md#an-always-on-device) is set up:
+
+* **User:** one of its own, `media`, its home `/var/lib/media`, and the default data directory under it (`~/.local/share/cinematheque`), not `--data`: a directory named is a device apart, so Phonotheque's `serve` under the same user is the same device, paired once.
+
+  ```sh
+  useradd --system --create-home --home-dir /var/lib/media media
+  sudo -u media -H cinematheque person pair   # prints a code; enter it on a device of yours
+  ```
+
+* **`/etc/systemd/system/cinematheque.service`:** `serve`, restarted 30 seconds after a failure; its port shows in its log (`journalctl -u cinematheque`: `syncing library … on port …`). Drop `--media` to share no folder.
+
+  ```ini
+  [Unit]
+  Description=Cinematheque's library, served to your devices
+  Wants=network-online.target
+  After=network-online.target avahi-daemon.service
+
+  [Service]
+  User=media
+  ExecStart=/usr/local/bin/cinematheque serve --media /srv/videos
+  Restart=on-failure
+  RestartSec=30
+
+  [Install]
+  WantedBy=multi-user.target
+  ```
+
+* **`/etc/systemd/system/cinematheque-refresh.service`** and **`cinematheque-refresh.timer`:** `refresh --jitter 600` hourly, and at boot if an hour was missed; a oneshot, so no timeout cuts a long crawl short.
+
+  ```ini
+  [Unit]
+  Description=Cinematheque's library, synced and looked through when due
+
+  [Service]
+  Type=oneshot
+  User=media
+  ExecStart=/usr/local/bin/cinematheque refresh --jitter 600
+  ```
+
+  ```ini
+  [Unit]
+  Description=Cinematheque's library, refreshed hourly
+
+  [Timer]
+  OnCalendar=hourly
+  Persistent=true
+
+  [Install]
+  WantedBy=timers.target
+  ```
+
+* **Starting them:** `systemctl enable --now cinematheque.service cinematheque-refresh.timer`; then `sudo -u media -H cinematheque sync` prints a line per device it reached.
+* **Checked:** by `systemd-analyze verify` (systemd 257, Debian 13), each passing; not yet run on a real host.
+
 ## Sharing a library
 
 ```sh

@@ -34,6 +34,7 @@ extension HelpTopic {
         HelpTopic("Using Lists", anchor: "using-lists"),
         HelpTopic("Downloading", anchor: "downloading"),
         HelpTopic("Sharing with Others", anchor: "sharing-with-others"),
+        HelpTopic("Keeping Devices in Sync", anchor: "keeping-devices-in-sync"),
         HelpTopic("Keyboard Shortcuts", anchor: "keyboard-shortcuts"),
         HelpTopic("Troubleshooting", anchor: "troubleshooting"),
     ]
