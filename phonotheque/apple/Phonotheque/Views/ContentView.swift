@@ -25,7 +25,6 @@ struct ContentView: View {
     @State private var settings = false
     #endif
     #if os(macOS)
-    /// Whether the book's page shows, as an inspector beside the books.
     /// SwiftUI's Settings window's identifier, so the library's window is
     /// told from it.
     private static let settingsWindow = "com_apple_SwiftUI_Settings_window"

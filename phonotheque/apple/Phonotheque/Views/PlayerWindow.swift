@@ -84,8 +84,6 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
         restore()
     }
 
-    /// The top's height, as laid out: the window's least height, and its
-    /// whole while the transcript's hidden.
     /// The title row double-clicked, as the title bar's would be: as the
     /// person's Desktop & Dock setting says (zoom, unless minimize or
     /// nothing).
@@ -107,6 +105,9 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
         case none = "None"
     }
 
+    /// The window buttons, hidden while the pointer's away.
+    private static let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+
     /// How long the window buttons and the title row take to appear or go.
     static let revealSeconds = 0.5
 
@@ -114,13 +115,15 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
     /// window, else hidden, as Music's MiniPlayer's are, key or not.
     func showWindowButtons(_ shown: Bool) {
         guard let window else { return }
-        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        let buttons = Self.buttons.compactMap { window.standardWindowButton($0) }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Self.revealSeconds
             for button in buttons { button.animator().alphaValue = shown ? 1 : 0 }
         }
     }
 
+    /// The top's height, as laid out: the window's least height, and its
+    /// whole while the transcript's hidden.
     func topChanged(_ height: CGFloat) {
         let height = height.rounded(.up)
         guard height > 0, abs(height - top) >= 1 else { return }
@@ -156,7 +159,7 @@ final class PlayerWindow: NSObject, NSWindowDelegate {
                     frames[1]?.maxX ?? 76,
                     frames[1].map { window.frame.height - $0.midY } ?? barHeight / 2)
         // Hidden until the pointer's over it.
-        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+        for type in Self.buttons {
             window.standardWindowButton(type)?.alphaValue = 0
         }
         window.tabbingMode = .disallowed

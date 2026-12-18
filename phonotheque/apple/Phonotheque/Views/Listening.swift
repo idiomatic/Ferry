@@ -112,14 +112,15 @@ extension View {
     /// 32 points, as Music's lyrics do, so lines go rather than being cut;
     /// on the Mac, not its scroller, at the trailing edge, which stays whole.
     func transcriptFade() -> some View {
-        mask {
+        let fade: CGFloat = 32
+        return mask {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                        .frame(height: TranscriptFade.height)
+                        .frame(height: fade)
                     Color.black
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: TranscriptFade.height)
+                        .frame(height: fade)
                 }
                 #if os(macOS)
                 Color.black.frame(width: NSScroller.scrollerWidth(for: .regular, scrollerStyle: NSScroller.preferredScrollerStyle))
@@ -127,11 +128,6 @@ extension View {
             }
         }
     }
-}
-
-/// The transcript's fade's height, at its top and its bottom.
-enum TranscriptFade {
-    static let height: CGFloat = 32
 }
 
 /// Time as a person waits it: "6 h 12 m", "8 m", "40 s".

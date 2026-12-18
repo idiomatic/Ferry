@@ -183,11 +183,19 @@ struct TranscriptView: NSViewRepresentable {
 
         private func move(to y: CGFloat) {
             guard let clip else { return }
+            whileMoving {
+                clip.scroll(to: NSPoint(x: 0, y: y))
+                clip.enclosingScrollView?.reflectScrolledClipView(clip)
+            }
+        }
+
+        /// `body` run as scrolling done here, which `clipMoved` lets be.
+        @discardableResult
+        private func whileMoving<T>(_ body: () -> T) -> T {
             let was = moving
             moving = true
             defer { moving = was }
-            clip.scroll(to: NSPoint(x: 0, y: y))
-            clip.enclosingScrollView?.reflectScrolledClipView(clip)
+            return body()
         }
 
         /// Scrolled other than here: by the person (a mouse's wheel, which
@@ -216,23 +224,20 @@ struct TranscriptView: NSViewRepresentable {
         @discardableResult
         private func place(_ i: Int, at y: CGFloat) -> Bool {
             guard let clip, let layoutManager else { return false }
+            defer { showSpoken() }
             // Laying out what's in view may scroll too.
-            let was = moving
-            moving = true
-            defer {
-                moving = was
-                showSpoken()
+            return whileMoving {
+                var laidOut = false
+                for _ in 0..<4 {
+                    guard let line = lineRect(NSRange(location: i, length: 0)) else { break }
+                    let to = max(0, line.minY - y)
+                    guard abs(to - clip.bounds.minY) >= 0.5 else { break }
+                    move(to: to)
+                    layoutManager.textViewportLayoutController.layoutViewport()
+                    laidOut = true
+                }
+                return laidOut
             }
-            var laidOut = false
-            for _ in 0..<4 {
-                guard let line = lineRect(NSRange(location: i, length: 0)) else { break }
-                let to = max(0, line.minY - y)
-                guard abs(to - clip.bounds.minY) >= 0.5 else { break }
-                move(to: to)
-                layoutManager.textViewportLayoutController.layoutViewport()
-                laidOut = true
-            }
-            return laidOut
         }
 
         /// The word being spoken drawn at full color over its dimmed self,
@@ -272,9 +277,7 @@ struct TranscriptView: NSViewRepresentable {
         /// placed again after.
         func endingLiveResize(_ end: () -> Void) {
             let anchor = held
-            moving = true
-            end()
-            moving = false
+            whileMoving(end)
             applyMargins()
             guard let anchor else { return }
             place(anchor.character, at: anchor.y)
@@ -310,11 +313,7 @@ struct TranscriptView: NSViewRepresentable {
             // What's in view laid out again, at its new place, where placing
             // the line didn't (it was there already, the column's width
             // unchanged as its margins moved).
-            if !laidOut {
-                moving = true
-                layoutManager?.textViewportLayoutController.layoutViewport()
-                moving = false
-            }
+            if !laidOut { whileMoving { layoutManager?.textViewportLayoutController.layoutViewport() } }
             if textView.window?.inLiveResize != true { fitHeight() }
             showSpoken()
         }
