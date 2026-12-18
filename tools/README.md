@@ -15,25 +15,10 @@ What [mac-vm.zsh](mac-vm.zsh)'s helpers do, and what an agent's own scenes need 
 
 ## Using VMs fast
 
-How to keep a terrarium VM round short; from agents' timelines, where these took a round from minutes to under a minute and a half. Project-agnostic; this monorepo's specifics follow ([In this monorepo](#in-this-monorepo)).
+How to keep a terrarium VM round short is terrarium's own guide, [Using VMs fast](https://github.com/idiomatic/terrarium/blob/main/docs/agents.md): one kept VM a session, builds and fixtures once, waits on conditions, few guest calls, shots and measuring, locks, and cleaning up. Beside it:
 
-* **One VM a session:** keep it running across rounds (started once, ephemeral, its ID kept in your scratch directory), copying in only what changed (a rebuilt app, not unchanged data); never two at once on a host short of memory. A guest caches some of an app's declarations (its Bonjour services, from its `Info.plist`): restart the VM when they change.
-* **Build once:** reuse a build across rounds (incremental, its derived data kept), and a probe's variants chosen by an environment variable in one build, not a rebuild each. Booting while building slows both: boot first or after.
-* **Fixtures once:** make test data once a session and copy it in; check a server's port is free before starting one, as another session's may linger.
-* **Narrow while iterating:** one scene, one appearance; every scene, light and dark, once at the end.
-* **Wait on conditions, not sleeps:** the window appearing, the screen settling, a guest process or file or log line; each wait bounded (under a minute); a fixed sleep only where nothing observable signals readiness, with a one-line comment why.
-* **Scrolling:** `click --scroll` costs about 36 ms a unit (`--scroll 0,4000` took about 145 seconds and barely moved a sidebar's content); drag the scroller's knob instead (scroll bars set to always show in the guest), or scroll a few large steps.
-* **Shots:** `terrarium shot` waits for the screen to settle (about 1.9 seconds still, 5.4 with a spinner moving); avoid scrolling before a shot (a fading scroll bar keeps it from settling), crop to the window after, and remember shots don't include the pointer. `record`'s frames are lossy (H.264): fine for checking motion, not for published images.
-* **Standard input:** `terrarium` (and `ffmpeg`) read it, swallowing the rest of a scripted sequence: run each with `< /dev/null` (`ffmpeg -nostdin`).
-* **Few guest calls:** each `exec` is a round trip (about 0.3 seconds, more after the guest idles); put several commands in one; a compiled guest tool for more than a few.
-* **Key names:** `key` takes punctuation as itself (`cmd+,`), not by name.
-* **Finding things on screen:** a guest without Screen Recording can't read window titles, so scripts locate controls by measured coordinates; check a click took (the control's color, the screen changing) and retry once, rather than assume.
-* **Prompts and banners:** answer a guest's privacy prompts (Local Network, Automation, Screen Recording) as they come, or better, in the base layer once; a notification banner (macOS's Tips, "See what's new") keeps the screen from settling: dismiss it in the base layer.
-* **Measure by script, each round:** positions, colors, and shifts from the shots' pixels (2x), so a regression shows the round it appears, not rounds later.
-* **Probing an app:** launch it with its standard error captured (`open --stderr FILE` on macOS) to see its warnings.
-* **Locks:** if the host serializes VM use by a lock, wait for it in a short call of its own, then run the round in a fresh one, so a long wait never meets a command's timeout; check it was taken before going on.
-* **Time it:** stamp each step (`zmodload zsh/datetime` for `$EPOCHREALTIME`) and report the round's steps and seconds, so the next costs can be cut.
-* **Clean up:** stop the VM, release any lock, unregister apps you built (macOS: `lsregister -u`), shut down simulators you booted, and stop servers you started.
+* **Standard input:** `terrarium` (and `ffmpeg`) read it, swallowing the rest of a scripted sequence: run each with `< /dev/null` (`ffmpeg -nostdin`), as [mac-vm.zsh](mac-vm.zsh)'s `tm` does.
+* **This monorepo's specifics:** [In this monorepo](#in-this-monorepo), below.
 
 ### Requests for terrarium
 
