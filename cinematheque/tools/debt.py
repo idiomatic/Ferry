@@ -30,7 +30,8 @@ BUDGETS = {
 CALLED = {
     "_", "body", "main", "test", "makeBody", "makeNSView", "updateNSView",
     "makeCoordinator", "animatableData", "effectValue", "callAsFunction",
-    "acceptsFirstResponder", "playerViewControllerShouldDismiss", "std_options",
+    "acceptsFirstResponder", "playerViewController", "playerViewControllerShouldDismiss",
+    "std_options",
     "format", "CinemathequeApp", "makeUIView", "updateUIView",
     "textFieldShouldReturn", "textFieldDidEndEditing", "placeSubviews",
     "makeUIViewController", "updateUIViewController", "controlTextDidChange",
