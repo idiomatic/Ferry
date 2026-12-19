@@ -1,4 +1,5 @@
 #if os(tvOS)
+import FerryKit
 import SwiftUI
 
 /// Setting up on an Apple TV, as tvOS apps do: the app's name over a few
@@ -25,6 +26,8 @@ struct SetupFlow: View {
                     if let device = library.removedBy {
                         Label("This Apple TV was removed from its library (as \(device) said). Join it again to use the library.", systemImage: "exclamationmark.triangle.fill")
                             .font(.headline)
+                    } else if library.status?.carryPending == true {
+                        EarlierLibraryNote().font(.headline)
                     }
                 }
                 VStack(spacing: 24) {

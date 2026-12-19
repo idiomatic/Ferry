@@ -40,6 +40,7 @@ const fieldsOf = common.fieldsOf;
 const scanOf = common.scanOf;
 const pageOf = common.pageOf;
 const Suite = @import("suite.zig").Suite;
+const carry_ = @import("../library/carry.zig");
 
 pub const Collection = struct {
     suite: *Suite,
@@ -459,7 +460,45 @@ pub const Collection = struct {
             }
         }
         self.suite.recordDescription();
+        var reached = false;
+        for (out) |o| reached = reached or o.failure == null;
+        self.carryIfDue(&own.replica, &own.membership, reached);
         return out;
+    }
+
+    /// Carries what was set aside (`Suite.carry`) once it's due: as the
+    /// device that created the library, at once (as it creates it, else
+    /// after its next sync); as one that joined, once a sync has reached
+    /// another of the library's devices, so it knows what the library holds
+    /// already. A failure is logged, and tried again after the next sync.
+    pub fn carryIfDue(self: *Collection, replica: *replica_.Replica, membership: *replica_.Replica, reached: bool) void {
+        const given = self.suite.carry orelse return;
+        self.carryNow(replica, membership, given, reached) catch |e| std.log.warn("carrying what was set aside: {t}", .{e});
+    }
+
+    fn carryNow(self: *Collection, replica: *replica_.Replica, membership: *replica_.Replica, given: api.Carry, reached: bool) !void {
+        const suite = self.suite;
+        var arena_state: std.heap.ArenaAllocator = .init(suite.gpa);
+        defer arena_state.deinit();
+        const arena = arena_state.allocator();
+        if (!try suite.store.carryPending(arena)) return;
+        const shared = try suite.store.carriesShared(arena);
+        if (!shared and !reached) return;
+        try suite.carry_mutex.lock(suite.io);
+        defer suite.carry_mutex.unlock(suite.io);
+        if (!try suite.store.carryPending(arena)) return;
+        self.phase.store(@as(u8, @backingInt(Phase.carrying)) + 1, .monotonic);
+        var previous_app = suite.app;
+        previous_app.suite.name = given.previous_suite;
+        const previous_strings = try @import("../app/strings.zig").of(arena, previous_app);
+        const carried = try carry_.carry(suite.gpa, suite.io, replica, membership, .{
+            .previous = (try suite.store.previous(arena)).?,
+            .previous_strings = &previous_strings,
+            .shared = if (shared) given.shared else null,
+            .wall_ms = self.now(),
+        });
+        try suite.store.setCarried(arena, self.library);
+        std.log.info("carried what was set aside: {d} of this person's, {d} of the library's, {d} names; {d} held already", .{ carried.own, carried.shared, carried.names, carried.skipped });
     }
 
     // This person's progress and lists.

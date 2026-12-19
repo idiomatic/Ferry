@@ -518,6 +518,9 @@ struct Status: Equatable {
     /// How often refreshes not asked for look for new videos, in hours; 0,
     /// only when asked (Refresh Library).
     let crawl_every: Int
+    /// Whether this device holds what it had before Cinematheque's suite
+    /// was its own, set aside, not yet carried into a library.
+    var carryPending = false
 }
 
 /// The core's handle, shared with long operations on other threads, which

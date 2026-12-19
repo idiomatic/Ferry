@@ -431,6 +431,197 @@ test "an invitation: a library listing this device's person, found by asking, jo
     }
 }
 
+/// The earlier suite's: the sample's, in another suite.
+const earlier: App = earlier: {
+    var a = sample;
+    a.suite.name = "org.example.earlier";
+    break :earlier a;
+};
+
+/// A source of a device's own (`sampledevice://`) not carried.
+fn keepSource(arena: std.mem.Allocator, context: []const u8, key: []const u8, fields: []const api.Carry.Op) anyerror![]const api.Carry.Op {
+    _ = arena;
+    _ = key;
+    for (fields) |f| if (std.mem.eql(u8, f.field, "url") and std.mem.startsWith(u8, f.value, context)) return &.{};
+    return fields;
+}
+
+const carrying: api.Carry = .{ .previous_suite = earlier.suite.name, .shared = &.{.{ .prefix = "su/", .keep = keepSource, .context = "sampledevice://" }} };
+
+fn urlOf(arena: std.mem.Allocator, port: u16) ![]const u8 {
+    return std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/", .{port});
+}
+
+/// `c` synced with `server`, served meanwhile; it reached it.
+fn syncedWith(arena: std.mem.Allocator, c: *Collection, server: *Suite) !void {
+    const port = try server.serve();
+    defer server.stopServing();
+    try std.testing.expectEqual(@as(?Error, null), (try c.syncWith(arena, try urlOf(arena, port))).failure);
+}
+
+fn listNamed(lists: []const api.List, name: []const u8) ?api.List {
+    for (lists) |l| if (std.mem.eql(u8, l.name, name)) return l;
+    return null;
+}
+
+test "what a suite set aside is carried: each person's own by each device, the library's by its creator, newer values standing" {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const advertised = testkit.discovery("ft");
+    const dirs = .{ .hal = try std.fmt.allocPrint(arena, "{s}/hal", .{dir}), .perihelion = try std.fmt.allocPrint(arena, "{s}/perihelion", .{dir}), .art = try std.fmt.allocPrint(arena, "{s}/art", .{dir}), .solo = try std.fmt.allocPrint(arena, "{s}/solo", .{dir}) };
+
+    // The earlier suite: Hal's library, on Hal's two devices (hal and
+    // perihelion), Art a member on art.
+    {
+        const hal = try Suite.open(gpa, io, earlier, dirs.hal, advertised);
+        defer hal.close();
+        const perihelion = try Suite.open(gpa, io, earlier, dirs.perihelion, advertised);
+        defer perihelion.close();
+        const art = try Suite.open(gpa, io, earlier, dirs.art, advertised);
+        defer art.close();
+        const id = try hal.createLibrary(arena, "Home");
+        const code = (try perihelion.pairOffer(arena, "Perihelion", "")).offering;
+        _ = try hal.pairOwnDevice(arena, try urlOf(arena, perihelion.pairing.?.host.port), code);
+        try std.testing.expect(try perihelion.pairState(arena) == .paired);
+        const art_code = (try art.pairOffer(arena, "Art", "")).offering;
+        _ = try hal.pairNewPerson(arena, id, try urlOf(arena, art.pairing.?.host.port), art_code);
+        try std.testing.expect(try art.pairState(arena) == .paired);
+        try hal.namePerson((try hal.status(arena)).person, "Hal");
+        try perihelion.nameDevice((try perihelion.status(arena)).device, "Perihelion");
+        const c = try Collection.open(hal, id);
+        defer c.close();
+        try c.setField("su/nas", "url", "http://nas.local/Video/");
+        try c.setField("su/nas", "skip", "1");
+        try c.setField("su/own", "url", "sampledevice://hal/Movies/");
+        try c.setField("s/1", "name", "Daisy");
+        try c.setProgress("s/1", "10");
+        const favorites = try c.createList(arena, "Favorites");
+        try c.setListEntry(favorites, "s/1", "1");
+        const shared = try c.createList(arena, "Shared");
+        try c.setListEntry(shared, "s/2", "1");
+        try c.setListMode(shared, .shared);
+        const p = try Collection.open(perihelion, id);
+        defer p.close();
+        try syncedWith(arena, p, hal);
+        try p.setProgress("s/2", "20");
+        const a = try Collection.open(art, id);
+        defer a.close();
+        try syncedWith(arena, a, hal);
+        try a.setProgress("s/1", "99");
+        _ = try a.createList(arena, "Art's");
+        // And a library of one device.
+        const solo = try Suite.open(gpa, io, earlier, dirs.solo, advertised);
+        defer solo.close();
+        const s = try Collection.open(solo, try solo.createLibrary(arena, ""));
+        defer s.close();
+        try s.setField("su/nas", "url", "http://nas.local/Video/");
+        try s.setProgress("s/1", "5");
+    }
+
+    // A device creating the library carries as it does.
+    {
+        const solo = try Suite.open(gpa, io, sample, dirs.solo, advertised);
+        defer solo.close();
+        solo.carry = carrying;
+        const s = try Collection.open(solo, try solo.createLibrary(arena, ""));
+        defer s.close();
+        try std.testing.expect(!(try solo.status(arena)).carry_pending);
+        try std.testing.expectEqualStrings("http://nas.local/Video/", (try s.getFields(arena, "su/nas"))[0].value);
+        try std.testing.expectEqualStrings("5", (try s.progress(arena, "s/1")).place.?);
+    }
+
+    // This suite: each set aside, in no library, waiting to carry.
+    const hal = try Suite.open(gpa, io, sample, dirs.hal, advertised);
+    defer hal.close();
+    const perihelion = try Suite.open(gpa, io, sample, dirs.perihelion, advertised);
+    defer perihelion.close();
+    const art = try Suite.open(gpa, io, sample, dirs.art, advertised);
+    defer art.close();
+    for ([_]*Suite{ hal, perihelion, art }) |s| {
+        const status = try s.status(arena);
+        try std.testing.expect(status.carry_pending);
+        try std.testing.expectEqual(@as(u32, 0), status.libraries);
+    }
+
+    // Hal creates the library on hal, and sets a place before carrying.
+    const id = try hal.createLibrary(arena, "Home");
+    const h = try Collection.open(hal, id);
+    defer h.close();
+    hal.carry = carrying;
+    try h.setProgress("s/1", "11");
+    // Perihelion joins, as Hal's, and carries first, after its first sync.
+    const code = (try perihelion.pairOffer(arena, "Perihelion", "")).offering;
+    _ = try hal.pairOwnDevice(arena, try urlOf(arena, perihelion.pairing.?.host.port), code);
+    try std.testing.expect(try perihelion.pairState(arena) == .paired);
+    const p = try Collection.open(perihelion, id);
+    defer p.close();
+    perihelion.carry = carrying;
+    try std.testing.expect((try perihelion.status(arena)).carry_pending);
+    try syncedWith(arena, p, hal);
+    try std.testing.expect(!(try perihelion.status(arena)).carry_pending);
+    // Hal's then, as its sync reaches no one, not having Perihelion's:
+    // both carry the same lists at once.
+    _ = try h.syncWith(arena, "http://127.0.0.1:1/");
+    try std.testing.expect(!(try hal.status(arena)).carry_pending);
+    try syncedWith(arena, h, perihelion);
+    try syncedWith(arena, p, hal);
+    try std.testing.expectEqualStrings(try h.digest(arena), try p.digest(arena));
+
+    for ([_]*Collection{ h, p }) |c| {
+        // The place set since stands; the rest as it was, each device's own.
+        const one = try c.progress(arena, "s/1");
+        try std.testing.expectEqualStrings("11", one.place.?);
+        try std.testing.expectEqualStrings("20", (try c.progress(arena, "s/2")).place.?);
+        // Its lists once each, by their IDs, a shared one shared still.
+        const lists = try c.lists(arena);
+        var own: usize = 0;
+        for (lists) |l| own += @intFromBool(l.mine);
+        try std.testing.expectEqual(@as(usize, 3), own); // and the first list
+        const favorites = listNamed(lists, "Favorites").?;
+        try std.testing.expectEqual(@as(usize, 1), favorites.entries.len);
+        try std.testing.expectEqualStrings("s/1", favorites.entries[0].key);
+        try std.testing.expectEqual(Mode.shared, listNamed(lists, "Shared").?.mode);
+        try std.testing.expect(listNamed(lists, "Art's") == null);
+        // The library's own, as its creator carried it: a source with its
+        // settings, not a device's own, nor the catalog.
+        try std.testing.expectEqual(@as(usize, 2), (try c.getFields(arena, "su/nas")).len);
+        try std.testing.expectEqual(@as(usize, 0), (try c.getFields(arena, "su/own")).len);
+        try std.testing.expectEqual(@as(usize, 0), (try c.getFields(arena, "s/1")).len);
+        try std.testing.expectEqualStrings((try hal.status(arena)).device, try c.writer(arena, "su/nas", "url"));
+    }
+    try std.testing.expectEqualStrings("Hal", (try hal.members(arena, id))[0].name.?);
+    // Each device named as it was, as its person's.
+    for (try perihelion.devices(arena, id)) |d| if (d.you) try std.testing.expectEqualStrings("Perihelion", d.name.?);
+
+    // Art joins as someone new, carrying their own alone.
+    const art_code = (try art.pairOffer(arena, "Art", "")).offering;
+    _ = try hal.pairNewPerson(arena, id, try urlOf(arena, art.pairing.?.host.port), art_code);
+    try std.testing.expect(try art.pairState(arena) == .paired);
+    const a = try Collection.open(art, id);
+    defer a.close();
+    art.carry = carrying;
+    try syncedWith(arena, a, hal);
+    try std.testing.expect(!(try art.status(arena)).carry_pending);
+    try std.testing.expectEqualStrings("99", (try a.progress(arena, "s/1")).place.?);
+    try std.testing.expect(listNamed(try a.lists(arena), "Art's").?.mine);
+    try std.testing.expectEqualStrings((try hal.status(arena)).device, try a.writer(arena, "su/nas", "url"));
+    // Hal's devices hear nothing of Art's own.
+    try syncedWith(arena, h, art);
+    try std.testing.expectEqualStrings("11", (try h.progress(arena, "s/1")).place.?);
+    try std.testing.expect(listNamed(try h.lists(arena), "Art's") == null);
+
+    // Once: carried, nothing more is.
+    const before = try h.digest(arena);
+    _ = try h.syncWith(arena, "http://127.0.0.1:1/");
+    try std.testing.expectEqualStrings(before, try h.digest(arena));
+}
+
 test "a browser pairs as this person's through a front-end: a code shown, taken here, its cookie then known" {
     const io = std.testing.io;
     const gpa = std.testing.allocator;

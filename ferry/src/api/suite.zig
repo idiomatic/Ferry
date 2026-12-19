@@ -89,6 +89,12 @@ pub const Suite = struct {
     /// leaving one only forgets it, as no device would take its removal.
     removed_from: std.ArrayList([32]u8) = .empty,
     removed_mutex: std.Io.Mutex = .init,
+    /// What its device carries from its app's earlier suite, set aside,
+    /// as the app sets it once it opens the suite; null for nothing
+    /// (`api.Carry`).
+    carry: ?api.Carry = null,
+    /// Held while what was set aside is carried, so it's carried once.
+    carry_mutex: std.Io.Mutex = .init,
 
     // Opening
 
@@ -147,6 +153,7 @@ pub const Suite = struct {
             .paired = self.store.paired(),
             .libraries = @intCast((self.store.places(arena) catch |e| return wrap(e)).len),
             .instance = self.store.serviceName(arena) catch |e| return wrap(e),
+            .carry_pending = self.store.carryPending(arena) catch |e| return wrap(e),
         };
     }
 
@@ -281,8 +288,16 @@ pub const Suite = struct {
         const person = self.store.person() catch |e| return wrap(e);
         const place = self.store.newPlace(arena, person) catch |e| return if (e == error.LibraryExists) error.TooMany else wrap(e);
         self.store.setCreatorIn(arena, place, person) catch |e| return wrap(e);
+        // What was set aside carried in, the library's own too, as no other
+        // device has it yet.
+        if (self.store.carryPending(arena) catch |e| return wrap(e)) self.store.setCarriesShared(arena) catch |e| return wrap(e);
         const id = try hex(arena, id_.library(person));
         if (std.mem.trim(u8, name, " \t\n").len > 0) try self.nameLibrary(id, name);
+        if (self.carry != null and self.store.carriesShared(arena) catch false) {
+            const c = try @import("collection.zig").Collection.open(self, id);
+            defer c.close();
+            c.carryIfDue(&c.replica, &c.membership, false);
+        }
         _ = try self.applyDescription();
         try self.serveAgain(self.served());
         return id;

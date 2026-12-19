@@ -47,7 +47,7 @@ struct Sidebar: View {
             // A library just joined, on its way, said on Home, as its
             // shelves are rows there, not seen until one's opened.
             if model.books.isEmpty, let first = model.sharing?.firstSync, first.waiting {
-                Section { GettingLibraryRow(first, app: "Phonotheque") }
+                Section { GettingLibraryRow(first, app: "Phonotheque", bringing: model.sharing?.status?.carryPending ?? false) }
             }
             #endif
             if let sharing = model.sharing, sharing.hasLibrary {

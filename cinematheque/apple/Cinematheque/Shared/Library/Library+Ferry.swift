@@ -30,14 +30,14 @@ extension Library {
         guard let handle else { return nil }
         // With a library, its collection's status says it all, but Freight's
         // crawl interval; else the suite's.
-        if let collection = cq_ferry_collection(handle.pointer), let c = ferry_collection_status(collection) {
-            defer { ferry_free(c) }
-            let s = c.pointee
-            return Status(person: String(cString: s.person), device: String(cString: s.device), library: String(cString: s.library), others: Int(s.others), crawl_every: max(0, Int(freight_crawl_interval(collection))))
-        }
         guard let suite = cq_ferry_suite(handle.pointer), let s = ferry_suite_status(suite) else { return nil }
         defer { ferry_free(s) }
-        return Status(person: String(cString: s.pointee.person), device: String(cString: s.pointee.device), library: nil, others: 0, crawl_every: 0)
+        if let collection = cq_ferry_collection(handle.pointer), let c = ferry_collection_status(collection) {
+            defer { ferry_free(c) }
+            let st = c.pointee
+            return Status(person: String(cString: st.person), device: String(cString: st.device), library: String(cString: st.library), others: Int(st.others), crawl_every: max(0, Int(freight_crawl_interval(collection))), carryPending: s.pointee.carry_pending)
+        }
+        return Status(person: String(cString: s.pointee.person), device: String(cString: s.pointee.device), library: nil, others: 0, crawl_every: 0, carryPending: s.pointee.carry_pending)
     }
 
     /// Ferry's collection of the library.
@@ -198,8 +198,11 @@ nonisolated func ferrySynced(_ result: UnsafePointer<FerrySyncs>?) -> [SyncResul
 /// How far a sync through Ferry has come, if one is running.
 nonisolated func ferrySteps(_ collection: OpaquePointer) -> Library.Steps? {
     let steps = ferry_steps(collection)
-    guard steps.phase == FERRY_PHASE_SYNCING else { return nil }
-    return Library.Steps(phase: .syncing, done: Int(steps.done), total: Int(steps.total))
+    switch steps.phase {
+    case FERRY_PHASE_SYNCING: return Library.Steps(phase: .syncing, done: Int(steps.done), total: Int(steps.total))
+    case FERRY_PHASE_CARRYING: return Library.Steps(phase: .carrying, done: 0, total: 0)
+    default: return nil
+    }
 }
 
 /// This person's lists, then other members' shared ones, as video keeps

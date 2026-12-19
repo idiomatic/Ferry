@@ -44,7 +44,7 @@ The [Modules](#modules) table's, lowest first, keep and carry one level, then th
 
 ## As Ferry's app
 
-* **Suite** `com.rbrian.cinematheque`, its own, service type `_cinematheque._tcp`, pairing type `_cqpair._tcp`, a mock library's `_cinemock._tcp` and `_cinemock-pair._tcp`, instances named `cinematheque-`, environment prefix `CINEMATHEQUE_`, data directory `Cinematheque`, first list Watchlist ([app.zig](src/app/app.zig)); content types video (`t/`, `u/`) and Freight's. As Freight's app, a device's own folders' scheme `cqdevice` (`freight_app`; `cq_freight_app` in C, for `freight_attach`).
+* **Suite** `com.rbrian.cinematheque`, its own, service type `_cinematheque._tcp`, pairing type `_cqpair._tcp`, a mock library's `_cinemock._tcp` and `_cinemock-pair._tcp`, instances named `cinematheque-`, environment prefix `CINEMATHEQUE_`, data directory `Cinematheque`, first list Watchlist ([app.zig](src/app/app.zig)); content types video (`t/`, `u/`) and Freight's. As Freight's app, a device's own folders' scheme `cqdevice` (`freight_app`; `cq_freight_app` in C, for `freight_attach`). Carried from: its earlier suite, `com.rbrian.media` (`carry`, [app.zig](src/app/app.zig)), the creator's sources too.
 * **Renamed with the split:** `watched` became `finished`, which Ferry's migration renames.
 
 ## Devices

@@ -123,7 +123,7 @@ struct BookList: View {
                 ProgressView("Opening Library…")
             } else if books.isEmpty, model.books.isEmpty, let first = model.sharing?.firstSync, first.waiting {
                 // A library just joined, on its way: not "No Books".
-                GettingLibrary(first, app: "Phonotheque")
+                GettingLibrary(first, app: "Phonotheque", bringing: model.sharing?.status?.carryPending ?? false)
             } else if books.isEmpty, let list {
                 ContentUnavailableView("Nothing on This List", systemImage: Sidebar.symbol(list.mode), description: Text(list.editable ? "A book's page puts it on a list." : "Only \(list.ownerName ?? "its owner") changes this list."))
             } else if books.isEmpty {

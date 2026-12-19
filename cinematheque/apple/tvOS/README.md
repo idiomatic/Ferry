@@ -20,7 +20,7 @@ The Apple TV's player and its Top Shelf ([its code](../Cinematheque/tvOS), [the 
 
 ## Sources
 
-* [Keys.swift](../Cinematheque/tvOS/Keys.swift): the seeds (`identity`, `user`, `library`) in the Keychain.
+* [Keys.swift](../Cinematheque/tvOS/Keys.swift): the seeds (`identity`, `user`, `library`) and their `suite` in the Keychain; seeds without `suite`, of the earlier suite, never put back, and replaced by the first save.
 * [SetupFlow+tvOS.swift](../Cinematheque/tvOS/SetupFlow+tvOS.swift): `SetupFlow`, a screen a step; `PairingStep`.
 * [Browser+tvOS.swift](../Cinematheque/tvOS/Browser+tvOS.swift): `Browser`: `HomeView`, `Sections`, `Row`, `SeeAll`, `ShelfPage`, `ShelfGrid` (its Sort menu at its heading's end), `PosterGrid`, `SeasonsView`, `ListPage`, search, and refresh status. A tile's Play/Pause plays over the whole stack by the environment's `playNow`, the root's `PlaysFullScreen` its player.
 * [Settings+tvOS.swift](../Cinematheque/tvOS/Settings+tvOS.swift): Settings' shell (`SettingsPage`, its focused row's `Explanation`; `ValueLabel`, `ChoicePage`, `KeyboardField`, `SpareHeight`).

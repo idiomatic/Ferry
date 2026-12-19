@@ -15,6 +15,9 @@ struct Status: Equatable {
     let device: String
     let library: String?
     let others: Int
+    /// Whether this device holds what it had before Phonotheque's suite was
+    /// its own, set aside, not yet carried into a library.
+    var carryPending = false
 }
 
 /// A new device's offer to be paired: the code it shows, and where it
@@ -58,11 +61,17 @@ extension Library {
         if let c = collection, let r = ferry_collection_status(c) {
             defer { ferry_free(r) }
             let s = r.pointee
-            return Status(person: String(cString: s.person), device: String(cString: s.device), library: String(cString: s.library), others: Int(s.others))
+            return Status(person: String(cString: s.person), device: String(cString: s.device), library: String(cString: s.library), others: Int(s.others), carryPending: carryPending())
         }
         guard let r = ferry_suite_status(suite) else { return nil }
         defer { ferry_free(r) }
-        return Status(person: String(cString: r.pointee.person), device: String(cString: r.pointee.device), library: nil, others: 0)
+        return Status(person: String(cString: r.pointee.person), device: String(cString: r.pointee.device), library: nil, others: 0, carryPending: r.pointee.carry_pending)
+    }
+
+    private func carryPending() -> Bool {
+        guard let r = ferry_suite_status(suite) else { return false }
+        defer { ferry_free(r) }
+        return r.pointee.carry_pending
     }
 
     /// Creates this person's library, then opens it.
@@ -239,7 +248,8 @@ extension Library {
     nonisolated static func syncSteps(_ h: Handle) -> Steps? {
         guard let c = pq_ferry_collection(h.pointer) else { return nil }
         let s = ferry_steps(c)
-        guard s.phase == FERRY_PHASE_SYNCING else { return nil }
+        // Carrying what was set aside, after a sync, as part of it.
+        guard s.phase == FERRY_PHASE_SYNCING || s.phase == FERRY_PHASE_CARRYING else { return nil }
         return Steps(done: Int(s.done), total: Int(s.total))
     }
 

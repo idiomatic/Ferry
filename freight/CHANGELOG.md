@@ -4,6 +4,7 @@ All notable changes to Freight are recorded here.
 
 ## Unreleased
 
+* The library's sources, with their settings, are carried from an app's earlier suite by the device creating the library (`carriedSources`, for Ferry's `Carry`), but a device's own sources and downloads, and none as crawled, so the first crawl takes each whole.
 * A download run's result names the source a file left waiting waits on (`Downloaded`'s `away_source`, `FreightDownloaded`'s), and FreightKit has Leaving Now for the iPhone (`LeavingNow`, `LeavingNowSection`: fetching at once with the screen on, retried every 30 seconds, saying which source it waits for, ending on its own), Cinematheque's moved there for Phonotheque's to share.
 * An app may read free space itself (`freight_read_free_space`, `volumes.readFreeBy`), as iOS's count purgeable space, which `statfs` leaves out; FreightKit's `FreeSpace` reads it (`volumeAvailableCapacityForImportantUsage`), and the download floor is 2 GB on iOS (20 GB elsewhere).
 * One crawl mode for Freight's own crawls, its command line's, and the apps' (`crawl.Relisting`: `reuse` or `afresh`), replacing the command line's `Listing` and the apps' own.

@@ -162,8 +162,28 @@ pub const Store = struct {
         return cancel.lenient(s.io, Io.Dir.cwd().access(s.io, try path(arena, s.dir, carried_file), .{})) != null;
     }
 
-    pub fn setCarried(s: *const Store, arena: std.mem.Allocator, library: [16]u8) !void {
-        try Io.Dir.cwd().writeFile(s.io, .{ .sub_path = try path(arena, s.dir, carried_file), .data = &std.fmt.bytesToHex(library, .lower) });
+    /// Says what was set aside has been carried into `library`, the
+    /// library's own too if it was to be (`carry_shared_file`).
+    pub fn setCarried(s: *const Store, arena: std.mem.Allocator, library: []const u8) !void {
+        try Io.Dir.cwd().writeFile(s.io, .{ .sub_path = try path(arena, s.dir, carried_file), .data = library });
+        Io.Dir.cwd().deleteFile(s.io, try path(arena, s.dir, carry_shared_file)) catch |err| if (err != error.FileNotFound) return err;
+    }
+
+    /// The file saying this device created the library what was set aside
+    /// is carried into, so it carries the library's own too.
+    pub const carry_shared_file = "carry-shared";
+
+    pub fn carriesShared(s: *const Store, arena: std.mem.Allocator) !bool {
+        return cancel.lenient(s.io, Io.Dir.cwd().access(s.io, try path(arena, s.dir, carry_shared_file), .{})) != null;
+    }
+
+    pub fn setCarriesShared(s: *const Store, arena: std.mem.Allocator) !void {
+        try Io.Dir.cwd().writeFile(s.io, .{ .sub_path = try path(arena, s.dir, carry_shared_file), .data = "" });
+    }
+
+    /// Whether what was set aside waits to be carried.
+    pub fn carryPending(s: *const Store, arena: std.mem.Allocator) !bool {
+        return try s.previous(arena) != null and !try s.carried(arena);
     }
 
     /// Makes a data directory, its seeds, and its replica (which holds

@@ -20,6 +20,10 @@ pub const Freight = @import("app.zig").Freight;
 /// not answering).
 pub const Skipped = sources_.Skip;
 
+/// The library's sources as its creating device carries them from its
+/// app's earlier suite, for Ferry's `Carry`.
+pub const carriedSources = sources_.carried;
+
 /// How a source's crawl went.
 pub const CrawlOutcome = union(enum) {
     crawled,
