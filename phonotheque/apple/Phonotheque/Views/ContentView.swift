@@ -34,6 +34,10 @@ struct ContentView: View {
     @FocusState private var pane: Pane?
     #if os(iOS)
     @State private var settings = false
+    /// Whether the iPad's Search is shown, in place of the shelf or list
+    /// (not kept across launches).
+    @State private var searching = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
     #if os(macOS)
     /// SwiftUI's Settings window's identifier, so the library's window is
@@ -69,7 +73,8 @@ struct ContentView: View {
         }
         #if DEBUG
         // A book revealed at launch (`PHONOTHEQUE_SELECT`): its page
-        // pushed over Books; or Downloaded (`PHONOTHEQUE_LEAVE_NOW`).
+        // pushed over Books (the iPad's beside it); or Downloaded
+        // (`PHONOTHEQUE_LEAVE_NOW`).
         .onChange(of: model.revealing, initial: true) { _, reveal in
             guard let reveal else { return }
             model.revealing = nil
@@ -131,10 +136,20 @@ struct ContentView: View {
             NSApp.windows.first { $0.isVisible && $0.canBecomeMain && $0.identifier?.rawValue != Self.settingsWindow }?.makeKeyAndOrderFront(nil)
         }
         #else
+        // The iPhone's collapsing to one column; an iPad's, at a regular
+        // width, three: the sidebar (the shelves, Search, and Lists), the
+        // books, and the book's page; in portrait the system lays the
+        // sidebar over the books.
         NavigationSplitView {
             sidebar
         } content: {
-            bookList
+            if searching {
+                BookList(shelf: .books, list: nil, search: search, title: "Search", selection: Binding(get: { model.selected }, set: { model.selected = $0 }), showList: { show(.list($0)) }, scrollingTo: $scrollingTo, pane: $pane)
+                    .bookSearch($search, focus: $pane)
+                    .navigationSplitViewColumnWidth(min: 280, ideal: 340)
+            } else {
+                bookList
+            }
         } detail: {
             // One container, so switching between the transcript and a page
             // isn't taken for the detail leaving.
@@ -143,22 +158,48 @@ struct ContentView: View {
         #endif
     }
 
+    #if os(iOS)
+    /// The iPad's columns at a regular width; else the iPhone's stack. An
+    /// iPhone at a regular width (a large one in landscape) keeps its own.
+    private var layout: LibraryLayout {
+        sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad ? .columns : .stacked
+    }
+    #endif
+
     private var sidebar: some View {
+        #if os(macOS)
         Sidebar(selection: Binding(get: { sidebarSelection }, set: { show($0) }), pane: $pane)
-        .navigationSplitViewColumnWidth(min: 160, ideal: 200)
-        #if os(iOS)
-        .navigationTitle("Phonotheque")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { settings = true } label: { Image(systemName: "gear") }
-                    .accessibilityLabel("Settings")
+            .navigationSplitViewColumnWidth(min: 160, ideal: 200)
+        #else
+        Sidebar(selection: Binding(get: { sidebarSelection }, set: { show($0) }), pane: $pane, layout: layout)
+            .navigationSplitViewColumnWidth(min: 160, ideal: 200)
+            .navigationTitle("Phonotheque")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { settings = true } label: { Image(systemName: "gear") }
+                        .accessibilityLabel("Settings")
+                }
             }
-        }
-        .sheet(isPresented: $settings) { SettingsSheet() }
+            .sheet(isPresented: $settings) { SettingsSheet() }
         #endif
     }
 
-    private var bookList: some View {
+    /// The shelf's or list's books: searched in place, but on the iPad,
+    /// whose Search is the sidebar's.
+    @ViewBuilder private var bookList: some View {
+        #if os(iOS)
+        if layout == .columns {
+            BookList(shelf: shelf, list: shownList, search: "", selection: Binding(get: { model.selected }, set: { model.selected = $0 }), showList: { show(.list($0)) }, scrollingTo: $scrollingTo, pane: $pane)
+                .navigationSplitViewColumnWidth(min: 280, ideal: 340)
+        } else {
+            searchedBookList
+        }
+        #else
+        searchedBookList
+        #endif
+    }
+
+    private var searchedBookList: some View {
         BookList(shelf: shelf, list: shownList, search: search, selection: Binding(get: { model.selected }, set: { model.selected = $0 }), showList: { show(.list($0)) }, scrollingTo: $scrollingTo, pane: $pane)
             .bookSearch($search, focus: $pane)
             .navigationSplitViewColumnWidth(min: 280, ideal: 340)
@@ -185,21 +226,42 @@ struct ContentView: View {
         #if os(macOS)
         list.isEmpty ? .shelf(shelf) : .list(list)
         #else
-        picked
+        switch layout {
+        case .columns: searching ? .search : list.isEmpty ? .shelf(shelf) : .list(list)
+        case .stacked: picked
+        }
         #endif
     }
 
     private func show(_ item: SidebarItem?) {
         picked = item
+        #if os(iOS)
+        searching = false
+        #endif
         switch item {
         case .shelf(let s)?:
             shelf = s
             list = ""
         case .list(let id)?: list = id
+        case .search?:
+            #if os(iOS)
+            searching = true
+            #endif
+            break
         case nil: break
         }
     }
 }
+
+#if os(iOS)
+/// How the library's window lays out on iOS: the iPhone's split view
+/// collapsed to one column (`stacked`), or the iPad's three columns at a
+/// regular width (`columns`).
+enum LibraryLayout {
+    case stacked
+    case columns
+}
+#endif
 
 /// In the transcript's place while it's made and has no words yet: a
 /// spinner, and what it's doing ("Transcribing 0:00–5:00…"), where it isn't

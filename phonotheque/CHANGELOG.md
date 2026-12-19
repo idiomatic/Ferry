@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* On the iPad, the sidebar has Search below the shelves, its field above all the books, and "Getting the Library…" shows where the books will be. The iPhone, and an iPad's narrow Split View or Slide Over window, keep the iPhone's layout.
 * Phonotheque is in a suite of its own, `com.rbrian.phonotheque`, a device of its own on every platform, apart from Cinematheque, finding only its own app's devices on `_phonotheque._tcp` and new ones offering to pair on `_pqpair._tcp`. A device starts anew, in no library, its earlier data kept, set aside. A mock library's pairing type is set by `PHONOTHEQUE_DNSSD_PAIR` beside `PHONOTHEQUE_DNSSD`.
 * A device brings over what it held before, as it creates or joins a library: its person's lists, marks, places, and names, and on the device creating it, the library's sources with their settings; the catalog is crawled again, and a place waits for its book. Setup says so while it's waiting.
 * A person without a name is shown as "Unnamed" in Settings › People, on the iPhone and the Mac, not "Someone"; removing one asks "Remove This Person?"; and `member list` prints `(unnamed)` for one.

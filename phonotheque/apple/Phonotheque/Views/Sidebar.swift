@@ -10,10 +10,12 @@
 import FerryKit
 import SwiftUI
 
-/// What the sidebar shows: a shelf, or a list by its ID.
+/// What the sidebar shows: a shelf, a list by its ID, or the iPad's
+/// Search.
 enum SidebarItem: Hashable {
     case shelf(Shelf)
     case list(String)
+    case search
 }
 
 struct Sidebar: View {
@@ -21,6 +23,9 @@ struct Sidebar: View {
     @Binding var selection: SidebarItem?
     /// What has the window's keys, the sidebar's `.sidebar` (the Mac's).
     var pane: FocusState<Pane?>.Binding
+    #if os(iOS)
+    var layout: LibraryLayout
+    #endif
     /// The list being named, or renamed (its ID; `""` a new one), in place.
     @State private var naming: String?
     @State private var name = ""
@@ -44,10 +49,17 @@ struct Sidebar: View {
                 }
             }
             #if os(iOS)
-            // A library just joined, on its way, said on Home, as its
-            // shelves are rows there, not seen until one's opened.
-            if model.books.isEmpty, let first = model.sharing?.firstSync, first.waiting {
-                Section { GettingLibraryRow(first, app: "Phonotheque", bringing: model.sharing?.status?.carryPending ?? false) }
+            switch layout {
+            case .columns:
+                // The iPad's Search, as Music's sidebar has it; a library on
+                // its way is said in the books' column, beside it.
+                Label("Search", systemImage: "magnifyingglass").tag(SidebarItem.search)
+            case .stacked:
+                // A library just joined, on its way, said on Home, as its
+                // shelves are rows there, not seen until one's opened.
+                if model.books.isEmpty, let first = model.sharing?.firstSync, first.waiting {
+                    Section { GettingLibraryRow(first, app: "Phonotheque", bringing: model.sharing?.status?.carryPending ?? false) }
+                }
             }
             #endif
             if let sharing = model.sharing, sharing.hasLibrary {

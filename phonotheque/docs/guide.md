@@ -129,7 +129,7 @@ Lists are yours: Want to Listen to start, and as many more as you make.
 
 * **Making one:** File › New List (⇧⌘N), or the ⊕ beside Lists in the sidebar, shown as the pointer comes near. Type its name in place.
 * **Adding books:** the star (Lists) on a book's page, or Lists in a book's row menu. A book's star is yellow while it's on any list.
-* **Who sees it:** a list's menu in the sidebar sets it to Only You, Everyone Sees It (everyone in the library sees it; only you change it), or Everyone Changes It. The same menu renames it, and deletes it, asking first.
+* **Who sees it:** a list's menu in the sidebar (on an iPhone or iPad, touch and hold it) sets it to Only You, Everyone Sees It (everyone in the library sees it; only you change it), or Everyone Changes It. The same menu renames it, and deletes it, asking first.
 * **Others' lists** they've shared appear under yours, named for them ("Avery's Road Trip").
 * **Downloading a list:** its menu's Download All downloads every book on it; Delete Downloads deletes them, asking first for any that's the only copy. Downloaded's menu has New List from Downloads, so what this device keeps is easy to download again.
 

@@ -29,7 +29,7 @@ Ferry's [Lexicon](../ferry/AGENTS.md#lexicon) and Freight's ([its](../freight/AG
 ## Components
 
 * **One package** ([build.zig](build.zig)), as Cinematheque's: [core](core/README.md), the Zig library (the content type, describing, views, what's kept), its C interface `pq_` ([phonotheque.h](core/include/phonotheque.h)), exporting Ferry's and Freight's beside it on one copy of each; [cli](cli/README.md), `phonotheque`, for macOS and Linux, optional, for a server's crawling, syncing, and serving its folders, and for tests.
-* [apple](apple/README.md): one SwiftUI app, `com.rbrian.phonotheque`, for macOS 15+ and iOS 18+ (the iPad running the iPhone's interface).
+* [apple](apple/README.md): one SwiftUI app, `com.rbrian.phonotheque`, for macOS 15+ and iOS 18+ (the iPad's shelves in a sidebar beside the books and a book's page, the iPhone's as a list).
 * [storefront](storefront/README.md): what's published at `idiomatic/Phonotheque`.
 
 ## Where it's specified
@@ -37,7 +37,7 @@ Ferry's [Lexicon](../ferry/AGENTS.md#lexicon) and Freight's ([its](../freight/AG
 Each part's spec is beside its code; a change updates the doc here that specifies it.
 
 * **[core/README.md](core/README.md):** As Ferry's app; Library (reading, keys, describing, covers, refreshing, chapters, ranking, progress); Crawling; What a device keeps, as the core plans it.
-* **[apple/README.md](apple/README.md):** targets and running; shelves, lists, a book's page, and searching; the Mac's windows and Settings; the iPhone; Playing; what a device keeps, as the app shows it; Debugging.
+* **[apple/README.md](apple/README.md):** targets and running; shelves, lists, a book's page, and searching; the Mac's windows and Settings; the iPhone and iPad; Playing; what a device keeps, as the app shows it; Debugging.
 * **[Transcripts' README](apple/Phonotheque/Transcripts/README.md):** transcripts made, shared, opened, shown, and saved.
 * **[cli/README.md](cli/README.md):** the command-line app's commands.
 * **[docs/guide.md](docs/guide.md):** the user's guide, each section a Help menu topic ([HelpTopics.swift](apple/Phonotheque/App/HelpTopics.swift), checked against it by the root's `zig build check`); agrees with the specs above, which win.

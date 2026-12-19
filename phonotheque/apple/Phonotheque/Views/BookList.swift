@@ -12,6 +12,8 @@ struct BookList: View {
     /// A list shown in place of the shelf.
     let list: UserList?
     let search: String
+    /// A title of its own (the iPad's Search), not the shelf's or list's.
+    var title: String?
     @Binding var selection: Book?
     /// Shows a list in place of the shelf.
     var showList: (String) -> Void = { _ in }
@@ -140,7 +142,7 @@ struct BookList: View {
             }
         }
         // The window's title: the shelf's or list's.
-        .navigationTitle(list?.shown ?? shelf.rawValue)
+        .navigationTitle(title ?? list?.shown ?? shelf.rawValue)
         #if os(iOS)
         .toolbarTitleMenu {
             if let list {
