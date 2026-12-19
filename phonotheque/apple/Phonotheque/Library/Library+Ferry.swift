@@ -30,8 +30,11 @@ struct Pairing: Equatable {
 }
 
 /// Ferry's error, in words, saying what to do where there's something.
-func reason(_ e: CoreError) -> String {
-    switch e.error {
+nonisolated func reason(_ e: CoreError) -> String { reason(e.error, name: e.name) }
+
+/// Ferry's error `error`, named `name`, in words.
+nonisolated func reason(_ error: FerryError, name: String) -> String {
+    switch error {
     case FERRY_ERROR_UNREACHABLE: "it couldn't be reached"
     case FERRY_ERROR_PROTOCOL: "what answered there speaks another protocol: if it's a device, update whichever is older; else that address isn't a device's"
     case FERRY_ERROR_UNKNOWN_LIBRARY: "that device isn't in this library"
@@ -43,7 +46,8 @@ func reason(_ e: CoreError) -> String {
     case FERRY_ERROR_SOURCE_EXISTS: "another source is already at that address"
     case FERRY_ERROR_NO_LIBRARY: "this device has no library yet"
     case FERRY_ERROR_NO_ONE_REACHED: "none of the library's other devices could be reached"
-    default: e.name
+    case FERRY_ERROR_NOT_A_MEMBER: "it doesn't know this device's person as a member yet"
+    default: name
     }
 }
 
@@ -201,22 +205,31 @@ extension Library {
 
     nonisolated static func connectNow(_ h: Handle) { ferry_connect_now(pq_ferry_suite(h.pointer)) }
 
-    /// Long: syncs with every device found; what each received, and
-    /// whether this device was removed.
-    nonisolated static func sync(_ h: Handle) -> (received: UInt64, removed: Bool, devices: [String]) {
-        guard let c = pq_ferry_collection(h.pointer) else { return (0, false, []) }
-        guard let r = ferry_sync(c) else { return (0, false, ["failed: \(CoreError().name)"]) }
+    /// Long: syncs with every device found; what each received, whether
+    /// this device was removed, and each device's outcome in words (as a
+    /// library just joined waits on them, `FirstSync`).
+    nonisolated static func sync(_ h: Handle) -> (received: UInt64, removed: Bool, devices: [String], outcomes: [FirstSync.Synced]) {
+        guard let c = pq_ferry_collection(h.pointer) else { return (0, false, [], []) }
+        guard let r = ferry_sync(c) else {
+            let e = CoreError()
+            return (0, false, ["failed: \(e.name)"], [FirstSync.Synced(device: "any device", failure: reason(e))])
+        }
         defer { ferry_free(r) }
         var received: UInt64 = 0
         var removed = false
         var devices: [String] = []
+        var outcomes: [FirstSync.Synced] = []
         for s in UnsafeBufferPointer(start: r.pointee.items, count: r.pointee.count) {
             received += s.new_ops
             if s.failure == FERRY_ERROR_REMOVED { removed = true }
             let who = s.name.map { String(cString: $0) } ?? String(cString: s.url)
             devices.append(s.failure == FERRY_ERROR_NONE ? "\(who) (+\(s.new_ops), sent \(s.sent))" : "\(who): \(String(cString: ferry_name_error(Int32(s.failure.rawValue))))")
+            // Unnamed (a library's names not here yet), by its host:
+            // "firefly", not "http://firefly.local:55745".
+            let host = s.name == nil ? URL(string: who)?.host().map { $0.hasSuffix(".local") ? String($0.dropLast(6)) : $0 } : nil
+            outcomes.append(FirstSync.Synced(device: host ?? who, failure: s.failure == FERRY_ERROR_NONE ? nil : reason(s.failure, name: String(cString: ferry_name_error(Int32(s.failure.rawValue))))))
         }
-        return (received, removed, devices)
+        return (received, removed, devices, outcomes)
     }
 
     /// Any thread: how far the sync under way has come, in devices; nil

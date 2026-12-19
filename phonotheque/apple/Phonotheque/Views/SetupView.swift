@@ -13,7 +13,17 @@ import UIKit
 
 struct SetupView: View {
     @Environment(Model.self) private var model
-    @State private var joining = false
+    @State private var joining = Self.joinAtLaunch
+
+    /// `PHONOTHEQUE_JOIN` (debug builds): Join a Library's code shown at
+    /// launch, for a simulator a script runs.
+    private static var joinAtLaunch: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["PHONOTHEQUE_JOIN"] != nil
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         VStack(spacing: 24) {

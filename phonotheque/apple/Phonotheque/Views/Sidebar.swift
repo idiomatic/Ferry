@@ -43,6 +43,13 @@ struct Sidebar: View {
                         }
                 }
             }
+            #if os(iOS)
+            // A library just joined, on its way, said on Home, as its
+            // shelves are rows there, not seen until one's opened.
+            if model.books.isEmpty, let first = model.sharing?.firstSync, first.waiting {
+                Section { GettingLibraryRow(first, app: "Phonotheque") }
+            }
+            #endif
             if let sharing = model.sharing, sharing.hasLibrary {
                 #if os(macOS)
                 Section(isExpanded: $listsExpanded.animation()) {

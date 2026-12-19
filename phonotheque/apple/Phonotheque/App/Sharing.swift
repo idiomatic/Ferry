@@ -1,7 +1,8 @@
 // The library as Ferry and Freight share it: whether there's one (setup
 // until there is), its people, devices, sources, and this device's
 // downloads, as Settings shows them; and what runs while the app does:
-// serving, syncing a minute after it last did, rereading as other
+// serving, syncing a minute after it last did (5 seconds while a library
+// just joined has reached none of its devices), rereading as other
 // connections commit, crawling when asked, and reconciling downloads.
 
 import CFerry
@@ -70,6 +71,9 @@ final class Sharing {
     /// To whom the folders' server serves, while it does.
     @ObservationIgnored var foldersAudience = FREIGHT_NETWORK
     #endif
+    /// A library joined here until a sync reaches another of its devices:
+    /// syncing every 5 seconds meanwhile, its shelves saying so.
+    private(set) var firstSync = FirstSync(waiting: false)
     /// The last sync's outcome logged, so a minute's alike isn't again.
     @ObservationIgnored private var lastSyncLogged: String?
     /// The books on any list, as their rows' stars show.
@@ -215,6 +219,7 @@ final class Sharing {
             change("set the downloads folder") { try library.setDownloadsFolder(Platform.downloadsDir) }
         }
         reach(library.sources())
+        if let id = status?.library { firstSync = FirstSync(waiting: FirstSync.Store().waiting(id)) }
         let h = library.handle
         running = Task {
             await inServingTurn { Library.serve(h) }
@@ -225,18 +230,25 @@ final class Sharing {
             await sync()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
-                // At most every 3 seconds, as a sync commits every second
-                // or so for a while.
-                let version = library.dataVersion
-                if version != lastVersion, Date.now.timeIntervalSince(lastReread) >= 3 {
-                    lastVersion = version
-                    lastReread = .now
-                    reread()
-                    changed?()
-                }
-                if Date.now.timeIntervalSince(lastSync) >= 60 { await sync() }
+                rereadIfChanged()
+                // Each minute; every 5 seconds while a library just joined
+                // has reached none of its devices (`FirstSync`).
+                if Date.now.timeIntervalSince(lastSync) >= firstSync.interval { await sync() }
             }
         }
+    }
+
+    /// Reads the library again if another connection committed (a sync's,
+    /// a link's, a crawl's), at most every 3 seconds, as a sync commits
+    /// every second or so for a while: checked each second, a sync under
+    /// way too, so what a link brings shows while one runs.
+    private func rereadIfChanged() {
+        let version = library.dataVersion
+        guard version != lastVersion, Date.now.timeIntervalSince(lastReread) >= 3 else { return }
+        lastVersion = version
+        lastReread = .now
+        reread()
+        changed?()
     }
 
     private func stop() {
@@ -253,7 +265,10 @@ final class Sharing {
         guard hasLibrary else { return }
         lastSync = .now
         let h = library.handle
-        let watch = watching { [weak self] in self?.syncSteps = Library.syncSteps(h) }
+        let watch = watching { [weak self] in
+            self?.syncSteps = Library.syncSteps(h)
+            self?.rereadIfChanged()
+        }
         let synced = await Task.detached { Library.sync(h) }.value
         watch.cancel()
         syncSteps = nil
@@ -265,6 +280,13 @@ final class Sharing {
         if outcome != lastSyncLogged || synced.received > 0 {
             sharingLog.info("synced with \(shown(synced.devices), privacy: .public)")
             lastSyncLogged = outcome
+        }
+        if firstSync.waiting {
+            firstSync.synced(synced.outcomes)
+            if !firstSync.waiting, let id = status?.library {
+                sharingLog.info("first sync reached a device")
+                FirstSync.Store().set(id, waiting: false)
+            }
         }
         if synced.removed {
             say("This \(ThisDevice.kind) was removed from the library.")
@@ -450,10 +472,15 @@ final class Sharing {
 
     func offerPairing() -> Pairing? { library.offerPairing() }
 
-    /// Where the offer stands; once paired, the library's begun here.
+    /// Where the offer stands; once paired, the library's begun here,
+    /// waiting for its first sync to reach another of its devices.
     func pairState() -> Pairing? {
         let p = library.pairState()
-        if p?.status == FERRY_PAIR_PAIRED { joined() }
+        if p?.status == FERRY_PAIR_PAIRED {
+            // Once, as it's joined, not as it's asked again after.
+            if !hasLibrary, let id = library.status()?.library { FirstSync.Store().set(id, waiting: true) }
+            joined()
+        }
         return p
     }
 
@@ -512,8 +539,11 @@ final class Sharing {
         Library.stopReconciling(library.handle)
         await waitUntil { !self.reconciling && !self.crawling }
         do {
+            let id = status?.library
             try await library.leave()
             sharingLog.info("left the library")
+            if let id { FirstSync.Store().set(id, waiting: false) }
+            firstSync = FirstSync(waiting: false)
         } catch let e as CoreError {
             sharingLog.error("leaving failed: \(e.name, privacy: .public)")
             leaveFailure = "Couldn't leave the library: \(reason(e))."

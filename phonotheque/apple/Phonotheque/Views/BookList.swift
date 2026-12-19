@@ -3,10 +3,8 @@
 // list of them.
 
 import SwiftUI
-import FreightKit
-#if os(macOS)
 import FerryKit
-#endif
+import FreightKit
 
 struct BookList: View {
     @Environment(Model.self) private var model
@@ -123,6 +121,9 @@ struct BookList: View {
         .overlay {
             if model.opening {
                 ProgressView("Opening Library…")
+            } else if books.isEmpty, model.books.isEmpty, let first = model.sharing?.firstSync, first.waiting {
+                // A library just joined, on its way: not "No Books".
+                GettingLibrary(first, app: "Phonotheque")
             } else if books.isEmpty, let list {
                 ContentUnavailableView("Nothing on This List", systemImage: Sidebar.symbol(list.mode), description: Text(list.editable ? "A book's page puts it on a list." : "Only \(list.ownerName ?? "its owner") changes this list."))
             } else if books.isEmpty {

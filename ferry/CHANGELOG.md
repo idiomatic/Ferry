@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* FerryKit's `FirstSync`, for a library just joined until a sync reaches another of its devices (syncing every 5 seconds meanwhile, not each minute, kept across launches by library), and what an empty shelf says meanwhile, `GettingLibrary` and `GettingLibraryRow`: "Getting the Library…" with a spinner, then why no device was reached and what to do.
 * A test that an always-on device relays its own person's private data between their devices never on together, and another person's device none of it ([replica_tests.zig](src/replica/replica_tests.zig)).
 * FerryKit's Help menu for a Mac app (`HelpCommands`, given its `HelpGuide` and `HelpTopic`s): each topic a section of the app's guide on GitHub, at the release tag the app was built from, else `main`; then Release Notes and Report an Issue…, the storefront's.
 * Fixed: the command line wrote a value from others (a name, a field, a path, a URL) with its newlines and tabs as they were, so one could forge a line or a column of a command's output; each is now one value on its line (`cli.value`, its newlines as `\n` and tabs as `\t`), a list held a name a line on one, joined by `, ` (`cli.names`), in Ferry's commands, its errors' (`Context.warn`), and Freight's and the apps'.
