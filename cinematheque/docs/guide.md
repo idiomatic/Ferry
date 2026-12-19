@@ -231,7 +231,7 @@ On the Mac, the inspector's names, year, genre, network, and audio and subtitle 
 Lists are yours: a Watchlist to start, and as many more as you make.
 
 * **Making one:** on the Mac, File › New List (⇧⌘N), the ⊕ beside Lists in the sidebar, or a title's Lists star › New List…; on the iPhone and Apple TV, New List on the Lists shelf, or Add to List › New List… on a title. Type its name in place.
-* **Adding titles:** the star (Lists) on a title's page, or Add to List in a title's context menu (on the iPhone and iPad, touch and hold its cover), checks each list it's on; New List… there makes one with it on. A title's star is yellow while it's on any.
+* **Adding titles:** the star (Lists) on a title's page, or Add to List in a title's context menu (on the iPhone and iPad, touch and hold its cover), checks each of your lists it's on (others' shared lists are theirs to change); New List… there makes one with it on. A title's star is yellow while it's on any.
 * **Removing titles:** uncheck the list, or, on the iPhone and iPad, touch and hold a cover in the list and choose Remove from it.
 * **Renaming and deleting:** a list's context menu in the sidebar, or the File menu while it's shown. Deleting asks first; its titles stay in the library.
 * **Sharing:** Share List… shows it to everyone in the library, marked with two people; only you can change it. Stop Sharing List takes it back, though devices keep what they've already received.
