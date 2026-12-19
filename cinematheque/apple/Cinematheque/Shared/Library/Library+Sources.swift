@@ -531,8 +531,8 @@ extension Library {
     ]
 
     /// Crawls by `crawl` (`cq_crawl`, `cq_crawl_due`, or `cq_crawl_source`),
-    /// logging how long each source took, and describing after, to tell
-    /// where a slow crawl goes.
+    /// logging how long each source that failed or changed took, and
+    /// describing after, to tell where a slow crawl goes.
     private func crawlSources(_ crawl: @escaping @Sendable (OpaquePointer) -> UnsafePointer<cq_crawls>?) async -> Outcome {
         let clock = ContinuousClock()
         let start = clock.now
@@ -546,8 +546,11 @@ extension Library {
     private static func logCrawl(_ sources: [Crawled], took: Duration) {
         // Those skipped (crawled lately, only on Refresh Library, a
         // device's downloads, or a device's folder whose device hasn't said
-        // where it serves) aren't worth a line each.
-        for s in sources where s.skipped == nil {
+        // where it serves), and those unchanged, aren't worth a line each;
+        // a crawl that found nothing, none at all.
+        let told = sources.filter { $0.skipped == nil && ($0.error != nil || $0.changed > 0) }
+        guard !told.isEmpty else { return }
+        for s in told {
             if let error = s.error {
                 crawlLog.notice("Crawled \(Self.logged(s.url), privacy: .public): failed, \(error.name, privacy: .public)")
                 continue

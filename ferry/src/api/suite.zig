@@ -604,12 +604,13 @@ pub const Suite = struct {
                 _ = offers_future.cancel(self.io) catch {};
                 return error.Canceled;
             }
-            std.log.warn("looking for devices on {s}: {t}", .{ self.advertised, e });
+            // DNS-SD's own failure said by discovery, as it changes.
+            if (e != error.DnsSd) std.log.warn("looking for devices on {s}: {t}", .{ self.advertised, e });
             break :found &.{};
         };
         const offers = offers_future.await(self.io) catch |e| found: {
             if (e == error.Canceled) return error.Canceled;
-            std.log.warn("looking for offers to pair on {s}: {t}", .{ pair_type, e });
+            if (e != error.DnsSd) std.log.warn("looking for offers to pair on {s}: {t}", .{ pair_type, e });
             break :found &.{};
         };
         // New devices' offers, as each advertises itself.

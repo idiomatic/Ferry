@@ -263,9 +263,43 @@ const State = struct {
     /// How many of `found` are known devices', kept past `max_found`.
     known_found: usize = 0,
     err: ?anyerror = null,
-    /// Whether DNS-SD's said an error yet, which is logged once.
+    /// What's browsed, which a failure is noted for.
+    service_type: []const u8 = "",
+    /// Whether DNS-SD's said an error yet, which is noted once.
     said: bool = false,
 };
+
+/// DNS-SD's last code for each service type browsed (a hash of the type
+/// and the code, a slot each), so a failure is logged as it changes, not
+/// each time devices are looked for (every few seconds, as links look and
+/// Settings lists them).
+var noted: [16]std.atomic.Value(u64) = @splat(.init(0));
+
+/// Notes `code` (0 for success) for `what`; whether it's a failure not
+/// noted last time, to be logged. With every slot another type's, each
+/// failure is.
+fn news(what: []const u8, code: i32) bool {
+    const key = @as(u64, @as(u32, @truncate(std.hash.Wyhash.hash(0, what))) | 1) << 32;
+    const now = key | @as(u32, @bitCast(code));
+    for (&noted) |*slot| {
+        var old = slot.load(.monotonic);
+        while (old == 0 or old & 0xffff_ffff_0000_0000 == key) {
+            if (old == now or (old == 0 and code == 0)) return false;
+            old = slot.cmpxchgWeak(old, now, .monotonic, .monotonic) orelse return code != 0;
+        }
+    }
+    return code != 0;
+}
+
+test "a failure is news as it changes" {
+    try std.testing.expect(!news("_hal._tcp", 0));
+    try std.testing.expect(news("_hal._tcp", -65555));
+    try std.testing.expect(!news("_hal._tcp", -65555));
+    try std.testing.expect(news("_hal9000._tcp", -65555));
+    try std.testing.expect(news("_hal._tcp", -65570));
+    try std.testing.expect(!news("_hal._tcp", 0));
+    try std.testing.expect(news("_hal._tcp", -65570));
+}
 
 /// One service's resolution, which its callback's context names, so a
 /// service that calls back twice (or more) can't be mistaken for another.
@@ -287,7 +321,7 @@ fn onBrowse(_: c.DNSServiceRef, flags: c.Flags, interface: u32, err: c.Error, na
     // nothing found: said, so it's told from none there.
     if (err != 0 and !state.said) {
         state.said = true;
-        std.log.warn("looking for {s}: DNS-SD error {d}", .{ regtype, err });
+        if (news(state.service_type, err)) std.log.warn("looking for {s}: DNS-SD error {d}", .{ regtype, err });
     }
     if (err != 0 or flags & c.flags_add == 0) return;
     // A service appears once per interface; keep the first. And keep no
@@ -428,16 +462,17 @@ const resolving_ms = 4000;
 /// Browses for devices advertising `service_type` for `ms` milliseconds,
 /// then resolves each, `known` devices first, within `resolving_ms` in all.
 pub fn browse(io: Io, arena: std.mem.Allocator, service_type: [:0]const u8, ms: i64, known: Known) ![]Service {
-    var state: State = .{ .arena = arena, .known = known };
+    var state: State = .{ .arena = arena, .known = known, .service_type = service_type };
     var ref: c.DNSServiceRef = null;
     const started = c.DNSServiceBrowse(&ref, 0, 0, service_type.ptr, null, onBrowse, &state);
     if (started != 0) {
-        std.log.warn("looking for {s}: DNS-SD error {d}", .{ service_type, started });
+        if (news(service_type, started)) std.log.warn("looking for {s}: DNS-SD error {d}", .{ service_type, started });
         return error.DnsSd;
     }
     defer c.DNSServiceRefDeallocate(ref);
     var browsing: Browsing = .{ .state = &state };
     try pump(io, ref, ms, &browsing, Browsing.finished);
+    if (!state.said) _ = news(service_type, 0);
     var services: std.ArrayList(Service) = .empty;
     const start = Io.Timestamp.now(io, .awake);
     for (try knownFirst(arena, state.found.items)) |f| {
@@ -446,7 +481,11 @@ pub fn browse(io: Io, arena: std.mem.Allocator, service_type: [:0]const u8, ms: 
         if (left <= 0) break;
         var resolving: Resolving = .{ .state = &state, .name = f.name };
         var resolve_ref: c.DNSServiceRef = null;
-        if (c.DNSServiceResolve(&resolve_ref, 0, f.interface, f.name.ptr, f.regtype.ptr, f.domain.ptr, onResolve, &resolving) != 0) return error.DnsSd;
+        const code = c.DNSServiceResolve(&resolve_ref, 0, f.interface, f.name.ptr, f.regtype.ptr, f.domain.ptr, onResolve, &resolving);
+        if (code != 0) {
+            if (news(f.name, code)) std.log.warn("resolving {s}: DNS-SD error {d}", .{ f.name, code });
+            return error.DnsSd;
+        }
         defer c.DNSServiceRefDeallocate(resolve_ref);
         try pump(io, resolve_ref, @min(2000, left), &resolving, Resolving.finished);
         if (resolving.service) |s| if (!roomFor(services.items, s.host)) continue;

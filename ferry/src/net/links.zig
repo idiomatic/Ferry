@@ -290,11 +290,17 @@ pub const Manager = struct {
     /// the watch over a moment later, so no change goes unseen for good.
     fn run(m: *Manager) Io.Cancelable!void {
         priority.background();
+        // Told as it changes, not each time the watch starts over.
+        var failed: ?anyerror = null;
         while (!m.stopping.load(.acquire)) {
             m.watch() catch |err| switch (err) {
                 error.Canceled => return error.Canceled,
                 // Stopping: what failed was its being stopped.
-                else => if (!m.stopping.load(.acquire)) std.log.warn("watching for changes: {t}", .{err}),
+                else => if (!m.stopping.load(.acquire)) {
+                    const again = if (failed) |f| f == @as(anyerror, err) else false;
+                    if (!again) std.log.warn("watching for changes: {t}", .{err});
+                    failed = err;
+                },
             };
             try m.io.sleep(.fromMilliseconds(poll_ms), .awake);
         }
@@ -338,6 +344,8 @@ pub const Manager = struct {
                 looked = at;
                 m.discover(held) catch |err| switch (err) {
                     error.Canceled => return error.Canceled,
+                    // DNS-SD's own failure said by discovery, as it changes.
+                    error.DnsSd => {},
                     else => std.log.warn("looking for devices to link with: {t}", .{err}),
                 };
             }

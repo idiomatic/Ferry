@@ -335,10 +335,12 @@ final class Library {
     }
 
     func setPosition(_ key: String, positionMs: Int64, durationMs: Int64) {
-        if pq_set_position(lib, key, positionMs, durationMs) != 0 {
-            NSLog("saving the place in %@: %@", key, CoreError().name)
-        }
+        // Logged as the failure changes, not each time the place is saved.
+        let failure = pq_set_position(lib, key, positionMs, durationMs) != 0 ? CoreError().name : nil
+        if let failure, failure != positionFailure { NSLog("saving the place in %@: %@", key, failure) }
+        positionFailure = failure
     }
+    private var positionFailure: String?
 
     /// Marks a book finished, by hand, its place kept.
     func markFinished(_ key: String) throws {

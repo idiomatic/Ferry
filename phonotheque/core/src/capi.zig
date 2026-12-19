@@ -8,6 +8,10 @@
 //! waits for none and refuses while any is open.
 
 const std = @import("std");
+
+/// Warnings and errors alone on the app's stderr, as Cinematheque's, not
+/// a Debug build's every line (links made and dropped, say).
+pub const std_options: std.Options = .{ .log_level = .warn };
 const Io = std.Io;
 const ferry = @import("ferry");
 const freight = @import("freight");

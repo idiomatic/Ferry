@@ -90,7 +90,6 @@ extension Library {
         if firstSync.waiting {
             firstSync.synced(results.map { FirstSync.Synced(device: $0.device, failure: $0.error.map(Self.reason)) })
             if !firstSync.waiting, let id = status?.library {
-                Self.syncLog.info("first sync reached a device")
                 FirstSync.Store().set(id, waiting: false)
             }
         }

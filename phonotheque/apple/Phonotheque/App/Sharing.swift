@@ -76,6 +76,7 @@ final class Sharing {
     private(set) var firstSync = FirstSync(waiting: false)
     /// The last sync's outcome logged, so a minute's alike isn't again.
     @ObservationIgnored private var lastSyncLogged: String?
+    @ObservationIgnored private var lastReconcileFailing = "0 0 "
     /// The books on any list, as their rows' stars show.
     var listed: Set<String> { lists.reduce(into: Set<String>()) { $0.formUnion($1.books) } }
     /// What an action came to, if it failed, said for a few seconds.
@@ -142,7 +143,6 @@ final class Sharing {
     /// on the main thread every few seconds as a sync commits.
     func reread() {
         guard !leavingLibrary else { return }
-        sharingLog.debug("reread")
         hasLibrary = library.hasLibrary
         status = library.status()
         guard hasLibrary else {
@@ -284,7 +284,6 @@ final class Sharing {
         if firstSync.waiting {
             firstSync.synced(synced.outcomes)
             if !firstSync.waiting, let id = status?.library {
-                sharingLog.info("first sync reached a device")
                 FirstSync.Store().set(id, waiting: false)
             }
         }
@@ -324,7 +323,6 @@ final class Sharing {
         guard hasLibrary, !suspended else { return }
         suspended = true
         let h = library.handle
-        sharingLog.info("suspending: serving and downloads stopped")
         leaving.stop()
         Library.stopReconciling(h)
         if crawling { Library.stopCrawling(h) }
@@ -336,7 +334,6 @@ final class Sharing {
         Task {
             await inServingTurn { Library.stopServing(h); return 0 }
             await waitUntil { !self.crawling }
-            sharingLog.info("suspending: serving and crawling stopped")
             UIApplication.shared.endBackgroundTask(time)
         }
         #endif
@@ -352,7 +349,6 @@ final class Sharing {
         Task {
             if resuming {
                 await inServingTurn { Library.serve(h) }
-                sharingLog.info("active: serving again")
                 reconcile()
                 if crawlStopped { await refresh() }
             }
@@ -398,7 +394,6 @@ final class Sharing {
         case .stopped:
             // Stopped for a suspension: looked for again at the front, at
             // once if it's there already (back before the stop ended).
-            sharingLog.info("crawl stopped")
             crawlStopped = true
             if !suspended { Task { await refresh() } }
         }
@@ -602,12 +597,13 @@ final class Sharing {
                 return watched
             }
             let done = await Task.detached { Library.reconcile(h) }.value
-            // Logged as it does something; an idle one's for debugging.
-            if done.fetched + done.deleted + done.failed + done.noRoom > 0 || done.error != nil {
+            // Logged as it does something, or its failures change, not
+            // each minute alike.
+            let failing = "\(done.failed) \(done.noRoom) \(done.error ?? "")"
+            if done.fetched + done.deleted > 0 || failing != lastReconcileFailing {
                 sharingLog.info("reconciled: fetched \(done.fetched), kept \(done.kept), deleted \(done.deleted), failed \(done.failed), no room \(done.noRoom)\(done.busy ? ", busy" : "", privacy: .public)\(done.error.map { ": " + $0 } ?? "", privacy: .public)")
-            } else {
-                sharingLog.debug("reconciled: nothing to do")
             }
+            lastReconcileFailing = failing
             // Why files failed, kept where downloads show until one runs
             // without a failure, as a download stalled says nothing else.
             if !done.busy { downloadFailure = done.failed > 0 ? DownloadFailure(error: done.error ?? "Other", book: done.book, path: done.path) : nil }
