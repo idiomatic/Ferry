@@ -75,6 +75,7 @@ From the code review (since `e287964`) and the security audit (since `32ae7c0`) 
 Plans for syncing and devices' protocol are [Ferry's](../ferry/DEVELOPMENT.md), for sources [Freight's](../freight/DEVELOPMENT.md). Cinematheque's own:
 
 * **Pairing:** by address in the apps, for a device off the network; a QR code for a phone.
+* **Reading back only what changed:** a reread computes every tile (`cq_tiles`: 6,050 tiles of 4,000 movies and 28,500 episodes take 0.9 s and some 50 MB in Zig's Debug, 0.13 s in ReleaseSafe, on a Mac), so `ReadPacing` spaces rereads during another device's crawl; Ferry's `changes` (keys changed since a version) could give the titles to recompute, the app merging their tiles, so a stream costs what it brings.
 
 ## Players
 

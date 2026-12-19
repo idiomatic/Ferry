@@ -15,9 +15,10 @@ extension Library {
     /// when it comes to the front), every 5 seconds while a library just
     /// joined has reached none of its devices (`FirstSync`), so what other
     /// devices change (progress, the watchlist) arrives without a refresh;
-    /// and reloads each second once a device has pushed its changes here,
-    /// as the server's connection or a quiet sync under way commits them
-    /// (`ferry_data_version`).
+    /// and reloads once a device has pushed its changes here, as the
+    /// server's connection or a quiet sync under way commits them
+    /// (`ferry_data_version`), asking each second, as often as `ReadPacing`
+    /// lets the catalog be read.
     func keepInSync() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(1))

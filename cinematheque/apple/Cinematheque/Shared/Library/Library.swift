@@ -187,6 +187,8 @@ final class Library {
     /// main thread, one pass at a time: opened by the first, closed as the
     /// collection is (`forget`).
     @ObservationIgnored private var reader: Handle?
+    /// When the tiles may be read again for others' changes.
+    @ObservationIgnored private var pacing = ReadPacing()
 
     /// The one way the app reads the library again, assigning only what
     /// differs, so views showing the rest aren't redrawn: its status at
@@ -263,6 +265,11 @@ final class Library {
         }
         let version = dataVersion(handle)
         guard dirty || version < 0 || version != loadedVersion else { return }
+        // Others' changes wait their turn (`ReadPacing`), as a stream of
+        // them (a link's, during another device's crawl) read whole each
+        // second kept a core busy; `keepInSync` asks again each second.
+        guard dirty || version < 0 || pacing.due(.now) else { return }
+        let began = ContinuousClock.now
         // The latest read started wins; a change from here on marks the
         // library again, for a read after this one.
         reloads += 1
@@ -287,6 +294,7 @@ final class Library {
         guard pass == reloads, hasLibrary else { return }
         loadedVersion = version
         apply(read.tiles, sorted: read.tiles == unsortedTiles ? nil : read.sorted, sources: sources)
+        pacing.read(began: began, ended: .now)
     }
 
     /// Closes rereading's reader, before its collection closes.
@@ -333,7 +341,7 @@ final class Library {
         #endif
         // Views of a title's details reread them with it: each apply follows
         // a change in the data (its version moved, or this device wrote), so
-        // a crawl or sync rereads them at most every second, and one that
+        // a crawl or sync rereads them at most as reads are paced, and one that
         // changed nothing doesn't.
         revision += 1
     }
@@ -809,6 +817,8 @@ final class Library {
         }.value
         if let crawled { results?(crawled) }
         activity = nil
+        // What it came to read at once, unpaced, as this device's own.
+        dirty = true
         reread()
         return .ran(failure: failure)
     }
@@ -839,6 +849,7 @@ final class Library {
             failure = "\(what) failed: \(Library.reason(why))."
         }
         activity = nil
+        dirty = true
         reread()
         return .ran(failure: failure)
     }
