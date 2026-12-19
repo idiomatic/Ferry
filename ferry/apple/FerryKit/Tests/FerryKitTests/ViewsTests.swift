@@ -57,6 +57,11 @@ private let posix = Locale(identifier: "en_US_POSIX")
     #expect(old.seenText == "Seen just now")
 }
 
+@Test func aPersonWithoutANameIsUnnamed() {
+    #expect(Member(id: "a", name: nil, you: false).shownName == "Unnamed")
+    #expect(Member(id: "b", name: "Avery", you: false).shownName == "Avery")
+}
+
 // ItemLength's tests pinned to a locale, so they pass whatever the host's.
 @Test func aLengthIsHoursAndMinutesNotAClock() {
     #expect(ItemLength.string(ms: 0) == nil)

@@ -12,6 +12,10 @@ public struct Member: Identifiable, Hashable, Sendable {
         self.name = name
         self.you = you
     }
+
+    /// What to call them: their name, else "Unnamed", the one placeholder
+    /// for a person on every platform (Contacts' "No Name" alike).
+    public var shownName: String { name ?? "Unnamed" }
 }
 
 /// One of this person's devices, as Ferry lists them (`ferry_devices`).

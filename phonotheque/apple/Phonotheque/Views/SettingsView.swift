@@ -127,7 +127,7 @@ private struct PeopleSection: View {
                         }
                     } else {
                         HStack {
-                            Label(m.name ?? "Someone", systemImage: "person")
+                            Label(m.shownName, systemImage: "person")
                             Spacer()
                             Button { removing = m } label: { Image(systemName: "minus.circle") }
                                 .buttonStyle(.borderless)

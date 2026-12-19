@@ -137,7 +137,7 @@ async function settingsPage() {
   }
   const people = (s) => s.members.map((m) => {
     // Your own name, renamed in place by its pencil, as a device's is.
-    const [name, rename] = m.you ? renamable(m.name, "Your name", "your name", (name) => act("name-person", { id: m.id, name })) : [nameOf(m, "Someone unnamed"), null];
+    const [name, rename] = m.you ? renamable(m.name, "Your name", "your name", (name) => act("name-person", { id: m.id, name })) : [nameOf(m, "Unnamed"), null];
     const r = row(name, m.you ? "You" : null, rename,
       m.you ? null : icon(minus, "Remove…", `Remove ${nameOf(m, "this person")}…`, () => confirm(`Remove ${nameOf(m, "them")} from the library? They come back only by joining again, as someone new.`) &&
         remove(r, "member-remove", { id: m.id }, peopleNote, `Removed ${nameOf(m, "them")}. Their devices leave the library as each next syncs.`)));

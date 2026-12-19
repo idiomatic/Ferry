@@ -160,10 +160,7 @@ fn libraryRun(c: *Context, cmd: Command) !void {
 fn memberRun(c: *Context, cmd: Command) !void {
     if (cmd.is("list", 0, &.{})) {
         for (try (try c.suite()).members(c.arena, try c.library())) |m| {
-            try c.out.print("{s}", .{m.id});
-            if (m.name) |n| try c.out.print("  {f}", .{cli.value(n)});
-            if (m.you) try c.out.print("  you", .{});
-            try c.out.print("\n", .{});
+            try c.out.print("{s}  {f}{s}\n", .{ m.id, cli.value(m.name orelse "(unnamed)"), if (m.you) "  you" else "" });
         }
     } else if (cmd.is("pair", 1, &.{}) or cmd.is("pair", 2, &.{})) {
         const joining = try pairWith(c, cmd, .new_person);

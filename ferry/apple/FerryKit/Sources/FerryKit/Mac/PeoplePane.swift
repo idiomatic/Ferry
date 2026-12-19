@@ -52,7 +52,7 @@ private struct MemberRow<Library: LibraryModel>: View {
                         .help("Rename yourself")
                     Text("You")
                 } else {
-                    Text(member.name ?? "Someone")
+                    Text(member.shownName)
                 }
             } icon: {
                 Image(systemName: "person.crop.circle").foregroundStyle(.secondary)

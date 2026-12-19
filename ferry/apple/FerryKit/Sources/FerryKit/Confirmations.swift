@@ -96,7 +96,9 @@ private struct ConfirmsRemovingMember<Library: LibraryModel>: ViewModifier {
 
     func body(content: Content) -> some View {
         content.confirmationDialog(
-            "Remove \(removing?.name ?? "Them")?",
+            // "Remove Unnamed?" reads as a command to unname; one without
+            // a name is "This Person", as a sentence calls them.
+            removing?.name.map { "Remove \($0)?" } ?? "Remove This Person?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             titleVisibility: .visible,
             presenting: removing

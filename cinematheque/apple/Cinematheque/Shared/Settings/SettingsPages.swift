@@ -109,7 +109,7 @@ private struct PeoplePage: View {
             SettingsSection(footer: "Share the library with the people you watch with. Each keeps their own progress and lists.") {
                 ForEach(library.members.filter(\.you) + library.members.filter { !$0.you }) { member in
                     NavigationLink { PersonPage(id: member.id) } label: {
-                        RowLabel(title: member.you ? "You" : member.name ?? "Someone Unnamed", value: member.you ? member.name ?? "Unnamed" : "", opens: true)
+                        RowLabel(title: member.you ? "You" : member.shownName, value: member.you ? member.shownName : "", opens: true)
                     }
                     #if os(iOS)
                     .swipeActions {
@@ -136,7 +136,7 @@ private struct PersonPage: View {
     private var member: Member? { library.members.first { $0.id == id } }
 
     var body: some View {
-        SettingsForm(title: member.map { $0.you ? "You" : $0.name ?? "Someone Unnamed" } ?? "Person") {
+        SettingsForm(title: member.map { $0.you ? "You" : $0.shownName } ?? "Person") {
             if let member {
                 if member.you {
                     SettingsSection(footer: "Everyone in the library sees this name, so they know whose devices are whose.") {
@@ -144,8 +144,8 @@ private struct PersonPage: View {
                             .explained()
                     }
                 } else {
-                    SettingsSection(footer: "The name they gave themselves. Everyone in the library sees it.") {
-                        ValueRow(title: "Name", value: member.name ?? "Unnamed").explained()
+                    SettingsSection(footer: member.name == nil ? "They haven't named themselves yet. Everyone in the library sees the name they give." : "The name they gave themselves. Everyone in the library sees it.") {
+                        ValueRow(title: "Name", value: member.shownName).explained()
                     }
                     SettingsSection(footer: "They and their devices leave the library. They can come back only by joining again, as someone new.") {
                         Button("Remove Person…", role: .destructive) { removing = member }

@@ -141,6 +141,9 @@ test "Ferry's commands through a fake app: a library made, shown, and named; fai
     r = try runIn(arena, &(data ++ [_][]const u8{ "library", "show" }));
     try std.testing.expect(std.mem.startsWith(u8, r.out, "library  ") and contains(r.out, "members  1\n") and std.mem.endsWith(u8, r.out, "notes    0\n"));
 
+    // Unnamed until named, as a device is.
+    r = try runIn(arena, &(data ++ [_][]const u8{ "member", "list" }));
+    try std.testing.expect(std.mem.endsWith(u8, r.out, "  (unnamed)  you\n"));
     r = try runIn(arena, &(data ++ [_][]const u8{ "person", "set", "--name", "Avery" }));
     try std.testing.expectEqualStrings("named this person Avery\n", r.out);
     r = try runIn(arena, &(data ++ [_][]const u8{ "member", "list" }));
