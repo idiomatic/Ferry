@@ -70,7 +70,7 @@ A library is your catalog of movies and series, the people who share it, and the
 * **Where the videos live:** wherever they already are. A NAS that serves files over the web, or a Mac sharing its folders while Cinematheque runs, is all it takes (see [Adding Videos](#adding-videos)). Cinematheque only reads them, and never changes or copies them unless you download one.
 * **Creating it:** on the first device, choose Create a Library. Do this once; every other device joins it.
 * **Joining it:** on each other device, choose Join a Library. It shows a 6-digit code; enter it on a device already in the library, as [Sharing with Others](#sharing-with-others) says, choosing whether the new device is yours or someone new's.
-* **Phonotheque too:** a device in a library is in it for [Phonotheque](../../phonotheque/README.md), the audiobook app, as well; the two share people and devices, not their catalogs.
+* **Phonotheque apart:** [Phonotheque](../../phonotheque/README.md), the audiobook app, is a device of its own on every computer, phone, and Apple TV: it joins a library on its own, you name yourself in each app, and each finds only its own app's devices; joining or naming in one doesn't carry to the other.
 
 What syncs and what doesn't:
 
@@ -313,7 +313,7 @@ One of your devices that stays on, with Cinematheque running, so the others catc
 
 * **For you:** everything your devices share: the catalog, sources, people, and devices, and your places, watched marks, and lists.
 * **For other people in your library:** the catalog, people, and devices, and lists they've shared, but not their places, watched marks, or own lists. Those go only to their own devices, so yours never holds them. Each person who wants theirs carried needs an always-on device of their own: a Mac of theirs left on, or the command-line app joined as theirs.
-* **Each app's own:** Cinematheque's catalog is apart from [Phonotheque](../../phonotheque/README.md)'s, so an always-on computer runs each app's `serve`. It joins once for both.
+* **Each app's own:** Cinematheque's catalog is apart from [Phonotheque](../../phonotheque/README.md)'s, so an always-on computer runs each app's `serve`, and each joins on its own.
 
 ## Watching in a Browser
 

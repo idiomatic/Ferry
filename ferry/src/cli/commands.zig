@@ -82,9 +82,11 @@ pub fn explain(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.NoLibrary => "this device has no library: create one (library create), or join one (library join)",
         error.LibraryExists => "this device already has a library (library leave forgets it)",
+        error.NoIdentity => "this data directory holds a library but not this device's identity (its seeds), so it can't be opened as this device: move the directory aside, then pair again as a new device",
         error.NoHome => "HOME isn't set, so give a data directory with --data",
         error.BadKey => "that isn't an ID (64 hex digits)",
-        error.WrongCode => "that isn't the code the new device shows",
+        error.WrongCode => "that isn't the code the new device shows, or it's another app's device, or one not yet updated",
+        error.BadSignature => "that's another app's device, or one not yet updated",
         error.Closed, error.TooManyWrongCodes => "pairing stopped after too many wrong codes: offer again, for a new code",
         error.NoneOffering => "no new device nearby is offering a code: give its URL after the code",
         error.SeveralOffering => "several new devices nearby are offering codes, as listed above: give the one's URL after the code, its port the one the new device shows",

@@ -1,12 +1,6 @@
-//! The service type every device advertises and browses for, and an app's
-//! service type's check.
+//! An app's service types' check.
 
 const std = @import("std");
-
-/// Every suite's and app's: an instance lists the libraries (membership) and
-/// collections it serves by ID, so suites and apps share it without meeting.
-/// No app's own service type may be it.
-pub const channel = "_ferry._tcp";
 
 /// Whether `t` is a TCP service type: `_`, a service name as RFC 6335
 /// (5.1) allows, then `._tcp`. A name is 1 to 15 lowercase letters, digits,

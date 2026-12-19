@@ -45,4 +45,4 @@ External specifications and papers Ferry relies on, data-neutral; each content t
 |---|---|---|
 | RFC 6762, Multicast DNS | https://www.rfc-editor.org/rfc/rfc6762 | LAN discovery. |
 | RFC 6335, IANA Procedures for Service Names and Port Numbers | https://www.rfc-editor.org/rfc/rfc6335 | Section 5.1's service names, which [service.zig](../../src/app/service.zig) checks. |
-| RFC 6763, DNS-Based Service Discovery | https://www.rfc-editor.org/rfc/rfc6763 | Advertising and browsing `_ferry._tcp`, every app's, and `_ferry-pair._tcp` for offers to pair; never an app's own service type. |
+| RFC 6763, DNS-Based Service Discovery | https://www.rfc-editor.org/rfc/rfc6763 | Advertising and browsing an app's own service type, and its pairing type for offers to pair. |

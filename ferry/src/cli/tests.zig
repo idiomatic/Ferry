@@ -12,10 +12,8 @@ const testkit = @import("../testkit.zig");
 var data_root: []const u8 = "";
 
 fn open(io: Io, gpa: std.mem.Allocator, data_dir: ?[]const u8) anyerror!*api.Suite {
-    var buffer: [512]u8 = undefined;
     const dir = data_dir orelse data_root;
-    const common = try std.fmt.bufPrint(&buffer, "{s}/shared", .{dir});
-    return api.Suite.open(gpa, io, sample, dir, common, testkit.serviceType("ft"));
+    return api.Suite.open(gpa, io, sample, dir, testkit.discovery("ft"));
 }
 
 fn version(_: std.mem.Allocator) anyerror![]const u8 {

@@ -27,9 +27,7 @@ Ferry, module `ferry` ([root.zig](src/root.zig)), its files by layer; Freight's,
 | [frames](src/replica/frames.zig) | The sync frame protocol: version vectors, and a sync's operations by batch, written and checked |
 | [reads](src/replica/reads.zig) | A replica's reads as the API offers them: a key's fields with their write times, scans of chosen fields, private keys relative to this person's, and values this device keeps alone |
 | [sqlite](src/replica/sqlite.zig) | Minimal SQLite bindings |
-| [common_dir](src/replica/common_dir.zig) | A library's membership kept in common by a suite's apps on one device, in the suite's common directory |
 | **[store](src/library/store.zig)** | A device's data directory: its identity, its libraries, each library's membership and the app's collection of it; offering to be added, and taking what adding it sent |
-| [migrate](src/library/migrate.zig) | A replica from before the split made into its library's membership and its collection, once |
 | [keys](src/library/keys.zig) | The keys Ferry writes, by name, and lists' keys and fields as admission takes them |
 | [names](src/library/names.zig) | People's and devices' names, models, and forms |
 | [lists](src/library/lists.zig) | A person's lists (the first named by its app), private, and lists shared with every member |
@@ -57,7 +55,7 @@ Every content type needs the same hard parts (signed replication, pairing, priva
 
 ## Libraries and collections
 
-A device pairs by a code once, and a person joins a library once, after which every app of the suite serves it to them ([CONTRACT.md](CONTRACT.md#libraries-and-collections)). Each app keeps its own collection of each library, with its own replica and sync, so one app's release, migration, or bug never reaches another's.
+A device pairs by a code once, and a person joins a library once, after which the app serves it to them ([CONTRACT.md](CONTRACT.md#libraries-and-collections)). Each app is a device of its own, in a suite of its own, finding only its own devices: its identity, libraries, and replicas are its own, so one app's release, migration, or bug never reaches another's.
 
 ## How it was made
 

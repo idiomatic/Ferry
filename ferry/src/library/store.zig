@@ -2,8 +2,9 @@
 //! which its device keys derive, and `user`, its person's seed, shared with the
 //! person's other devices, or else derived from the device's), the creator of
 //! its library, its library's membership (`membership.db`), and the app's
-//! collection of it (`collection.db`); `replica.db`, of a build before the
-//! split, held both.
+//! collection of it (`collection.db`); and `suite`, the suite they're of.
+//! What a directory held of another suite is set aside, whole, in
+//! `previous/` (`setAside`).
 
 const std = @import("std");
 const Io = std.Io;
@@ -11,21 +12,8 @@ const cancel = @import("../net/cancel.zig");
 const replica_ = @import("../replica/replica.zig");
 const Replica = replica_.Replica;
 const pairing = @import("pairing.zig");
-const migrate_ = @import("migrate.zig");
 const strings_ = @import("../app/strings.zig");
 const Strings = strings_.Strings;
-
-/// The suite's common directory unless told otherwise: on Apple platforms,
-/// none, as only the app knows its app group's container (`group.<suite>`)
-/// and gives it; elsewhere `<suite>/shared` in the XDG data directory.
-pub fn defaultCommonDir(arena: std.mem.Allocator, suite: []const u8, home: []const u8, xdg_data_home: ?[]const u8) !?[]const u8 {
-    switch (@import("builtin").os.tag) {
-        .macos, .ios, .tvos, .watchos, .visionos => return null,
-        else => {},
-    }
-    if (xdg_data_home) |data| if (data.len > 0) return try std.fmt.allocPrint(arena, "{s}/{s}/shared", .{ data, suite });
-    return try std.fmt.allocPrint(arena, "{s}/.local/share/{s}/shared", .{ home, suite });
-}
 
 /// A device's data directory unless told otherwise, named by the app's
 /// `data_directory`: in Application Support on macOS and iOS; in the caches
@@ -51,27 +39,17 @@ pub const Store = struct {
     /// Its library's membership's (`strings.membership`), every app's alike.
     membership_strings: *const Strings,
     dir: []const u8,
-    /// Where its seeds are: the suite's, every app's alike, else `dir`.
-    identity_dir: []const u8,
     identity: replica_.Identity,
-    /// The suite's common directory, where its apps on this device keep
-    /// their libraries' membership in common (see common_dir.zig); none, if not given.
-    common_dir: ?[]const u8 = null,
 
-    /// Opens `dir`, creating it and a new identity if need be.
+    /// Opens `dir`, creating it and a new identity if need be, after
+    /// setting aside what it held of another suite (`setAside`);
+    /// `NoIdentity` if it holds a library but no seed, as a new identity
+    /// there would be in no library it holds (its seeds lost).
     pub fn open(io: Io, gpa: std.mem.Allocator, strings: *const Strings, arena: std.mem.Allocator, dir: []const u8) !Store {
-        return openIn(io, gpa, strings, arena, dir, null);
-    }
-
-    /// Opens `dir`, its seeds in `identity_dir` (the suite's, every app's
-    /// alike), if given, else in `dir`: the first app to open there moves its
-    /// own in; one whose own differ keeps them, a device apart, as taking
-    /// another's would leave its library.
-    pub fn openIn(io: Io, gpa: std.mem.Allocator, strings: *const Strings, arena: std.mem.Allocator, dir: []const u8, identity_dir: ?[]const u8) !Store {
         const cwd = Io.Dir.cwd();
         _ = try cwd.createDirPathStatus(io, dir, private(0o700));
-        const seeds = if (identity_dir) |d| try adopt(io, arena, dir, d) else dir;
-        const file = try path(arena, seeds, "identity");
+        _ = try setAside(io, arena, dir, strings.suite.name);
+        const file = try path(arena, dir, "identity");
         var seed: [32]u8 = undefined;
         // Only a missing file means a new device; any other failure
         // (out of file descriptors, say) must not replace its identity.
@@ -79,66 +57,113 @@ pub const Store = struct {
             seed = try parseKey(std.mem.trim(u8, text, " \n"));
         } else |err| switch (err) {
             error.FileNotFound => {
+                if (try holdsLibrary(io, arena, dir)) return error.NoIdentity;
                 io.random(&seed);
                 try writeSecret(io, file, &std.fmt.bytesToHex(seed, .lower));
             },
             else => |e| return e,
         }
         var identity: replica_.Identity = .from(strings, seed);
-        if (cwd.readFileAlloc(io, try path(arena, seeds, "user"), arena, .limited(128))) |text| {
+        if (cwd.readFileAlloc(io, try path(arena, dir, "user"), arena, .limited(128))) |text| {
             identity.person = try parseKey(std.mem.trim(u8, text, " \n"));
         } else |err| switch (err) {
             error.FileNotFound => {},
             else => |e| return e,
         }
         try tighten(io, arena, dir);
-        try tighten(io, arena, seeds);
         const membership_strings = try arena.create(Strings);
         membership_strings.* = try strings_.membership(arena, strings);
-        return .{ .io = io, .gpa = gpa, .strings = strings, .membership_strings = membership_strings, .dir = dir, .identity_dir = seeds, .identity = identity };
+        return .{ .io = io, .gpa = gpa, .strings = strings, .membership_strings = membership_strings, .dir = dir, .identity = identity };
     }
 
-    /// Where the seeds are to be read: the suite's common directory, the app's own
-    /// in `dir` moved in if it has none (`user`, then `identity`, which says
-    /// it's done, then theirs in `dir` deleted); `dir` if both have seeds and
-    /// they differ.
-    fn adopt(io: Io, arena: std.mem.Allocator, dir: []const u8, common: []const u8) ![]const u8 {
+    /// Whether `dir` holds a library: its first place's, others', or a
+    /// replica of a build before the split.
+    fn holdsLibrary(io: Io, arena: std.mem.Allocator, dir: []const u8) !bool {
+        for ([_][]const u8{ "library", "libraries", "replica.db" }) |name| {
+            if (cancel.lenient(io, Io.Dir.cwd().access(io, try path(arena, dir, name), .{}))) |_| return true;
+        }
+        return false;
+    }
+
+    /// The file naming the suite a data directory is of.
+    pub const suite_file = "suite";
+    /// Where what a data directory held of another suite goes: `previous`,
+    /// else `previous-2` to `previous-9` beside an earlier one.
+    pub const previous_name = "previous";
+
+    /// Sets aside what `dir` holds of another suite than `suite` (its
+    /// `suite` file naming another, or none, as no release before the
+    /// suites were each app's wrote one) if it holds Ferry's files: every
+    /// entry but earlier ones set aside moved, whole, into `previous/`,
+    /// never deleted, as nothing of one suite opens under another (every
+    /// signature, and its person's ID, derive from the suite's name). Then
+    /// `dir` says it's `suite`'s. Where it went, if anywhere.
+    pub fn setAside(io: Io, arena: std.mem.Allocator, dir: []const u8, suite: []const u8) !?[]const u8 {
         const cwd = Io.Dir.cwd();
-        _ = try cwd.createDirPathStatus(io, common, private(0o700));
-        const own = try readSeeds(io, arena, dir);
-        const suite = try readSeeds(io, arena, common);
-        if (own.identity == null) return common;
-        if (suite.identity) |theirs| {
-            const same = std.mem.eql(u8, theirs, own.identity.?) and std.mem.eql(u8, suite.user orelse "", own.user orelse "");
-            if (!same) {
-                std.log.warn("this app's identity differs from its suite's: kept apart, as another device", .{});
-                return dir;
-            }
-        } else {
-            if (own.user) |u| try writeSecret(io, try path(arena, common, "user"), u);
-            try writeSecret(io, try path(arena, common, "identity"), own.identity.?);
+        const marker = try path(arena, dir, suite_file);
+        if (cancel.lenient(io, cwd.readFileAlloc(io, marker, arena, .limited(256)))) |text| {
+            if (std.mem.eql(u8, std.mem.trim(u8, text, " \n"), suite)) return null;
         }
-        for ([_][]const u8{ "user", "identity" }) |name|
-            cwd.deleteFile(io, try path(arena, dir, name)) catch |err| switch (err) {
-                error.FileNotFound => {},
-                else => |e| return e,
-            };
-        return common;
+        var moved: ?[]const u8 = null;
+        for ([_][]const u8{ "identity", "user", "browsers", "library", "libraries", "membership.db", "collection.db", "replica.db", suite_file }) |name| {
+            if (cancel.lenient(io, cwd.access(io, try path(arena, dir, name), .{})) == null) continue;
+            moved = try moveAside(io, arena, dir);
+            break;
+        }
+        try cwd.writeFile(io, .{ .sub_path = marker, .data = try std.fmt.allocPrint(arena, "{s}\n", .{suite}) });
+        return moved;
     }
 
-    const Seeds = struct { identity: ?[]const u8, user: ?[]const u8 };
-
-    fn readSeeds(io: Io, arena: std.mem.Allocator, dir: []const u8) !Seeds {
-        var out: Seeds = .{ .identity = null, .user = null };
-        inline for (.{ "identity", "user" }) |name| {
-            if (Io.Dir.cwd().readFileAlloc(io, try path(arena, dir, name), arena, .limited(128))) |text| {
-                @field(out, name) = std.mem.trim(u8, text, " \n");
-            } else |err| switch (err) {
-                error.FileNotFound => {},
-                else => |e| return e,
-            }
+    /// Moves every entry of `dir` but those set aside before into the next
+    /// free `previous` beside them; its path.
+    fn moveAside(io: Io, arena: std.mem.Allocator, dir: []const u8) ![]const u8 {
+        const cwd = Io.Dir.cwd();
+        const to = for (1..10) |n| {
+            const name = if (n == 1) previous_name else try std.fmt.allocPrint(arena, previous_name ++ "-{d}", .{n});
+            const p = try path(arena, dir, name);
+            if (cancel.lenient(io, cwd.access(io, p, .{})) == null) break p;
+        } else return error.PathAlreadyExists;
+        _ = try cwd.createDirPathStatus(io, to, private(0o700));
+        var d = try cwd.openDir(io, dir, .{ .iterate = true });
+        defer d.close(io);
+        var names: std.ArrayList([]const u8) = .empty;
+        var it = d.iterate();
+        while (try it.next(io)) |entry| {
+            if (isPrevious(entry.name)) continue;
+            try names.append(arena, try arena.dupe(u8, entry.name));
         }
-        return out;
+        for (names.items) |name| try cwd.rename(try path(arena, dir, name), cwd, try path(arena, to, name), io);
+        std.log.info("set aside {s}'s data of another suite in {s}", .{ dir, to });
+        return to;
+    }
+
+    fn isPrevious(name: []const u8) bool {
+        if (std.mem.eql(u8, name, previous_name)) return true;
+        return name.len == previous_name.len + 2 and std.mem.startsWith(u8, name, previous_name ++ "-") and name[name.len - 1] >= '2' and name[name.len - 1] <= '9';
+    }
+
+    /// The latest data set aside (`setAside`) that holds a library, if any.
+    pub fn previous(s: *const Store, arena: std.mem.Allocator) !?[]const u8 {
+        var found: ?[]const u8 = null;
+        for (1..10) |n| {
+            const name = if (n == 1) previous_name else try std.fmt.allocPrint(arena, previous_name ++ "-{d}", .{n});
+            const p = try path(arena, s.dir, name);
+            if (cancel.lenient(s.io, Io.Dir.cwd().access(s.io, try path(arena, p, "library"), .{})) != null) found = p;
+        }
+        return found;
+    }
+
+    /// The file saying what was set aside has been carried into the library
+    /// joined since (library/carry.zig): its ID.
+    pub const carried_file = "carried";
+
+    /// Whether what was set aside has been carried.
+    pub fn carried(s: *const Store, arena: std.mem.Allocator) !bool {
+        return cancel.lenient(s.io, Io.Dir.cwd().access(s.io, try path(arena, s.dir, carried_file), .{})) != null;
+    }
+
+    pub fn setCarried(s: *const Store, arena: std.mem.Allocator, library: [16]u8) !void {
+        try Io.Dir.cwd().writeFile(s.io, .{ .sub_path = try path(arena, s.dir, carried_file), .data = &std.fmt.bytesToHex(library, .lower) });
     }
 
     /// Makes a data directory, its seeds, and its replica (which holds
@@ -172,7 +197,7 @@ pub const Store = struct {
             if (cancel.lenient(s.io, Io.Dir.cwd().access(s.io, try path(arena, s.dir, name), .{})) != null) return error.AlreadyInUse;
         if ((try s.places(arena)).len > 0) return error.AlreadyInUse;
         const secret = try parseKey(hex);
-        try writeSecret(s.io, try path(arena, s.identity_dir, "user"), &std.fmt.bytesToHex(secret, .lower));
+        try writeSecret(s.io, try path(arena, s.dir, "user"), &std.fmt.bytesToHex(secret, .lower));
         s.identity.person = secret;
     }
 
@@ -319,7 +344,7 @@ pub const Store = struct {
     pub fn forget(s: *const Store, arena: std.mem.Allocator) !void {
         for (try s.places(arena)) |place| try s.forgetLibraryIn(arena, place);
         for ([_][]const u8{ "user", "identity", @import("browsers.zig").file_name }) |name|
-            Io.Dir.cwd().deleteFile(s.io, try path(arena, s.identity_dir, name)) catch |err| switch (err) {
+            Io.Dir.cwd().deleteFile(s.io, try path(arena, s.dir, name)) catch |err| switch (err) {
                 error.FileNotFound => {},
                 else => |e| return e,
             };
@@ -357,7 +382,6 @@ pub const Store = struct {
     pub fn openMembershipIn(s: *const Store, arena: std.mem.Allocator, place: []const u8) !Replica {
         var r = try Replica.open(s.gpa, s.io, s.membership_strings, try membershipPathIn(arena, place), try s.creatorIn(arena, place), s.identity);
         r.role = .library;
-        r.common_dir = s.common_dir;
         return r;
     }
 
@@ -369,24 +393,6 @@ pub const Store = struct {
         return r;
     }
 
-    /// Migrates a replica of a build before the split, if there is one, as
-    /// a device does once, before it serves or syncs; `fields`, the app's
-    /// renamed. Whether there was.
-    pub fn migrate(s: *const Store, arena: std.mem.Allocator, fields: []const [2][]const u8, wall_ms: u64) !bool {
-        const paths: migrate_.Paths = .{ .old = try s.replicaPath(arena), .membership = try s.membershipPath(arena), .collection = try s.collectionPath(arena) };
-        if (!migrate_.needed(s.io, paths)) return false;
-        defer tighten(s.io, arena, s.dir) catch {};
-        return migrate_.migrate(s.gpa, s.io, paths, .{
-            .strings = s.strings,
-            .membership_strings = s.membership_strings,
-            .creator = try s.creator(arena),
-            .identity = s.identity,
-            .service_type = s.strings.app.service_type,
-            .fields = fields,
-            .wall_ms = wall_ms,
-        });
-    }
-
     /// The app's collection, its library's membership opened with it, and
     /// closed with it, so the collection may be passed by value.
     pub fn openAll(s: *const Store, arena: std.mem.Allocator) !Replica {
@@ -394,25 +400,19 @@ pub const Store = struct {
     }
 
     pub fn openAllIn(s: *const Store, arena: std.mem.Allocator, place: []const u8) !Replica {
-        return openSplit(s.gpa, s.io, s.strings, s.membership_strings, try membershipPathIn(arena, place), try collectionPathIn(arena, place), try s.creatorIn(arena, place), s.identity, s.common_dir);
-    }
-
-    /// A build's before the split, membership and collection in one.
-    pub fn replicaPath(s: *const Store, arena: std.mem.Allocator) ![:0]u8 {
-        return std.fmt.allocPrintSentinel(arena, "{s}/replica.db", .{s.dir}, 0);
+        return openSplit(s.gpa, s.io, s.strings, s.membership_strings, try membershipPathIn(arena, place), try collectionPathIn(arena, place), try s.creatorIn(arena, place), s.identity);
     }
 };
 
 /// The app's collection at `collection_path`, its library's membership at
 /// `membership_path` opened with it, and closed with it, so the collection
-/// may be passed by value; `common_dir`, the suite's common directory, if any.
-pub fn openSplit(gpa: std.mem.Allocator, io: Io, strings: *const Strings, membership_strings: *const Strings, membership_path: [:0]const u8, collection_path: [:0]const u8, creator_id: [32]u8, identity: replica_.Identity, common_dir: ?[]const u8) !Replica {
+/// may be passed by value.
+pub fn openSplit(gpa: std.mem.Allocator, io: Io, strings: *const Strings, membership_strings: *const Strings, membership_path: [:0]const u8, collection_path: [:0]const u8, creator_id: [32]u8, identity: replica_.Identity) !Replica {
     const membership = try gpa.create(Replica);
     errdefer gpa.destroy(membership);
     membership.* = try Replica.open(gpa, io, membership_strings, membership_path, creator_id, identity);
     errdefer membership.close();
     membership.role = .library;
-    membership.common_dir = common_dir;
     var r = try Replica.open(gpa, io, strings, collection_path, creator_id, identity);
     r.collectionOf(membership, strings.app.service_type);
     r.owns_membership = true;
@@ -448,10 +448,9 @@ test "a collection opened with its membership carries it by value, and closes it
     defer r.close();
     try std.testing.expectEqual(@as(i64, 1), try r.db.scalar("SELECT count(*) FROM winners WHERE key = 's/1'"));
     try std.testing.expect(try r.membership.?.db.scalar("SELECT count(*) FROM winners WHERE key LIKE 'certificates/%'") > 0);
-    try std.testing.expect(!try s.migrate(arena, &.{}, 2));
 }
 
-test "the suite's identity: the first app's moved in, another's taken, one differing kept apart" {
+test "another suite's data set aside whole, once; a library without its seeds refused" {
     const io = std.testing.io;
     const gpa = std.testing.allocator;
     var arena_state = std.heap.ArenaAllocator.init(gpa);
@@ -461,43 +460,42 @@ test "the suite's identity: the first app's moved in, another's taken, one diffe
     defer tmp.cleanup();
     const root = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
     const strings = &@import("../testkit.zig").strings;
-    const suite = try Store.path(arena, root, "suite/identity");
+    const cwd = Io.Dir.cwd();
 
-    // An app from before, with its own seeds, paired as another's device.
-    const hal = try Store.open(io, gpa, strings, arena, try Store.path(arena, root, "hal"));
-    var paired = hal;
-    try paired.pair(arena, &std.fmt.bytesToHex(@as([32]u8, @splat(7)), .lower));
-    const device = try hal.device();
+    // New: nothing set aside, the directory saying whose it is.
+    const fresh = try Store.open(io, gpa, strings, arena, try Store.path(arena, root, "fresh"));
+    try std.testing.expectEqual(@as(?[]const u8, null), try fresh.previous(arena));
+    try std.testing.expectEqualStrings(strings.suite.name ++ "\n", try cwd.readFileAlloc(io, try Store.path(arena, fresh.dir, Store.suite_file), arena, .limited(64)));
 
-    // Opened with the suite's: its seeds moved in, its own gone.
-    var moved = try Store.openIn(io, gpa, strings, arena, hal.dir, suite);
-    try std.testing.expectEqualSlices(u8, &device, &try moved.device());
-    try std.testing.expect(moved.paired());
-    try std.testing.expectError(error.FileNotFound, Io.Dir.cwd().access(io, try Store.path(arena, hal.dir, "identity"), .{}));
-    try Io.Dir.cwd().access(io, try Store.path(arena, suite, "user"), .{});
+    // A release's before the suites were each app's: no `suite`, a library.
+    const hal = try Store.path(arena, root, "hal");
+    var old = try Store.open(io, gpa, strings, arena, hal);
+    try old.setCreator(arena, try old.person());
+    const old_device = try old.device();
+    try cwd.deleteFile(io, try Store.path(arena, hal, Store.suite_file));
+    try cwd.writeFile(io, .{ .sub_path = try Store.path(arena, hal, "art"), .data = "cached" });
+    const s = try Store.open(io, gpa, strings, arena, hal);
+    // A new device, in no library; the old one's whole, kept.
+    try std.testing.expect(!std.mem.eql(u8, &old_device, &try s.device()));
+    try std.testing.expectEqual(@as(usize, 0), (try s.places(arena)).len);
+    const aside = (try s.previous(arena)).?;
+    try std.testing.expectEqualStrings(try Store.path(arena, hal, "previous"), aside);
+    for ([_][]const u8{ "identity", "library", "art" }) |name| try cwd.access(io, try Store.path(arena, aside, name), .{});
+    try std.testing.expect(!try s.carried(arena));
+    // Once: opened again, nothing moves.
+    const again = try Store.open(io, gpa, strings, arena, hal);
+    try std.testing.expectEqualSlices(u8, &try s.device(), &try again.device());
+    // Another suite's again: beside the first, which stays.
+    try cwd.writeFile(io, .{ .sub_path = try Store.path(arena, hal, Store.suite_file), .data = "com.example.other\n" });
+    _ = try Store.open(io, gpa, strings, arena, hal);
+    try cwd.access(io, try Store.path(arena, hal, "previous-2/identity"), .{});
+    try cwd.access(io, try Store.path(arena, hal, "previous/library"), .{});
 
-    // Another app, new: the same device, and person.
-    const perihelion = try Store.openIn(io, gpa, strings, arena, try Store.path(arena, root, "perihelion"), suite);
-    try std.testing.expectEqualSlices(u8, &device, &try perihelion.device());
-    try std.testing.expectEqualSlices(u8, &try moved.person(), &try perihelion.person());
-
-    // One with seeds of its own, unlike the suite's: kept, a device apart.
-    const art = try Store.open(io, gpa, strings, arena, try Store.path(arena, root, "art"));
-    // Its warning expected, kept off stderr, which `zig build` shows as a
-    // failed command even when the tests pass.
-    const apart = quiet: {
-        const level = std.testing.log_level;
-        std.testing.log_level = .err;
-        defer std.testing.log_level = level;
-        break :quiet try Store.openIn(io, gpa, strings, arena, art.dir, suite);
-    };
-    try std.testing.expectEqualSlices(u8, &try art.device(), &try apart.device());
-    try std.testing.expect(!std.mem.eql(u8, &device, &try apart.device()));
-    try Io.Dir.cwd().access(io, try Store.path(arena, art.dir, "identity"), .{});
-
-    // Forgetting forgets the suite's, and the browsers paired as its person's.
-    try Io.Dir.cwd().writeFile(io, .{ .sub_path = try Store.path(arena, suite, "browsers"), .data = "" });
-    try moved.forget(arena);
-    try std.testing.expectError(error.FileNotFound, Io.Dir.cwd().access(io, try Store.path(arena, suite, "identity"), .{}));
-    try std.testing.expectError(error.FileNotFound, Io.Dir.cwd().access(io, try Store.path(arena, suite, "browsers"), .{}));
+    // Of this suite, holding a library but no seeds: refused, left as it was.
+    const art = try Store.path(arena, root, "art");
+    try cwd.createDirPath(io, art);
+    try cwd.writeFile(io, .{ .sub_path = try Store.path(arena, art, Store.suite_file), .data = strings.suite.name });
+    try cwd.writeFile(io, .{ .sub_path = try Store.path(arena, art, "library"), .data = "creator" });
+    try std.testing.expectError(error.NoIdentity, Store.open(io, gpa, strings, arena, art));
+    try std.testing.expectError(error.FileNotFound, cwd.access(io, try Store.path(arena, art, "identity"), .{}));
 }

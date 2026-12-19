@@ -44,7 +44,7 @@ The [Modules](#modules) table's, lowest first, keep and carry one level, then th
 
 ## As Ferry's app
 
-* **Suite** `com.rbrian.media` (with [Phonotheque](../../phonotheque/AGENTS.md)), service type `_cinematheque._tcp` (only what its collections' IDs derive from), instances named `cinematheque-`, environment prefix `CINEMATHEQUE_`, data directory `Cinematheque`, first list Watchlist ([app.zig](src/app/app.zig)); content types video (`t/`, `u/`) and Freight's. As Freight's app, a device's own folders' scheme `cqdevice` (`freight_app`; `cq_freight_app` in C, for `freight_attach`).
+* **Suite** `com.rbrian.cinematheque`, its own, service type `_cinematheque._tcp`, pairing type `_cqpair._tcp`, a mock library's `_cinemock._tcp` and `_cinemock-pair._tcp`, instances named `cinematheque-`, environment prefix `CINEMATHEQUE_`, data directory `Cinematheque`, first list Watchlist ([app.zig](src/app/app.zig)); content types video (`t/`, `u/`) and Freight's. As Freight's app, a device's own folders' scheme `cqdevice` (`freight_app`; `cq_freight_app` in C, for `freight_attach`).
 * **Renamed with the split:** `watched` became `finished`, which Ferry's migration renames.
 
 ## Devices
@@ -58,7 +58,7 @@ The [Modules](#modules) table's, lowest first, keep and carry one level, then th
 
 Ferry's ([its library's README](../../ferry/src/library/README.md#libraries-and-collections)). Cinematheque's:
 
-* **Data directory:** `~/Library/Application Support/Cinematheque` on macOS, `$XDG_DATA_HOME/cinematheque` elsewhere, or `--data` or `CINEMATHEQUE_DATA`, for the C interface and command line alike; on Linux the default's seeds are in the suite's common directory (`$XDG_DATA_HOME/com.rbrian.media/shared/identity`), and a directory named holds its own, a device apart. The Mac app and the command-line app share it, so they're one device.
+* **Data directory:** `~/Library/Application Support/Cinematheque` on macOS, `$XDG_DATA_HOME/cinematheque` elsewhere, or `--data` or `CINEMATHEQUE_DATA`, for the C interface and command line alike, its seeds in it. The Mac app and the command-line app share it, so they're one device.
 * **Pairing:** a member's device, given a new device's code, adds it as its person's (on the Mac, in Devices) or someone new's (in People), as their seed would let someone else's device act as them; no app shows or takes keys. Each app describes its device to Ferry as it opens (`ferry_describe_device`); a device is shown with its model unless its name says it ("iPhone 13 mini").
 * **Leaving:** a device told it was removed forgets the library and its identity (`cq_leave`, off the main thread, after `cq_close_collection` on it; on tvOS, the Keychain's seeds and the Top Shelf too), stops the refresh under way, and returns to setup, saying why. `serve` does so too, syncing as it starts (with or without its web client) and as its volumes change; one-off commands only say so. The web client's leaving waits a few seconds for the library's other uses to end, then says it's busy; leaving after removal waits for them. Leaving of one's own accord is Ferry's.
 * **Private data:** progress and lists, on each person's private stream.

@@ -55,22 +55,15 @@ typedef struct {
     const char *const *fields;
     size_t field_count;
 } FerryOwned;
-// A field renamed with the split, which migrating a build's replica from
-// before it renames.
-typedef struct {
-    const char *from;
-    const char *to;
-} FerryRenamedField;
 typedef struct {
     const char *suite; // reverse DNS
-    const char *service_type; // as released
+    const char *service_type; // as released: its devices', and its collections' IDs'
+    const char *pair_type; // a new device's offer to pair, apart; RFC 6335, at most 15 characters
     FerryAppStrings strings;
     const char *const *prefixes; // its content types', each ending /
     size_t prefix_count;
     const FerryOwned *owned; // rules on some of those prefixes' keys
     size_t owned_count;
-    const FerryRenamedField *renamed_fields;
-    size_t renamed_count;
     // The name of the list every person has first, until renamed, as the
     // app calls it ("Watchlist").
     const char *first_list;
@@ -113,6 +106,7 @@ typedef enum {
     FERRY_ERROR_PROTOCOL,
     FERRY_ERROR_UNKNOWN_LIBRARY,
     FERRY_ERROR_READ_ONLY,
+    FERRY_ERROR_NO_IDENTITY,
     FERRY_ERROR_SUITE,
     FERRY_ERROR_SERVICE_TYPE,
     FERRY_ERROR_STRINGS,
@@ -424,21 +418,17 @@ typedef struct {
 // The suite: this device's identity and libraries, for the app.
 
 // Opening
-// Opens the app's data directory and the suite's common one, the container of
-// the suite's app group on Apple platforms (NULL each: its default; none on
-// Apple platforms), where the suite's identity is kept, for app,
-// refused if ill formed (FERRY_ERROR_SUITE, _SERVICE_TYPE, _STRINGS, or a
-// prefix's), and takes in the membership batches the suite's
-// other apps have left there; it may hold no library yet. service_type
-// overrides the service type it advertises and browses for (a test's, kept
-// apart), _ferry._tcp, never the app's, which its collections' IDs derive
-// from; NULL for _ferry._tcp.
-FerrySuite *ferry_open_suite(const FerryApp *app, const char *data_dir, const char *common_dir, const char *service_type);
+// Opens the app's data directory (NULL: its environment's DATA, else the
+// platform's) for app, refused if ill formed (FERRY_ERROR_SUITE,
+// _SERVICE_TYPE, _STRINGS, or a prefix's); it may hold no library yet, and
+// FERRY_ERROR_NO_IDENTITY if it holds one without this device's seeds.
+// service_type and pair_type, both or neither (else FERRY_ERROR_SERVICE_TYPE),
+// override the types it advertises and browses for (a test's, kept apart),
+// else its environment's DNSSD and DNSSD_PAIR, else the app's own; its
+// collections' IDs derive from the app's service type alone.
+FerrySuite *ferry_open_suite(const FerryApp *app, const char *data_dir, const char *service_type, const char *pair_type);
 // Stops serving and pairing; its collections must be closed first.
 void ferry_close_suite(FerrySuite *suite);
-// Takes in the membership batches the suite's other apps have left in the
-// common directory since, as the app comes to the front.
-int ferry_take_common_membership(FerrySuite *suite);
 // This device's person and device, and how many libraries it's in.
 const FerryStatus *ferry_suite_status(FerrySuite *suite);
 

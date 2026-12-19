@@ -41,10 +41,11 @@
 	</array>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_ferry._tcp</string>
-		<!-- New devices offering to pair, on a type of their own beside it. -->
-		<string>_ferry-pair._tcp</string>
-		<!-- For the mock library (CINEMATHEQUE_DNSSD), in tests and screenshots: no apostrophes, as the preprocessor reads one as a character literal. -->
+		<!-- Its own devices, apart from other apps: the service type the core gives. -->
+		<string>_cinematheque._tcp</string>
+		<!-- New devices offering to pair, on a type of their own beside it: the pairing type the core gives. -->
+		<string>_cqpair._tcp</string>
+		<!-- For the mock library (CINEMATHEQUE_DNSSD and CINEMATHEQUE_DNSSD_PAIR), in tests and screenshots: no apostrophes, as the preprocessor reads one as a character literal. -->
 		<string>_cinemock._tcp</string>
 		<string>_cinemock-pair._tcp</string>
 	</array>

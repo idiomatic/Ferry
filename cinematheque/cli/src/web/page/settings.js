@@ -304,7 +304,8 @@ function ago(ms) {
 function said(e) {
   const why = String(e.message).split(" ").pop();
   return {
-    WrongCode: "That isn’t the code the new device shows.",
+    WrongCode: "That isn’t the code the new device shows, or it’s another app’s device, or one not yet updated.",
+    BadSignature: "That’s another app’s device, or one not yet updated.",
     Closed: "That device stopped after too many wrong codes: it shows a new one.",
     TooManyWrongCodes: "That device stopped after too many wrong codes: it shows a new one.",
     BadAddress: "That isn’t a web address (http:// or https://, with a host).",

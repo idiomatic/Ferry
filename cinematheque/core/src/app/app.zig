@@ -8,16 +8,14 @@ const std = @import("std");
 /// files.
 pub const video_prefixes = [_][]const u8{ "t/", "u/" };
 
-/// Video's fields renamed with the split, which Ferry renames as it
-/// migrates a replica of a build before it.
-pub const renamed_fields = [_][2][]const u8{.{ "watched", "finished" }};
-
 /// Cinematheque as Ferry's API takes an app: its suite, service type, names,
 /// and its one content type, video. Ferry derives its separators from the
 /// suite's name and the service type's.
 pub const ferry_app: @import("ferry").api.App = .{
-    .suite = .{ .name = "com.rbrian.media" },
+    .suite = .{ .name = "com.rbrian.cinematheque" },
     .service_type = "_cinematheque._tcp",
+    // Offers to pair, apart, so a device looking for them finds only them.
+    .pair_type = "_cqpair._tcp",
     .strings = .{
         .instance_prefix = "cinematheque-",
         .environment_prefix = "CINEMATHEQUE_",
@@ -25,7 +23,6 @@ pub const ferry_app: @import("ferry").api.App = .{
     },
     // Video, and Freight's sources beside it, with their rule.
     .types = &.{ .{ .name = "video", .prefixes = &video_prefixes }, @import("freight").content_type },
-    .renamed_fields = &renamed_fields,
     // Its first list, as Cinematheque has always named it.
     .first_list = "Watchlist",
 };
@@ -54,6 +51,15 @@ pub fn ferryApp(arena: std.mem.Allocator) error{OutOfMemory}!@import("ferry").ap
     return a;
 }
 
+/// Opens Ferry's suite of this device on `data_dir` (else as Ferry finds
+/// it), on the service types devices look for, which a mock library's
+/// environment changes.
+pub fn openSuite(gpa: std.mem.Allocator, io: std.Io, data_dir: ?[]const u8) !*@import("ferry").api.Suite {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    return @import("ferry").api.Suite.open(gpa, io, try ferryApp(arena_state.allocator()), data_dir, null);
+}
+
 test "every string Ferry makes of Cinematheque's names" {
     const t = std.testing;
     const strings_ = @import("ferry").strings;
@@ -68,13 +74,13 @@ test "every string Ferry makes of Cinematheque's names" {
     const s = &made;
     const library: [16]u8 = @splat(1);
     const key: [32]u8 = @splat(2);
-    try t.expectEqualSlices(u8, "com.rbrian.media device" ++ library ++ key, replica.certMessage(s, library, key, false).bytes());
-    try t.expectEqualSlices(u8, "com.rbrian.media private" ++ library ++ key, replica.certMessage(s, library, key, true).bytes());
+    try t.expectEqualSlices(u8, "com.rbrian.cinematheque device" ++ library ++ key, replica.certMessage(s, library, key, false).bytes());
+    try t.expectEqualSlices(u8, "com.rbrian.cinematheque private" ++ library ++ key, replica.certMessage(s, library, key, true).bytes());
     // A person's seed, as it's derived.
     var person: [32]u8 = undefined;
-    std.crypto.hash.Blake3.hash("com.rbrian.media person" ++ key, &person, .{});
+    std.crypto.hash.Blake3.hash("com.rbrian.cinematheque person" ++ key, &person, .{});
     try t.expectEqualSlices(u8, &person, &replica.Identity.from(s, key).person);
-    try t.expectEqualStrings("com.rbrian.media pairing", s.suite.pairing);
+    try t.expectEqualStrings("com.rbrian.cinematheque pairing", s.suite.pairing);
     try t.expectEqualStrings("cinematheque batch", s.app.batch);
     try t.expectEqualStrings("cinematheque frames", s.app.frames);
     try t.expectEqualStrings("cinematheque removed", s.app.removed);
@@ -82,10 +88,11 @@ test "every string Ferry makes of Cinematheque's names" {
     try t.expectEqualStrings("cinematheque response", s.app.response);
     try t.expectEqualStrings("CINEMATHEQUE_DNSSD", try strings_.environment(arena, s, "DNSSD"));
     try t.expectEqualStrings("_cinematheque._tcp", s.app.service_type);
+    try t.expectEqualStrings("_cqpair._tcp", ferry_app.pair_type);
     try t.expectEqual(s.owned.len, @import("freight").content_type.owned.len);
-    // Its library's membership's, every app of the suite's alike.
+    // Its library's membership's.
     const m = try strings_.membership(arena, s);
-    try t.expectEqualStrings("com.rbrian.media batch", m.app.batch);
+    try t.expectEqualStrings("com.rbrian.cinematheque batch", m.app.batch);
     const device_key: [32]u8 = @splat(0xaa);
     try t.expectEqualStrings("cqdevice://" ++ @as([64]u8, @splat('a')) ++ "/x/", try @import("freight").url.deviceSource(arena, freight_app.device_scheme, device_key, "/x/"));
     const dir = try internals.store.defaultDataDir(arena, s, "/home/hal", "/home/hal/.data");

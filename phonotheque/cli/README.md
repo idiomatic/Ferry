@@ -1,6 +1,6 @@
 # Command-line app
 
-`phonotheque`, for macOS and Linux, on the [core](../core/README.md): a library's sources crawled, its books listed, and tracks read on their own, beside Ferry's and Freight's commands (people, devices, pairing, syncing, sources, downloads, and serving folders), shared with Cinematheque's command-line app. Its data directory is `--data DIR`, else `$PHONOTHEQUE_DATA`, else the platform's (`~/Library/Application Support/Phonotheque` on macOS), the Mac app's too.
+`phonotheque`, for macOS and Linux, on the [core](../core/README.md): a library's sources crawled, its books listed, and tracks read on their own, beside Ferry's and Freight's commands (people, devices, pairing, syncing, sources, downloads, and serving folders), shared with Cinematheque's command-line app, a device apart from it. Its data directory is `--data DIR`, else `$PHONOTHEQUE_DATA`, else the platform's (`~/Library/Application Support/Phonotheque` on macOS), the Mac app's too.
 
 ```
 zig build
@@ -29,7 +29,7 @@ Optional, as Cinematheque's: Ferry's and Freight's commands ([Ferry's](../../fer
 
 Run `serve` with systemd on Linux, and `refresh --jitter 600` hourly by a timer: each refresh waits up to 10 minutes, so devices don't refresh together, syncs every time, and crawls as often as the library says: once a day unless `library set --crawl` gives another interval, or `manually`, to look only when asked, sparing a NAS's disks. On macOS, a launch agent can't reach the local network ([Cinematheque's DEVELOPMENT.md](../../cinematheque/DEVELOPMENT.md)), so run them in Terminal. Releases carry the app for Linux (aarch64 and x86_64), needing SQLite and Avahi as [Cinematheque's](../../cinematheque/docs/guide.md#installing) does.
 
-On Linux, as the [guide's always-on device](../docs/guide.md#an-always-on-device) is set up, alike to [Cinematheque's](../../cinematheque/cli/README.md#in-the-background), whose user (`media`, the default data directory, not `--data`, so both apps are one device, paired once) it shares:
+On Linux, as the [guide's always-on device](../docs/guide.md#an-always-on-device) is set up, alike to [Cinematheque's](../../cinematheque/cli/README.md#in-the-background), whose user (`media`, the default data directory) it shares, a device of its own, paired apart:
 
 * **`/etc/systemd/system/phonotheque.service`:** `serve`, restarted 30 seconds after a failure; its port in its log (`journalctl -u phonotheque`). Drop `--media` to share no folder.
 
@@ -73,5 +73,5 @@ On Linux, as the [guide's always-on device](../docs/guide.md#an-always-on-device
   WantedBy=timers.target
   ```
 
-* **Starting them:** `useradd --system --create-home --home-dir /var/lib/media media` (if Cinematheque's hasn't), `sudo -u media -H phonotheque person pair` (unless paired for Cinematheque), entering its code on a device of yours; then `systemctl enable --now phonotheque.service phonotheque-refresh.timer`, and `sudo -u media -H phonotheque sync` prints a line per device it reached.
+* **Starting them:** `useradd --system --create-home --home-dir /var/lib/media media` (if Cinematheque's hasn't), `sudo -u media -H phonotheque person pair`, entering its code on a device of yours; then `systemctl enable --now phonotheque.service phonotheque-refresh.timer`, and `sudo -u media -H phonotheque sync` prints a line per device it reached.
 * **Checked:** by `systemd-analyze verify` (systemd 257, Debian 13), each passing; not yet run on a real host.

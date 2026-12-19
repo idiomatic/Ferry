@@ -9,9 +9,10 @@
 	</dict>
 	<key>NSBonjourServices</key>
 	<array>
-		<string>_ferry._tcp</string>
-		<string>_ferry-pair._tcp</string>
-		<!-- For the mock library (PHONOTHEQUE_DNSSD), in tests and screenshots: no apostrophes, as the preprocessor reads one as a character literal. -->
+		<!-- Its own devices, apart from other apps, and new ones offering to pair: the core's service and pairing types. -->
+		<string>_phonotheque._tcp</string>
+		<string>_pqpair._tcp</string>
+		<!-- For the mock library (PHONOTHEQUE_DNSSD and PHONOTHEQUE_DNSSD_PAIR), in tests and screenshots: no apostrophes, as the preprocessor reads one as a character literal. -->
 		<string>_pqmock._tcp</string>
 		<string>_pqmock-pair._tcp</string>
 	</array>

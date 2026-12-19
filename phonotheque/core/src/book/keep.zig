@@ -241,7 +241,7 @@ test "a book in this device's own folder on its own disks isn't planned; one on 
     const arena = arena_state.allocator();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();
@@ -296,7 +296,7 @@ test "a wanted book's transcript is downloaded with it" {
     const arena = arena_state.allocator();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();
@@ -338,7 +338,7 @@ test "a wanted book's size counts a track with no copy to fetch, as not here" {
     const arena = arena_state.allocator();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();
@@ -386,7 +386,7 @@ test "a wanted book's sizes by what's held here; a track held here alone, or by 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const root = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, "{s}/data", .{root}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, "{s}/data", .{root}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();

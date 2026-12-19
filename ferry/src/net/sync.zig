@@ -249,9 +249,6 @@ pub const Sharing = struct {
     membership: ?[:0]const u8 = null,
     membership_strings: ?*const Strings = null,
     service_type: []const u8 = "",
-    /// A library's membership's: the suite's common directory, where a push
-    /// it takes is dropped for the suite's other apps.
-    common_dir: ?[]const u8 = null,
 
     /// The ID of the replica it serves.
     pub fn id(sharing: *const Sharing) [16]u8 {
@@ -290,9 +287,7 @@ pub const Both = struct {
     /// Both, of the library at `place` in a store.
     pub fn ofIn(store: *const @import("../library/store.zig").Store, arena: std.mem.Allocator, place: []const u8) !Both {
         const Store = @import("../library/store.zig").Store;
-        var both = init(store.strings, store.membership_strings, try Store.membershipPathIn(arena, place), try Store.collectionPathIn(arena, place), try store.creatorIn(arena, place), store.identity);
-        both.membership.common_dir = store.common_dir;
-        return both;
+        return init(store.strings, store.membership_strings, try Store.membershipPathIn(arena, place), try Store.collectionPathIn(arena, place), try store.creatorIn(arena, place), store.identity);
     }
 };
 
@@ -379,15 +374,13 @@ pub fn answerPush(sharing: *const Sharing, opened: *Opened, io: Io, arena: std.m
     const src = &checked.held.src;
     src.now_ms = checked.now;
     // A member's device's, as `openFor` checked.
-    const stats = readGzipped(arena, src, frames, replica_.max_sync_bytes, null, .{ .request = request[request.len - 64 ..][0..64].*, .sender = checked.request.device }) catch |err| {
+    _ = readGzipped(arena, src, frames, replica_.max_sync_bytes, null, .{ .request = request[request.len - 64 ..][0..64].*, .sender = checked.request.device }) catch |err| {
         // This device's own failures are its own, not the frames'.
         switch (@as(anyerror, err)) {
             error.Canceled, error.OutOfMemory, error.Sqlite => return err,
             else => return s.refuse(arena, .malformed, ""),
         }
     };
-    // A membership's changes, for the suite's other apps.
-    if (stats.won > 0) @import("../replica/common_dir.zig").share(io, src, checked.now);
     try s.send(arena, .pushed, &.{});
 }
 
@@ -432,7 +425,6 @@ pub const Opened = struct {
         errdefer if (h.membership) |*m| m.close();
         h.src = try Replica.open(o.gpa, io, strings, sharing.path, sharing.creator, sharing.identity);
         h.src.role = sharing.role;
-        h.src.common_dir = sharing.common_dir;
         if (h.membership) |*m| {
             m.role = .library;
             h.src.collectionOf(m, sharing.service_type);

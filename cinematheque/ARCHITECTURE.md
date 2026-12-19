@@ -28,8 +28,8 @@ A cover is a byte range of a file in a source, its stamp what describing read it
 
 | Where | Answered by | For |
 |---|---|---|
-| Ferry's port ([session.zig](../ferry/src/net/session.zig)) | Every device serving, on `_ferry._tcp` | Syncs, libraries in common, the app's version |
-| `/pair` ([pair.zig](../ferry/src/net/pair.zig)) | A new device offering to pair, on `_ferry-pair._tcp` | Pairing by code |
+| Ferry's port ([session.zig](../ferry/src/net/session.zig)) | Every device serving, on `_cinematheque._tcp` | Syncs, libraries in common, the app's version |
+| `/pair` ([pair.zig](../ferry/src/net/pair.zig)) | A new device offering to pair, on `_cqpair._tcp` | Pairing by code |
 | Folders ([folders.zig](../freight/src/folders.zig)), on a port of their own | The Mac's folders (each at its name) and downloads (`/downloads/`); the command-line app's `--media` (`/media/`), beside its web client | Files, listings, `INDEX` |
 | `/api/` and the page ([web.zig](cli/src/web/web.zig)) | The command-line app's web client | Browsers |
 

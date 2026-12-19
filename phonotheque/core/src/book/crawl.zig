@@ -664,7 +664,7 @@ test "a server that couldn't be reached is noted failed, as the API names it, it
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const app = @import("../app/app.zig");
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();
@@ -812,7 +812,7 @@ test "a book refreshed reads its tracks again though their files look unchanged,
     const app = @import("../app/app.zig");
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();
@@ -885,7 +885,7 @@ test "a book no source holds can't be refreshed" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const app = @import("../app/app.zig");
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();
@@ -905,7 +905,7 @@ test "a book held by a device's downloads alone is unheld; by this device's own 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const app = @import("../app/app.zig");
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();
@@ -989,7 +989,7 @@ test "a book's cover: embedded, else a sidecar beside its tracks (cover before f
     const app = @import("../app/app.zig");
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();
@@ -1080,7 +1080,7 @@ test "the track that plays first describes its book, its cover too, whatever its
     const app = @import("../app/app.zig");
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();
@@ -1110,7 +1110,7 @@ test "a track whose read fails for now keeps its key or waits unfiled; only a da
     const app = @import("../app/app.zig");
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();
@@ -1185,7 +1185,7 @@ test "a refresh keeps a cover another source gave, or one in a track that failed
     const app = @import("../app/app.zig");
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, io, app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();

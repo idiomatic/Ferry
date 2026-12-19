@@ -40,12 +40,14 @@ nonisolated func reason(_ error: FerryError, name: String) -> String {
     case FERRY_ERROR_UNKNOWN_LIBRARY: "that device isn't in this library"
     case FERRY_ERROR_BUSY: "something else is using the library: try again in a moment"
     case FERRY_ERROR_STALE: "its clock and this one's are more than ten minutes apart"
-    case FERRY_ERROR_WRONG_CODE: "that isn't the code it shows"
+    case FERRY_ERROR_WRONG_CODE: "that isn't the code it shows, or it's another app's device, or one not yet updated"
+    case FERRY_ERROR_BAD_SIGNATURE: "that's another app's device, or one not yet updated"
     case FERRY_ERROR_CLOSED: "it stopped taking codes after too many wrong ones: show a new code on it"
     case FERRY_ERROR_BAD_ADDRESS: "that isn't a web address (http or https)"
     case FERRY_ERROR_SOURCE_EXISTS: "another source is already at that address"
     case FERRY_ERROR_NO_LIBRARY: "this device has no library yet"
     case FERRY_ERROR_NO_ONE_REACHED: "none of the library's other devices could be reached"
+    case FERRY_ERROR_NO_IDENTITY: "its data holds a library but not this device's identity, so it can't open it as this device"
     case FERRY_ERROR_NOT_A_MEMBER: "it doesn't know this device's person as a member yet"
     default: name
     }

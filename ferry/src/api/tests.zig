@@ -27,8 +27,11 @@ test "opening refuses an app ill formed" {
     const io = threaded.io();
     var bad = sample;
     bad.service_type = "_a--b._tcp";
-    try std.testing.expectError(error.ServiceType, Suite.open(std.testing.allocator, io, bad, null, null, null));
-    try std.testing.expectError(error.ServiceType, Suite.open(std.testing.allocator, io, sample, null, null, "_a--b._tcp"));
+    try std.testing.expectError(error.ServiceType, Suite.open(std.testing.allocator, io, bad, null, null));
+    try std.testing.expectError(error.ServiceType, Suite.open(std.testing.allocator, io, sample, null, .{ .service_type = "_a--b._tcp", .pair_type = "_a-pair._tcp" }));
+    // A pairing type too long for a service name, or the two alike.
+    try std.testing.expectError(error.ServiceType, Suite.open(std.testing.allocator, io, sample, null, .{ .service_type = "_a._tcp", .pair_type = "_a-pairing-types-x._tcp" }));
+    try std.testing.expectError(error.ServiceType, Suite.open(std.testing.allocator, io, sample, null, .{ .service_type = "_a._tcp", .pair_type = "_a._tcp" }));
 }
 
 test "a collection's data inline, private, and this device's own, through the API" {
@@ -42,7 +45,7 @@ test "a collection's data inline, private, and this device's own, through the AP
     const arena = arena_state.allocator();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
 
-    const suite = try Suite.open(std.testing.allocator, io, sample, dir, try std.fmt.allocPrint(arena, "{s}/shared", .{dir}), null);
+    const suite = try Suite.open(std.testing.allocator, io, sample, dir, null);
     defer suite.close();
     try std.testing.expectEqual(@as(usize, 0), (try suite.libraries(arena)).len);
     try std.testing.expectError(error.NoLibrary, Collection.open(suite, "00"));
@@ -178,10 +181,10 @@ test "a device pairs as another of a person's, and the person names, models, and
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const advertised = testkit.serviceType("ft");
-    const a = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/a", .{dir}), try std.fmt.allocPrint(arena, "{s}/a-shared", .{dir}), advertised);
+    const advertised = testkit.discovery("ft");
+    const a = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/a", .{dir}), advertised);
     defer a.close();
-    const b = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/b", .{dir}), try std.fmt.allocPrint(arena, "{s}/b-shared", .{dir}), advertised);
+    const b = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/b", .{dir}), advertised);
     defer b.close();
     const id = try a.createLibrary(arena, "");
     try std.testing.expectError(error.PersonExists, a.pairOffer(arena, "Perihelion", ""));
@@ -290,40 +293,6 @@ test "a device pairs as another of a person's, and the person names, models, and
     try std.testing.expect(!(try a.status(arena)).paired);
 }
 
-test "a suite's two apps on one device share a library's membership: a member added through one, removed through the other" {
-    const io = std.testing.io;
-    const gpa = std.testing.allocator;
-    var arena_state = std.heap.ArenaAllocator.init(gpa);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const shared = try std.fmt.allocPrint(arena, "{s}/shared", .{dir});
-    const a = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/a", .{dir}), shared, testkit.serviceType("ft"));
-    defer a.close();
-    const id = try a.createLibrary(arena, "");
-    // The other app: the same device by the suite's identity, and in the
-    // same library.
-    for ([_][]const u8{"library"}) |name| {
-        const bytes = try std.Io.Dir.cwd().readFileAlloc(io, try std.fmt.allocPrint(arena, "{s}/a/{s}", .{ dir, name }), arena, .limited(256));
-        try std.Io.Dir.cwd().createDirPath(io, try std.fmt.allocPrint(arena, "{s}/b", .{dir}));
-        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = try std.fmt.allocPrint(arena, "{s}/b/{s}", .{ dir, name }), .data = bytes });
-    }
-    var other = sample;
-    other.service_type = "_perihelion._tcp";
-    const art: [64]u8 = @splat('a');
-    try a.addMember(id, &art);
-    const b = try Suite.open(gpa, io, other, try std.fmt.allocPrint(arena, "{s}/b", .{dir}), shared, testkit.serviceType("ft"));
-    defer b.close();
-    try std.testing.expectEqualStrings((try a.status(arena)).device, (try b.status(arena)).device);
-    // Taken in as b opened.
-    try std.testing.expectEqual(@as(usize, 2), (try b.members(arena, id)).len);
-    try b.removeMember(id, &art);
-    try a.takeCommonMembership();
-    try std.testing.expectEqual(@as(usize, 1), (try a.members(arena, id)).len);
-}
-
 test "a device in two libraries: joined to another person's, then its own, each its own collection, both served" {
     const io = std.testing.io;
     const gpa = std.testing.allocator;
@@ -333,10 +302,10 @@ test "a device in two libraries: joined to another person's, then its own, each 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const advertised = testkit.serviceType("ft");
-    const hal = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/hal", .{dir}), try std.fmt.allocPrint(arena, "{s}/hal-shared", .{dir}), advertised);
+    const advertised = testkit.discovery("ft");
+    const hal = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/hal", .{dir}), advertised);
     defer hal.close();
-    const art = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/art", .{dir}), try std.fmt.allocPrint(arena, "{s}/art-shared", .{dir}), advertised);
+    const art = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/art", .{dir}), advertised);
     defer art.close();
 
     // Hal's library, which Art joins as a new member.
@@ -395,10 +364,10 @@ test "an invitation: a library listing this device's person, found by asking, jo
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const advertised = testkit.serviceType("ft");
-    const hal = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/hal", .{dir}), try std.fmt.allocPrint(arena, "{s}/hal-shared", .{dir}), advertised);
+    const advertised = testkit.discovery("ft");
+    const hal = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/hal", .{dir}), advertised);
     defer hal.close();
-    const art = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/art", .{dir}), try std.fmt.allocPrint(arena, "{s}/art-shared", .{dir}), advertised);
+    const art = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/art", .{dir}), advertised);
     defer art.close();
     const arts = try art.createLibrary(arena, "Art's");
     const hals = try hal.createLibrary(arena, "Hal's");
@@ -438,7 +407,7 @@ test "an invitation: a library listing this device's person, found by asking, jo
     const told = try libraries.ask(io, arena, try art.asker(), url, @intCast(std.Io.Timestamp.now(io, .real).toMilliseconds()), 10 * 1000);
     try std.testing.expectEqualStrings((try hal.status(arena)).device, &std.fmt.bytesToHex(told.device, .lower));
     try std.testing.expect(told.serves(c.replica.library) and told.serves(c.replica.certLibrary()));
-    const stranger = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/skynet", .{dir}), try std.fmt.allocPrint(arena, "{s}/skynet-shared", .{dir}), advertised);
+    const stranger = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/skynet", .{dir}), advertised);
     defer stranger.close();
     try std.testing.expectEqual(@as(usize, 0), (try libraries.ask(io, arena, try stranger.asker(), url, @intCast(std.Io.Timestamp.now(io, .real).toMilliseconds()), 10 * 1000)).libraries.len);
 
@@ -471,7 +440,7 @@ test "a browser pairs as this person's through a front-end: a code shown, taken 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const suite = try Suite.open(gpa, io, sample, dir, try std.fmt.allocPrint(arena, "{s}/shared", .{dir}), testkit.serviceType("ft"));
+    const suite = try Suite.open(gpa, io, sample, dir, testkit.discovery("ft"));
     defer suite.close();
     _ = try suite.createLibrary(arena, "");
     try std.testing.expectError(error.WrongCode, suite.pairBrowser("123456"));
@@ -524,41 +493,6 @@ test "a browser pairs as this person's through a front-end: a code shown, taken 
     try std.testing.expectEqual(WebVerdict.unpaired, (try suite.checkWeb(arena, .{ .method = .get, .host = "192.168.1.5:8080", .cookie = cookie, .from = there })).verdict);
 }
 
-test "a suite migrates a build's replica from before the split as it opens, its app's fields renamed" {
-    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
-    defer threaded.deinit();
-    const io = threaded.io();
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const shared = try std.fmt.allocPrint(arena, "{s}/shared", .{dir});
-
-    // A device of a build before the split: its library one replica.
-    {
-        const suite = try Suite.open(std.testing.allocator, io, sample, dir, shared, null);
-        defer suite.close();
-        const person = try suite.store.person();
-        try suite.store.setCreator(arena, person);
-        var old = try @import("../replica/replica.zig").Replica.open(std.testing.allocator, io, &suite.strings, try suite.store.replicaPath(arena), person, suite.store.identity);
-        defer old.close();
-        try old.write(1000, "s/1", "watched", "1");
-    }
-    var renamed = sample;
-    renamed.renamed_fields = &.{.{ "watched", "finished" }};
-    const suite = try Suite.open(std.testing.allocator, io, renamed, dir, shared, null);
-    defer suite.close();
-    const libraries = try suite.libraries(arena);
-    try std.testing.expectEqual(@as(usize, 1), libraries.len);
-    const c = try Collection.open(suite, libraries[0].id);
-    defer c.close();
-    const fields = try c.getFields(arena, "s/1");
-    try std.testing.expectEqual(@as(usize, 1), fields.len);
-    try std.testing.expectEqualStrings("finished", fields[0].name);
-}
-
 test "devices serving keep a session open, each one's changes reaching the other as they're made" {
     const io = std.testing.io;
     const gpa = std.testing.allocator;
@@ -568,10 +502,10 @@ test "devices serving keep a session open, each one's changes reaching the other
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const advertised = testkit.serviceType("fl");
-    const hal = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/hal", .{dir}), try std.fmt.allocPrint(arena, "{s}/hal-shared", .{dir}), advertised);
+    const advertised = testkit.discovery("fl");
+    const hal = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/hal", .{dir}), advertised);
     defer hal.close();
-    const art = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/art", .{dir}), try std.fmt.allocPrint(arena, "{s}/art-shared", .{dir}), advertised);
+    const art = try Suite.open(gpa, io, sample, try std.fmt.allocPrint(arena, "{s}/art", .{dir}), advertised);
     defer art.close();
     _ = try art.createLibrary(arena, "Art's");
     const hals = try hal.createLibrary(arena, "Hal's");
@@ -671,7 +605,7 @@ test "writes beyond a batch's worth go as several, and a scan in one page finds 
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const suite = try Suite.open(std.testing.allocator, io, sample, dir, try std.fmt.allocPrint(arena, "{s}/shared", .{dir}), null);
+    const suite = try Suite.open(std.testing.allocator, io, sample, dir, null);
     defer suite.close();
     const c = try Collection.open(suite, try suite.createLibrary(arena, ""));
     defer c.close();

@@ -231,13 +231,6 @@ pub const Replica = struct {
     /// Whether `membership` is this replica's own, allocated by `gpa`, so
     /// `close` closes and frees it too, and the replica may be moved.
     owns_membership: bool = false,
-    /// A library's membership's: the suite's common directory (borrowed),
-    /// where the suite's other apps on this device drop it too (see
-    /// common_dir.zig): its own writes are made holding its directory's lock, the
-    /// others' taken in first, and its own dropped after.
-    common_dir: ?[]const u8 = null,
-    /// Set while it holds that lock, so a write within takes it once.
-    in_common: bool = false,
     /// The wall-clock time operations are received at, in milliseconds,
     /// set by syncing: an operation dated more than a day past it is
     /// refused, else it could hold its field for good, and push every
@@ -796,8 +789,6 @@ pub const Replica = struct {
     /// own removal would be past the cut.)
     pub fn removeSelf(replica: *Replica, wall_ms: u64) anyerror!void {
         if (replica.membership) |l| try l.removeSelf(wall_ms);
-        // Shared with the suite's other apps, as `writeOp`.
-        if (replica.common_dir) |root| if (!replica.in_common and !replica.batching) return replica.inCommon(root, wall_ms, removeSelf, .{ replica, wall_ms });
         if (try replica.revoked(replica.device()) != null) return;
         try replica.begin();
         errdefer replica.rollback();
@@ -1120,8 +1111,6 @@ pub const Replica = struct {
     /// set). Removal is for good: an element removed can't be added again
     /// (a person removed comes back as someone new).
     pub fn setMember(replica: *Replica, wall_ms: u64, key: []const u8, element: []const u8, present: bool) anyerror!void {
-        // Its length as it stands, with the suite's other apps' writes.
-        if (replica.common_dir) |root| if (!replica.in_common and !replica.batching) return replica.inCommon(root, wall_ms, setMember, .{ replica, wall_ms, key, element, present });
         const length = try replica.causalLength(key, element);
         if ((length % 2 == 1) == present) return;
         if (present and length > 0) return error.RemovedForGood;
@@ -1159,24 +1148,6 @@ pub const Replica = struct {
         return if (std.mem.eql(u8, key, keys.members) and std.mem.eql(u8, element, &std.fmt.bytesToHex(replica.genesis, .lower))) 1 else 0;
     }
 
-    /// Calls `f` (which reads what it writes over, and writes), holding the
-    /// common directory's lock, the others' membership taken in first, this
-    /// one's dropped after (see common_dir.zig).
-    fn inCommon(replica: *Replica, root: []const u8, wall_ms: u64, comptime f: anytype, args: anytype) anyerror!void {
-        const common_dir_ = @import("common_dir.zig");
-        var arena_state = std.heap.ArenaAllocator.init(replica.gpa);
-        defer arena_state.deinit();
-        const arena = arena_state.allocator();
-        const dir = try common_dir_.directory(arena, root, replica.library);
-        const held = try common_dir_.lock(replica.io, arena, dir);
-        defer held.close(replica.io);
-        replica.in_common = true;
-        defer replica.in_common = false;
-        _ = try common_dir_.take(replica.io, arena, replica, dir, wall_ms);
-        try @call(.auto, f, args);
-        _ = try common_dir_.drop(replica.io, arena, replica, dir, wall_ms);
-    }
-
     /// The library replica that holds `key`, if this is a collection and
     /// `key` the library's (all of membership but its own cutoffs).
     fn librarys(replica: *Replica, key: []const u8) ?*Replica {
@@ -1187,8 +1158,6 @@ pub const Replica = struct {
     pub fn writeOp(replica: *Replica, kind: op_.Kind, wall_ms: u64, key: []const u8, field: []const u8, value: []const u8) !void {
         // A collection's writes of its library's keys are its library's.
         if (replica.librarys(key)) |l| return l.writeOp(kind, wall_ms, key, field, value);
-        // Shared with the suite's other apps: written holding the lock.
-        if (replica.common_dir) |root| if (!replica.in_common and !replica.batching) return replica.inCommon(root, wall_ms, writeOp, .{ replica, kind, wall_ms, key, field, value });
         // What its encoding can carry, and other devices take: else the
         // write, signed into the stream, would stop them taking any more.
         if (key.len > std.math.maxInt(u16) or field.len > std.math.maxInt(u16) or value.len > max_value_len) return error.TooLong;

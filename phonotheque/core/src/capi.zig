@@ -79,9 +79,7 @@ fn open(data_dir: ?[]const u8) !*Library {
     errdefer gpa.destroy(lib);
     lib.* = .{ .threaded = .init(gpa, .{}), .suite = undefined };
     errdefer lib.threaded.deinit();
-    var arena: std.heap.ArenaAllocator = .init(gpa);
-    defer arena.deinit();
-    lib.suite = try ferry.api.Suite.open(gpa, lib.io(), try app.ferryApp(arena.allocator()), data_dir, null, null);
+    lib.suite = try app.openSuite(gpa, lib.io(), data_dir);
     errdefer lib.suite.close();
     try openCollection(lib);
     return lib;

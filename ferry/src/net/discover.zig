@@ -5,60 +5,59 @@ const std = @import("std");
 const Io = std.Io;
 const strings_ = @import("../app/strings.zig");
 
-/// The service type devices advertise and look for: the channel every app
-/// shares (`service.channel`), unless the app's environment's `DNSSD` gives
-/// another (as a mock library's), so devices on a mock library (tests,
-/// screenshots) and a person's own never see each other, or each other's
-/// offers to pair.
-pub fn serviceType(arena: std.mem.Allocator, strings: *const strings_.Strings) ![:0]const u8 {
-    const own: [:0]const u8 = @import("../app/service.zig").channel;
-    const given = std.c.getenv(try strings_.environment(arena, strings, "DNSSD")) orelse return own;
-    return if (wellFormed(std.mem.span(given))) std.mem.span(given) else own;
+/// The service types a device advertises and browses for: devices syncing
+/// (`service`), and a new device's offer to pair (`pair`), each looked for
+/// apart.
+pub const Types = struct {
+    service: [:0]const u8,
+    pair: [:0]const u8,
+};
+
+/// What `Types` an app's suite takes: `given` (a test's), else its
+/// environment's (`<prefix>DNSSD` and `<prefix>DNSSD_PAIR`, a mock
+/// library's, so devices on it and a person's own never see each other or
+/// each other's offers), else the app's own (`strings`' service type,
+/// `pair`); each pair `ServiceType` unless both are well formed (`service.valid`)
+/// and differ, and the environment's unless both are given.
+pub fn typesOf(arena: std.mem.Allocator, strings: *const strings_.Strings, pair: []const u8, given: ?Given) !Types {
+    const env_service = std.c.getenv(try strings_.environment(arena, strings, "DNSSD"));
+    const env_pair = std.c.getenv(try strings_.environment(arena, strings, "DNSSD_PAIR"));
+    return chosen(arena, given, if (env_service) |e| std.mem.span(e) else null, if (env_pair) |e| std.mem.span(e) else null, .{ .service = strings.app.service_type, .pair = pair });
 }
 
-/// A device's job's service type beside the one devices sync on (`base`,
-/// as `_ferry._tcp`): a new device's offer to pair (`pair_role`,
-/// `_ferry-pair._tcp`), a device's folders (`files_role`,
-/// `_ferry-files._tcp`), so each is looked for apart. A mock library's
-/// splits alike (`_cinemock-pair._tcp`).
-pub fn roleType(arena: std.mem.Allocator, base: []const u8, role: []const u8) ![:0]const u8 {
-    const suffix = "._tcp";
-    if (!std.mem.endsWith(u8, base, suffix)) return error.ServiceType;
-    const t = try std.fmt.allocPrintSentinel(arena, "{s}-{s}{s}", .{ base[0 .. base.len - suffix.len], role, suffix }, 0);
-    if (!wellFormed(t)) return error.ServiceType;
-    return t;
+/// Service types as given, not yet checked.
+pub const Given = struct { service: []const u8, pair: []const u8 };
+
+fn chosen(arena: std.mem.Allocator, given: ?Given, env_service: ?[]const u8, env_pair: ?[]const u8, own: Given) !Types {
+    const t: Given = if (given) |g| g else if (env_service != null or env_pair != null) .{
+        .service = env_service orelse return error.ServiceType,
+        .pair = env_pair orelse return error.ServiceType,
+    } else own;
+    const service = @import("../app/service.zig");
+    if (!service.valid(t.service) or !service.valid(t.pair) or std.mem.eql(u8, t.service, t.pair)) return error.ServiceType;
+    return .{ .service = try arena.dupeSentinel(u8, t.service, 0), .pair = try arena.dupeSentinel(u8, t.pair, 0) };
 }
 
-pub const pair_role = "pair";
-pub const files_role = "files";
-
-test "a job's service type beside the one devices sync on" {
+test "the service types a suite takes: given, else its environment's, else the app's, each well formed" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    try std.testing.expectEqualStrings("_ferry-pair._tcp", try roleType(a, "_ferry._tcp", pair_role));
-    try std.testing.expectEqualStrings("_hal9000-files._tcp", try roleType(a, "_hal9000._tcp", files_role));
-    try std.testing.expectError(error.ServiceType, roleType(a, "_perihelion-orbiter._tcp", files_role));
-}
-
-/// Whether `t` is a TCP service type DNS-SD takes: `_` and a name of 1 to
-/// 15 lowercase letters, digits, and hyphens, then `._tcp`.
-fn wellFormed(t: []const u8) bool {
-    const suffix = "._tcp";
-    if (t.len < 1 + 1 + suffix.len or t[0] != '_' or !std.mem.endsWith(u8, t, suffix)) return false;
-    const name = t[1 .. t.len - suffix.len];
-    if (name.len > 15) return false;
-    for (name) |ch| if (!(std.ascii.isLower(ch) or std.ascii.isDigit(ch) or ch == '-')) return false;
-    return true;
-}
-
-test "a service type given is taken only if well formed" {
-    try std.testing.expect(wellFormed("_cinemock._tcp"));
-    try std.testing.expect(wellFormed("_hal._tcp"));
-    try std.testing.expect(!wellFormed("_hal-mock-library._tcp"));
-    try std.testing.expect(!wellFormed("cinemock._tcp"));
-    try std.testing.expect(!wellFormed("_cinemock._udp"));
-    try std.testing.expect(!wellFormed("_Cinemock._tcp"));
+    const own: Given = .{ .service = "_hal._tcp", .pair = "_halpair._tcp" };
+    const mock: Given = .{ .service = "_halmock._tcp", .pair = "_halmock-pair._tcp" };
+    var t = try chosen(a, null, null, null, own);
+    try std.testing.expectEqualStrings("_hal._tcp", t.service);
+    try std.testing.expectEqualStrings("_halpair._tcp", t.pair);
+    t = try chosen(a, null, "_halmock._tcp", "_halmock-pair._tcp", own);
+    try std.testing.expectEqualStrings("_halmock-pair._tcp", t.pair);
+    t = try chosen(a, mock, "_other._tcp", "_other-pair._tcp", own);
+    try std.testing.expectEqualStrings("_halmock._tcp", t.service);
+    // One alone, ill formed, too long, or the two alike: refused.
+    try std.testing.expectError(error.ServiceType, chosen(a, null, "_halmock._tcp", null, own));
+    try std.testing.expectError(error.ServiceType, chosen(a, null, null, "_halmock-pair._tcp", own));
+    try std.testing.expectError(error.ServiceType, chosen(a, null, "_halmock._tcp", "_Halpair._tcp", own));
+    try std.testing.expectError(error.ServiceType, chosen(a, null, "_hal-mock-library._tcp", "_halpair._tcp", own));
+    try std.testing.expectError(error.ServiceType, chosen(a, .{ .service = "_hal._tcp", .pair = "_hal._tcp" }, null, null, own));
+    try std.testing.expectError(error.ServiceType, chosen(a, null, null, null, .{ .service = "_hal._tcp", .pair = "_hal-pair._udp" }));
 }
 
 const c = struct {
@@ -480,9 +479,9 @@ test "known devices are resolved first, however many others came before" {
     // A host advertising by the hundred, then the library's own device.
     for (0..max_found + 10) |i| {
         const name = try std.fmt.allocPrintSentinel(arena, "skynet-{d}", .{i}, 0);
-        onBrowse(null, c.flags_add, 1, 0, name, "_ferry._tcp.", "local.", &state);
+        onBrowse(null, c.flags_add, 1, 0, name, "_sample._tcp.", "local.", &state);
     }
-    onBrowse(null, c.flags_add, 1, 0, "hal-6c30b441", "_ferry._tcp.", "local.", &state);
+    onBrowse(null, c.flags_add, 1, 0, "hal-6c30b441", "_sample._tcp.", "local.", &state);
     try std.testing.expectEqual(max_found + 1, state.found.items.len);
     const ordered = try knownFirst(arena, state.found.items);
     try std.testing.expectEqualStrings("hal-6c30b441", ordered[0].name);

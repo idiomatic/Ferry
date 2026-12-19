@@ -718,6 +718,8 @@ final class Library {
         case FERRY_ERROR_UNREACHABLE: "it couldn't be reached: nothing answered there in time, or no device by that name was found"
         case FERRY_ERROR_PROTOCOL: "what answered there speaks another protocol: if it's a device, update whichever is older; else that address isn't a device's"
         case FERRY_ERROR_UNKNOWN_LIBRARY: "that device isn't in this library"
+        case FERRY_ERROR_BAD_SIGNATURE: "that's another app's device, or one not yet updated"
+        case FERRY_ERROR_WRONG_CODE: "that isn't the code it shows, or it's another app's device, or one not yet updated"
         case FERRY_ERROR_BUSY: "something else is using the library: try again in a moment"
         case FERRY_ERROR_STALE: "its clock and this one's are more than ten minutes apart"
         case FERRY_ERROR_WRONG_RECIPIENT: "another device answered at its address"
@@ -730,6 +732,7 @@ final class Library {
         case FERRY_ERROR_NOT_A_MEMBER: "that device isn't part of this library"
         case FERRY_ERROR_NO_LIBRARY: "this device has no library yet"
         case FERRY_ERROR_NO_ONE_REACHED: "none of the library's other devices could be reached"
+        case FERRY_ERROR_NO_IDENTITY: "its data holds a library but not this device's identity, so it can't open it as this device"
         // FerryError is a C enum, so Swift can't see this switch is whole;
         // the rest (Other's, the system's) read as their names.
         default: words(failure.name)

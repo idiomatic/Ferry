@@ -10,6 +10,7 @@ pub const sample: content_type.ContentType = .{ .name = "sample", .prefixes = &.
 pub const app: App = .{
     .suite = .{ .name = "org.example.sample" },
     .service_type = "_sample._tcp",
+    .pair_type = "_sample-pair._tcp",
     .strings = .{
         .instance_prefix = "sample-",
         .environment_prefix = "SAMPLE_",

@@ -118,6 +118,7 @@ pub const Code = enum(c_int) {
     protocol,
     unknown_library,
     read_only,
+    no_identity,
     suite,
     service_type,
     strings,

@@ -34,7 +34,7 @@ A library is your collection of audiobooks, the people who share it, and their d
 * **Where the books live:** wherever they already are. A NAS that serves files over the web, or a Mac sharing its folders while Phonotheque runs, is all it takes. Phonotheque only reads them, and never changes or copies them unless you download one.
 * **Creating it:** on the first device, choose Create a Library. Do this once; every other device joins it.
 * **Joining it:** on each other device, choose Join a Library. It shows a 6-digit code; enter it on a device already in the library, as [Sharing with Others](#sharing-with-others) says, choosing whether the new device is yours or someone new's.
-* **Cinematheque too:** a device in a library is in it for [Cinematheque](../../cinematheque/README.md), the video app, as well; the two share people and devices, not their collections.
+* **Cinematheque apart:** [Cinematheque](../../cinematheque/README.md), the video app, is a device of its own on every computer, phone, and Apple TV: it joins a library on its own, you name yourself in each app, and each finds only its own app's devices; joining or naming in one doesn't carry to the other.
 
 What syncs and what doesn't:
 
@@ -186,7 +186,7 @@ One of your devices that stays on, with Phonotheque running, so the others catch
 
 * **For you:** everything your devices share: the books, their chapters, sources, people, and devices, and your places, finished marks, and lists.
 * **For other people in your library:** the books, people, and devices, and lists they've shared, but not their places, finished marks, or own lists. Those go only to their own devices, so yours never holds them. Each person who wants theirs carried needs an always-on device of their own: a Mac of theirs left on, or the command-line app joined as theirs.
-* **Each app's own:** Phonotheque's books are apart from [Cinematheque](../../cinematheque/README.md)'s catalog, so an always-on computer runs each app's `serve`. It joins once for both.
+* **Each app's own:** Phonotheque's books are apart from [Cinematheque](../../cinematheque/README.md)'s catalog, so an always-on computer runs each app's `serve`, and each joins on its own.
 
 ## Keyboard Shortcuts
 

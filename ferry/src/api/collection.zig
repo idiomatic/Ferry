@@ -30,7 +30,6 @@ const wrap = common.wrap;
 const lists_ = common.lists_;
 const sync_ = common.sync_;
 const keys_ = common.keys_;
-const common_dir_ = common.common_dir_;
 const progress_field = common.progress_field;
 const isProgress = common.isProgress;
 const changesOf = common.changesOf;
@@ -441,8 +440,6 @@ pub const Collection = struct {
     /// removed.
     fn syncAll(self: *Collection, arena: std.mem.Allocator, own: *Connection, devices: sync_.Devices) Error![]const Synced {
         const each = sync_.exchangeEach(self.suite.io, arena, &own.replica, devices.urls, .{ .count = &self.count }) catch |e| return wrap(e);
-        // What the sync brought of its membership, for the suite's other apps.
-        common_dir_.share(self.suite.io, &own.membership, self.now());
         const out = try arena.alloc(Synced, each.len);
         // Each device by its name in the library, for the key that
         // answered, not as anyone at its address may have advertised it;

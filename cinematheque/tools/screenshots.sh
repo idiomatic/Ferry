@@ -11,7 +11,7 @@ set -eu
 
 # The mock library's devices announce and look for their own service type,
 # never seeing a person's own devices nor theirs them (see discover.zig).
-export CINEMATHEQUE_DNSSD=_cinemock._tcp
+export CINEMATHEQUE_DNSSD=_cinemock._tcp CINEMATHEQUE_DNSSD_PAIR=_cinemock-pair._tcp
 here=${0:A:h}
 root=${here:h}
 out=$root/docs/screenshots
@@ -153,7 +153,7 @@ screen() {
     shift 3
     xcrun simctl terminate $id $bundle 2> /dev/null || true
     rm -rf $tmp/run && cp -R $tmp/data $tmp/run
-    env SIMCTL_CHILD_CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD SIMCTL_CHILD_CINEMATHEQUE_DATA=$tmp/run SIMCTL_CHILD_CINEMATHEQUE_APPEARANCE=$a ${@/#/SIMCTL_CHILD_} xcrun simctl launch $id $bundle > /dev/null
+    env SIMCTL_CHILD_CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD SIMCTL_CHILD_CINEMATHEQUE_DNSSD_PAIR=$CINEMATHEQUE_DNSSD_PAIR SIMCTL_CHILD_CINEMATHEQUE_DATA=$tmp/run SIMCTL_CHILD_CINEMATHEQUE_APPEARANCE=$a ${@/#/SIMCTL_CHILD_} xcrun simctl launch $id $bundle > /dev/null
     [[ -z $link ]] || xcrun simctl openurl $id $link
     settle "simshot $id" $shot
     xcrun simctl terminate $id $bundle
@@ -223,7 +223,7 @@ mac_vm() {
         vm_put $tmp/app.zip $box/app.zip $sum
         guest "$quitting; rm -rf /Applications/Cinematheque.app; ditto -x -k $box/app.zip /Applications"
     fi
-    serving="(CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD nohup /tmp/cinematheque --data $box/serve serve --port $port --media $box/media > $box/serve.log 2>&1 &)"
+    serving="(CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD CINEMATHEQUE_DNSSD_PAIR=$CINEMATHEQUE_DNSSD_PAIR nohup /tmp/cinematheque --data $box/serve serve --port $port --media $box/media > $box/serve.log 2>&1 &)"
     local stopping="pkill -f '^/tmp/cinematheque .* serve '; for i in {1..50}; do pgrep -f '^/tmp/cinematheque .* serve ' > /dev/null || break; sleep 0.1; done"
     local cli= up=
     if vm_put $cq /tmp/cinematheque; then cli=1; fi
@@ -253,7 +253,7 @@ launch() {
     shift
     guest "$quitting; D=~/Library/Application\ Support/Cinematheque; rm -rf \$D ~/Movies/Cinematheque; mkdir -p \${D:h}; cp -R $box/$data \$D
         defaults delete $bundle 2> /dev/null; rm -rf ~/Library/Saved\ Application\ State/$bundle.savedState
-        open --env CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD --env CINEMATHEQUE_DOWNLOAD_FLOOR=1000000000 ${(j: :)${(q)@}} -a /Applications/Cinematheque.app"
+        open --env CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD --env CINEMATHEQUE_DNSSD_PAIR=$CINEMATHEQUE_DNSSD_PAIR --env CINEMATHEQUE_DOWNLOAD_FLOOR=1000000000 ${(j: :)${(q)@}} -a /Applications/Cinematheque.app"
 }
 # Its window placed: dragged by its toolbar over the grid, 400 points in
 # (past the sidebar and the shelf's title, and short of the inspector's
@@ -317,7 +317,7 @@ if (( ${which[(Ie)settings]} )); then
         glance $tmp/panes/people.png 24
         # Devices once perihelion's listed: still only once its row
         # replaces the spinner.
-        offer /tmp/cinematheque CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD
+        offer /tmp/cinematheque "CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD CINEMATHEQUE_DNSSD_PAIR=$CINEMATHEQUE_DNSSD_PAIR"
         tab $tabs[devices] 57
         take $tmp/panes/devices.png 24
         tab $tabs[downloads] 57
@@ -371,7 +371,7 @@ if (( ${which[(Ie)video]} )); then
     # The Apple TV, on Home, and the port it serves on, for the Mac.
     simulator "Mockup Apple TV 4K" tvOS appletvsimulator
     xcrun simctl terminate $id $bundle 2> /dev/null || true
-    tv=$(SIMCTL_CHILD_CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD SIMCTL_CHILD_CINEMATHEQUE_DATA=$tmp/vb SIMCTL_CHILD_CINEMATHEQUE_APPEARANCE=dark xcrun simctl launch $id $bundle | awk '{print $NF}')
+    tv=$(SIMCTL_CHILD_CINEMATHEQUE_DNSSD=$CINEMATHEQUE_DNSSD SIMCTL_CHILD_CINEMATHEQUE_DNSSD_PAIR=$CINEMATHEQUE_DNSSD_PAIR SIMCTL_CHILD_CINEMATHEQUE_DATA=$tmp/vb SIMCTL_CHILD_CINEMATHEQUE_APPEARANCE=dark xcrun simctl launch $id $bundle | awk '{print $NF}')
     tv_port=
     for i in {1..100}; do
         tv_port=$(lsof -nP -a -p $tv -iTCP -sTCP:LISTEN -Fn 2> /dev/null | awk -F: '/^n/ {print $NF; exit}')

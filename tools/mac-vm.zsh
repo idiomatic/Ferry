@@ -125,8 +125,8 @@ nas() {
 # A new device offering to pair, named perihelion (an offer is named by
 # its computer's host name, the guest's for the moment it starts), on
 # the mock library's service, never paired: `offer CLI DNSSD`, CLI the
-# app's command-line app in the guest, DNSSD its `NAME=VALUE`; `offer_stop
-# CLI` ends it.
+# app's command-line app in the guest, DNSSD its service types'
+# `NAME=VALUE`s (`DNSSD` and `DNSSD_PAIR`); `offer_stop CLI` ends it.
 offer() {
     offer_stop $1
     guest "rm -rf $box/offer; sudo -n scutil --set HostName perihelion

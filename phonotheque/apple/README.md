@@ -38,7 +38,7 @@ xcodebuild -project Phonotheque.xcodeproj -scheme Phonotheque -destination 'plat
 xcodebuild -project Phonotheque.xcodeproj -scheme Phonotheque -destination 'generic/platform=iOS Simulator' build
 ```
 
-The Mac app reads the library in `~/Library/Application Support/Phonotheque` (or the scheme's `PHONOTHEQUE_DATA`, off by default), its downloads in `~/Music/Phonotheque/Downloads` unless chosen. An iPhone keeps its own in the app's Application Support, and joins a library at setup: Join a Library shows a code, which the Mac's Settings › Devices takes (the Mac app running, as it serves the library while it does). A simulator can be given a copy of the Mac's instead (`SIMCTL_CHILD_PHONOTHEQUE_DATA` as it launches). Reaching the library's sources and devices takes Local Network access (Info.plist declaring Ferry's Bonjour types, `_ferry._tcp` and `_ferry-pair._tcp`).
+The Mac app reads the library in `~/Library/Application Support/Phonotheque` (or the scheme's `PHONOTHEQUE_DATA`, off by default), its downloads in `~/Music/Phonotheque/Downloads` unless chosen. An iPhone keeps its own in the app's Application Support, and joins a library at setup: Join a Library shows a code, which the Mac's Settings › Devices takes (the Mac app running, as it serves the library while it does). A simulator can be given a copy of the Mac's instead (`SIMCTL_CHILD_PHONOTHEQUE_DATA` as it launches). Reaching the library's sources and devices takes Local Network access (Info.plist declaring its Bonjour types, `_phonotheque._tcp` and `_pqpair._tcp`).
 
 ## Structure and shelves
 

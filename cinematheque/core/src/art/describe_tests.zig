@@ -477,10 +477,10 @@ test "a field cleared by describing again is cleared on the device that syncs wi
     defer tmp.cleanup();
     const dir = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
     const app = try @import("../app/app.zig").ferryApp(arena);
-    const advertised = @import("ferry").testkit.serviceType("cq");
-    const a = try api.Suite.open(gpa, io, app, try std.fmt.allocPrint(arena, "{s}/a", .{dir}), try std.fmt.allocPrint(arena, "{s}/a-shared", .{dir}), advertised);
+    const advertised = @import("ferry").testkit.discovery("cq");
+    const a = try api.Suite.open(gpa, io, app, try std.fmt.allocPrint(arena, "{s}/a", .{dir}), advertised);
     defer a.close();
-    const b = try api.Suite.open(gpa, io, app, try std.fmt.allocPrint(arena, "{s}/b", .{dir}), try std.fmt.allocPrint(arena, "{s}/b-shared", .{dir}), advertised);
+    const b = try api.Suite.open(gpa, io, app, try std.fmt.allocPrint(arena, "{s}/b", .{dir}), advertised);
     defer b.close();
     const id = try a.createLibrary(arena, "");
     const code = (try b.pairOffer(arena, "Hal", "iPhone14,4")).offering;

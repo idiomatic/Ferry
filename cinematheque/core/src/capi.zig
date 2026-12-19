@@ -186,8 +186,7 @@ pub fn open(data_dir: ?[*:0]const u8) !*Library {
     errdefer lib.threaded.deinit();
     errdefer lib.arena_state.deinit();
     // Its data directory, else as its environment names one
-    // (`CINEMATHEQUE_DATA`), else the platform's, as Ferry's suite finds it;
-    // a replica of a build before the split migrated as it opens.
+    // (`CINEMATHEQUE_DATA`), else the platform's, as Ferry's suite finds it.
     if (data_dir) |d| lib.dir = try lib.arena_state.allocator().dupe(u8, std.mem.span(d));
     try openFerry(lib);
     errdefer closeFerry(lib);
@@ -198,11 +197,9 @@ pub fn open(data_dir: ?[*:0]const u8) !*Library {
 /// Opens the suite through Ferry's API, on the data directory, its store
 /// this library's: one identity, read once.
 pub fn openFerry(lib: *Library) !void {
-    // On the service type devices look for, which a mock library's
-    // environment changes, as Ferry's suite finds it.
-    var arena: std.heap.ArenaAllocator = .init(gpa);
-    defer arena.deinit();
-    const suite = try ferry_api.Suite.open(gpa, lib.io(), try app.ferryApp(arena.allocator()), lib.dir, null, null);
+    // On the service types devices look for, which a mock library's
+    // environment changes, as Ferry's suite finds them.
+    const suite = try app.openSuite(gpa, lib.io(), lib.dir);
     lib.suite = suite;
 }
 

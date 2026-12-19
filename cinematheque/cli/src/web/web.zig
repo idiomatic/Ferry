@@ -452,9 +452,7 @@ pub const Ferry = struct {
 /// it), on the service type devices look for, which a mock library's
 /// environment changes, as Ferry's suite finds it.
 pub fn openSuite(io: Io, gpa: std.mem.Allocator, data_dir: ?[]const u8) !*core.ferry_api.Suite {
-    var arena: std.heap.ArenaAllocator = .init(gpa);
-    defer arena.deinit();
-    return core.ferry_api.Suite.open(gpa, io, try core.app.ferryApp(arena.allocator()), data_dir, null, null);
+    return core.app.openSuite(gpa, io, data_dir);
 }
 
 /// A person's or device's ID, given in hex, else `error.BadKey`.

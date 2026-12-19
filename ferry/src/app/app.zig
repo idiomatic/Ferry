@@ -26,8 +26,9 @@ pub const SuiteSeparators = struct {
 };
 
 pub const Suite = struct {
-    /// In reverse DNS, its embedder's, never another's: its Keychain access
-    /// group, identity directory, and app group (`group.<name>`).
+    /// In reverse DNS, its embedder's, never another's, an app's own: in
+    /// every separator, so its identities, certificates, and membership are
+    /// apart from every other suite's.
     name: []const u8,
 
     /// Its separators: its name and each role, built in `buffers`.
@@ -67,21 +68,22 @@ pub const AppStrings = struct {
 };
 
 pub const App = struct {
-    /// The suite whose identity and libraries it shares.
+    /// Its suite, its own.
     suite: Suite,
     /// Its DNS-SD service type as released, which its collections' IDs
-    /// derive from; for now, devices advertise and browse for `_ferry._tcp`
-    /// alone (`service.channel`).
+    /// derive from, and its devices advertise and browse for, so each app
+    /// finds only its own.
     service_type: []const u8,
+    /// The DNS-SD service type a new device of its offers to pair on, apart
+    /// from `service_type`, so offers are looked for apart; given, never
+    /// derived, as a service name is 15 characters at most.
+    pair_type: []const u8,
     strings: AppStrings,
     /// Its content types; several only for an app gathering them.
     types: []const content_type.ContentType,
     /// The name of the list every person has first, until they rename it,
     /// as the app calls it ("Watchlist"): Ferry names no content.
     first_list: []const u8,
-    /// Its fields renamed with the split (`{ old, new }`), which migrating a
-    /// build's replica from before it renames.
-    renamed_fields: []const [2][]const u8 = &.{},
     /// What a session's version answers: its build, as `ferry.build.answer`
     /// makes it (its bytes unread); empty for none.
     build: []const u8 = "",
@@ -97,13 +99,13 @@ pub const App = struct {
     }
 
     /// Refuses an app Ferry can't serve: a suite not in reverse DNS; a
-    /// service type RFC 6335 refuses; names ill formed, or separators empty,
+    /// service type or pairing type RFC 6335 refuses, or the two alike; names ill formed, or separators empty,
     /// over 64 bytes, or one beginning another (so none can pass for
     /// another); or content types' prefixes ill formed or meeting Ferry's
     /// or each other's. Opening checks it first.
     pub fn check(self: App) Invalid!void {
         if (!suite_name.valid(self.suite.name) or self.suite.name.len > strings_.max_suite_len) return error.Suite;
-        if (!service.valid(self.service_type) or std.mem.eql(u8, self.service_type, service.channel)) return error.ServiceType;
+        if (!service.valid(self.service_type) or !service.valid(self.pair_type) or std.mem.eql(u8, self.service_type, self.pair_type)) return error.ServiceType;
         if (!self.stringsValid()) return error.Strings;
         if (self.first_list.len == 0 or self.first_list.len > 1024 or !std.unicode.utf8ValidateSlice(self.first_list)) return error.Strings;
         try content_type.check(self.types);
@@ -187,7 +189,14 @@ test "an app is refused for its suite, its service type, or its content types' p
     a = sample_app;
     a.service_type = "_a--b._tcp";
     try std.testing.expectError(error.ServiceType, a.check());
-    a.service_type = "_ferry._tcp";
+    // Its pairing type: well formed, at most 15 characters, not its service
+    // type.
+    a = sample_app;
+    a.pair_type = "_sample-pairing-type._tcp";
+    try std.testing.expectError(error.ServiceType, a.check());
+    a.pair_type = "_sample-pair._udp";
+    try std.testing.expectError(error.ServiceType, a.check());
+    a.pair_type = a.service_type;
     try std.testing.expectError(error.ServiceType, a.check());
     a = sample_app;
     a.types = &.{ sample, sample };

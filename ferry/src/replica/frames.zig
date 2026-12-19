@@ -400,8 +400,8 @@ pub fn sync(arena: std.mem.Allocator, dst: *Replica, src: *Replica) !Stats {
     return stats;
 }
 
-// Fuzz targets: frames from another device (a pull's answer, a push, or a
-// file in the suite's common directory), as `std.testing.fuzz` varies them.
+// Fuzz targets: frames from another device (a pull's answer or a push), as
+// `std.testing.fuzz` varies them.
 
 const testkit = @import("../testkit.zig");
 

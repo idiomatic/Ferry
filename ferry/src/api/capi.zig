@@ -104,19 +104,16 @@ fn appOf(arena: std.mem.Allocator, a: *const c.FerryApp) error{ OutOfMemory, Inv
     }
     const types = try arena.alloc(ferry.api.ContentType, 1);
     types[0] = .{ .name = "app", .prefixes = prefixes, .owned = owned };
-    const c_renamed = try cArray(c.FerryRenamedField, a.renamed_fields, a.renamed_count);
-    const renamed = try arena.alloc([2][]const u8, c_renamed.len);
-    for (renamed, c_renamed) |*r, x| r.* = .{ try cSpan(x.from), try cSpan(x.to) };
     return .{
         .suite = .{ .name = try cSpan(a.suite) },
         .service_type = try cSpan(a.service_type),
+        .pair_type = try cSpan(a.pair_type),
         .strings = .{
             .instance_prefix = try cSpan(a.strings.instance_prefix),
             .environment_prefix = try cSpan(a.strings.environment_prefix),
             .data_directory = try cSpan(a.strings.data_directory),
         },
         .types = types,
-        .renamed_fields = renamed,
         .first_list = try cSpan(a.first_list),
         .build = if (a.build == null) "" else std.mem.span(@as([*:0]const u8, a.build)),
     };
@@ -184,10 +181,10 @@ fn scanOf(arena: std.mem.Allocator, found: ferry.api.Scan) !c.FerryScan {
 // The suite.
 
 // Opening
-export fn ferry_open_suite(c_app: ?*const c.FerryApp, data_dir: ?[*:0]const u8, common_dir: ?[*:0]const u8, service_type: ?[*:0]const u8) ?*Suite {
-    return openSuite(c_app orelse return fail(?*Suite, error.InvalidArgument, null), data_dir, common_dir, service_type) catch |e| fail(?*Suite, e, null);
+export fn ferry_open_suite(c_app: ?*const c.FerryApp, data_dir: ?[*:0]const u8, service_type: ?[*:0]const u8, pair_type: ?[*:0]const u8) ?*Suite {
+    return openSuite(c_app orelse return fail(?*Suite, error.InvalidArgument, null), data_dir, service_type, pair_type) catch |e| fail(?*Suite, e, null);
 }
-fn openSuite(c_app: *const c.FerryApp, data_dir: ?[*:0]const u8, common_dir: ?[*:0]const u8, service_type: ?[*:0]const u8) !*Suite {
+fn openSuite(c_app: *const c.FerryApp, data_dir: ?[*:0]const u8, service_type: ?[*:0]const u8, pair_type: ?[*:0]const u8) !*Suite {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     const app = try appOf(arena.allocator(), c_app);
@@ -195,15 +192,17 @@ fn openSuite(c_app: *const c.FerryApp, data_dir: ?[*:0]const u8, common_dir: ?[*
     errdefer gpa.destroy(threaded);
     threaded.* = .init(gpa, .{});
     errdefer threaded.deinit();
-    const suite = try Suite.open(gpa, threaded.io(), app, optional(data_dir), optional(common_dir), optional(service_type));
+    // Both or neither, else refused.
+    const discovery: ?ferry.api.Discovery = if (optional(service_type) == null and optional(pair_type) == null) null else .{
+        .service_type = optional(service_type) orelse return error.ServiceType,
+        .pair_type = optional(pair_type) orelse return error.ServiceType,
+    };
+    const suite = try Suite.open(gpa, threaded.io(), app, optional(data_dir), discovery);
     suite.owned_io = threaded;
     return suite;
 }
 export fn ferry_close_suite(suite: ?*Suite) void {
     (suite orelse return).close();
-}
-export fn ferry_take_common_membership(suite: ?*Suite) c_int {
-    return done((suite orelse return fail(c_int, error.InvalidArgument, -1)).takeCommonMembership());
 }
 export fn ferry_suite_status(suite: ?*Suite) ?*const c.FerryStatus {
     const r = Result(c.FerryStatus).init() catch |e| return fail(?*const c.FerryStatus, e, null);
@@ -810,6 +809,7 @@ test "opening checks the app it's given" {
     var a: c.FerryApp = .{
         .suite = "org.example.sample",
         .service_type = "_sample._tcp",
+        .pair_type = "_sample-pair._tcp",
         .strings = .{
             .instance_prefix = "sample-",
             .environment_prefix = "SAMPLE_",
@@ -823,9 +823,7 @@ test "opening checks the app it's given" {
     defer tmp.cleanup();
     var path_buf: [256]u8 = undefined;
     const dir = try std.fmt.bufPrintSentinel(&path_buf, ".zig-cache/tmp/{s}", .{tmp.sub_path}, 0);
-    var common_buf: [256]u8 = undefined;
-    const common = try std.fmt.bufPrintSentinel(&common_buf, "{s}/shared", .{dir}, 0);
-    const suite = ferry_open_suite(&a, dir, common, null) orelse return error.TestUnexpectedResult;
+    const suite = ferry_open_suite(&a, dir, null, null) orelse return error.TestUnexpectedResult;
     defer ferry_close_suite(suite);
     // Its app was borrowed only for the call.
     a.prefixes = &[_][*c]const u8{"zz/"};
@@ -874,6 +872,16 @@ test "opening checks the app it's given" {
     try std.testing.expect(ferry_open_suite(&a, null, null, null) == null);
     try std.testing.expectEqual(Code.service_type, ferry_error());
     a.service_type = "_sample._tcp";
+    // Its pairing type too long for a service name, and types given alone
+    // or ill formed.
+    a.pair_type = "_sample-pairing-type._tcp";
+    try std.testing.expect(ferry_open_suite(&a, dir, null, null) == null);
+    try std.testing.expectEqual(Code.service_type, ferry_error());
+    a.pair_type = "_sample-pair._tcp";
+    try std.testing.expect(ferry_open_suite(&a, dir, "_samplemock._tcp", null) == null);
+    try std.testing.expectEqual(Code.service_type, ferry_error());
+    try std.testing.expect(ferry_open_suite(&a, dir, "_samplemock._tcp", "_Samplemock-p._tcp") == null);
+    try std.testing.expectEqual(Code.service_type, ferry_error());
     a.strings.environment_prefix = "SAMPLE";
     try std.testing.expect(ferry_open_suite(&a, null, null, null) == null);
     try std.testing.expectEqual(Code.strings, ferry_error());
@@ -881,12 +889,11 @@ test "opening checks the app it's given" {
     try std.testing.expectEqual(Code.invalid_argument, ferry_error());
     // An array missing with a count given.
     a.strings.environment_prefix = "SAMPLE_";
-    for (0..3) |which| {
+    for (0..2) |which| {
         var missing = a;
         switch (which) {
             0 => missing.prefixes = null,
-            1 => missing.owned_count = 1,
-            else => missing.renamed_count = 1,
+            else => missing.owned_count = 1,
         }
         try std.testing.expect(ferry_open_suite(&missing, null, null, null) == null);
         try std.testing.expectEqual(Code.invalid_argument, ferry_error());

@@ -39,6 +39,7 @@ pub fn dupeApp(arena: std.mem.Allocator, app: App) !App {
     var out = app;
     out.suite.name = try arena.dupe(u8, app.suite.name);
     out.service_type = try arena.dupe(u8, app.service_type);
+    out.pair_type = try arena.dupe(u8, app.pair_type);
     const types = try arena.alloc(@import("../app/content_type.zig").ContentType, app.types.len);
     for (app.types, types) |t, *o| {
         const prefixes = try arena.alloc([]const u8, t.prefixes.len);
@@ -55,9 +56,6 @@ pub fn dupeApp(arena: std.mem.Allocator, app: App) !App {
         o.* = .{ .name = try arena.dupe(u8, t.name), .prefixes = prefixes, .owned = owned };
     }
     out.types = types;
-    const renamed = try arena.alloc([2][]const u8, app.renamed_fields.len);
-    for (app.renamed_fields, renamed) |x, *y| y.* = .{ try arena.dupe(u8, x[0]), try arena.dupe(u8, x[1]) };
-    out.renamed_fields = renamed;
     out.first_list = try arena.dupe(u8, app.first_list);
     out.build = try arena.dupe(u8, app.build);
     // Its strings, too, through `Suite.strings`, which copies them.
@@ -84,7 +82,6 @@ pub fn keyArg(text: []const u8) Error![32]u8 {
 }
 
 pub const keys_ = @import("../library/keys.zig");
-pub const common_dir_ = @import("../replica/common_dir.zig");
 pub const browsers_ = @import("../library/browsers.zig");
 pub const web_ = @import("../net/web.zig");
 

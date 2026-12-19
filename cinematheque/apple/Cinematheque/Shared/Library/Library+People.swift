@@ -77,7 +77,7 @@ extension Library {
             return nil
         case .failure(let failure)?:
             switch failure.error {
-            case FERRY_ERROR_WRONG_CODE: return "That isn't the code \(name) shows. Check it, and try again."
+            case FERRY_ERROR_WRONG_CODE: return "That isn't the code \(name) shows, or it's another app's device, or one not yet updated. Check the code, and try again."
             case FERRY_ERROR_CLOSED: return "\(name) stopped taking codes from this \(ThisDevice.kind) after too many wrong ones. On it, show a new code."
             default: return "Couldn't pair with \(name): \(Self.reason(failure))."
             }

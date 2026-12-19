@@ -70,6 +70,9 @@ pub const Error = error{
     UnknownLibrary,
     /// A write through a reader (`openReader`), which only reads.
     ReadOnly,
+    /// The data directory holds a library but not this device's seeds
+    /// (lost), so no new identity is made there.
+    NoIdentity,
 } || App.Invalid || std.mem.Allocator.Error;
 
 /// The most a key, field, or value inline may be; larger data goes by
@@ -362,6 +365,9 @@ pub const pair_path = @import("../net/pair.zig").path;
 pub const Count = @import("progress.zig").Count;
 
 pub const Suite = @import("suite.zig").Suite;
+pub const Discovery = @import("suite.zig").Discovery;
+pub const DataDir = @import("suite.zig").DataDir;
+pub const dataDir = @import("suite.zig").dataDir;
 pub const Collection = @import("collection.zig").Collection;
 
 const common = @import("common.zig");
@@ -380,7 +386,6 @@ const Invited = common.Invited;
 const Pairing = common.Pairing;
 const keyArg = common.keyArg;
 const keys_ = common.keys_;
-const common_dir_ = common.common_dir_;
 const browsers_ = common.browsers_;
 const web_ = common.web_;
 const Serving = common.Serving;

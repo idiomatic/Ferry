@@ -3,28 +3,35 @@
 //! front-end to pair, which `begin`s it, giving it a cookie (`setCookie`:
 //! `HttpOnly`, `SameSite=Strict`) and a code to show; someone at this device
 //! takes the code (`Suite.pairBrowser`), and the browser is then this
-//! device's person's, by the hash of its cookie, kept beside the suite's
-//! identity, so every app's front-end of the suite on this host takes the one
-//! pairing, as cookies don't keep a host's ports apart. `state` says where a
-//! browser stands: paired, waiting, or none.
+//! device's person's, by the hash of its cookie, kept beside the device's
+//! seeds, so every front-end on its data directory (an app's, its
+//! command-line app's) takes the one pairing. `state` says where a browser
+//! stands: paired, waiting, or none.
 //!
-//! Kept in `<identity>/browsers`, a line each: the cookie's SHA-256 in hex,
-//! the person's ID in hex, and when it was paired, in milliseconds,
-//! separated by tabs; changed holding the directory's lock (as the common
-//! directory's membership is, replica/common_dir.zig), so a suite's apps pairing or
-//! forgetting browsers at once lose none.
+//! Kept in `<data directory>/browsers`, a line each: the cookie's SHA-256
+//! in hex, the person's ID in hex, and when it was paired, in milliseconds,
+//! separated by tabs; changed holding the directory's lock (`.lock`), so
+//! processes on one data directory pairing or forgetting browsers at once
+//! lose none.
 
 const std = @import("std");
 const Io = std.Io;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const pairing = @import("pairing.zig");
-const common_dir = @import("../replica/common_dir.zig");
 
 /// The most browsers waiting for their codes to be taken at once.
 const max_pending = 16;
 /// How long a code waits.
 pub const pending_ms = 10 * 60 * 1000;
 pub const file_name = "browsers";
+/// The lock a process holds as it changes the file.
+const lock_name = ".lock";
+
+/// `dir`'s lock, held exclusively until closed.
+fn lock(io: Io, arena: std.mem.Allocator, dir: []const u8) !Io.File {
+    try Io.Dir.cwd().createDirPath(io, dir);
+    return Io.Dir.cwd().createFile(io, try std.fmt.allocPrint(arena, "{s}/" ++ lock_name, .{dir}), .{ .lock = .exclusive, .truncate = false });
+}
 
 /// A paired browser: its ID (the start of its cookie's hash, in hex), its
 /// person's ID in hex, and when it was paired.
@@ -149,7 +156,7 @@ pub fn list(io: Io, arena: std.mem.Allocator, dir: []const u8) ![]const Kept {
 }
 
 fn add(io: Io, arena: std.mem.Allocator, dir: []const u8, hash: [64]u8, person: [32]u8, now_ms: u64) !void {
-    const held = try common_dir.lock(io, arena, dir);
+    const held = try lock(io, arena, dir);
     defer held.close(io);
     var kept: std.ArrayList(Kept) = .empty;
     try kept.appendSlice(arena, try list(io, arena, dir));
@@ -159,7 +166,7 @@ fn add(io: Io, arena: std.mem.Allocator, dir: []const u8, hash: [64]u8, person: 
 
 /// Forgets the paired browser `id`; `NoSuchKey` if there's none.
 pub fn forget(io: Io, arena: std.mem.Allocator, dir: []const u8, id: []const u8) !void {
-    const held = try common_dir.lock(io, arena, dir);
+    const held = try lock(io, arena, dir);
     defer held.close(io);
     var kept: std.ArrayList(Kept) = .empty;
     var found = false;
@@ -200,7 +207,7 @@ test "paired browsers kept, listed, and forgotten" {
     try std.testing.expectError(error.NoSuchKey, forget(io, arena, dir, "skynet"));
 }
 
-test "two apps pairing browsers at once lose none" {
+test "two processes pairing browsers at once lose none" {
     const io = std.testing.io;
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();

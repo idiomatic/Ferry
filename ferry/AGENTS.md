@@ -8,8 +8,8 @@ This file is a guide: what Ferry is, its words, where each part is specified, an
 
 Ferry's words, every app's, in code, docs, and interfaces alike; a content type adds its own and redefines none.
 
-* **Suite:** the apps that share each device's identity and libraries, named in reverse DNS. Not family, group, or bundle.
-* **Library:** its people and their devices, shared by a suite's apps. Not account, household, network, or database.
+* **Suite:** an app's own namespace, named in reverse DNS, from which every separator of its identities, certificates, and membership derives, so no other app's can pass for its. Not family, group, or bundle.
+* **Library:** its people and their devices, and the app's collection of it. Not account, household, network, or database.
 * **Collection:** one app's part of a library, with its own replica. Not library, catalog, or database.
 * **Person:** someone with devices, known by their ID and holding their seed. Not user, account, or profile.
 * **Member:** a person in a library. Not user or participant.
@@ -29,7 +29,6 @@ Ferry's words, every app's, in code, docs, and interfaces alike; a content type 
 * **Session:** one encrypted conversation between devices on Ferry's port. Not request, channel, or connection.
 * **Sync:** a session's pulls and pushes of a replica. Not refresh or update.
 * **Link:** a session two devices keep open while serving, so changes arrive as they're made. Not connection, subscription, or stream.
-* **Common directory:** where a suite's apps on a device keep what they hold in common (the suite's identity, its memberships' frames). Not shared directory or group container.
 * **Front-end:** an app's own server for browsers. Not web app or portal.
 * **Content type:** a sort of data an app keeps under prefixes of its own, its meaning the app's. Not kind, media type, or schema.
 * **Item:** one thing a content type keeps (an episode, a book, a note), with its key, copies, and progress. Not entry, record, asset, or title.
@@ -48,7 +47,7 @@ Each part's spec is beside its code; a change updates the doc here that specifie
 * **[CONTRACT.md](CONTRACT.md):** Ferry's terms with apps, binding them, Freight, and every doc here.
 * **[ARCHITECTURE.md](ARCHITECTURE.md):** the module and its exports, its files by layer, and the layers; apps and content types (strings, suites, service types, IDs, prefixes, owned keys); platforms.
 * **[src/library](src/library/README.md):** libraries and collections: the two replicas, several libraries a device, browsers paired, the suite's identity, and migration.
-* **[src/replica](src/replica/README.md):** certificates' verdicts, and the membership kept in common by a suite's apps.
+* **[src/replica](src/replica/README.md):** certificates' verdicts.
 * **[src/net](src/net/README.md):** libraries in common, sessions, sync, links, time limits, listening, discovery, and connecting.
 * **[include](include/README.md):** the C interface and the API: handles, data, libraries, membership, pairing, serving, the web's checks, syncing, progress and lists.
 * **[src/cli](src/cli/README.md):** an app's command line: its frame, usage, exit status, output, logs, and Ferry's commands.

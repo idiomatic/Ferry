@@ -32,7 +32,7 @@ cinematheque show t/m/all-systems-red/2017
 
 ## Data directory
 
-Created on first use, at the [default](../core/README.md#identity-and-membership) unless `--data DIR` or `CINEMATHEQUE_DATA` names another, so one computer can run several devices, as [test.sh](test.sh) does. On macOS it's the Mac app's too, so both act as one device. It holds Ferry's files ([its library's README](../../ferry/src/library/README.md#libraries-and-collections)): this device's and its person's seeds (`identity`, `user`; on Linux, the default's in the suite's common directory), the library's creator (`library`), its membership (`membership.db`), and Cinematheque's collection of it (`collection.db`, with this device's own state in its `local` table). The seeds are secrets: anyone with the person's seed can act as the person. Don't copy a data directory to another device; pair it instead.
+Created on first use, at the [default](../core/README.md#identity-and-membership) unless `--data DIR` or `CINEMATHEQUE_DATA` names another, so one computer can run several devices, as [test.sh](test.sh) does. On macOS it's the Mac app's too, so both act as one device. It holds Ferry's files ([its library's README](../../ferry/src/library/README.md#libraries-and-collections)): this device's and its person's seeds (`identity`, `user`), the library's creator (`library`), its membership (`membership.db`), and Cinematheque's collection of it (`collection.db`, with this device's own state in its `local` table). The seeds are secrets: anyone with the person's seed can act as the person. Don't copy a data directory to another device; pair it instead.
 
 ## Commands
 
@@ -131,7 +131,7 @@ Run `serve` with systemd on Linux (or however you like), and `refresh --jitter 6
 
 On Linux, as the [guide's always-on device](../docs/guide.md#an-always-on-device) is set up:
 
-* **User:** one of its own, `media`, its home `/var/lib/media`, and the default data directory under it (`~/.local/share/cinematheque`), not `--data`: a directory named is a device apart, so Phonotheque's `serve` under the same user is the same device, paired once.
+* **User:** one of its own, `media`, its home `/var/lib/media`, and the default data directory under it (`~/.local/share/cinematheque`). Phonotheque's `serve` under the same user is a device of its own, paired apart.
 
   ```sh
   useradd --system --create-home --home-dir /var/lib/media media

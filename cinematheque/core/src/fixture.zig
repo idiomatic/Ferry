@@ -19,11 +19,9 @@ pub const Fixture = struct {
         errdefer f.tmp.cleanup();
         var buf: [256]u8 = undefined;
         const dir = try std.fmt.bufPrint(&buf, ".zig-cache/tmp/{s}", .{f.tmp.sub_path});
-        var shared_buf: [256]u8 = undefined;
-        const shared = try std.fmt.bufPrint(&shared_buf, "{s}/shared", .{dir});
         var arena: std.heap.ArenaAllocator = .init(gpa);
         defer arena.deinit();
-        f.suite = try api.Suite.open(gpa, io, try @import("app/app.zig").ferryApp(arena.allocator()), dir, shared, "_cinemock._tcp");
+        f.suite = try api.Suite.open(gpa, io, try @import("app/app.zig").ferryApp(arena.allocator()), dir, .{ .service_type = "_cinemock._tcp", .pair_type = "_cinemock-pair._tcp" });
         errdefer f.suite.close();
         f.c = try api.Collection.open(f.suite, try f.suite.createLibrary(arena.allocator(), ""));
         return f;

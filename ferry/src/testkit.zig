@@ -11,7 +11,7 @@ const Replica = replica_.Replica;
 /// once (several checkouts', or Ferry's beside Freight's, as the monorepo's
 /// `zig build test` runs them) would otherwise find each other's devices,
 /// syncing or linking where a test counts on quiet. `name` is a letter or
-/// two, so a role's split (`-files`, the longest) fits a service name's 15.
+/// two, so its pairing type's (`pairType`) fits a service name's 15.
 pub fn serviceType(comptime name: []const u8) [:0]const u8 {
     comptime std.debug.assert(name.len >= 1 and name.len <= 2);
     const Drawn = struct {
@@ -25,15 +25,31 @@ pub fn serviceType(comptime name: []const u8) [:0]const u8 {
     return &Drawn.buf;
 }
 
-test "a test run's service type is well formed, and its own" {
+/// The pairing type beside `serviceType(name)`: `_<name><6 hex digits>-p._tcp`.
+pub fn pairType(comptime name: []const u8) [:0]const u8 {
+    const Made = struct {
+        var buf: [1 + name.len + 6 + "-p._tcp".len:0]u8 = @splat(0);
+    };
+    if (Made.buf[0] == 0) {
+        const t = serviceType(name);
+        _ = std.fmt.bufPrint(&Made.buf, "{s}-p._tcp", .{t[0 .. t.len - "._tcp".len]}) catch unreachable;
+    }
+    return &Made.buf;
+}
+
+/// This test run's service types for `name`'s tests (`serviceType`,
+/// `pairType`), as a suite opens on them.
+pub fn discovery(comptime name: []const u8) @import("api/suite.zig").Discovery {
+    return .{ .service_type = serviceType(name), .pair_type = pairType(name) };
+}
+
+test "a test run's service types are well formed, and its own" {
     const t = serviceType("ft");
     try std.testing.expectEqual(@as(usize, "_ft000000._tcp".len), t.len);
     try std.testing.expectEqualStrings(t, serviceType("ft"));
     try std.testing.expect(@import("app/service.zig").valid(t));
-    const discover = @import("net/discover.zig");
-    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena_state.deinit();
-    try std.testing.expect(@import("app/service.zig").valid(try discover.roleType(arena_state.allocator(), serviceType("fl"), discover.files_role)));
+    try std.testing.expect(@import("app/service.zig").valid(pairType("fl")));
+    try std.testing.expect(!std.mem.eql(u8, serviceType("fl"), pairType("fl")));
 }
 
 /// A replica in memory of a library person 1 founded, as the device whose

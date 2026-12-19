@@ -82,7 +82,7 @@ test "finished in the last 30 seconds or by hand; unfinished forgets the place; 
     const arena = arena_state.allocator();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const suite = try ferry.api.Suite.open(std.testing.allocator, threaded.io(), app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try ferry.api.Suite.open(std.testing.allocator, threaded.io(), app.ferry_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const db = try Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer db.close();

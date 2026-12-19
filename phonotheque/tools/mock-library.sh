@@ -10,7 +10,7 @@ set -eu
 
 # The mock library's devices announce and look for their own service type,
 # never seeing a person's own devices nor theirs them (see discover.zig).
-export PHONOTHEQUE_DNSSD=_pqmock._tcp
+export PHONOTHEQUE_DNSSD=_pqmock._tcp PHONOTHEQUE_DNSSD_PAIR=_pqmock-pair._tcp
 here=${0:A:h}
 script=$0
 pq=$here/../zig-out/bin/phonotheque
@@ -174,4 +174,4 @@ kill $serve_pid
 wait $serve_pid 2> /dev/null || true
 serve_pid=
 print "Served at http://127.0.0.1:$port/media/ by:"
-print "  PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD $pq --data ${(q)serve} serve --media ${(q)dir}"
+print "  PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD PHONOTHEQUE_DNSSD_PAIR=$PHONOTHEQUE_DNSSD_PAIR $pq --data ${(q)serve} serve --media ${(q)dir}"

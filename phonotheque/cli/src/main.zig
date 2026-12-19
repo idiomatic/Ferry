@@ -118,9 +118,7 @@ fn version(arena: std.mem.Allocator) anyerror![]const u8 {
 }
 
 fn open(io: Io, gpa: std.mem.Allocator, data_dir: ?[]const u8) anyerror!*core.ferry_api.Suite {
-    var arena: std.heap.ArenaAllocator = .init(gpa);
-    defer arena.deinit();
-    return core.ferry_api.Suite.open(gpa, io, try core.app.ferryApp(arena.allocator()), data_dir, null, null);
+    return core.app.openSuite(gpa, io, data_dir);
 }
 
 fn explainOwn(err: anyerror) ?[]const u8 {

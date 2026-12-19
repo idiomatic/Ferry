@@ -10,7 +10,7 @@ set -eu
 
 # The mock library's devices announce and look for their own service type,
 # never seeing a person's own devices nor theirs them (see discover.zig).
-export PHONOTHEQUE_DNSSD=_pqmock._tcp
+export PHONOTHEQUE_DNSSD=_pqmock._tcp PHONOTHEQUE_DNSSD_PAIR=_pqmock-pair._tcp
 here=${0:A:h}
 root=${here:h}
 out=$root/docs/screenshots
@@ -146,7 +146,7 @@ if (( ${which[(Ie)iphone]} )); then
         shift
         xcrun simctl terminate $id $bundle 2> /dev/null || true
         rm -rf $tmp/run && cp -R $tmp/data $tmp/run
-        env SIMCTL_CHILD_PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD SIMCTL_CHILD_PHONOTHEQUE_DATA=$tmp/run ${@/#/SIMCTL_CHILD_} xcrun simctl launch $id $bundle > /dev/null
+        env SIMCTL_CHILD_PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD SIMCTL_CHILD_PHONOTHEQUE_DNSSD_PAIR=$PHONOTHEQUE_DNSSD_PAIR SIMCTL_CHILD_PHONOTHEQUE_DATA=$tmp/run ${@/#/SIMCTL_CHILD_} xcrun simctl launch $id $bundle > /dev/null
         settle simshot $shot
         xcrun simctl terminate $id $bundle
     }
@@ -185,7 +185,7 @@ mac_vm() {
         vm_put $tmp/app.zip $box/app.zip $sum
         guest "$quitting; rm -rf /Applications/Phonotheque.app; ditto -x -k $box/app.zip /Applications"
     fi
-    serving="(PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD nohup /tmp/phonotheque --data $box/serve serve --media $box/media > $box/serve.log 2>&1 &)"
+    serving="(PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD PHONOTHEQUE_DNSSD_PAIR=$PHONOTHEQUE_DNSSD_PAIR nohup /tmp/phonotheque --data $box/serve serve --media $box/media > $box/serve.log 2>&1 &)"
     local stopping="pkill -f '^/tmp/phonotheque .* serve '; for i in {1..50}; do pgrep -f '^/tmp/phonotheque .* serve ' > /dev/null || break; sleep 0.1; done"
     local cli= up=
     if vm_put $pq /tmp/phonotheque; then cli=1; fi
@@ -218,7 +218,7 @@ launch() {
     guest "$quitting; rm -rf $box/run ~/Music/Phonotheque/Downloads; cp -R $box/$mock $box/run
         defaults delete $bundle 2> /dev/null; rm -rf ~/Library/Saved\ Application\ State/$bundle.savedState
         ${(j:; :)writes}
-        open --env PHONOTHEQUE_DATA=$box/run --env PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD --env PHONOTHEQUE_APPEARANCE=$a ${(j: :)${(q)@}} -a /Applications/Phonotheque.app"
+        open --env PHONOTHEQUE_DATA=$box/run --env PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD --env PHONOTHEQUE_DNSSD_PAIR=$PHONOTHEQUE_DNSSD_PAIR --env PHONOTHEQUE_APPEARANCE=$a ${(j: :)${(q)@}} -a /Applications/Phonotheque.app"
 }
 
 if (( ${which[(Ie)mac]} )); then
@@ -290,7 +290,7 @@ if (( ${which[(Ie)settings]} )); then
         glance $tmp/panes/people.png 24
         # Devices once perihelion's listed: still only once its row
         # replaces the spinner.
-        offer /tmp/phonotheque PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD
+        offer /tmp/phonotheque "PHONOTHEQUE_DNSSD=$PHONOTHEQUE_DNSSD PHONOTHEQUE_DNSSD_PAIR=$PHONOTHEQUE_DNSSD_PAIR"
         tab $tabs[devices] 57
         take $tmp/panes/devices.png 24
         for p in downloads transcripts; do

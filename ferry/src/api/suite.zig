@@ -37,7 +37,6 @@ const Invited = common.Invited;
 const Pairing = common.Pairing;
 const keyArg = common.keyArg;
 const keys_ = common.keys_;
-const common_dir_ = common.common_dir_;
 const browsers_ = common.browsers_;
 const web_ = common.web_;
 const Serving = common.Serving;
@@ -53,14 +52,12 @@ pub const Suite = struct {
     /// strings.
     arena: std.heap.ArenaAllocator,
     store: store_.Store,
-    /// The service type it advertises and browses for.
+    /// The service type it advertises and browses for: the app's, else as
+    /// given (`Discovery`).
     advertised: []const u8,
-    /// The suite's common directory, where its apps on this device keep
-    /// their libraries' membership in common; none on Apple platforms unless given.
-    common_dir: ?[]const u8 = null,
-    /// Where the suite's identity is: `<common>/identity`, else the app's
-    /// data directory.
-    identity_dir: ?[]const u8 = null,
+    /// The service type a new device's offer to pair is advertised and
+    /// browsed for on: the app's, else as given.
+    pair_type: []const u8,
     /// The `Io` it was opened with, if it owns it (a C caller's), to free as
     /// it closes.
     owned_io: ?*std.Io.Threaded = null,
@@ -95,73 +92,33 @@ pub const Suite = struct {
 
     // Opening
 
-    /// Opens the app's data directory (else its default) and the suite's
-    /// common one (else its default), for `app`, refusing an app `App.check`
-    /// refuses, and takes in the membership batches the suite's other apps
-    /// have left there; it may hold no library yet. `advertised` overrides the
-    /// service type it advertises and browses for (a test's, kept apart),
-    /// `_ferry._tcp`, never the app's, which its collections' IDs derive
-    /// from; null for `_ferry._tcp`.
-    pub fn open(gpa: std.mem.Allocator, io: std.Io, app: App, data_dir: ?[]const u8, common_dir: ?[]const u8, advertised: ?[]const u8) Error!*Suite {
+    /// Opens the app's data directory (else as `dataDir` finds it), for
+    /// `app`, refusing an app `App.check` refuses; it may hold no library
+    /// yet, and `NoIdentity` if it holds one without its seeds (`Store.open`).
+    /// `discovery` overrides the service types it advertises and browses for
+    /// (a test's, kept apart), else its environment's (`DNSSD` and
+    /// `DNSSD_PAIR`, both or neither, a mock library's), else the app's own;
+    /// one ill formed, or one alone, refused (`ServiceType`). Its
+    /// collections' IDs derive from the app's service type alone.
+    pub fn open(gpa: std.mem.Allocator, io: std.Io, app: App, data_dir: ?[]const u8, discovery: ?Discovery) Error!*Suite {
         try app.check();
-        if (advertised) |t| if (!@import("../app/service.zig").valid(t)) return error.ServiceType;
         const self = try gpa.create(Suite);
         errdefer gpa.destroy(self);
         // Connecting as Ferry does, around Zig 0.17.1's panic on an
         // interrupted connect in Debug builds (net/connecting.zig).
-        self.* = .{ .gpa = gpa, .io = @import("../net/connecting.zig").of(io), .app = app, .strings = undefined, .arena = .init(gpa), .invited_arena = .init(gpa), .store = undefined, .advertised = undefined };
+        self.* = .{ .gpa = gpa, .io = @import("../net/connecting.zig").of(io), .app = app, .strings = undefined, .arena = .init(gpa), .invited_arena = .init(gpa), .store = undefined, .advertised = undefined, .pair_type = undefined };
         errdefer self.arena.deinit();
         errdefer self.invited_arena.deinit();
         const a = self.arena.allocator();
         self.app = try dupeApp(a, app);
         self.strings = try strings_.of(a, self.app);
-        // Else as its environment names a mock library's, else every app's.
-        self.advertised = try a.dupe(u8, advertised orelse discover_.serviceType(a, &self.strings) catch |e| return wrap(e));
-        const named = data_dir orelse if (std.c.getenv(try strings_.environment(a, &self.strings, "DATA"))) |d| std.mem.span(d) else null;
-        const dir = if (named) |d| try a.dupe(u8, d) else blk: {
-            const home = std.c.getenv("HOME") orelse return error.InvalidArgument;
-            const xdg = std.c.getenv("XDG_DATA_HOME");
-            break :blk store_.defaultDataDir(a, &self.strings, std.mem.span(home), if (xdg) |x| std.mem.span(x) else null) catch |e| return wrap(e);
-        };
-        // The default common directory goes with the default data directory
-        // alone: one named is a device apart (a test's several on one
-        // computer), else they'd all take one identity there.
-        self.common_dir = if (common_dir) |d| try a.dupe(u8, d) else if (named != null) null else blk: {
-            const home = std.c.getenv("HOME") orelse break :blk null;
-            const xdg = std.c.getenv("XDG_DATA_HOME");
-            break :blk store_.defaultCommonDir(a, self.app.suite.name, std.mem.span(home), if (xdg) |x| std.mem.span(x) else null) catch |e| return wrap(e);
-        };
-        // The suite's identity, every app's alike, where its apps share.
-        self.identity_dir = if (self.common_dir) |d| try std.fmt.allocPrint(a, "{s}/identity", .{d}) else null;
-        self.store = store_.Store.openIn(self.io, gpa, &self.strings, a, dir, self.identity_dir) catch |e| return wrap(e);
-        self.store.common_dir = self.common_dir;
-        // A build's replica from before the split, migrated before anything
-        // reads it.
-        if (self.store.creator(a)) |_| {
-            _ = self.store.migrate(a, self.app.renamed_fields, @intCast(self.now())) catch |e| return wrap(e);
-        } else |e| if (e != error.NoLibrary) return wrap(e);
-        self.web_browsers = .{ .gpa = gpa, .dir = self.store.identity_dir, .cookie = try std.fmt.allocPrint(a, "ferry-{s}", .{self.app.suite.name}) };
-        // What the suite's other apps changed while this one was away.
-        self.takeCommonMembership() catch |e| std.log.warn("taking the membership in common: {t}", .{e});
+        const types = discover_.typesOf(a, &self.strings, self.app.pair_type, if (discovery) |d| .{ .service = d.service_type, .pair = d.pair_type } else null) catch |e| return wrap(e);
+        self.advertised = types.service;
+        self.pair_type = types.pair;
+        const dir = (try dataDir(a, self.app, data_dir)).path;
+        self.store = store_.Store.open(self.io, gpa, &self.strings, a, dir) catch |e| return wrap(e);
+        self.web_browsers = .{ .gpa = gpa, .dir = self.store.dir, .cookie = try std.fmt.allocPrint(a, "ferry-{s}", .{self.app.suite.name}) };
         return self;
-    }
-
-    /// Takes in the membership batches the suite's other apps have left in the
-    /// common directory since, as the app comes to the front; a removal made
-    /// through another app is then this one's too.
-    pub fn takeCommonMembership(self: *Suite) Error!void {
-        const root = self.common_dir orelse return;
-        var arena_state: std.heap.ArenaAllocator = .init(self.gpa);
-        defer arena_state.deinit();
-        const arena = arena_state.allocator();
-        for (try self.libraries(arena)) |l| {
-            var r = try self.membershipOf(arena, l.id);
-            defer r.close();
-            const dir = common_dir_.directory(arena, root, r.library) catch |e| return wrap(e);
-            _ = common_dir_.take(self.io, arena, &r, dir, self.now()) catch |e| return wrap(e);
-            // And this one's, should it have learned what they haven't.
-            _ = common_dir_.drop(self.io, arena, &r, dir, self.now()) catch |e| return wrap(e);
-        }
     }
 
     /// Stops serving and pairing; its collections must be closed first, as
@@ -394,8 +351,7 @@ pub const Suite = struct {
         for (try self.libraries(arena)) |l| try self.leaveLibrary(l.id);
         self.pairStop();
         self.store.forget(arena) catch |e| return wrap(e);
-        self.store = store_.Store.openIn(self.io, self.gpa, &self.strings, self.arena.allocator(), self.store.dir, self.identity_dir) catch |e| return wrap(e);
-        self.store.common_dir = self.common_dir;
+        self.store = store_.Store.open(self.io, self.gpa, &self.strings, self.arena.allocator(), self.store.dir) catch |e| return wrap(e);
     }
 
     // Membership, per library.
@@ -619,7 +575,7 @@ pub const Suite = struct {
         // Libraries' devices and new devices' offers, each on its own
         // service type, looked for together.
         const discover = @import("../net/discover.zig");
-        const pair_type = discover.roleType(arena, self.advertised, discover.pair_role) catch |e| return wrap(e);
+        const pair_type = try arena.dupeSentinel(u8, self.pair_type, 0);
         // Into the caller's arena, as what's returned is of them (an arena
         // takes allocations from two tasks at once).
         // Either failing (DNS-SD refusing an app a type it didn't declare)
@@ -715,7 +671,7 @@ pub const Suite = struct {
             .io = self.io,
             .gpa = self.gpa,
             .options = .{ .host = "::", .port = 0, .answers = .{ .http = .{ .handler = p.offer.handler() } } },
-            .service_type = @import("../net/discover.zig").roleType(a, self.advertised, @import("../net/discover.zig").pair_role) catch |e| return wrap(e),
+            .service_type = try a.dupeSentinel(u8, self.pair_type, 0),
             .name = self.store.serviceName(a) catch |e| return wrap(e),
             .txt = @import("../net/pair.zig").offerRecord(a, device_name, model) catch |e| return wrap(e),
         };
@@ -825,7 +781,7 @@ pub const Suite = struct {
 
     /// The browsers paired here, every app's of the suite on this host.
     pub fn browsers(self: *Suite, arena: std.mem.Allocator) Error![]const Browser {
-        const kept = browsers_.list(self.io, arena, self.store.identity_dir) catch |e| return wrap(e);
+        const kept = browsers_.list(self.io, arena, self.store.dir) catch |e| return wrap(e);
         const out = try arena.alloc(Browser, kept.len);
         for (kept, out) |k, *o| o.* = .{ .id = k.id, .person = k.person, .paired_ms = k.paired_ms };
         return out;
@@ -834,7 +790,7 @@ pub const Suite = struct {
     pub fn forgetBrowser(self: *Suite, id: []const u8) Error!void {
         var arena_state: std.heap.ArenaAllocator = .init(self.gpa);
         defer arena_state.deinit();
-        browsers_.forget(self.io, arena_state.allocator(), self.store.identity_dir, id) catch |e| return wrap(e);
+        browsers_.forget(self.io, arena_state.allocator(), self.store.dir, id) catch |e| return wrap(e);
     }
 
     /// Sends the device offering at `url` what pairing it as `kind` gives.
@@ -982,3 +938,29 @@ pub const Suite = struct {
         self.serving = null;
     }
 };
+
+/// The service types a suite advertises and browses for, given in place of
+/// the app's (a test's, kept apart; a mock library's): devices on one
+/// meet only devices on it.
+pub const Discovery = struct {
+    service_type: []const u8,
+    pair_type: []const u8,
+};
+
+/// Where an app's data directory is: as given, else as its environment's
+/// `DATA` names it (either `named`), else the platform's default.
+pub const DataDir = struct {
+    path: []const u8,
+    named: bool,
+};
+
+/// Where `app`'s suite opens its data directory, given `data_dir` (null
+/// for none), as `Suite.open` finds it.
+pub fn dataDir(arena: std.mem.Allocator, app: App, data_dir: ?[]const u8) Error!DataDir {
+    if (data_dir) |d| return .{ .path = try arena.dupe(u8, d), .named = true };
+    const strings = try strings_.of(arena, app);
+    if (std.c.getenv(try strings_.environment(arena, &strings, "DATA"))) |d| return .{ .path = try arena.dupe(u8, std.mem.span(d)), .named = true };
+    const home = std.c.getenv("HOME") orelse return error.InvalidArgument;
+    const xdg = std.c.getenv("XDG_DATA_HOME");
+    return .{ .path = store_.defaultDataDir(arena, &strings, std.mem.span(home), if (xdg) |x| std.mem.span(x) else null) catch |e| return wrap(e), .named = false };
+}

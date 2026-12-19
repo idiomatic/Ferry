@@ -142,7 +142,7 @@ test "a source crawled, its listing filed, and its copies read, through the APIs
     try served.tmp.dir.createDirPath(std.testing.io, "Hal");
     try served.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "Hal/03 Daisy.smp", .data = "daisy" });
 
-    const suite = try api.Suite.open(std.testing.allocator, io, freight_root.sample_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try api.Suite.open(std.testing.allocator, io, freight_root.sample_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const c = try api.Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer c.close();
@@ -208,7 +208,7 @@ test "another device's source at this device's own network is refused, the crawl
     const served = try @import("testkit.zig").Served.start(arena, "");
     defer served.stop();
     try served.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "03 Daisy.smp", .data = "daisy" });
-    const suite = try api.Suite.open(std.testing.allocator, io, freight_root.sample_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try api.Suite.open(std.testing.allocator, io, freight_root.sample_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const c = try api.Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer c.close();
@@ -235,7 +235,7 @@ test "a device's own folder whose device doesn't answer is skipped as away" {
     const arena = arena_state.allocator();
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const suite = try api.Suite.open(std.testing.allocator, io, freight_root.sample_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null, null);
+    const suite = try api.Suite.open(std.testing.allocator, io, freight_root.sample_app, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path}), null);
     defer suite.close();
     const c = try api.Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer c.close();
@@ -513,7 +513,7 @@ test "a fetcher brings the downloads folder in line with what's wanted, and race
     try served.tmp.dir.writeFile(std.testing.io, .{ .sub_path = "Hal/04 Bicycle.smp", .data = "bicycle built for two" });
 
     const root = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
-    const suite = try api.Suite.open(std.testing.allocator, io, freight_root.sample_app, root, try std.fmt.allocPrint(arena, "{s}/shared", .{root}), null);
+    const suite = try api.Suite.open(std.testing.allocator, io, freight_root.sample_app, root, null);
     defer suite.close();
     const c = try api.Collection.open(suite, try suite.createLibrary(arena, "Home"));
     defer c.close();

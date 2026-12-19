@@ -11,8 +11,12 @@ const freight_ = @import("freight");
 pub const prefixes = [_][]const u8{ "a/", "x/" };
 
 pub const ferry_app: ferry.api.App = .{
-    .suite = .{ .name = "com.rbrian.media" },
+    // Its own, apart from Cinematheque's (`com.rbrian.cinematheque`), so its
+    // identities, people, and libraries are too.
+    .suite = .{ .name = "com.rbrian.phonotheque" },
     .service_type = "_phonotheque._tcp",
+    // Offers to pair, apart, so a device looking for them finds only them.
+    .pair_type = "_pqpair._tcp",
     .strings = .{
         .instance_prefix = "phonotheque-",
         .environment_prefix = "PHONOTHEQUE_",
@@ -51,4 +55,14 @@ pub const app_name: []const u8 = if (@hasDecl(@import("root"), "app_name")) @imp
 test "Phonotheque's names are well formed" {
     try ferry_app.check();
     try freight_app.check();
+    try std.testing.expectEqualStrings("com.rbrian.phonotheque", ferry_app.suite.name);
+}
+
+/// Opens Ferry's suite of this device on `data_dir` (else as Ferry finds
+/// it), on the service types devices look for, which a mock library's
+/// environment changes.
+pub fn openSuite(gpa: std.mem.Allocator, io: std.Io, data_dir: ?[]const u8) !*ferry.api.Suite {
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    return ferry.api.Suite.open(gpa, io, try ferryApp(arena_state.allocator()), data_dir, null);
 }
