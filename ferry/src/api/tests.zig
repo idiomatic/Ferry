@@ -224,9 +224,14 @@ test "a device pairs as another of a person's, and the person names, models, and
         defer a.stopServing();
         const at_b = try Collection.open(b, id);
         defer at_b.close();
+        const members_before = try at_b.membershipVersion();
         const synced = try at_b.syncWith(arena, try std.fmt.allocPrint(arena, "http://127.0.0.1:{d}/", .{port}));
         try std.testing.expectEqual(@as(?Error, null), synced.failure);
         try std.testing.expectEqualStrings("Perihelion", synced.name.?);
+        // The person's name, set on a, is b's as the sync commits it, on
+        // a connection of its own, so the version an app polls changes.
+        try std.testing.expect(try at_b.membershipVersion() != members_before);
+        try std.testing.expectEqualStrings("Hal", (try b.members(arena, id))[0].name.?);
         // Counted, and alike once synced: each its library's creator's.
         try std.testing.expect(synced.counts.batches > 0 and synced.counts.bytes > 0);
         const at_a = try Collection.open(a, id);
