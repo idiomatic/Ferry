@@ -74,8 +74,9 @@ public struct FirstSync: Equatable, Sendable {
 }
 
 /// What an empty shelf says while its library, just joined, is on its way
-/// (`FirstSync.waiting`): getting it, a spinner as it keeps trying, and why
-/// the last try reached no device, in everyday words, with what to do.
+/// (`FirstSync.waiting`): getting it, a spinner as it keeps trying (but on
+/// tvOS, whose Catching Up beneath shows one), and why the last try reached
+/// no device, in everyday words, with what to do.
 public struct GettingLibrary: View {
     let problem: FirstSync.Problem?
     /// The app's name, as people know it.
@@ -92,11 +93,15 @@ public struct GettingLibrary: View {
 
     public var body: some View {
         ContentUnavailableView {
+            #if os(tvOS)
+            Text("Getting the Library…")
+            #else
             Label {
                 Text("Getting the Library…")
             } icon: {
                 ProgressView().controlSize(.large)
             }
+            #endif
         } description: {
             Text(Self.description(problem, app: app, kind: ThisDevice.kind, bringing: bringing))
         }
