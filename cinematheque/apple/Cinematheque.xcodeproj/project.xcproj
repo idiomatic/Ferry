@@ -14,8 +14,7 @@
     {
       "kind": "local",
       "path": "../../ferry/apple/FerryKit",
-    },
-    {
+    }, {
       "kind": "local",
       "path": "../../freight/apple/FreightKit",
     },
@@ -90,7 +89,18 @@
           ],
           "run-on-every-build": true,
           "shell": "/bin/zsh",
-          "script": "# The core, by Cinematheque's package (zig build xcode, ../build.zig): Zig's\n# Debug for Debug builds (several times faster to compile), else ReleaseSafe,\n# as releases are.\nexport PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\noptimize=ReleaseSafe; [[ $CONFIGURATION == Debug ]] && optimize=Debug\ncd \"$SRCROOT/..\" && zig build xcode -Doptimize=$optimize -Dversion=$MARKETING_VERSION \\\n    -Dplatform=$PLATFORM_NAME -Darchs=\"$ARCHS\" --sysroot \"$SDKROOT\" \\\n    -Dmacos=$MACOSX_DEPLOYMENT_TARGET -Dtvos=$TVOS_DEPLOYMENT_TARGET -Dios=$IPHONEOS_DEPLOYMENT_TARGET \\\n    --prefix \"$DERIVED_FILE_DIR/core\"\n",
+          "script": [
+            "# The core, by Cinematheque's package (zig build xcode, ../build.zig): Zig's",
+            "# Debug for Debug builds (several times faster to compile), else ReleaseSafe,",
+            "# as releases are.",
+            "export PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"",
+            "optimize=ReleaseSafe; [[ $CONFIGURATION == Debug ]] && optimize=Debug",
+            "cd \"$SRCROOT/..\" && zig build xcode -Doptimize=$optimize -Dversion=$MARKETING_VERSION \\",
+            "    -Dplatform=$PLATFORM_NAME -Darchs=\"$ARCHS\" --sysroot \"$SDKROOT\" \\",
+            "    -Dmacos=$MACOSX_DEPLOYMENT_TARGET -Dtvos=$TVOS_DEPLOYMENT_TARGET -Dios=$IPHONEOS_DEPLOYMENT_TARGET \\",
+            "    --prefix \"$DERIVED_FILE_DIR/core\"",
+            "",
+          ],
         },
         "compile-sources",
         "frameworks",
@@ -106,8 +116,7 @@
           "package": "FerryKit",
           "product-name": "FerryKit",
           "build-phase": { "build-phase": "frameworks" },
-        },
-        {
+        }, {
           "package": "FreightKit",
           "product-name": "FreightKit",
           "build-phase": { "build-phase": "frameworks" },
@@ -239,6 +248,7 @@
     "CLANG_WARN_UNREACHABLE_CODE": "YES",
     "CLANG_WARN__DUPLICATE_METHOD_MATCH": "YES",
     "COPY_PHASE_STRIP": "NO",
+    "DEAD_CODE_STRIPPING": "YES",
     "DEBUG_INFORMATION_FORMAT[config=Debug]": "dwarf",
     "DEBUG_INFORMATION_FORMAT[config=Release]": "dwarf-with-dsym",
     "ENABLE_NS_ASSERTIONS[config=Release]": "NO",
@@ -266,10 +276,11 @@
     "MTL_FAST_MATH": "YES",
     "ONLY_ACTIVE_ARCH[config=Debug]": "YES",
     "SDKROOT": "macosx",
+    "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
     "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG $(inherited)",
     "SWIFT_COMPILATION_MODE[config=Release]": "wholemodule",
     "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
   },
-  "last-upgrade": "27.2",
+  "last-upgrade": "27.3",
   "last-swift-update": "27.2",
 }
