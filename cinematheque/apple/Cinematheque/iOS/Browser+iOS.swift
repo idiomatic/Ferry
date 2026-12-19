@@ -14,6 +14,12 @@ struct Browser: View {
     }
 
     @State private var tab = Tab.shelf(.home)
+    /// What Search has typed, or a title's detail tapped put there.
+    @State private var search = ""
+    /// This window's, as an iPad's windows each search their own.
+    @State private var window = UUID()
+    /// Searches by a detail tapped, each popping Search to its results.
+    @State private var searches = 0
 
     var body: some View {
         TabView(selection: $tab) {
@@ -23,9 +29,16 @@ struct Browser: View {
                 }
             }
             SwiftUI.Tab(value: Tab.search, role: .search) {
-                Stack { SearchView() }
+                Stack(root: searches) { SearchView(text: $search) }
             }
         }
+        // A name on a title's page searches for it, on the Search tab at
+        // its results, the page left open on its own tab.
+        .environment(\.searchLibrary, SearchAction(window: window, series: false) { term in
+            search = term
+            searches += 1
+            tab = .search
+        })
         #if DEBUG
         // Settings is Home's sheet, not a tab.
         .onAppear {
@@ -58,8 +71,10 @@ private struct TileLink<Label: View>: View {
 }
 
 /// A tab's navigation stack, opening a movie's page, a season's, a
-/// series' seasons, or a shelf's page (Watched, or a list's).
+/// series' seasons, or a shelf's page (Watched, or a list's); popped to
+/// its root as `root` changes.
 private struct Stack<Content: View>: View {
+    var root = 0
     @ViewBuilder let content: Content
     @Environment(Library.self) private var library
     @State private var path = NavigationPath()
@@ -73,6 +88,7 @@ private struct Stack<Content: View>: View {
                 .navigationDestination(for: SeasonsOf.self) { SeasonsPage(key: $0.key) }
                 .navigationDestination(for: Shelf.self) { ShelfPage(shelf: $0) }
         }
+        .onChange(of: root) { path = NavigationPath() }
         #if DEBUG
         // A season's page, or a series' seasons, once the title's there;
         // or the Downloaded shelf.
@@ -382,7 +398,8 @@ struct CoverGrid: View {
 /// A series' seasons, a page of their own, as the Apple TV's: its name,
 /// the whole series' watched mark at its line's end, Start Over and Play or
 /// Resume for the season to watch, named; then square cells, a portrait
-/// cover fit whole in its square.
+/// cover fit whole in its square; then the series' summary, as the Mac's
+/// series inspector ends.
 private struct SeasonsPage: View {
     let key: String
     @Environment(Library.self) private var library
@@ -429,6 +446,10 @@ private struct SeasonsPage: View {
                 }
             }
             .padding()
+            if let summary = detail?.seriesSummary {
+                VStack(alignment: .leading, spacing: 16) { SummaryRows(summary: summary) }
+                    .padding([.horizontal, .bottom])
+            }
         }
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 40 } action: { _, gone in headingGone = gone }
         .navigationTitle(headingGone ? name : "")
@@ -524,10 +545,10 @@ private struct ListPage: View {
 }
 
 /// Search, on its tab: every title whose name or details have what's
-/// typed (`Search`).
+/// typed (`Search`), or a title's detail tapped (`searchLibrary`).
 private struct SearchView: View {
     @Environment(Library.self) private var library
-    @State private var text = ""
+    @Binding var text: String
 
     var body: some View {
         CoverGrid(tiles: library.search(text), series: true, empty: text.isEmpty ? "Search by title, cast, crew, genre, or network." : "Nothing matches “\(text)”.")

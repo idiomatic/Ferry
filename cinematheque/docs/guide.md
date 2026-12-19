@@ -224,7 +224,7 @@ Terms narrow a search further; each must hold, and a value with spaces goes in q
 
 A term Cinematheque doesn't know is searched for as words, so a name with a colon is still found. On the Mac, the magnifier in the search field opens a menu of common terms (Missing Cover, Has Subtitles, Unread Files, Year…) and your recent searches.
 
-On the Mac, the inspector's names, year, genre, network, and audio and subtitle tracks are links: click one to search for it on the title's shelf (Control-click to copy it instead). Back and Forward (⌘[ and ⌘], or ‹ › in the toolbar) step through the shelves and searches you've been to, as in a browser.
+On the Mac, the inspector's names, year, genre, network, and audio and subtitle tracks are links: click one to search for it on the title's shelf (Control-click to copy it instead). On an iPhone or iPad, a title's page's names and tracks are too: tap one to search for it in Search (touch and hold to copy it). Back and Forward (⌘[ and ⌘], or ‹ › in the toolbar) step through the shelves and searches you've been to, as in a browser.
 
 ## Using Lists
 
@@ -243,7 +243,7 @@ Lists are yours: a Watchlist to start, and as many more as you make.
 
 * **Shelves:** on the Mac, Watching, Movies, Series, Watched, and Downloaded, then your lists; on the Apple TV and iPhone, Home, Movies, Series, Lists, and Watched (on the iPhone, Downloaded too). View › Sort By chooses each shelf's order, and View › Group by Series shows a tile per series on the Series shelf, its seasons opening below it.
 * **Marks:** a thin white bar for how far you are, a green check when watched, a yellow star when on a list, and a blue arrow when downloaded. Click the watched mark on a title's page to change it.
-* **The inspector,** on the Mac, shows the selected title: its cover, details, credits, quality, and its versions or episodes, each playable; a series', its seasons, then its years, episode count, and running time, its size in each quality, any episodes missing by number, and the cast and crew credited most; a season's, the same of that season, below its episodes. As details are read from about one episode a season, counts and a total running time show only where every episode's were read; else it says how many they're from.
+* **The inspector,** on the Mac, shows the selected title: its cover, details, credits, quality, and its versions or episodes, each playable; a series', its seasons, then its years, episode count, and running time, its size in each quality, any episodes missing by number, and the cast and crew credited most; a season's, the same of that season, below its episodes. As details are read from about one episode a season, counts and a total running time show only where every episode's were read; else it says how many they're from. On an iPhone or iPad, a title's page shows the same below its description, episodes, or seasons.
 * **Playing** resumes where you left off, on any of your devices. A season plays on from the episode you're partway through, else its next unwatched one, and on through every later season to the series' last episode (specials aside).
 * **Where it plays:** on the Mac, in the library's window (Escape or Back returns); hold ⌘ as you click Play for a window of its own.
 * **Starting over:** Start Over, or stopping within the first 10 seconds, which forgets where you were, so going back to the start sticks.

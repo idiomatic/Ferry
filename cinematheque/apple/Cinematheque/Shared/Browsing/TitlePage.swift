@@ -12,7 +12,9 @@ enum Opening { case show, play }
 /// playable; a season's neighbors a press away. On the Apple TV, the cover
 /// beside the rest over a blurred backdrop of it, the neighbors in the top
 /// corner, Play or Resume focused first; on the iPhone, the cover above,
-/// the neighbors (‹ ›) in the navigation bar.
+/// the neighbors (‹ ›) in the navigation bar, and as the Mac's inspector,
+/// a movie's credits and tracks under its description, a season's summary
+/// under its episodes.
 struct TitlePage: View {
     let tile: Tile
     @Environment(Library.self) private var library
@@ -165,7 +167,13 @@ struct TitlePage: View {
                         .font(.callout)
                         #endif
                 }
+                #if os(iOS)
+                if !shown.isSeries { CreditRows(credits: detail.credits + detail.tracks) }
+                #endif
                 if shown.isSeries || items.count > 1 { itemList(detail, items: items, episodes: shown.isSeries) }
+                #if os(iOS)
+                if shown.isSeries, let season = shown.season, let summary = detail.seasonSummaries[season] { SummaryRows(summary: summary) }
+                #endif
             }
         }
     }

@@ -3,7 +3,7 @@ import Foundation
 /// A video's audio or subtitle track, as the core stores each a line
 /// (`<language> TAB <name>`, either perhaps empty), said as the TV app's
 /// info says its languages: "English (Surround 5.1)", the language in
-/// the viewer's own words. Only the Mac shows them; tested apart
+/// the viewer's own words. The Mac and iPhone show them; tested apart
 /// (CinemathequeTests).
 nonisolated struct Track: Equatable {
     let language: String

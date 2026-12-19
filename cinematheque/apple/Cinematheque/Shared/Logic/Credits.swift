@@ -2,7 +2,7 @@ import Foundation
 
 /// A role and its names, in its file's order (the core stores each role's
 /// a line), labeled as the TV app's and Music's info label theirs. Only
-/// the Mac shows them, so the rule of which it shows is here, not the
+/// the Mac and iPhone show them, so the rule of which it shows is here, not the
 /// core's; tested apart (CinemathequeTests).
 nonisolated struct Credit: Identifiable, Hashable {
     let field: String
