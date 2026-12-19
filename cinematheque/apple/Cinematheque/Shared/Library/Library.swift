@@ -212,6 +212,7 @@ final class Library {
         // Problems were the library's, or setup's: a library gained or left
         // starts afresh.
         if hasLibrary != had, status != nil {
+            firstSync = FirstSync(waiting: status?.library.map { FirstSync.Store().waiting($0) } ?? false)
             clearProblem()
             said = nil
             dirty = true
@@ -467,8 +468,12 @@ final class Library {
     /// setting it redraws nothing.
     @ObservationIgnored var active = true
     /// When this device last synced, from which the next quiet sync waits
-    /// a minute.
+    /// a minute (`firstSync.interval`).
     var lastSync = Date.distantPast
+    /// A library joined here until a sync reaches another of its devices
+    /// (FerryKit's): syncing every 5 seconds meanwhile, its shelves saying
+    /// they're getting it.
+    var firstSync = FirstSync(waiting: false)
     /// Syncing after a change, once changes stop for a moment.
     var afterChange: Task<Void, Never>?
     /// Leaving the library, so no quiet sync starts.
@@ -580,6 +585,7 @@ final class Library {
     /// couldn't, if it couldn't, the library kept.
     private func forget() async -> Failure? {
         guard let handle else { return nil }
+        let library = status?.library
         // Its folders' server and rereading's reader read the collection
         // leaving closes.
         if let server = foldersServer { freight_stop_serving(server) }
@@ -604,6 +610,7 @@ final class Library {
             return failure
         }
         Platform.forget()
+        if let library { FirstSync.Store().set(library, waiting: false) }
         servingPort = nil
         refreshedAtLaunch = false
         clearProblem()

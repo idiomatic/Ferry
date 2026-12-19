@@ -137,7 +137,7 @@ private struct HomeView: View {
                 .font(.title3.weight(.semibold))
                 .padding(.horizontal)
                 if rows.isEmpty {
-                    ContentUnavailableView("Nothing in Progress", systemImage: "play.rectangle", description: Text(Shelf.home.empty))
+                    OrGettingLibrary { ContentUnavailableView("Nothing in Progress", systemImage: "play.rectangle", description: Text(Shelf.home.empty)) }
                 }
                 ForEach(rows) { Carousel(title: $0.title, tiles: $0.tiles, list: $0.list?.id, shared: $0.list?.isShared ?? false) }
             }

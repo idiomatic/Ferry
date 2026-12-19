@@ -36,6 +36,8 @@ extension Library {
         if state?.status == FERRY_PAIR_PAIRED, let handle {
             // Its library, opened here, on the thread that uses it.
             if cq_open_collection(handle.pointer) != 0 { report(.read, "Couldn't open the library: \(Self.reason(.last())).") }
+            // Waiting for a sync to reach another of its devices.
+            if let id = ferryStatus()?.library { FirstSync.Store().set(id, waiting: true) }
             dirty = true
             reread()
         }

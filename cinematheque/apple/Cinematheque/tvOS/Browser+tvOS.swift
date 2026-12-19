@@ -183,7 +183,7 @@ private struct HomeView: View {
             LazyVStack(alignment: .leading, spacing: 50) {
                 Sections(focus: $focus)
                 if rows.isEmpty {
-                    ContentUnavailableView("Nothing in Progress", systemImage: "play.rectangle", description: Text(Shelf.home.empty))
+                    OrGettingLibrary { ContentUnavailableView("Nothing in Progress", systemImage: "play.rectangle", description: Text(Shelf.home.empty)) }
                         .frame(maxWidth: .infinity)
                 }
                 ForEach(rows) { Row(title: $0.title, tiles: $0.tiles, list: $0.list?.id, shared: $0.list?.isShared ?? false, focus: $0.list == nil ? $focus : nil) }

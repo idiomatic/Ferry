@@ -242,11 +242,28 @@ extension View {
         overlay {
             if tiles.isEmpty {
                 if search.isEmpty {
-                    ContentUnavailableView("Nothing Here", systemImage: "film.stack", description: Text(empty))
+                    OrGettingLibrary { ContentUnavailableView("Nothing Here", systemImage: "film.stack", description: Text(empty)) }
                 } else {
                     ContentUnavailableView.search(text: search)
                 }
             }
+        }
+    }
+}
+
+/// What an empty shelf says, `otherwise`; but while a library just joined
+/// has no titles and has reached none of its devices (`FirstSync`), that
+/// it's getting the library (FerryKit's `GettingLibrary`), not that it's
+/// empty.
+struct OrGettingLibrary<Otherwise: View>: View {
+    @ViewBuilder let otherwise: Otherwise
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        if library.tiles.isEmpty, library.firstSync.waiting {
+            GettingLibrary(library.firstSync, app: "Cinematheque")
+        } else {
+            otherwise
         }
     }
 }
