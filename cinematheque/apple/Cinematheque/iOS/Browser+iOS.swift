@@ -162,6 +162,7 @@ private struct Carousel: View {
     let tiles: [Tile]
     var list: String? = nil
     var shared = false
+    @Environment(Library.self) private var library
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -192,6 +193,7 @@ private struct Carousel: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .contextMenu { TileMenu(tile: tile, list: library.lists.first { $0.id == list }) }
                     }
                 }
                 .padding(.horizontal)
@@ -266,6 +268,8 @@ private struct ShelfGrid: View {
         Group {
             if shelf == .series {
                 JustifiedGrid(tiles: library.perTitle(tiles), empty: shelf.empty)
+            } else if case .list(let id) = shelf {
+                CoverGrid(tiles: tiles, list: library.lists.first { $0.id == id }, empty: shelf.empty)
             } else {
                 CoverGrid(tiles: tiles, empty: shelf.empty)
             }
@@ -330,6 +334,7 @@ private struct JustifiedGrid: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            .contextMenu { TileMenu(tile: item.tile, series: item.tile.isSeries) }
                         }
                     }
                 }
@@ -348,6 +353,8 @@ struct CoverGrid: View {
     /// Whether a series' tiles stand for the whole series (opening its
     /// seasons), not a season.
     var series = false
+    /// The list it shows, whose tiles' menus remove from it.
+    var list: UserList? = nil
     var empty = Shelf.movies.empty
 
     var body: some View {
@@ -363,6 +370,7 @@ struct CoverGrid: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { TileMenu(tile: tile, series: series && tile.isSeries, list: list) }
                 }
             }
             .padding()
@@ -417,6 +425,7 @@ private struct SeasonsPage: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { TileMenu(tile: tile) }
                 }
             }
             .padding()

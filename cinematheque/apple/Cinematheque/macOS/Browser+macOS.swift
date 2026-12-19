@@ -184,7 +184,7 @@ struct Browser: View {
             // In parts, each type-checked alone: as one chain of two dozen
             // modifiers, it was the slowest expression to compile.
             publishing(grid(shown))
-                // A tile's Lists › New List…, made here, named in place.
+                // A tile's Add to List › New List…, made here, named in place.
                 .onChange(of: requests.listPrompt?.id) {
                     guard let prompt = requests.listPrompt, case .create(let keys) = prompt.kind else { return }
                     requests.listPrompt = nil
@@ -308,7 +308,7 @@ struct Browser: View {
         renaming = id
     }
 
-    /// Makes a list with `keys` on it (as a tile's Lists › New List… asks)
+    /// Makes a list with `keys` on it (as a tile's Add to List › New List… asks)
     /// and edits its name in place in the sidebar, the shelf shown staying,
     /// rather than asking its name in an alert.
     private func newList(adding keys: [String]) {

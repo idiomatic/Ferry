@@ -263,6 +263,32 @@ struct WatchedItems: View {
     }
 }
 
+/// A tile's context menu, on every platform: Add to List, its lists
+/// (`ListToggles`), as only a movie or a season goes on lists, so a
+/// series' tile (`series`) has them only for its one season, as Music's
+/// Add to a Playlist; Remove from `list`, the list it's shown in, if this
+/// person's; and its watched marks, a series' tile's the whole series'. A
+/// placeholder's is empty, as there's nothing to it but its tile.
+struct TileMenu: View {
+    let tile: Tile
+    var series = false
+    var list: UserList? = nil
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        if !tile.isWanted {
+            let seasons = series ? library.seasons(of: tile.key) : []
+            if let own = series ? (seasons.count == 1 ? seasons[0] : nil) : tile {
+                Menu("Add to List", systemImage: "star") { ListToggles(key: own.id) }
+                if let list, list.isMine {
+                    Button("Remove from “\(list.name)”", systemImage: "star.slash") { library.removeFromList(own.id, list.id) }
+                }
+            }
+            WatchedItems(tile: tile) { series ? library.markSeriesWatched(tile, $0) : library.markWatched(tile, $0) }
+        }
+    }
+}
+
 /// A list's own actions but renaming: Share… or Stop Sharing, and Delete
 /// List….
 struct ListActions: View {

@@ -699,15 +699,8 @@ struct CoverGrid: View {
     /// A movie's or a season's context menu.
     @ViewBuilder
     private func tileMenu(_ tile: Tile) -> some View {
-        // A placeholder's has none, as there's nothing to it but its tile.
-        if !tile.isWanted { titleMenu(tile) }
-    }
-
-    @ViewBuilder
-    private func titleMenu(_ tile: Tile) -> some View {
-        if tile.season == nil { MovieDownloadItems(key: tile.key) }
-        Menu("Lists") { ListToggles(key: tile.id) }
-        WatchedItems(tile: tile) { library.markWatched(tile, $0) }
+        if !tile.isWanted, tile.season == nil { MovieDownloadItems(key: tile.key) }
+        TileMenu(tile: tile)
     }
 
     /// A movie's download (the version Play plays), as an episode's is in
@@ -744,16 +737,7 @@ struct CoverGrid: View {
                 if shownOpen == series.key, selection == series.key { close() } else { point(series) }
             }
             .simultaneousGesture(TapGesture(count: 2).onEnded { playSeries(series.key) })
-            .contextMenu {
-                if count == 1 {
-                    // Its one season's, Lists too, as the tile is that
-                    // season.
-                    tileMenu(seasons[0])
-                } else {
-                    // The whole series'; its seasons' lists are theirs.
-                    WatchedItems(tile: series) { library.markSeriesWatched(series, $0) }
-                }
-            }
+            .contextMenu { TileMenu(tile: series, series: true) }
     }
 
     /// An open series' seasons, in rows of the grid's columns, on a band

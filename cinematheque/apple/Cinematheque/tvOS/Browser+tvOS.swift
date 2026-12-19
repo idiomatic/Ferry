@@ -541,11 +541,8 @@ struct Poster: View {
         .onPlayPauseCommand {
             if let request = playRequest() { playNow(request) }
         }
-        // Pressed and held: a movie's or a season's lists (as only they
-        // go on lists) and marks; a series' tile's, the whole series'.
-        .contextMenu {
-            if !tile.isWanted { titleMenu }
-        }
+        // Pressed and held.
+        .contextMenu { TileMenu(tile: tile, series: series && tile.isSeries) }
     }
 
     /// What its page's Play plays: a movie's or a season's next item; for a
@@ -556,13 +553,6 @@ struct Poster: View {
         return Playback.next(in: detail, season: season)
     }
 
-    @ViewBuilder
-    private var titleMenu: some View {
-            if !series || !tile.isSeries {
-                Menu("Lists", systemImage: "star") { ListToggles(key: tile.id) }
-            }
-            WatchedItems(tile: tile) { series ? library.markSeriesWatched(tile, $0) : library.markWatched(tile, $0) }
-    }
 }
 
 /// Plays a request over the whole navigation stack, as a tile's
