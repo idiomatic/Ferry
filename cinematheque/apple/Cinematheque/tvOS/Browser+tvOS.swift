@@ -173,6 +173,7 @@ private struct HomeView: View {
     /// the person moved it first; never again after, so coming back to Home
     /// leaves focus where tvOS kept it.
     @State private var settled = false
+    @State private var sizes = RowSizes()
 
     var body: some View { Perf.span("HomeView.body") { content } }
 
@@ -180,15 +181,30 @@ private struct HomeView: View {
     private var content: some View {
         let rows = library.homeRows
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 50) {
+            // Every row made, each as many covers as `RowSizes` says, not lazily:
+            // a lazy stack's placeholders for rows not yet made took focus
+            // on quick moves down, as a row's did across.
+            VStack(alignment: .leading, spacing: 50) {
                 Sections(focus: $focus)
                 if rows.isEmpty {
                     OrGettingLibrary { ContentUnavailableView("Nothing in Progress", systemImage: "play.rectangle", description: Text(Shelf.home.empty)) }
                         .frame(maxWidth: .infinity)
                 }
-                ForEach(rows) { Row(title: $0.title, tiles: $0.tiles, list: $0.list?.id, shared: $0.list?.isShared ?? false, focus: $0.list == nil ? $focus : nil) }
+                let ids = rows.map(\.id)
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    Row(title: row.title, tiles: row.tiles, shelf: row.list.map { .list($0.id) } ?? .inProgress, shared: row.list?.isShared ?? false, focus: row.list == nil ? $focus : nil, made: sizes.made(row.id, at: index)) {
+                        sizes.enter(row.id, of: ids)
+                    } shown: {
+                        sizes.shown(row.id)
+                    } settled: {
+                        sizes.settle(ids)
+                    }
+                }
             }
             .padding(.vertical, 40)
+        }
+        .onScrollPhaseChange { _, phase in
+            if phase == .idle { sizes.settle(rows.map(\.id)) }
         }
         .scrollClipDisabled()
         // Moved by the person first: theirs to keep.
@@ -249,25 +265,37 @@ private struct Sections: View {
 private struct ListsView: View {
     @Environment(Library.self) private var library
     @Environment(WindowRequests.self) private var requests
+    @State private var sizes = RowSizes()
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 50) {
+            // Every row made, as Home's are.
+            VStack(alignment: .leading, spacing: 50) {
                 Text(Shelf.lists.title).font(.title3.weight(.semibold))
                 if library.lists.isEmpty {
                     ContentUnavailableView("No Lists", systemImage: "star", description: Text("Make a list to keep titles in, as a watchlist or favorites."))
                         .frame(maxWidth: .infinity)
                 }
-                ForEach(library.lists) { list in
+                let ids = library.lists.map(\.id)
+                ForEach(Array(library.lists.enumerated()), id: \.element.id) { index, list in
                     let tiles = Shelf.list(list.id).tiles(in: library)
                     // Ending in See All, as Home's rows do: its page
                     // renames, shares, or deletes it.
-                    Row(title: list.shownName, tiles: tiles, list: list.id, shared: list.isShared)
+                    Row(title: list.shownName, tiles: tiles, shelf: .list(list.id), shared: list.isShared, made: sizes.made(list.id, at: index)) {
+                        sizes.enter(list.id, of: ids)
+                    } shown: {
+                        sizes.shown(list.id)
+                    } settled: {
+                        sizes.settle(ids)
+                    }
                 }
                 // Rare, so last.
                 Button("New List", systemImage: "plus") { requests.listPrompt = .init(kind: .create(adding: [])) }
             }
             .padding(.vertical, 40)
+        }
+        .onScrollPhaseChange { _, phase in
+            if phase == .idle { sizes.settle(library.lists.map(\.id)) }
         }
     }
 }
@@ -304,18 +332,72 @@ private struct ListPage: View {
     }
 }
 
+/// How many of each of a page's rows' covers are made (`Row.made`): the
+/// first rows' `Row.first`, the rest's one, a real cover, so Home shows as
+/// soon however many lists; `Row.first` once a row's on screen or beside
+/// focus's, as scrolling stops, so nothing's made during a move; and
+/// `Row.most` once focus enters it, at once. Observed only as `made`
+/// changes, so nothing else redraws the page.
+@Observable private final class RowSizes {
+    /// The rows made `Row.first` from the start.
+    static let first = 3
+    private(set) var made: [String: Int] = [:]
+    /// Those to make `Row.first` once scrolling stops.
+    @ObservationIgnored private var due: Set<String> = []
+
+    func made(_ id: String, at index: Int) -> Int {
+        made[id] ?? (index < Self.first ? Row.first : 1)
+    }
+
+    func enter(_ id: String, of rows: [String]) {
+        if made[id] != Row.most { made[id] = Row.most }
+        guard let at = rows.firstIndex(of: id) else { return }
+        due.formUnion(rows[max(at - 1, 0)...min(at + 1, rows.count - 1)])
+    }
+
+    func shown(_ id: String) { due.insert(id) }
+
+    func settle(_ rows: [String]) {
+        for (index, id) in rows.enumerated() where due.contains(id) && made(id, at: index) < Row.first {
+            made[id] = Row.first
+        }
+        due.removeAll()
+    }
+}
+
 private struct Row: View {
     let title: String
     let tiles: [Tile]
-    /// A list's, whose page its last tile opens (`SeeAll`).
-    var list: String? = nil
+    /// The whole shelf, whose page See All opens: a list's, or Watching's
+    /// for Continue Watching.
+    let shelf: Shelf
     /// A shared list's, its heading marked with people.
     var shared = false
     /// Continue Watching's, its first cover where Home's focus starts.
     var focus: FocusState<HomeFocus?>.Binding? = nil
-    /// A list's row shows its first this many, then See All, which stays
-    /// near at hand however long the list.
-    static let listMost = 20
+    /// A row shows its first this many, then See All (a list's always), so
+    /// See All stays near at hand however long the shelf; all made once
+    /// focus enters the row, not by a lazy stack, whose placeholders for
+    /// covers not yet made took focus as it moved quickly, each playing a
+    /// sound (a narrow one the high tick), then focus jumped to the cover.
+    static let most = 20
+    /// Made once the row's on screen or beside focus's: the screen's width
+    /// and a little past it.
+    static let first = 7
+    /// How many covers are made (`RowSizes`): one, `first`, or `most`;
+    /// each cover's the row's height, so the row's height holds as it grows.
+    let made: Int
+    /// Tells the page focus entered the row.
+    let entered: () -> Void
+    /// Tells the page the row came on screen.
+    let shown: () -> Void
+    /// Tells the page the row's scrolling stopped.
+    let settled: () -> Void
+    @FocusState private var focused: Bool
+
+    private var isList: Bool {
+        if case .list = shelf { true } else { false }
+    }
 
     /// The row's name, a shared list's marked with people.
     @ViewBuilder
@@ -334,23 +416,34 @@ private struct Row: View {
             // count grey.
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 heading
-                if list != nil { Text(tiles.count, format: .number).foregroundStyle(.secondary) }
+                if isList { Text(tiles.count, format: .number).foregroundStyle(.secondary) }
             }
             .font(.title3)
             // A carousel, not a grid: every cover one height, each its own
             // width, as its shape has it.
+            // Every cover's name keeps a second line if any whole row's
+            // cover has one, so the row's height holds as it grows.
+            let twoLines = tiles.prefix(Self.most).contains { $0.isWanted || $0.seasonName != nil }
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 40) {
-                    ForEach(list == nil ? tiles : Array(tiles.prefix(Self.listMost))) { tile in
+                HStack(alignment: .top, spacing: 40) {
+                    ForEach(tiles.prefix(made)) { tile in
                         if let focus, tile.id == tiles.first?.id {
-                            Poster(tile: tile, inRow: true).focused(focus, equals: .continueWatching)
+                            Poster(tile: tile, inRow: true, twoLines: twoLines).focused(focus, equals: .continueWatching)
                         } else {
-                            Poster(tile: tile, inRow: true)
+                            Poster(tile: tile, inRow: true, twoLines: twoLines)
                         }
                     }
-                    if let list { SeeAll(list: list, title: title, count: tiles.count) }
+                    // Once whole, so it doesn't move along as the row grows.
+                    if (made == Self.most || tiles.count <= made) && (isList || tiles.count > Self.most) {
+                        SeeAll(shelf: shelf, title: title, count: tiles.count)
+                    }
                 }
                 .padding(.vertical, 30)
+                .focused($focused)
+                .onChange(of: focused) { if focused { entered() } }
+            }
+            .onScrollPhaseChange { _, phase in
+                if phase == .idle { settled() }
             }
             .scrollClipDisabled()
             // The whole row's width takes focus moving into it, so moving
@@ -358,19 +451,20 @@ private struct Row: View {
             // down that's more nearly beneath the button.
             .focusSection()
         }
+        .onScrollVisibilityChange(threshold: 0.1) { if $0 { shown() } }
     }
 }
 
-/// A list's row's last tile, opening the whole list, as the TV app's
-/// shelves end in See All: a lockup as a cover is, borderless and lifting,
-/// so moving along the row is alike to its end.
+/// A row's last tile, opening the whole shelf, as the TV app's shelves end
+/// in See All: a lockup as a cover is, borderless and lifting, so moving
+/// along the row is alike to its end.
 private struct SeeAll: View {
-    let list: String
+    let shelf: Shelf
     let title: String
     let count: Int
 
     var body: some View {
-        NavigationLink(value: Shelf.list(list)) {
+        NavigationLink(value: shelf) {
             RoundedRectangle(cornerRadius: 12)
                 .fill(.quaternary)
                 .overlay { Text("See All").font(.headline).foregroundStyle(.secondary) }
@@ -429,6 +523,9 @@ private struct PosterName: View {
     var season: String? = nil
     /// At the name's line's end, so the name and they span the cover.
     var marks: TileMarks? = nil
+    /// Whether it keeps the season's line when there's none, as its
+    /// neighbors in a row have one.
+    var twoLines = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -437,7 +534,11 @@ private struct PosterName: View {
                 Spacer(minLength: 0)
                 marks?.fixedSize()
             }
-            if let season { Text(season).foregroundStyle(.secondary) }
+            if let season {
+                Text(season).foregroundStyle(.secondary)
+            } else if twoLines {
+                Text(verbatim: " ").accessibilityHidden(true)
+            }
         }
         .font(.caption)
         .lineLimit(1)
@@ -457,6 +558,8 @@ struct Poster: View {
     var amongSeasons = false
     /// Whether it's in a row (a carousel), at the row's height.
     var inRow = false
+    /// Whether its name keeps a second line, as others in its row have one.
+    var twoLines = false
     @Environment(Library.self) private var library
     @Environment(\.playNow) private var playNow
 
@@ -512,7 +615,7 @@ struct Poster: View {
             } else if amongSeasons {
                 PosterName(name: tile.seasonName ?? tile.name, marks: marks)
             } else {
-                PosterName(name: tile.name, season: series ? nil : tile.seasonName, marks: marks)
+                PosterName(name: tile.name, season: series ? nil : tile.seasonName, marks: marks, twoLines: twoLines)
             }
         }
     }
