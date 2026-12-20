@@ -11,16 +11,23 @@ import SystemConfiguration
 
 @MainActor @Observable
 final class Library {
+    /// Temporary trace (the Mac's submenu closing): to be removed.
+    /// To the system's log (category `trace`), so it's read without Xcode.
+    nonisolated static func trace(_ line: String) {
+        #if DEBUG
+        Logger(subsystem: "com.rbrian.cinematheque", category: "trace").notice("\(line, privacy: .public)")
+        #endif
+    }
     var handle: Handle?
     private(set) var status: Status?
     private(set) var tiles: [Tile] = [] {
-        didSet { derived = .init() }
+        didSet { derived = .init(); Self.trace("tiles set") }
     }
     /// This person's lists, by name (`ferry_lists`), then other members'
     /// shared ones; every title on any of this person's, which a tile's
     /// star marks; and every title on any list shown.
     var lists: [UserList] = [] {
-        didSet { derived.homeRows = nil }
+        didSet { derived.homeRows = nil; Self.trace("lists set") }
     }
     /// What's worked out from the tiles and lists once, not each time a
     /// view draws: emptied as either changes, as the views reading it read

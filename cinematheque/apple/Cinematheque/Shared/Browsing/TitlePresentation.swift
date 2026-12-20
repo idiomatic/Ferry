@@ -295,6 +295,10 @@ struct TileMenu: View {
     @Environment(Library.self) private var library
 
     var body: some View {
+        #if DEBUG
+        // Temporary trace (the Mac's submenu closing): to be removed.
+        let _ = Library.trace("TileMenu \(tile.id) watched=\(tile.watched) started=\(tile.started) seasons=\(series ? library.seasons(of: tile.key).count : 0)")
+        #endif
         if !tile.isWanted {
             let seasons = series ? library.seasons(of: tile.key) : []
             if let own = series ? (seasons.count == 1 ? seasons[0] : nil) : tile {
@@ -551,6 +555,9 @@ struct ListToggles: View {
     @Environment(WindowRequests.self) private var requests
 
     var body: some View {
+        #if DEBUG
+        let _ = Library.trace("ListToggles \(key) lists=\(library.myLists.count)")
+        #endif
         ForEach(library.myLists) { list in
             Toggle(list.name, isOn: Binding(get: { list.titles.contains(key) }, set: { $0 ? library.addToList(key, list.id) : library.removeFromList(key, list.id) }))
         }

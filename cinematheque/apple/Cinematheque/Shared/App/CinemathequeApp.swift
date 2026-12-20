@@ -23,6 +23,14 @@ struct CinemathequeApp: App {
             UserDefaults.standard.set(false, forKey: "NSScrollAnimationEnabled")
         }
         #if DEBUG
+        // Temporary trace (the Mac's submenu closing): to be removed.
+        for n in [NSMenu.didBeginTrackingNotification, NSMenu.didEndTrackingNotification, NSMenu.didAddItemNotification, NSMenu.didRemoveItemNotification, NSMenu.didChangeItemNotification] {
+            NotificationCenter.default.addObserver(forName: n, object: nil, queue: nil) { note in
+                Library.trace("\(note.name.rawValue) \((note.object as? NSMenu)?.title ?? "")")
+            }
+        }
+        #endif
+        #if DEBUG
         if let appearance = Launch.appearance { NSApplication.shared.appearance = appearance }
         #endif
         #endif
