@@ -19,20 +19,29 @@ pub const Limits = struct { partial: usize, whole: usize };
 
 /// `length` bytes of `uri` from `offset`.
 pub fn getRange(arena: std.mem.Allocator, client: *http.Client, uri: std.Uri, offset: u64, length: u64, limits: Limits) !Ranged {
-    var range_buf: [64]u8 = undefined;
-    var request = try askRange(client, uri, offset, length, &range_buf);
+    var range: RangeHeader = undefined;
+    var request = try askRange(client, uri, offset, length, &range);
     defer request.deinit();
     return takeRange(arena, &request, limits);
 }
 
+/// A range request's `Range` header, its text and the header naming it,
+/// held by the caller until `takeRange` sends it, as the request points
+/// into it: held in `askRange`'s frame, it was overwritten by whatever ran
+/// between (checking the connection), and the request sent garbage.
+pub const RangeHeader = struct {
+    text: [64]u8,
+    headers: [1]http.Header,
+};
+
 /// A request for `length` bytes of `uri` from `offset`, connected but
 /// nothing sent, for a caller to check its connection (its peer) first;
-/// `range_buf` holds its header until it's sent. `takeRange` sends it.
-pub fn askRange(client: *http.Client, uri: std.Uri, offset: u64, length: u64, range_buf: *[64]u8) !http.Client.Request {
+/// `range` holds its header until it's sent. `takeRange` sends it.
+pub fn askRange(client: *http.Client, uri: std.Uri, offset: u64, length: u64, range: *RangeHeader) !http.Client.Request {
     if (length == 0) return error.BadRange;
     const last = std.math.add(u64, offset, length - 1) catch return error.BadRange;
-    const range = try std.fmt.bufPrint(range_buf, "bytes={d}-{d}", .{ offset, last });
-    return client.request(.GET, uri, .{ .redirect_behavior = .not_allowed, .extra_headers = &.{.{ .name = "range", .value = range }} });
+    range.headers = .{.{ .name = "range", .value = try std.fmt.bufPrint(&range.text, "bytes={d}-{d}", .{ offset, last }) }};
+    return client.request(.GET, uri, .{ .redirect_behavior = .not_allowed, .extra_headers = &range.headers });
 }
 
 /// Sends a request `askRange` made, and reads its answer.
@@ -83,6 +92,51 @@ pub fn unreachable_(err: anyerror) bool {
         error.ConnectionRefused, error.ConnectionResetByPeer, error.ConnectionTimedOut, error.NetworkUnreachable, error.HostUnreachable, error.TemporaryNameServerFailure, error.UnknownHostName, error.NameServerFailure, error.Timeout => true,
         else => false,
     };
+}
+
+test "a range asked for is sent as asked, whatever ran between asking and taking" {
+    const io = std.testing.io;
+    var server = try (try std.Io.net.IpAddress.parse("127.0.0.1", 0)).listen(io, .{ .reuse_address = true });
+    defer server.deinit(io);
+    var serving = try io.concurrent(answerRange, .{ io, &server });
+    defer serving.cancel(io) catch {};
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    var client: http.Client = .{ .allocator = std.testing.allocator, .io = io };
+    defer client.deinit();
+    var url_buf: [64]u8 = undefined;
+    const uri = try std.Uri.parse(try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/hal.bin", .{server.socket.address.getPort()}));
+    var range: RangeHeader = undefined;
+    var request = try askRange(&client, uri, 10, 5, &range);
+    defer request.deinit();
+    // As a caller's check of the connection (its locals) would.
+    clobberStack();
+    const got = try takeRange(arena_state.allocator(), &request, .{ .partial = 64, .whole = 0 });
+    try std.testing.expectEqual(http.Status.partial_content, got.status);
+    try std.testing.expectEqualStrings("bytes=10-14", got.body);
+}
+
+/// Answers one request with a `206` whose body is its `Range` header's value.
+fn answerRange(io: std.Io, server: *std.Io.net.Server) !void {
+    const stream = try server.accept(io);
+    defer stream.close(io);
+    var in_buf: [1024]u8 = undefined;
+    var out_buf: [1024]u8 = undefined;
+    var reader = stream.reader(io, &in_buf);
+    var writer = stream.writer(io, &out_buf);
+    var s = http.Server.init(&reader.interface, &writer.interface);
+    var request = try s.receiveHead();
+    var range: []const u8 = "";
+    var it = request.iterateHeaders();
+    while (it.next()) |h| if (std.ascii.eqlIgnoreCase(h.name, "range")) {
+        range = h.value;
+    };
+    try request.respond(range, .{ .status = .partial_content, .keep_alive = false });
+}
+
+noinline fn clobberStack() void {
+    var junk: [16 * 1024]u8 = @splat(0xaa);
+    std.mem.doNotOptimizeAway(&junk);
 }
 
 // Fuzz target: a server's `Content-Range`, as `std.testing.fuzz` varies it.

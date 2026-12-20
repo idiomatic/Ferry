@@ -102,8 +102,8 @@ pub fn checkRequest(scope: Scope, request: *const std.http.Client.Request) error
 /// `net.client.getRange` reads them, its connection checked against `scope`
 /// before anything's sent.
 pub fn getRange(arena: std.mem.Allocator, client: *std.http.Client, scope: Scope, uri: std.Uri, offset: u64, length: u64, limits: ferry.net.client.Limits) !ferry.net.client.Ranged {
-    var range_buf: [64]u8 = undefined;
-    var request = try ferry.net.client.askRange(client, uri, offset, length, &range_buf);
+    var range: ferry.net.client.RangeHeader = undefined;
+    var request = try ferry.net.client.askRange(client, uri, offset, length, &range);
     defer request.deinit();
     try checkRequest(scope, &request);
     return ferry.net.client.takeRange(arena, &request, limits);

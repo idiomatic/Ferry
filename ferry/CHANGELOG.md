@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: `net.client.askRange` kept its `Range` header in its own stack frame, so a request sent after anything ran between asking and taking (a caller's check of its connection) sent garbage and failed (`WriteFailed`); the caller holds it now (`RangeHeader`).
 * Quieter logs: a DNS-SD failure (`looking for _cqpair._tcp: DNS-SD error -65555`) and a failing watch are logged as they change, not each time devices are looked for or the watch starts over.
 * FerryKit's `GettingLibrary` shows no spinner of its own on tvOS, as Catching Up beneath it already shows one.
 * An app gives its pairing type (`App.pair_type`, `FerryApp.pair_type`) beside its service type, and its devices advertise and browse for its own types, not `_ferry._tcp` and `_ferry-pair._tcp`, so each app finds only its own devices; Ferry derives neither, and refuses an ill-formed one, or the two alike, at open. An override gives both or neither (`Suite.open`'s `Discovery`; `ferry_open_suite`'s `service_type` and `pair_type`; the environment's `DNSSD` and `DNSSD_PAIR`). The common directory, through which a suite's apps on a device shared an identity and membership, is gone with `ferry_take_common_membership`: each app is a device of its own. A data directory says which suite it's of (`suite`); one of another suite's, or of none, is set aside whole in `previous/`, and one holding a library but no seeds is refused (`NoIdentity`, `FERRY_ERROR_NO_IDENTITY`). A replica of a build before the split is no longer migrated (`App.renamed_fields`, `FerryApp.renamed_fields` gone).
