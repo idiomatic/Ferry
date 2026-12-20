@@ -65,6 +65,9 @@ final class PlaybackSession {
     private var closed = false
     /// The sound's ramp under way.
     private var ramping: Task<Void, Never>?
+    /// The sound's last ramp, on the item's media time, from which the
+    /// next starts: silent until the first is raised.
+    private var sound = Sound.Ramp(from: 0, to: 0, at: .zero, over: .zero)
     #if !os(tvOS)
     /// The item reconciling downloads last began for.
     private var reconciled: String?
@@ -144,6 +147,8 @@ final class PlaybackSession {
         queue: { [weak self] next, resume in
             guard let self else { return }
             let playerItem = self.queue(next)
+            // Its own sound rises from its start, as the first's did.
+            if self.sound.to > 0 { Task { await Sound.mix(playerItem, Sound.Ramp(from: 0, to: self.sound.to, at: .zero, over: .seconds(Platform.fade))) } }
             // It played out meanwhile: on with this one.
             if resume { self.player.play() }
             _ = await self.prefer(playerItem)
@@ -210,6 +215,9 @@ final class PlaybackSession {
             await player.seek(to: CMTime(seconds: max(0, start - Platform.replay), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
             lap("sought")
         }
+        guard !closed else { return }
+        // Silent until its curtain rises.
+        await Sound.mix(first, sound)
         guard !closed else { return }
         _ = await player.preroll(atRate: 1)
         lap("prerolled")
@@ -300,8 +308,6 @@ final class PlaybackSession {
         await prepare()
         try? await Task.sleep(until: faded, clock: clock)
         guard !closed, player.currentItem?.status == .readyToPlay else { return false }
-        // Silent until its curtain rises.
-        player.volume = 0
         play()
         return true
     }
@@ -430,20 +436,17 @@ final class PlaybackSession {
         }
     }
 
-    /// Takes the sound from where it is to `volume` (1, full; 0, silent)
-    /// over `duration`, as the picture fades in or out.
+    /// Takes the item playing's sound from where it is to `volume` (1,
+    /// full; 0, silent) over `duration` of its media time, as the picture
+    /// fades in or out, by its audio mix (`Sound`): the player's volume,
+    /// the person's, is left as they set it.
     func ramp(to volume: Float, over duration: Duration) {
+        guard let playing = player.currentItem else { return }
+        let now = playing.currentTime()
+        sound = Sound.Ramp(from: sound.level(at: now), to: volume, at: now, over: duration)
         // One at a time: a new ramp replaces the one under way.
         ramping?.cancel()
-        let from = player.volume
-        ramping = Task { [player] in
-            let steps = 24
-            for step in 1...steps {
-                try? await Task.sleep(for: duration / steps)
-                guard !Task.isCancelled else { return }
-                player.volume = from + (volume - from) * Float(step) / Float(steps)
-            }
-        }
+        ramping = Task { [sound] in await Sound.mix(playing, sound) }
     }
 
     /// Tells the library whether this streams now (playing, not from a

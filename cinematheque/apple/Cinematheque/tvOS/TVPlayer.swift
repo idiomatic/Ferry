@@ -209,7 +209,6 @@ final class TVPlayer: NSObject, AVPlayerViewControllerDelegate {
         // and black, rather than by the player once it plays, which would
         // lose the seconds the switch blanks the screen.
         controller.appliesPreferredDisplayCriteriaAutomatically = false
-        session.player.volume = 0
         session.onGaveUp = { [weak self] in self?.leave() }
         // Its last episode played out, it leaves, rather than spinning
         // over none.
@@ -231,7 +230,7 @@ final class TVPlayer: NSObject, AVPlayerViewControllerDelegate {
         guard !leaving else { return }
         parked = true
         session.player.pause()
-        session.player.volume = 0
+        session.ramp(to: 0, over: .zero)
     }
 
     /// Back from the background, it stays paused: AVKit plays again a

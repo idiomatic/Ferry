@@ -4,6 +4,7 @@ All notable changes to Cinematheque are recorded here.
 
 ## Unreleased
 
+* Fixed: starting a video set the player's volume back to full, as the sound's fade in and out moved it. The sound now fades by the video's own mix, on every platform, leaving the volume where you set it; a stream that can't be mixed (HLS) plays at full volume, without a fade.
 * Fixed: on the Mac, looking for new videos could fail with "storage" while another device's changes arrived (one describing what it found, say): describing's commit waited 10 seconds for them, then gave up, ending the crawl. Describing now keeps what it found and saves it at its next commit. Every failure the status bar shows now says what happened in words, not an error's name ("this device couldn't save to its library", "it was stopped").
 * Fixed: on the Apple TV, moving quickly along a long row of covers, or down Home's rows, played a high tick on some moves, as focus outran the page and landed on placeholders for covers or rows not yet made, then jumped to the cover, which blinked. A row now makes its covers ahead once focus enters it, every row showing its first 20 and then See All, Continue Watching's opening Watching.
 * Fixed: a season's episodes past the first kept "Episode 2" and no running time on an Apple TV, iPhone, or iPad (any device but the one that added the source), as each episode's details, read from its file as the season is shown, failed every time: the file's request sent a corrupt Range header once its connection was checked.
