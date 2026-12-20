@@ -743,8 +743,18 @@ final class Library {
         case FERRY_ERROR_NO_LIBRARY: "this device has no library yet"
         case FERRY_ERROR_NO_ONE_REACHED: "none of the library's other devices could be reached"
         case FERRY_ERROR_NO_IDENTITY: "its data holds a library but not this device's identity, so it can't open it as this device"
+        case FERRY_ERROR_STORAGE: "this device couldn't save to its library: if its disk is full, free some space; else quit and reopen Cinematheque"
+        case FERRY_ERROR_OUT_OF_MEMORY: "this device ran out of memory: quit other apps and try again"
+        case FERRY_ERROR_CANCELED: "it was stopped"
+        case FERRY_ERROR_CLOSED: "it stopped taking codes after too many wrong ones: show a new code on it"
+        case FERRY_ERROR_REMOVED: "this device was removed from the library"
+        case FERRY_ERROR_PERSON_EXISTS: "this device already belongs to someone"
+        case FERRY_ERROR_NO_SUCH_KEY: "it's no longer in the library"
+        case FERRY_ERROR_TOO_LARGE: "it's larger than the library holds"
+        case FERRY_ERROR_INVALID_ARGUMENT, FERRY_ERROR_READ_ONLY, FERRY_ERROR_OUTSIDE_TYPES, FERRY_ERROR_SUITE, FERRY_ERROR_SERVICE_TYPE, FERRY_ERROR_STRINGS, FERRY_ERROR_SHARED_PREFIX, FERRY_ERROR_RESERVED_PREFIX, FERRY_ERROR_BAD_PREFIX, FERRY_ERROR_OWNED_PREFIX:
+            "Cinematheque asked its library for something it can't do (a bug: please report it)"
         // FerryError is a C enum, so Swift can't see this switch is whole;
-        // the rest (Other's, the system's) read as their names.
+        // the rest (Other's, the system's) read as their names, in words.
         default: words(failure.name)
         }
     }

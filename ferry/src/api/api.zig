@@ -16,7 +16,8 @@ pub const Owned = @import("../app/owned.zig").Owned;
 pub const Owner = @import("../app/owned.zig").Owner;
 
 pub const Error = error{
-    /// Another connection writes as this device, or one is open while leaving.
+    /// Another connection writes as this device, or one is open while
+    /// leaving, or another's write (a push applied) outlasted the wait for it.
     Busy,
     /// No such library, or none this device is in.
     NoLibrary,

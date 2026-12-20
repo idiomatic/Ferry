@@ -34,7 +34,7 @@ Ferry's `FerryError`s ([ferry.h](../../../ferry/include/ferry.h)); those a calle
 
 | Error | Meaning |
 |---|---|
-| `Busy` | Another connection writes as this device, or one is open while leaving |
+| `Busy` | Another connection writes as this device or outlasts the wait, or one is open while leaving |
 | `NoLibrary` | No library yet |
 | `Removed` | Sync: this device was removed; call `cq_leave` |
 

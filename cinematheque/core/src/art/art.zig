@@ -621,7 +621,10 @@ pub fn run(io: Io, db: *Db, arena: std.mem.Allocator, client: *std.http.Client, 
     try group.await(io);
     try runner.mutex.lock(io);
     defer runner.mutex.unlock(io);
-    try runner.flush();
+    for (0..final_flushes) |_| {
+        try runner.flush();
+        if (runner.pending.items.len == 0) break;
+    } else return error.Busy;
     if (runner.err) |err| return err;
     return runner.stats;
 }
@@ -736,10 +739,20 @@ const Runner = struct {
         if (r.pending.items.len == 0) return;
         if (r.options.writer) |w| try w.lock(r.io);
         defer if (r.options.writer) |w| w.unlock(r.io);
-        try writeAll(r.db, r.arena, r.pending.items);
+        writeAll(r.db, r.arena, r.pending.items) catch |err| {
+            // Another connection's write outlasting the wait (a push
+            // applied in one transaction): kept, for the next flush.
+            if (err == error.Busy) return;
+            return err;
+        };
         r.pending.clearRetainingCapacity();
     }
 };
+
+/// How many times a run's last flush is tried while another connection's
+/// write outlasts each try's wait (Ferry's, 10 seconds), before it fails
+/// `Busy`.
+const final_flushes = 6;
 
 /// What a file read says (`info`, of a read that succeeded): each field it
 /// gives, and a clear of each it doesn't, unless it holds the field but it

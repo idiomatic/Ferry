@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed: a write outwaited by another connection's (a push from another device, applied in one transaction) failed after 10 seconds as `Storage`, the device's storage failing; it's `Busy` now (`FERRY_ERROR_BUSY`), to try again, and logged as a warning, not an error.
 * Fixed: `net.client.askRange` kept its `Range` header in its own stack frame, so a request sent after anything ran between asking and taking (a caller's check of its connection) sent garbage and failed (`WriteFailed`); the caller holds it now (`RangeHeader`).
 * Quieter logs: a DNS-SD failure (`looking for _cqpair._tcp: DNS-SD error -65555`) and a failing watch are logged as they change, not each time devices are looked for or the watch starts over.
 * FerryKit's `GettingLibrary` shows no spinner of its own on tvOS, as Catching Up beneath it already shows one.

@@ -12,6 +12,7 @@ const c = struct {
     extern "c" fn sqlite3_busy_handler(db: *sqlite3, handler: ?*const fn (?*anyopaque, c_int) callconv(.c) c_int, arg: ?*anyopaque) c_int;
     extern "c" fn sqlite3_exec(db: *sqlite3, sql: [*:0]const u8, callback: ?*const anyopaque, arg: ?*anyopaque, errmsg: ?*?[*:0]u8) c_int;
     extern "c" fn sqlite3_errmsg(db: *sqlite3) [*:0]const u8;
+    extern "c" fn sqlite3_errcode(db: *sqlite3) c_int;
     extern "c" fn sqlite3_changes(db: *sqlite3) c_int;
     extern "c" fn sqlite3_prepare_v2(db: *sqlite3, sql: [*]const u8, n: c_int, stmt: *?*sqlite3_stmt, tail: ?*?[*]const u8) c_int;
     extern "c" fn sqlite3_finalize(stmt: *sqlite3_stmt) c_int;
@@ -28,10 +29,13 @@ const c = struct {
 const ok = 0;
 const row = 100;
 const done = 101;
+/// SQLITE_BUSY, its primary code (an extended one's low byte).
+const busy_code = 5;
 
-/// The database's failing, or a wait for another connection's write
+/// The database's failing; another connection's write outlasting the wait
+/// (`Busy`, a push applied in one transaction, say); or a wait for it
 /// canceled (its task ending).
-pub const Error = error{ Sqlite, Canceled };
+pub const Error = error{ Sqlite, Busy, Canceled };
 
 pub const Db = struct {
     handle: *c.sqlite3,
@@ -43,11 +47,12 @@ pub const Db = struct {
         /// Set as a wait is canceled, so the statement it fails isn't told
         /// as an error of the database's; cleared as the next fails.
         canceled: bool = false,
+        /// How long to wait out other connections' writes (e.g., a crawl
+        /// while serving) instead of failing at once, in steps of
+        /// `busy_step_ms`; a test's shorter.
+        busy_ms: i64 = 10_000,
     };
 
-    /// How long to wait out other connections' writes (e.g., a crawl while
-    /// serving) instead of failing at once, in steps of `busy_step_ms`.
-    const busy_ms = 10_000;
     const busy_step_ms = 10;
 
     pub fn open(path: [:0]const u8, io: Io) Error!Db {
@@ -69,7 +74,7 @@ pub const Db = struct {
     /// inside SQLite.
     fn busy(context: ?*anyopaque, count: c_int) callconv(.c) c_int {
         const waiting: *Waiting = @ptrCast(@alignCast(context.?));
-        if (@as(i64, count) * busy_step_ms >= busy_ms) return 0;
+        if (@as(i64, count) * busy_step_ms >= waiting.busy_ms) return 0;
         waiting.io.sleep(.fromMilliseconds(busy_step_ms), .awake) catch {
             // Told again, as SQLite fails the statement as merely busy.
             waiting.io.recancel();
@@ -114,10 +119,39 @@ pub const Db = struct {
             std.log.debug("sqlite, canceled: {s}", .{c.sqlite3_errmsg(db.handle)});
             return error.Canceled;
         }
+        if (c.sqlite3_errcode(db.handle) & 0xff == busy_code) {
+            std.log.warn("sqlite, busy: {s}", .{c.sqlite3_errmsg(db.handle)});
+            return error.Busy;
+        }
         std.log.err("sqlite: {s}", .{c.sqlite3_errmsg(db.handle)});
         return error.Sqlite;
     }
 };
+
+test "another connection's write outlasting the wait is Busy, not the database's failing" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const io = std.testing.io;
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const dir = buf[0..try tmp.dir.realPath(io, &buf)];
+    const path = try std.fmt.allocPrintSentinel(std.testing.allocator, "{s}/busy.db", .{dir}, 0);
+    defer std.testing.allocator.free(path);
+    const a = try Db.open(path, io);
+    defer a.close();
+    const b = try Db.open(path, io);
+    defer b.close();
+    b.io.busy_ms = 0;
+    // Its warning, expected.
+    const level = std.testing.log_level;
+    std.testing.log_level = .err;
+    defer std.testing.log_level = level;
+    try a.exec("CREATE TABLE t (x INTEGER)");
+    try a.exec("BEGIN IMMEDIATE");
+    try std.testing.expectError(error.Busy, b.exec("BEGIN IMMEDIATE"));
+    try a.exec("COMMIT");
+    try b.exec("BEGIN IMMEDIATE");
+    try b.exec("COMMIT");
+}
 
 /// Bytes bound as a blob, not text.
 pub const Blob = struct { bytes: []const u8 };

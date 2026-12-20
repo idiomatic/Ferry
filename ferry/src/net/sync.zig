@@ -377,7 +377,7 @@ pub fn answerPush(sharing: *const Sharing, opened: *Opened, io: Io, arena: std.m
     _ = readGzipped(arena, src, frames, replica_.max_sync_bytes, null, .{ .request = request[request.len - 64 ..][0..64].*, .sender = checked.request.device }) catch |err| {
         // This device's own failures are its own, not the frames'.
         switch (@as(anyerror, err)) {
-            error.Canceled, error.OutOfMemory, error.Sqlite => return err,
+            error.Canceled, error.OutOfMemory, error.Sqlite, error.Busy => return err,
             else => return s.refuse(arena, .malformed, ""),
         }
     };
