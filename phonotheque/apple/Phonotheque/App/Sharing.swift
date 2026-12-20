@@ -794,7 +794,7 @@ struct DownloadFailure: Equatable, Sendable {
         case "PathTaken": "another file is already where it would go"
         case "NoSuchKey": "it has no copy left to download from: wait for its source to come back, or delete its download"
         case "UnsafePath", "InvalidArgument": "its source names a place outside the downloads folder"
-        default: error.replacing(/([a-z])([A-Z])/) { "\($0.1) \($0.2)" }.lowercased()
+        default: reason(named: error)
         }
     }
 

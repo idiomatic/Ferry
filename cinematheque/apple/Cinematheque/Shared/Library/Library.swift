@@ -720,70 +720,11 @@ final class Library {
     }
 
     /// The core's or Ferry's error, as a person reads it: by its cause
-    /// where that says more (a crawl's `NotFound`, which the API names
-    /// `Refused`), else as Ferry names it.
+    /// where that says more (Freight's, or a newer device's quality), else
+    /// as FerryKit says Ferry's.
     nonisolated static func reason(_ failure: Failure) -> String {
-        if let cause = causeReason(failure.name) { return cause }
-        return switch failure.error {
-        case FERRY_ERROR_UNREACHABLE: "it couldn't be reached: nothing answered there in time, or no device by that name was found"
-        case FERRY_ERROR_PROTOCOL: "what answered there speaks another protocol: if it's a device, update whichever is older; else that address isn't a device's"
-        case FERRY_ERROR_UNKNOWN_LIBRARY: "that device isn't in this library"
-        case FERRY_ERROR_BAD_SIGNATURE: "that's another app's device, or one not yet updated"
-        case FERRY_ERROR_WRONG_CODE: "that isn't the code it shows, or it's another app's device, or one not yet updated"
-        case FERRY_ERROR_BUSY: "something else is using the library: try again in a moment"
-        case FERRY_ERROR_STALE: "its clock and this one's are more than ten minutes apart"
-        case FERRY_ERROR_WRONG_RECIPIENT: "another device answered at its address"
-        case FERRY_ERROR_REFUSED: "that device refused (is it up to date? Devices sync only with others as new)"
-        case FERRY_ERROR_PATH_TAKEN: "another file is already where it would go"
-        case FERRY_ERROR_BAD_ADDRESS: "that isn't a web address (http or https)"
-        case FERRY_ERROR_SOURCE_EXISTS: "another source is already at that address"
-        case FERRY_ERROR_TOO_MANY: "the server lists far more than any library holds"
-        case FERRY_ERROR_TOO_DEEP: "the server's folders nest too deeply"
-        case FERRY_ERROR_NOT_A_MEMBER: "that device isn't part of this library"
-        case FERRY_ERROR_NO_LIBRARY: "this device has no library yet"
-        case FERRY_ERROR_NO_ONE_REACHED: "none of the library's other devices could be reached"
-        case FERRY_ERROR_NO_IDENTITY: "its data holds a library but not this device's identity, so it can't open it as this device"
-        case FERRY_ERROR_STORAGE: "this device couldn't save to its library: if its disk is full, free some space; else quit and reopen Cinematheque"
-        case FERRY_ERROR_OUT_OF_MEMORY: "this device ran out of memory: quit other apps and try again"
-        case FERRY_ERROR_CANCELED: "it was stopped"
-        case FERRY_ERROR_CLOSED: "it stopped taking codes after too many wrong ones: show a new code on it"
-        case FERRY_ERROR_REMOVED: "this device was removed from the library"
-        case FERRY_ERROR_PERSON_EXISTS: "this device already belongs to someone"
-        case FERRY_ERROR_NO_SUCH_KEY: "it's no longer in the library"
-        case FERRY_ERROR_TOO_LARGE: "it's larger than the library holds"
-        case FERRY_ERROR_INVALID_ARGUMENT, FERRY_ERROR_READ_ONLY, FERRY_ERROR_OUTSIDE_TYPES, FERRY_ERROR_SUITE, FERRY_ERROR_SERVICE_TYPE, FERRY_ERROR_STRINGS, FERRY_ERROR_SHARED_PREFIX, FERRY_ERROR_RESERVED_PREFIX, FERRY_ERROR_BAD_PREFIX, FERRY_ERROR_OWNED_PREFIX:
-            "Cinematheque asked its library for something it can't do (a bug: please report it)"
-        // FerryError is a C enum, so Swift can't see this switch is whole;
-        // the rest (Other's, the system's) read as their names, in words.
-        default: words(failure.name)
-        }
-    }
-
-    /// The system's or network's error, by the name the core gives it, if
-    /// it's one that says more than Ferry's.
-    nonisolated private static func causeReason(_ name: String) -> String? {
-        switch name {
-        case "NotFound": "the server has nothing at that address"
-        case "AccessDenied": "the server refused access"
-        case "ServerError": "the server had a problem"
-        case "BadStatus": "the server answered unexpectedly"
-        case "ConnectionRefused": "nothing answered there (is the server running?)"
-        case "ConnectionTimedOut", "Timeout": "it didn't answer in time"
-        case "UnknownHostName", "NameServerFailure", "TemporaryNameServerFailure": "no server by that name was found"
-        case "NetworkUnreachable", "HostUnreachable": "it can't be reached from this network"
-        case "ProcessFdQuotaExceeded", "SystemFdQuotaExceeded": "too many files are open"
-        case "SyntaxError", "UnexpectedToken", "UnexpectedEndOfInput": "its listing couldn't be read"
-        case "RedirectedElsewhere", "TooManyHttpRedirects": "it sent this device to another server"
-        case "OwnNetwork": "it points at this device's own network, and another device added it"
-        case "UnknownQualitySetting": "a newer device set its quality: update this one"
-        default: nil
-        }
-    }
-
-    /// An error's name in words: "ConnectionResetByPeer" as "connection
-    /// reset by peer".
-    nonisolated private static func words(_ name: String) -> String {
-        name.replacing(/([a-z])([A-Z])/) { "\($0.1) \($0.2)" }.lowercased()
+        if failure.name == "UnknownQualitySetting" { return "a newer device set its quality: update this one" }
+        return FreightCause.reason(named: failure.name) ?? FerryFailure.reason(failure.error.rawValue, name: failure.name, app: "Cinematheque")
     }
 
     /// Shows a problem (short, with the whole of it as `help`, and the

@@ -60,7 +60,7 @@ extension Library {
                 skips: skip.split(separator: "\n").map(String.init),
                 last: s.last,
                 lastAt: s.last_ms == 0 ? nil : Date(timeIntervalSince1970: Double(s.last_ms) / 1000),
-                lastCause: cause.isEmpty ? nil : cause,
+                lastCause: cause.isEmpty ? nil : reason(named: cause),
                 owner: s.owner.map { String(cString: $0) },
                 path: UnsafeBufferPointer(start: s.path, count: s.path_count).compactMap { $0.map { String(cString: $0) } }
             )

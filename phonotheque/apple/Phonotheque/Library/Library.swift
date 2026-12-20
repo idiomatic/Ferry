@@ -167,14 +167,16 @@ struct Playable {
     }
 }
 
-struct CoreError: Error, CustomStringConvertible {
+struct CoreError: LocalizedError, CustomStringConvertible {
     let name: String
     let error: FerryError
     nonisolated init() {
         name = String(cString: pq_error_name())
         error = ferry_error()
     }
-    var description: String { name }
+    /// In words, wherever it's shown (`"\(error)"`, `localizedDescription`).
+    var description: String { reason(self) }
+    var errorDescription: String? { description }
 }
 
 /// The core's handle, passed to work off the main thread: the core's long
@@ -298,8 +300,7 @@ final class Library {
         case "Unreachable", "ConnectionRefused", "ConnectionTimedOut", "ConnectionResetByPeer", "UnknownHostName", "NetworkUnreachable", "HostUnreachable", "TemporaryNameServerFailure", "NameServerFailure":
             "it couldn't be reached; wake it or check it's on, then try again"
         case "Stopped": "it was stopped before it was done"
-        case "Busy": "something else is using the library; try again in a moment"
-        default: "it failed (\(name))"
+        default: reason(named: name)
         }
     }
 
@@ -417,11 +418,11 @@ final class Library {
 
     /// Long: crawls every source.
     nonisolated static func crawl(_ h: Handle) -> Crawled {
-        guard let r = pq_crawl(h.pointer) else { return .done(failure: CoreError().name) }
+        guard let r = pq_crawl(h.pointer) else { return .done(failure: reason(CoreError())) }
         defer { pq_free(r) }
         if r.pointee.stopped { return .stopped }
         guard r.pointee.failed > 0 else { return .done(failure: nil) }
-        let why = r.pointee.error.map { String(cString: $0) } ?? "failed"
+        let why = r.pointee.error.map { reason(named: String(cString: $0)) } ?? "it failed"
         return .done(failure: r.pointee.failed == 1 ? why : "\(why) (and \(r.pointee.failed - 1) more)")
     }
 

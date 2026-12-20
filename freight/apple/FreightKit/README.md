@@ -2,6 +2,7 @@
 
 The Swift package every Apple app on Freight shares, on [FerryKit](../../../ferry/apple/FerryKit/README.md), specified [below](#what-it-offers): the Mac's Sources and Downloads panes, fetching covers and files from sources where Freight's reach would allow, and playing from copies, failing over among them, for whichever app.
 
+* [Failure.swift](Sources/FreightKit/Failure.swift): `FreightCause.reason(named:)`, a crawl's or download's cause (the system's, the network's, Freight's `OwnNetwork`) in words, where it says more than Ferry's error, which an app asks first.
 * [Sources.swift](Sources/FreightKit/Sources.swift): `ListedSource`, `SourcesModel`, `LastCrawlKind`, `ServedFolder`, `SourceWords`, `WarningSymbol`, `URL(web:)`, `webAddress` (an address typed, made a source's URL), `sourceAddress` (an address as two are compared), and `copyPath` (a copy's path in its source).
 * [Reach.swift](Sources/FreightKit/Reach.swift): where an app's own fetches may go, as Freight's [reach.zig](../../src/reach.zig) has it.
 * [Fetching.swift](Sources/FreightKit/Fetching.swift): the one session every fetch from a source goes through, following a redirect only within its origin, and its pace (`paced`: a minute to answer, then a minute a mebibyte).

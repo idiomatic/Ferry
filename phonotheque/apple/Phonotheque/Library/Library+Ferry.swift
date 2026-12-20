@@ -7,6 +7,7 @@ import CFerry
 import CPhonotheque
 import FerryKit
 import Foundation
+import FreightKit
 
 /// This device as Ferry knows it: its person and device, and once it has a
 /// library, the library and how many other devices its person has in it.
@@ -32,28 +33,18 @@ struct Pairing: Equatable {
     }
 }
 
-/// Ferry's error, in words, saying what to do where there's something.
+/// The core's error in words, saying what to do where there's something.
 nonisolated func reason(_ e: CoreError) -> String { reason(e.error, name: e.name) }
 
-/// Ferry's error `error`, named `name`, in words.
+/// Ferry's error `error`, named `name`, in words: by its cause where that
+/// says more (Freight's), else as FerryKit says Ferry's.
 nonisolated func reason(_ error: FerryError, name: String) -> String {
-    switch error {
-    case FERRY_ERROR_UNREACHABLE: "it couldn't be reached"
-    case FERRY_ERROR_PROTOCOL: "what answered there speaks another protocol: if it's a device, update whichever is older; else that address isn't a device's"
-    case FERRY_ERROR_UNKNOWN_LIBRARY: "that device isn't in this library"
-    case FERRY_ERROR_BUSY: "something else is using the library: try again in a moment"
-    case FERRY_ERROR_STALE: "its clock and this one's are more than ten minutes apart"
-    case FERRY_ERROR_WRONG_CODE: "that isn't the code it shows, or it's another app's device, or one not yet updated"
-    case FERRY_ERROR_BAD_SIGNATURE: "that's another app's device, or one not yet updated"
-    case FERRY_ERROR_CLOSED: "it stopped taking codes after too many wrong ones: show a new code on it"
-    case FERRY_ERROR_BAD_ADDRESS: "that isn't a web address (http or https)"
-    case FERRY_ERROR_SOURCE_EXISTS: "another source is already at that address"
-    case FERRY_ERROR_NO_LIBRARY: "this device has no library yet"
-    case FERRY_ERROR_NO_ONE_REACHED: "none of the library's other devices could be reached"
-    case FERRY_ERROR_NO_IDENTITY: "its data holds a library but not this device's identity, so it can't open it as this device"
-    case FERRY_ERROR_NOT_A_MEMBER: "it doesn't know this device's person as a member yet"
-    default: name
-    }
+    FreightCause.reason(named: name) ?? FerryFailure.reason(error.rawValue, name: name, app: "Phonotheque")
+}
+
+/// The core's error by its name alone (a crawl's, a source's), in words.
+nonisolated func reason(named name: String) -> String {
+    FreightCause.reason(named: name) ?? FerryFailure.reason(named: name, app: "Phonotheque")
 }
 
 extension Library {
