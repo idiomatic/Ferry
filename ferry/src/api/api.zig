@@ -174,9 +174,6 @@ pub const SuiteStatus = struct {
     libraries: u32,
     /// The name it advertises its instance by (DNS-SD's).
     instance: []const u8,
-    /// Whether it holds data of an earlier suite, set aside, not yet
-    /// carried into a library (`Carry`).
-    carry_pending: bool = false,
 };
 
 pub const LibraryInfo = struct {
@@ -303,22 +300,8 @@ pub const SyncCounts = struct {
     bytes: u64 = 0,
 };
 
-/// A long operation's phase: a crawl's, a sync's, or, after a sync, the
-/// carry of what was set aside (`Carry`).
-pub const Phase = enum { crawling, syncing, carrying };
-
-/// What a device carries from the data its app kept in an earlier suite,
-/// set aside, into the library it creates or joins (library/carry.zig), as
-/// the app sets it on its collection (`Collection.carry`): its person's
-/// own always; the library's own (`shared`) if it created the library.
-pub const Carry = struct {
-    /// The earlier suite's name.
-    previous_suite: []const u8,
-    shared: []const Shared = &.{},
-
-    pub const Shared = @import("../library/carry.zig").Shared;
-    pub const Op = @import("../library/carry.zig").Op;
-};
+/// A long operation's phase: a crawl's or a sync's.
+pub const Phase = enum { crawling, syncing };
 
 pub const Steps = struct {
     phase: ?Phase,

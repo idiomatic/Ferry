@@ -39,9 +39,6 @@ struct SetupView: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: 420)
-                if model.sharing?.status?.carryPending == true {
-                    EarlierLibraryNote().font(.callout).frame(maxWidth: 420)
-                }
                 VStack(spacing: 12) {
                     Button { model.sharing?.found() } label: {
                         Label("Create a Library", systemImage: "plus.rectangle.on.folder").frame(maxWidth: 260)

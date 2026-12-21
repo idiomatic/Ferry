@@ -469,62 +469,6 @@ pub const Replica = struct {
         replica.checked_private_certificate = true;
     }
 
-    /// One of a device's two streams: its own, or its private one.
-    pub const Stream = enum { own, private };
-
-    /// An operation re-issued as it was first written: its kind and clock.
-    pub const Reissued = struct {
-        kind: op_.Kind,
-        hlc: u64,
-        key: []const u8,
-        field: []const u8,
-        value: []const u8,
-
-        /// Its key's, field's, and value's bytes, as a batch's limit counts.
-        pub fn text(o: Reissued) usize {
-            return o.key.len + o.field.len + o.value.len;
-        }
-    };
-
-    /// Writes `ops` (1 to 1,024, none a key its library holds, their text
-    /// within `max_batch_bytes`) as one batch of `stream`, each at its own
-    /// clock and kind, as a migration re-issues what a device wrote; after
-    /// the stream's certificate, as any write.
-    pub fn reissue(replica: *Replica, wall_ms: u64, stream: Stream, ops: []const Reissued) !void {
-        if (ops.len == 0 or ops.len > merkle.max_leaves) return error.BadBatchSize;
-        var text: usize = 0;
-        for (ops) |o| {
-            if (replica.librarys(o.key) != null) return error.LibraryKey;
-            if (o.key.len > std.math.maxInt(u16) or o.field.len > std.math.maxInt(u16) or o.value.len > max_value_len) return error.TooLong;
-            text += o.text();
-        }
-        if (text > max_batch_bytes) return error.TooLong;
-        try replica.checkNotRemoved();
-        try replica.flush();
-        try replica.checkCertificate(wall_ms);
-        if (stream == .private) try replica.checkPrivateCertificate(wall_ms);
-        try replica.begin();
-        errdefer replica.rollback();
-        const pair = if (stream == .private) replica.private_pair else replica.key_pair;
-        const id = if (stream == .private) replica.private_own else replica.own;
-        const seq = if (stream == .private) &replica.private_seq else &replica.seq;
-        var leaves: std.ArrayList(Hash) = .empty;
-        defer leaves.deinit(replica.gpa);
-        const first = seq.* + 1;
-        for (ops) |o| {
-            seq.* += 1;
-            replica.hlc.observe(o.hlc);
-            const op: Op = .{ .library = replica.library, .device = pair.public_key.toBytes(), .seq = seq.*, .hlc = o.hlc, .kind = o.kind, .key = o.key, .field = o.field, .value = o.value };
-            try op.encode(replica.gpa, &replica.body);
-            try leaves.append(replica.gpa, merkle.leaf(replica.body.items));
-            _ = try replica.merge(op, id);
-        }
-        const root = merkle.root(leaves.items);
-        try replica.storeBatch(id, first, leaves.items, root, try signBatch(replica, pair, first, leaves.items.len, root));
-        try replica.advance(id, seq.*);
-        try replica.commit();
-    }
-
     /// Adds `person` to the library's members.
     pub fn addMember(replica: *Replica, wall_ms: u64, person: Device) !void {
         if (replica.membership) |l| return l.addMember(wall_ms, person);

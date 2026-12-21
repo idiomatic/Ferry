@@ -455,9 +455,6 @@ final class Sharing {
     func found() {
         change("create a library") { try library.found() }
         joined()
-        // Its sources looked through at once: those carried from before
-        // an update come without their books, which only a look finds.
-        if hasLibrary { Task { await refresh() } }
     }
 
     /// Once paired or founded: the library opened, and what runs begun.

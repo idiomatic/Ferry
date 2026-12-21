@@ -85,8 +85,7 @@ private struct SetupForm: View {
             if joining { joinStep } else { welcome }
         }
         #if os(macOS)
-        // Taller by what it says of what this Mac kept, while it says it.
-        .frame(width: 520, height: library.status?.carryPending == true ? 450 : 400)
+        .frame(width: 520, height: 400)
         // As welcome windows have: no title, the title bar part of the window.
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -117,10 +116,6 @@ private struct SetupForm: View {
                 .padding(.top, 4)
             if let device = library.removedBy {
                 Label("This \(ThisDevice.kind) was removed from its library (as \(device) said). Join it again, or create another.", systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout)
-                    .padding(.top, 12)
-            } else if library.status?.carryPending == true {
-                EarlierLibraryNote()
                     .font(.callout)
                     .padding(.top, 12)
             }

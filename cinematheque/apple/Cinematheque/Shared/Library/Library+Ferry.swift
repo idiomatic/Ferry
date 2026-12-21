@@ -35,9 +35,9 @@ extension Library {
         if let collection = cq_ferry_collection(handle.pointer), let c = ferry_collection_status(collection) {
             defer { ferry_free(c) }
             let st = c.pointee
-            return Status(person: String(cString: st.person), device: String(cString: st.device), library: String(cString: st.library), others: Int(st.others), crawl_every: max(0, Int(freight_crawl_interval(collection))), carryPending: s.pointee.carry_pending)
+            return Status(person: String(cString: st.person), device: String(cString: st.device), library: String(cString: st.library), others: Int(st.others), crawl_every: max(0, Int(freight_crawl_interval(collection))))
         }
-        return Status(person: String(cString: s.pointee.person), device: String(cString: s.pointee.device), library: nil, others: 0, crawl_every: 0, carryPending: s.pointee.carry_pending)
+        return Status(person: String(cString: s.pointee.person), device: String(cString: s.pointee.device), library: nil, others: 0, crawl_every: 0)
     }
 
     /// Ferry's collection of the library.
@@ -200,7 +200,6 @@ nonisolated func ferrySteps(_ collection: OpaquePointer) -> Library.Steps? {
     let steps = ferry_steps(collection)
     switch steps.phase {
     case FERRY_PHASE_SYNCING: return Library.Steps(phase: .syncing, done: Int(steps.done), total: Int(steps.total))
-    case FERRY_PHASE_CARRYING: return Library.Steps(phase: .carrying, done: 0, total: 0)
     default: return nil
     }
 }

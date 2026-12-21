@@ -15,9 +15,6 @@
 //!   lists none now, its copies kept; any other field is its app's own
 //!   setting (`Source.settings`).
 //! * `sources/crawl`: `every`, the library's crawl interval in hours.
-//!   Both carried from an app's earlier suite by the device creating the
-//!   library (`carried`), but a device's own sources and when each was
-//!   crawled.
 //! * `servers/<device>/`: `address`, where a device serves its own sources
 //!   now, from that device alone.
 //!
@@ -71,44 +68,6 @@ pub const Setting = struct {
     name: []const u8,
     value: []const u8,
 };
-
-/// The library's sources as the device that creates a library carries
-/// them from its app's earlier suite (Ferry's `Carry`): each with its
-/// settings and name, but not a device's own (that device adds its folders
-/// again) nor its downloads, and none as crawled, so the library's first
-/// crawl takes each whole; the crawl interval too (`sources/crawl`).
-pub fn carried(app: @import("app.zig").App) api.Carry.Shared {
-    return .{ .prefix = key_prefix, .keep = keepCarried, .context = app.device_scheme };
-}
-
-fn keepCarried(arena: std.mem.Allocator, scheme: []const u8, key: []const u8, fields: []const api.Carry.Op) anyerror![]const api.Carry.Op {
-    _ = key;
-    var out: std.ArrayList(api.Carry.Op) = .empty;
-    for (fields) |f| {
-        if (std.mem.eql(u8, f.field, "managed") and f.value.len > 0) return &.{};
-        if (std.mem.eql(u8, f.field, "url") and f.value.len > scheme.len and std.mem.startsWith(u8, f.value, scheme) and f.value[scheme.len] == ':') return &.{};
-        if (std.mem.eql(u8, f.field, "crawled") or std.mem.startsWith(u8, f.field, "absent:")) continue;
-        try out.append(arena, f);
-    }
-    return out.items;
-}
-
-test "sources carried: a server's with its settings, never as crawled; no device's own" {
-    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    const keep = carried(.{ .device_scheme = "haldevice" });
-    const op = struct {
-        fn of(name: []const u8, value: []const u8) api.Carry.Op {
-            return .{ .kind = .lww, .hlc = 1, .key = "sources/0123456789abcdef", .field = name, .value = value };
-        }
-    }.of;
-    const server = try keep.keep.?(arena, keep.context, "sources/0123456789abcdef", &.{ op("absent:/Old/", "5"), op("crawled", "9"), op("skip", "1"), op("url", "http://hal.local/Video/") });
-    try std.testing.expectEqual(@as(usize, 2), server.len);
-    try std.testing.expectEqualStrings("skip", server[0].field);
-    try std.testing.expectEqual(@as(usize, 0), (try keep.keep.?(arena, keep.context, "sources/0123456789abcdef", &.{op("url", "haldevice://0123/Movies/")})).len);
-    try std.testing.expectEqual(@as(usize, 0), (try keep.keep.?(arena, keep.context, "sources/0123456789abcdef", &.{ op("managed", "1"), op("url", "http://x/") })).len);
-}
 
 /// The fields of a source's key that are Freight's: any other is
 /// its app's setting.

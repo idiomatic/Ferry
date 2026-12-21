@@ -37,15 +37,6 @@ comptime {
     freight_app.check() catch @compileError("Cinematheque's device scheme is ill formed");
 }
 
-/// What a device carries from the suite Cinematheque's releases before were
-/// in, shared with Phonotheque, as it creates or joins a library (Ferry's
-/// `Carry`): its person's own, and, if it creates it, the library's sources;
-/// the catalog is crawled again.
-pub const carry: @import("ferry").api.Carry = .{
-    .previous_suite = "com.rbrian.media",
-    .shared = &.{@import("freight").api.carriedSources(freight_app)},
-};
-
 /// Freight over `collection` (or a reader), as Cinematheque gives it.
 pub fn freight(collection: *@import("ferry").api.Collection) @import("freight").Freight {
     return .{ .collection = collection, .app = freight_app };
@@ -66,9 +57,7 @@ pub fn ferryApp(arena: std.mem.Allocator) error{OutOfMemory}!@import("ferry").ap
 pub fn openSuite(gpa: std.mem.Allocator, io: std.Io, data_dir: ?[]const u8) !*@import("ferry").api.Suite {
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
-    const suite = try @import("ferry").api.Suite.open(gpa, io, try ferryApp(arena_state.allocator()), data_dir, null);
-    suite.carry = carry;
-    return suite;
+    return @import("ferry").api.Suite.open(gpa, io, try ferryApp(arena_state.allocator()), data_dir, null);
 }
 
 test "every string Ferry makes of Cinematheque's names" {

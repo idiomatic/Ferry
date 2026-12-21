@@ -81,14 +81,10 @@ public struct GettingLibrary: View {
     let problem: FirstSync.Problem?
     /// The app's name, as people know it.
     let app: String
-    /// Whether what this device kept from before (`EarlierLibraryNote`)
-    /// comes over once it's got the library.
-    let bringing: Bool
 
-    public init(_ firstSync: FirstSync, app: String, bringing: Bool = false) {
+    public init(_ firstSync: FirstSync, app: String) {
         problem = firstSync.problem
         self.app = app
-        self.bringing = bringing
     }
 
     public var body: some View {
@@ -103,19 +99,13 @@ public struct GettingLibrary: View {
             }
             #endif
         } description: {
-            Text(Self.description(problem, app: app, kind: ThisDevice.kind, bringing: bringing))
+            Text(Self.description(problem, app: app, kind: ThisDevice.kind))
         }
     }
 
     /// What it says beneath: where the library comes from, else why it
-    /// hasn't and what to do; then, if `bringing`, that what this device
-    /// kept from before comes over.
-    public static func description(_ problem: FirstSync.Problem?, app: String, kind: String, bringing: Bool = false) -> String {
-        let said = described(problem, app: app, kind: kind)
-        return bringing ? said + " Then your lists, marks, and places from before come over." : said
-    }
-
-    private static func described(_ problem: FirstSync.Problem?, app: String, kind: String) -> String {
+    /// hasn't and what to do.
+    public static func description(_ problem: FirstSync.Problem?, app: String, kind: String) -> String {
         switch problem {
         case nil:
             "From another device in it, on this network. A large library takes a minute or so."
@@ -133,12 +123,10 @@ public struct GettingLibrary: View {
 public struct GettingLibraryRow: View {
     let problem: FirstSync.Problem?
     let app: String
-    let bringing: Bool
 
-    public init(_ firstSync: FirstSync, app: String, bringing: Bool = false) {
+    public init(_ firstSync: FirstSync, app: String) {
         problem = firstSync.problem
         self.app = app
-        self.bringing = bringing
     }
 
     public var body: some View {
@@ -146,29 +134,11 @@ public struct GettingLibraryRow: View {
             ProgressView()
             VStack(alignment: .leading, spacing: 4) {
                 Text("Getting the Library…").font(.headline)
-                Text(GettingLibrary.description(problem, app: app, kind: ThisDevice.kind, bringing: bringing))
+                Text(GettingLibrary.description(problem, app: app, kind: ThisDevice.kind))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// What a first run's welcome says while this device holds what it had
-/// before its app's update to a suite of its own, set aside, not yet
-/// carried (Ferry's `carry_pending`): that it's kept, and comes over as the
-/// device creates or joins a library.
-public struct EarlierLibraryNote: View {
-    public init() {}
-
-    public var body: some View {
-        Label(Self.text(kind: ThisDevice.kind), systemImage: "shippingbox")
-            // Whole, on as many lines as it takes.
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    public static func text(kind: String) -> String {
-        "This \(kind) kept your lists, marks, and places from before this update. Create the library on one device and join it from the others, and they come over."
     }
 }

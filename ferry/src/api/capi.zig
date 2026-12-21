@@ -207,7 +207,7 @@ export fn ferry_close_suite(suite: ?*Suite) void {
 export fn ferry_suite_status(suite: ?*Suite) ?*const c.FerryStatus {
     const r = Result(c.FerryStatus).init() catch |e| return fail(?*const c.FerryStatus, e, null);
     const st = (suite orelse return failFree(c.FerryStatus, r, error.InvalidArgument)).status(r.allocator) catch |e| return failFree(c.FerryStatus, r, e);
-    r.value.* = .{ .person = (z(r.allocator, st.person) catch |e| return failFree(c.FerryStatus, r, e)), .device = (z(r.allocator, st.device) catch |e| return failFree(c.FerryStatus, r, e)), .paired = st.paired, .libraries = st.libraries, .instance = (z(r.allocator, st.instance) catch |e| return failFree(c.FerryStatus, r, e)), .carry_pending = st.carry_pending };
+    r.value.* = .{ .person = (z(r.allocator, st.person) catch |e| return failFree(c.FerryStatus, r, e)), .device = (z(r.allocator, st.device) catch |e| return failFree(c.FerryStatus, r, e)), .paired = st.paired, .libraries = st.libraries, .instance = (z(r.allocator, st.instance) catch |e| return failFree(c.FerryStatus, r, e)) };
     return r.value;
 }
 
@@ -494,7 +494,6 @@ export fn ferry_steps(collection: ?*Collection) c.FerrySteps {
         .phase = if (s.phase) |p| switch (p) {
             .crawling => c.FERRY_PHASE_CRAWLING,
             .syncing => c.FERRY_PHASE_SYNCING,
-            .carrying => c.FERRY_PHASE_CARRYING,
         } else c.FERRY_PHASE_NONE,
         .done = s.done,
         .total = s.total,

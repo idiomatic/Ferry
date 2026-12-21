@@ -28,7 +28,6 @@ Ferry, module `ferry` ([root.zig](src/root.zig)), its files by layer; Freight's,
 | [reads](src/replica/reads.zig) | A replica's reads as the API offers them: a key's fields with their write times, scans of chosen fields, private keys relative to this person's, and values this device keeps alone |
 | [sqlite](src/replica/sqlite.zig) | Minimal SQLite bindings |
 | **[store](src/library/store.zig)** | A device's data directory: its identity, its libraries, each library's membership and the app's collection of it; offering to be added, and taking what adding it sent |
-| [carry](src/library/carry.zig) | What a data directory held of the app's earlier suite, set aside, carried into the library it creates or joins: the person's own, and the library's as the app says |
 | [keys](src/library/keys.zig) | The keys Ferry writes, by name, and lists' keys and fields as admission takes them |
 | [names](src/library/names.zig) | People's and devices' names, models, and forms |
 | [lists](src/library/lists.zig) | A person's lists (the first named by its app), private, and lists shared with every member |

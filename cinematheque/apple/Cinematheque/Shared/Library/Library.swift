@@ -82,9 +82,7 @@ final class Library {
     }
 
     /// The phase of a long operation, as the core names it.
-    /// `carrying`: what this device kept from before its suite was its own,
-    /// carried after a sync (Ferry's).
-    enum Phase { case crawling, describing, episodes, syncing, carrying }
+    enum Phase { case crawling, describing, episodes, syncing }
     /// Counts changes, so views showing details can refresh.
     var revision = 0 {
         didSet { details = [:] }

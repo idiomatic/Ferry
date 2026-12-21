@@ -33,15 +33,6 @@ comptime {
     freight_app.check() catch @compileError("Phonotheque's device scheme is ill formed");
 }
 
-/// What a device carries from the suite Phonotheque's builds before were
-/// in, shared with Cinematheque, as it creates or joins a library (Ferry's
-/// `Carry`): its person's own, and, if it creates it, the library's sources;
-/// the catalog is crawled again.
-pub const carry: ferry.api.Carry = .{
-    .previous_suite = "com.rbrian.media",
-    .shared = &.{freight_.api.carriedSources(freight_app)},
-};
-
 /// Freight over `collection`, as Phonotheque gives it.
 pub fn freight(collection: *ferry.api.Collection) freight_.Freight {
     return .{ .collection = collection, .app = freight_app };
@@ -73,7 +64,5 @@ test "Phonotheque's names are well formed" {
 pub fn openSuite(gpa: std.mem.Allocator, io: std.Io, data_dir: ?[]const u8) !*ferry.api.Suite {
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
-    const suite = try ferry.api.Suite.open(gpa, io, try ferryApp(arena_state.allocator()), data_dir, null);
-    suite.carry = carry;
-    return suite;
+    return ferry.api.Suite.open(gpa, io, try ferryApp(arena_state.allocator()), data_dir, null);
 }

@@ -4,13 +4,10 @@ import Security
 
 /// Keeps the data directory's seeds in the Keychain, since tvOS may purge
 /// the caches that hold it: `identity` (the device's), `user` (the person's,
-/// once paired), `library` (its creator's ID), and `suite` (the suite
-/// they're of). The replica is rebuilt by syncing and crawling; these are
-/// not. Seeds kept without `suite`, of the suite before Cinematheque's own,
-/// are never restored, as Ferry would set them aside; the first save
-/// replaces them.
+/// once paired), and `library` (its creator's ID). The replica is rebuilt
+/// by syncing and crawling; these are not.
 enum Keys {
-    private static let files = ["identity", "user", "library", "suite"]
+    private static let files = ["identity", "user", "library"]
     // Stored data: the Keychain items' name, kept as it was.
     private static let service = "com.rbrian.cinematheque.home"
 
@@ -22,7 +19,6 @@ enum Keys {
     /// Puts back any seed the data directory has lost, before the library opens it.
     static func restore() {
         try? FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
-        guard read("suite") != nil else { return }
         for name in files {
             let file = dataDir.appending(path: name)
             guard !FileManager.default.fileExists(atPath: file.path), let data = read(name) else { continue }
@@ -34,9 +30,6 @@ enum Keys {
     /// Keeps any seed the data directory has gained (e.g., on pairing or
     /// joining).
     static func save() {
-        // The earlier suite's seeds forgotten, as none of this suite's
-        // replaces a `user` or `library` it doesn't have yet.
-        if read("suite") == nil { clear() }
         for name in files {
             guard let data = try? Data(contentsOf: dataDir.appending(path: name)), read(name) != data else { continue }
             write(name, data)

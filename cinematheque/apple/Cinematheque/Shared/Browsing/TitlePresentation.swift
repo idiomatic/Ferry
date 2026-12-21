@@ -261,7 +261,7 @@ struct OrGettingLibrary<Otherwise: View>: View {
 
     var body: some View {
         if library.tiles.isEmpty, library.firstSync.waiting {
-            GettingLibrary(library.firstSync, app: "Cinematheque", bringing: library.status?.carryPending ?? false)
+            GettingLibrary(library.firstSync, app: "Cinematheque")
         } else {
             otherwise
         }

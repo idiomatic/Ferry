@@ -72,7 +72,6 @@ extension StatusLine {
         case .episodes: "Getting details of \(p.done.formatted()) of \(total) episodes…"
         // Catching up, as a refresh does first, says only what it's for.
         case .syncing: activity + "…"
-        case .carrying: "Bringing over your lists and places…"
         }
     }
 }

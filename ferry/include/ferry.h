@@ -231,7 +231,6 @@ typedef struct {
     bool paired; // acting as another of its person's devices
     uint32_t libraries; // how many it's in
     const char *instance; // the name it advertises its instance by
-    bool carry_pending; // holding data of an earlier suite, set aside, not yet carried
 } FerryStatus;
 
 typedef struct {
@@ -363,7 +362,7 @@ typedef struct {
     size_t count;
 } FerrySyncs;
 
-typedef enum { FERRY_PHASE_NONE = 0, FERRY_PHASE_CRAWLING, FERRY_PHASE_SYNCING, FERRY_PHASE_CARRYING } FerryPhase;
+typedef enum { FERRY_PHASE_NONE = 0, FERRY_PHASE_CRAWLING, FERRY_PHASE_SYNCING } FerryPhase;
 typedef struct {
     FerryPhase phase;
     uint64_t done;
@@ -567,8 +566,7 @@ const char *ferry_add_device_address(FerryCollection *collection, const char *ur
 const char *ferry_forget_device_address(FerryCollection *collection, const char *url);
 const FerryPage *ferry_device_addresses(FerryCollection *collection);
 // Any thread: how far a sync running has come (FERRY_PHASE_SYNCING, its
-// devices; then FERRY_PHASE_CARRYING, while it carries what was set aside),
-// else no phase.
+// devices), else no phase.
 FerrySteps ferry_steps(FerryCollection *collection);
 
 // Data inline: a content type's small values, one field of a key at a time,

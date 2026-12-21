@@ -41,7 +41,4 @@ import Testing
     #expect(GettingLibrary.description(nil, app: "Hal", kind: "iPad").hasPrefix("From another device in it"))
     #expect(GettingLibrary.description(.noneFound, app: "Hal", kind: "iPad") == "No other device in the library was found on this network yet. Open Hal on one that's in it, on the same network as this iPad.")
     #expect(GettingLibrary.description(.failed(device: "perihelion", reason: "it couldn't be reached"), app: "Hal", kind: "iPad") == "Couldn't get the library from perihelion: it couldn't be reached. This iPad keeps trying.")
-    // Then, with what it kept from before, that it comes over.
-    #expect(GettingLibrary.description(.noneFound, app: "Hal", kind: "iPad", bringing: true).hasSuffix("this iPad. Then your lists, marks, and places from before come over."))
-    #expect(EarlierLibraryNote.text(kind: "iPad").hasPrefix("This iPad kept your lists"))
 }
